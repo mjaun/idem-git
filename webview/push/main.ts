@@ -1,3 +1,4 @@
+import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, vscode } from '../shared/dom';
 import { showDropdown } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -40,12 +41,12 @@ const commitTree = new Tree<Node>({
 });
 
 const filesTree = new Tree<FNode>({
-  render: (n, el) => {
-    if (n.data.kind === 'dir') { el.append(icon('folder'), h('span.name', n.data.name)); return; }
+  render: (n, el, expanded) => {
+    if (n.data.kind === 'dir') { el.append(folderIcon(n.data.name, expanded) ?? '', h('span.name', n.data.name)); return; }
     const c = n.data.change;
     el.classList.add(`st-${c.status}`, 'st');
     el.title = c.path;
-    el.append(icon('file'), h('span.name', c.path.split('/').pop()!));
+    el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
   },
   onSelectionChange: nodes => { const d = nodes[0]?.data; if (nodes.length === 1 && d.kind === 'file') post({ type: 'diff', hash: d.hash, change: d.change }); },
 });

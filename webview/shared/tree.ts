@@ -13,7 +13,7 @@ export interface TreeOptions<T> {
   rowHeight?: number;
   checkboxes?: boolean;
   multiSelect?: boolean;
-  render(node: TreeNode<T>, content: HTMLElement): void;
+  render(node: TreeNode<T>, content: HTMLElement, expanded: boolean): void;
   onSelectionChange?(nodes: TreeNode<T>[]): void;
   /** Double click or Enter. */
   onActivate?(node: TreeNode<T>): void;
@@ -151,8 +151,8 @@ export class Tree<T> {
   private renderRow(i: number): HTMLElement {
     const { node, depth } = this.flat[i];
     const content = h('span.tree-content');
-    this.opts.render(node, content);
     const hasChildren = !!node.children;
+    this.opts.render(node, content, hasChildren && this.isExpanded(node));
     const twistie = h('span.tree-twistie', hasChildren ? icon(this.isExpanded(node) ? 'chevron-down' : 'chevron-right') : null);
     let checkbox: HTMLElement | null = null;
     if (this.opts.checkboxes) {

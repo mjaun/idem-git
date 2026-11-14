@@ -1,3 +1,4 @@
+import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, vscode } from '../shared/dom';
 
 const api = vscode();
@@ -36,7 +37,7 @@ function render(): void {
   files.forEach((f, i) => {
     const slash = f.path.lastIndexOf('/');
     const tr = h('tr', { className: selected.has(f.path) ? 'selected' : '' },
-      h('td', { title: f.path }, icon('warning'), ' ', h('span.st-conflict', f.path.slice(slash + 1)), slash >= 0 ? h('span.muted', { style: 'margin-left:6px;font-size:.92em' }, f.path.slice(0, slash)) : null),
+      h('td', { title: f.path }, fileIcon(f.path), ' ', h('span.st-conflict', f.path.slice(slash + 1)), slash >= 0 ? h('span.muted', { style: 'margin-left:6px;font-size:.92em' }, f.path.slice(0, slash)) : null),
       h('td', f.yours), h('td', f.theirs));
     tr.addEventListener('mousedown', e => {
       if (e.shiftKey) { selected = new Set(files.slice(Math.min(anchor, i), Math.max(anchor, i) + 1).map(x => x.path)); }

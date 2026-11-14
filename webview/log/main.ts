@@ -1,3 +1,4 @@
+import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, iconButton, isDark, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { VirtualList } from '../shared/list';
@@ -823,13 +824,13 @@ function fileDatas(nodes: TreeNode<FileNode>[]): Extract<FileNode, { kind: 'file
   return out;
 }
 
-function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement): void {
+function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement, expanded: boolean): void {
   const d = node.data;
-  if (d.kind === 'dir') { el.append(icon('folder'), h('span.name', d.name)); return; }
+  if (d.kind === 'dir') { el.append(folderIcon(d.name, expanded) ?? '', h('span.name', d.name)); return; }
   const c = d.change;
   el.classList.add(`st-${c.status}`, 'st');
   el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
-  el.append(icon('file'), h('span.name', c.path.split('/').pop()!));
+  el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
 }
 
 function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): void {

@@ -1,3 +1,4 @@
+import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, iconButton, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -248,11 +249,11 @@ message.addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ rendering
 
-function fileIcon(c: Change): HTMLElement {
-  return icon(c.status === 'conflict' ? 'warning' : 'file');
+function changeIcon(c: Change): HTMLElement {
+  return c.status === 'conflict' ? icon('warning') : fileIcon(c.path);
 }
 
-function renderNode(node: TreeNode<NodeData>, el: HTMLElement): void {
+function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean): void {
   const d = node.data;
   const count = (n: number) => h('span.count', n === 0 ? 'No files' : plural(n, 'file'));
   switch (d.kind) {
@@ -271,7 +272,7 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement): void {
       el.append(icon('repo'), h('span.name', d.repo.name), h('span.count', d.repo.head.branch ?? 'detached'), count(d.count));
       break;
     case 'dir':
-      el.append(icon('folder'), h('span.name', d.name), count(d.count));
+      el.append(folderIcon(d.name, expanded) ?? '', h('span.name', d.name), count(d.count));
       break;
     case 'file': {
       const c = d.change;
@@ -280,7 +281,7 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement): void {
       const dir = slash >= 0 ? c.path.slice(0, slash) : '';
       el.classList.add(`st-${c.status}`, 'st');
       el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
-      el.append(fileIcon(c), h('span.name', name));
+      el.append(changeIcon(c), h('span.name', name));
       if (state.groupBy === 'none' && dir) el.append(h('span.desc', dir));
       break;
     }

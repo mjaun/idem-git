@@ -18,7 +18,7 @@ export function q(name: string): string {
   return `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 }
 
-export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, bodyClass = ''): string {
+export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, iconTheme?: unknown): string {
   const n = nonce();
   const media = (...p: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', ...p));
   return `<!DOCTYPE html>
@@ -31,9 +31,9 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, s
 <link href="${media('main.css')}" rel="stylesheet">
 <title>${title}</title>
 </head>
-<body class="${bodyClass}">
+<body>
 <div id="root"></div>
-<script nonce="${n}" src="${media('dist', script + '.js')}"></script>
+${iconTheme ? `<script nonce="${n}">window.__iconTheme = ${JSON.stringify(iconTheme).replace(/</g, '\\u003c')};</script>\n` : ''}<script nonce="${n}" src="${media('dist', script + '.js')}"></script>
 </body>
 </html>`;
 }

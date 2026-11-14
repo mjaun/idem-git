@@ -9,6 +9,7 @@ import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
 import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/dialogs';
 import { Annotator } from './blame';
+import { initIconTheme } from './iconTheme';
 import { setupAskpass } from './askpass';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
@@ -26,6 +27,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     logger: line => output.appendLine(line),
     env,
   });
+
+  context.subscriptions.push(...await initIconTheme());
 
   const repos = new RepoManager();
   const changelists = new ChangelistManager(context.workspaceState);

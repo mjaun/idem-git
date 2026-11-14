@@ -1,8 +1,9 @@
 # IDEA Git for VS Code
 
 Git integration that works the way it does in JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm …), rendered
-with native VS Code styling: every colour comes from the active VS Code theme, icons are codicons, prompts are
-Quick Picks and notifications.
+with native VS Code styling: every colour comes from the active VS Code theme, action icons are codicons, files
+show the icons of the active file icon theme (the same as in the Explorer), prompts are Quick Picks and
+notifications.
 
 The behaviour, menu structure and wording follow the IntelliJ Platform sources; the commit graph is a port of
 the platform's layout algorithm, so the log looks the way you are used to.

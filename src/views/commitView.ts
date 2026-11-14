@@ -4,7 +4,8 @@ import { Ctx, cfg, conflictCount, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { Change } from '../git/types';
 import { CommitViewState, FileRef, RepoState } from '../protocol';
-import { debounce, plural, webviewHtml } from '../util';
+import { debounce, plural } from '../util';
+import { setupWebview } from '../iconTheme';
 import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
 import { Shelf } from '../actions/stash';
@@ -25,11 +26,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.context.extensionUri, 'media')] };
-    view.webview.html = webviewHtml(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
+    const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
     view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
     view.onDidChangeVisibility(() => { if (view.visible) { this.ctx.repos.refreshAll({ status: true, refs: false }); this.post(); } });
-    view.onDidDispose(() => { this.view = undefined; });
+    view.onDidDispose(() => { setup.dispose(); this.view = undefined; });
   }
 
   setMessage(message: string, amend?: boolean): void {

@@ -47,4 +47,23 @@ export interface LogTab {
   closable: boolean;
 }
 
+export interface IconDef { img?: string; char?: string; color?: string; font?: string; size?: string; }
+
+export interface IconAssociations {
+  file?: string; folder?: string; folderExpanded?: string;
+  fileExtensions?: Record<string, string>; fileNames?: Record<string, string>;
+  folderNames?: Record<string, string>; folderNamesExpanded?: Record<string, string>;
+  languageIds?: Record<string, string>;
+}
+
+/** The active file icon theme, prepared for a webview. Keys of the name/extension maps are lower case. */
+export interface IconThemeData extends IconAssociations {
+  css: string;
+  defs: Record<string, IconDef>;
+  light?: IconAssociations;
+  highContrast?: IconAssociations;
+  langByExt: Record<string, string>;
+  langByName: Record<string, string>;
+}
+
 export type { Change, Commit, CommitDetails, HeadInfo, LogFilter, Ref };

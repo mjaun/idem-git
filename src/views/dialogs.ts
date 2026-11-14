@@ -4,7 +4,8 @@ import * as path from 'node:path';
 import { Ctx, PushRequest, conflictCount, isGitError, run, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { plural, shortHash, webviewHtml } from '../util';
+import { plural, shortHash } from '../util';
+import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
 import { continueOperation } from '../actions/remote';
@@ -12,10 +13,10 @@ import { continueOperation } from '../actions/remote';
 function createPanel(ctx: Ctx, id: string, title: string, script: string): vscode.WebviewPanel {
   const panel = vscode.window.createWebviewPanel(id, title, { viewColumn: vscode.ViewColumn.Active }, {
     enableScripts: true, retainContextWhenHidden: true,
-    localResourceRoots: [vscode.Uri.joinPath(ctx.context.extensionUri, 'media')],
   });
   panel.iconPath = new vscode.ThemeIcon('git-commit') as any;
-  panel.webview.html = webviewHtml(panel.webview, ctx.context.extensionUri, script, title);
+  const setup = setupWebview(panel.webview, ctx.context.extensionUri, script, title);
+  panel.onDidDispose(() => setup.dispose());
   return panel;
 }
 

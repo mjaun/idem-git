@@ -1,0 +1,65 @@
+// File and folder icons from the active VS Code file icon theme (see src/iconTheme.ts).
+// Falls back to codicons when no icon theme is active.
+import type { IconAssociations, IconThemeData } from '../../src/protocol';
+import { h, icon } from './dom';
+
+const theme: IconThemeData | undefined = (window as any).__iconTheme;
+
+/** Theme sections in order of precedence for the current colour theme kind. */
+function sections(): IconAssociations[] {
+  if (!theme) return [];
+  const cl = document.body.classList;
+  const out: IconAssociations[] = [];
+  if (cl.contains('vscode-high-contrast') && theme.highContrast) out.push(theme.highContrast);
+  if ((cl.contains('vscode-light') || cl.contains('vscode-high-contrast-light')) && theme.light) out.push(theme.light);
+  out.push(theme);
+  return out;
+}
+
+function render(id: string | undefined): HTMLElement | undefined {
+  const def = id !== undefined ? theme?.defs[id] : undefined;
+  if (!def) return undefined;
+  const el = h('span.file-icon');
+  if (def.img) el.style.backgroundImage = `url("${def.img}")`;
+  else {
+    el.textContent = def.char ?? '';
+    if (def.font) el.style.fontFamily = `'${def.font}'`;
+    if (def.color) el.style.color = def.color;
+    if (def.size) el.style.fontSize = def.size;
+  }
+  return el;
+}
+
+function first<S, T>(list: S[], pick: (s: S) => T | undefined): T | undefined {
+  for (const s of list) { const v = pick(s); if (v !== undefined) return v; }
+  return undefined;
+}
+
+/** Icon for a file path, resolved like the Explorer: file name, then extensions (longest first), then language. */
+export function fileIcon(path: string): HTMLElement {
+  if (!theme) return icon('file');
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+  const exts: string[] = [];
+  for (let i = name.indexOf('.'); i >= 0; i = name.indexOf('.', i + 1)) if (i < name.length - 1) exts.push(name.slice(i + 1));
+  const lang = theme.langByName[name] ?? first(exts, e => theme.langByExt[e]);
+  const list = sections();
+  const id = first(list, s => s.fileNames?.[name]
+      ?? first(exts, e => s.fileExtensions?.[e])
+      ?? (lang !== undefined ? s.languageIds?.[lang] : undefined))
+    ?? first(list, s => s.file);
+  return render(id) ?? h('span.file-icon');
+}
+
+/** Icon for a folder; null when the theme (like Seti) shows no folder icons, as in the Explorer. */
+export function folderIcon(name: string, expanded: boolean): HTMLElement | null {
+  if (!theme) return icon('folder');
+  const key = name.slice(name.lastIndexOf('/') + 1).toLowerCase();
+  const list = sections();
+  const id = (expanded ? first(list, s => s.folderNamesExpanded?.[key]) : undefined)
+    ?? first(list, s => s.folderNames?.[key])
+    ?? (expanded ? first(list, s => s.folderExpanded) : undefined)
+    ?? first(list, s => s.folder);
+  return render(id) ?? null;
+}
+
+if (theme?.css) document.head.append(h('style', theme.css));

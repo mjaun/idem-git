@@ -3,7 +3,8 @@ import { Ctx, cfg, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { Change, Commit, LogFilter, Ref } from '../git/types';
 import { LogRepoInfo, LogTab } from '../protocol';
-import { debounce, webviewHtml } from '../util';
+import { debounce } from '../util';
+import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import * as br from '../actions/branches';
 import * as hist from '../actions/history';
@@ -28,11 +29,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     this.ready = false;
-    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.context.extensionUri, 'media')] };
-    view.webview.html = webviewHtml(view.webview, this.ctx.context.extensionUri, 'log', 'Git Log');
+    const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'log', 'Git Log');
     view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
     view.onDidChangeVisibility(() => { if (view.visible) this.ctx.repos.refreshAll(); });
-    view.onDidDispose(() => { this.view = undefined; this.ready = false; });
+    view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.ready = false; });
   }
 
   private postMessage(m: unknown): void {
