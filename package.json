@@ -771,6 +771,12 @@
           ],
           "description": "How Update Project integrates incoming changes."
         },
+        "ideaGit.repositoryScanMaxDepth": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "description": "How many folder levels below the workspace folders are searched for nested Git repositories. Repositories of opened files are always detected."
+        },
         "ideaGit.fetchOnStartup": {
           "type": "boolean",
           "default": false,

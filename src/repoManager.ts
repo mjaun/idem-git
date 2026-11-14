@@ -12,10 +12,16 @@ export class RepoManager implements vscode.Disposable {
   /** Fired when any repository changes or the set of repositories changes. */
   readonly onDidChange = this.emitter.event;
   private lastActive: Repository | undefined;
+  /** Roots of repositories discovered because a file inside them was opened. */
+  private readonly detected = new Set<string>();
+  private readonly checkedDirs = new Set<string>();
 
   constructor() {
     this.disposables.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.scan()),
+      vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan(); }),
+      vscode.window.onDidChangeActiveTextEditor(e => void this.detect(e?.document.uri)),
+      vscode.workspace.onDidOpenTextDocument(doc => void this.detect(doc.uri)),
       vscode.window.onDidChangeWindowState(s => { if (s.focused) this.refreshAll({ status: true, refs: true }); }),
       vscode.workspace.onDidSaveTextDocument(doc => {
         const repo = this.forUri(doc.uri);
@@ -27,18 +33,27 @@ export class RepoManager implements vscode.Disposable {
   async scan(): Promise<void> {
     const found = new Map<string, Repository>();
     const candidates: string[] = [];
+    const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', 2);
+    // Nested repositories: look below the workspace folders, without descending into a repository found on the way.
+    const walk = async (dir: string, depth: number): Promise<void> => {
+      if (depth > maxDepth) return;
+      let entries: fs.Dirent[];
+      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue;
+        const sub = path.join(dir, e.name);
+        if (fs.existsSync(path.join(sub, '.git'))) candidates.push(sub);
+        else await walk(sub, depth + 1);
+      }
+    };
     for (const f of vscode.workspace.workspaceFolders ?? []) {
       if (f.uri.scheme !== 'file') continue;
       candidates.push(f.uri.fsPath);
-      // also look one level deep for nested repositories
-      try {
-        for (const e of await fs.promises.readdir(f.uri.fsPath, { withFileTypes: true })) {
-          if (e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.')) {
-            const sub = path.join(f.uri.fsPath, e.name);
-            if (fs.existsSync(path.join(sub, '.git'))) candidates.push(sub);
-          }
-        }
-      } catch { /* ignore */ }
+      await walk(f.uri.fsPath, 1);
+    }
+    // Repositories found through opened files stay as long as they exist.
+    for (const dir of this.detected) {
+      if (fs.existsSync(path.join(dir, '.git'))) candidates.push(dir); else this.detected.delete(dir);
     }
     for (const dir of candidates) {
       const existing = this.repositories.find(r => r.root === dir);
@@ -64,6 +79,24 @@ export class RepoManager implements vscode.Disposable {
     }
     void vscode.commands.executeCommand('setContext', 'ideaGit.hasRepository', this.repositories.length > 0);
     if (listChanged) this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
+  }
+
+  /**
+   * Registers the repository that directly contains the file when it is not known yet, e.g. a
+   * repository nested deeper than the scan depth or one outside the workspace.
+   */
+  async detect(uri: vscode.Uri | undefined): Promise<void> {
+    if (!uri || uri.scheme !== 'file') return;
+    const known = this.forUri(uri)?.root;
+    for (let dir = path.dirname(uri.fsPath); dir !== known && !this.checkedDirs.has(dir); dir = path.dirname(dir)) {
+      this.checkedDirs.add(dir);
+      if (fs.existsSync(path.join(dir, '.git'))) {
+        this.detected.add(dir);
+        await this.scan();
+        return;
+      }
+      if (path.dirname(dir) === dir) return;
+    }
   }
 
   private watch(repo: Repository): void {

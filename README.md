@@ -92,7 +92,9 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
   button in the input box.
 - Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is applied on close.
 - "Fixup…" / "Squash Into…" prefill the commit message; apply them with *Interactively Rebase from Here…*.
-- Several repositories are supported; the log shows one repository at a time.
+- Several repositories are supported: workspace folders, repositories nested up to
+  `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
+  The log shows one repository at a time (*Repository* filter in the log toolbar).
 - Diffs and three-way merges use VS Code's own editors.
 
 ## Development

@@ -150,6 +150,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.commitFile', withFile(() => commitView.focus()));
 
   await repos.scan();
+  for (const e of vscode.window.visibleTextEditors) await repos.detect(e.document.uri);
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }
