@@ -801,6 +801,11 @@
           "default": "directory",
           "description": "Grouping of files in the Commit view."
         },
+        "ideaGit.commit.groupByRepository": {
+          "type": "boolean",
+          "default": true,
+          "description": "Group files in the Commit view by repository when several repositories are open."
+        },
         "ideaGit.branches.showRecent": {
           "type": "boolean",
           "default": true,

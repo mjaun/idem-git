@@ -19,6 +19,8 @@ export interface CommitViewState {
   repos: RepoState[];
   changelists: Changelist[];
   groupBy: 'directory' | 'none';
+  /** Show a node per repository when there are several. */
+  groupByRepository: boolean;
 }
 
 export interface FileRef {

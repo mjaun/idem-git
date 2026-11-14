@@ -14,12 +14,12 @@ type NodeData =
   | { kind: 'conflicts'; count: number }
   | { kind: 'repo'; repo: RepoState; count: number }
   | { kind: 'dir'; name: string; count: number }
-  | { kind: 'file'; repo: RepoState; change: FileChange };
+  | { kind: 'file'; repo: RepoState; change: FileChange; display?: string };
 
 interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; }
 
 const api = vscode();
-let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory' };
+let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory', groupByRepository: true };
 let history: string[] = [];
 const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
 const known = new Set<string>();
@@ -82,6 +82,7 @@ const toolbar = h('div.toolbar',
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
     { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
+    { label: 'Repository', checked: state.groupByRepository, run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }) },
   ])),
   h('span.spacer'),
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
@@ -282,7 +283,8 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       el.classList.add(`st-${c.status}`, 'st');
       el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
       el.append(changeIcon(c), h('span.name', name));
-      if (state.groupBy === 'none' && dir) el.append(h('span.desc', dir));
+      const shownDir = d.display !== undefined ? d.display.slice(0, Math.max(0, d.display.lastIndexOf('/'))) : dir;
+      if (state.groupBy === 'none' && shownDir) el.append(h('span.desc', shownDir));
       break;
     }
   }
@@ -307,8 +309,42 @@ function filesToNodes(repo: RepoState, changes: FileChange[], prefix: string): T
   return nodes;
 }
 
+/** Repository roots relative to their common parent folder, used when files of several repositories share one tree. */
+function repoPrefixes(): Map<string, string> {
+  const roots = state.repos.map(r => r.root.replace(/\\/g, '/').split('/'));
+  let common = roots[0]?.length ?? 0;
+  for (const r of roots) { let i = 0; while (i < common && i < r.length && r[i] === roots[0][i]) i++; common = i; }
+  return new Map(state.repos.map((r, i) => [r.root, roots[i].slice(common).join('/')]));
+}
+
+/** All repositories in one tree, with paths starting at the repository folder. */
+function mergedNodes(items: { repo: RepoState; change: FileChange }[], prefix: string): TreeNode<NodeData>[] {
+  const prefixes = repoPrefixes();
+  const shown = items.map(it => { const p = prefixes.get(it.repo.root); return { ...it, path: p ? `${p}/${it.change.path}` : it.change.path }; });
+  if (state.groupBy === 'none') {
+    return shown.sort((a, b) => a.path.localeCompare(b.path))
+      .map(it => ({ id: fileId(it.repo.root, it.change), data: { kind: 'file' as const, repo: it.repo, change: it.change, display: it.path }, checkable: true }));
+  }
+  const nodes = buildPathTree<(typeof shown)[number], NodeData>(shown, `${prefix}all:`,
+    name => ({ kind: 'dir', name, count: 0 }),
+    it => ({ kind: 'file', repo: it.repo, change: it.change, display: it.path }),
+    it => fileId(it.repo.root, it.change));
+  const fill = (n: TreeNode<NodeData>): number => {
+    if (!n.children) return 1;
+    const total = n.children.reduce((s, c) => s + fill(c), 0);
+    if (n.data.kind === 'dir') n.data.count = total;
+    return total;
+  };
+  nodes.forEach(fill);
+  return nodes;
+}
+
 function group(prefix: string, pick: (c: FileChange) => boolean): { nodes: TreeNode<NodeData>[]; count: number } {
   const multi = state.repos.length > 1;
+  if (multi && !state.groupByRepository) {
+    const items = state.repos.flatMap(repo => repo.changes.filter(pick).map(change => ({ repo, change })));
+    return { nodes: mergedNodes(items, prefix), count: items.length };
+  }
   const nodes: TreeNode<NodeData>[] = [];
   let count = 0;
   for (const repo of state.repos) {

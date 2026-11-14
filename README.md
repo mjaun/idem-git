@@ -21,6 +21,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
 - Context menu: Commit File…, Rollback…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
   Add to VCS, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
+- View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
+  paths starting at the common folder).
 - **Shelf** and **Stash** views below the commit panel.
 
 ### Git Log (panel → Git, `Alt+9`)

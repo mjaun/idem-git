@@ -45,7 +45,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const cl = this.ctx.changelists;
     const repos: RepoState[] = this.ctx.repos.repositories.map(r => {
       const changed = new Set<string>();
-      const changes = r.changes.map(c => {
+      // a nested repository shows up as an untracked folder of the outer one; it has its own entry
+      const nested = this.ctx.repos.repositories.map(o => (o === r ? undefined : r.rel(o.root))).filter((p): p is string => !!p);
+      const own = r.changes.filter(c => { const p = c.path.replace(/\/$/, ''); return !nested.some(n => p === n || p.startsWith(n + '/')); });
+      const changes = own.map(c => {
         if (c.status === 'untracked') return { ...c, changelist: '' };
         changed.add(c.path);
         return { ...c, changelist: cl.listOf(r.root, c.path) };
@@ -56,7 +59,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     cl.persist();
     const total = repos.reduce((n, r) => n + r.changes.filter(c => c.status !== 'untracked').length, 0);
     if (this.view) this.view.badge = total ? { value: total, tooltip: `${plural(total, 'changed file')}` } : undefined;
-    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory') };
+    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true) };
   }
 
   private sendState(): void {
@@ -112,6 +115,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       }
       case 'setGroupBy':
         await vscode.workspace.getConfiguration('ideaGit').update('commit.groupBy', m.value, vscode.ConfigurationTarget.Global);
+        this.sendState();
+        break;
+      case 'setGroupByRepository':
+        await vscode.workspace.getConfiguration('ideaGit').update('commit.groupByRepository', !!m.value, vscode.ConfigurationTarget.Global);
         this.sendState();
         break;
       case 'commit':
