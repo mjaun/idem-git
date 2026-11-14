@@ -31,6 +31,10 @@ function render(id: string | undefined): HTMLElement | undefined {
   return el;
 }
 
+/** An icon id only counts when the theme defines it: themes like vscode-icons point the light
+ *  variant of the default icons at empty definitions, and the Explorer then uses the regular one. */
+const known = (id: string | undefined): string | undefined => (id !== undefined && theme?.defs[id] ? id : undefined);
+
 function first<S, T>(list: S[], pick: (s: S) => T | undefined): T | undefined {
   for (const s of list) { const v = pick(s); if (v !== undefined) return v; }
   return undefined;
@@ -44,10 +48,10 @@ export function fileIcon(path: string): HTMLElement {
   for (let i = name.indexOf('.'); i >= 0; i = name.indexOf('.', i + 1)) if (i < name.length - 1) exts.push(name.slice(i + 1));
   const lang = theme.langByName[name] ?? first(exts, e => theme.langByExt[e]);
   const list = sections();
-  const id = first(list, s => s.fileNames?.[name]
-      ?? first(exts, e => s.fileExtensions?.[e])
-      ?? (lang !== undefined ? s.languageIds?.[lang] : undefined))
-    ?? first(list, s => s.file);
+  const id = first(list, s => known(s.fileNames?.[name])
+      ?? first(exts, e => known(s.fileExtensions?.[e]))
+      ?? (lang !== undefined ? known(s.languageIds?.[lang]) : undefined))
+    ?? first(list, s => known(s.file));
   return render(id) ?? h('span.file-icon');
 }
 
@@ -56,10 +60,10 @@ export function folderIcon(name: string, expanded: boolean): HTMLElement | null 
   if (!theme) return icon('folder');
   const key = name.slice(name.lastIndexOf('/') + 1).toLowerCase();
   const list = sections();
-  const id = (expanded ? first(list, s => s.folderNamesExpanded?.[key]) : undefined)
-    ?? first(list, s => s.folderNames?.[key])
-    ?? (expanded ? first(list, s => s.folderExpanded) : undefined)
-    ?? first(list, s => s.folder);
+  const id = (expanded ? first(list, s => known(s.folderNamesExpanded?.[key])) : undefined)
+    ?? first(list, s => known(s.folderNames?.[key]))
+    ?? (expanded ? first(list, s => known(s.folderExpanded)) : undefined)
+    ?? first(list, s => known(s.folder));
   return render(id) ?? null;
 }
 
