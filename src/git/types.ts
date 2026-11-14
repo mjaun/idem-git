@@ -102,6 +102,17 @@ export interface LogFilter {
   lines?: { start: number; end: number };
 }
 
+/** One block of changed lines of a file, working tree against HEAD. */
+export interface Hunk {
+  /** Stable across unrelated edits of the file: derived from the changed lines themselves. */
+  key: string;
+  oldStart: number;
+  oldLines: number;
+  /** First changed line (1-based) in the working tree file; for a pure deletion the line before it. */
+  newStart: number;
+  newLines: number;
+}
+
 export interface BlameLine {
   hash: string;
   author: string;

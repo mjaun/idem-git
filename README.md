@@ -16,6 +16,10 @@ the platform's layout algorithm, so the log looks the way you are used to.
   and *Merge Conflicts* nodes, directory grouping and file-status colours.
 - **Checkbox inclusion instead of a staging area**: exactly the checked files are committed
   (`git commit --only`), regardless of what is staged. Unversioned files are added when checked.
+- **Partial commits**: in a modified file (or the right-hand side of its diff) every changed block has a checkbox
+  in the gutter. Include or exclude a block with the toolbar button, the *Include/Exclude Changes in Commit*
+  command, the gutter or editor context menu, or the link in the hover. The file then shows "1 of 2 changes" and
+  only the included blocks are committed; the rest stays in the working tree.
 - Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
 - Context menu: Commit File…, Rollback…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
@@ -90,6 +94,8 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 ## Differences from IDEA
 
 - Changelists work on whole files (no partial, per-hunk changelists).
+- Partial commits select whole changed blocks, not single lines, and the gutter checkboxes are toggled through
+  a command or the hover rather than by clicking them (VS Code does not let extensions handle gutter clicks).
 - Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
   button in the input box.
 - Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is applied on close.

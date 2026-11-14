@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as crypto from 'node:crypto';
 import { ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
-  BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, LogFilter, OperationState, Ref, StashEntry,
+  BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, Hunk, LogFilter, OperationState, Ref, StashEntry,
 } from './types';
 
 type Listener<T> = (e: T) => void;
@@ -148,6 +149,8 @@ export interface CommitOptions {
   author?: string;
   signOff?: boolean;
   noVerify?: boolean;
+  /** Partial commit: per path the keys of the hunks to leave out (see Repository.hunks). */
+  excludedHunks?: Map<string, string[]>;
 }
 
 export interface PushOptions {
@@ -479,9 +482,80 @@ export class Repository {
     if (paths.length) await this.run(['add', '--', ...paths]);
   }
 
+  /** Raw zero-context diff of a file against HEAD, split into header and hunks (latin1 to stay byte-exact). */
+  private async rawHunks(p: string): Promise<{ header: string; hunks: (Hunk & { text: string })[] }> {
+    const buf = await gitBuffer(this.root, ['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U0', 'HEAD', '--', p]);
+    const text = buf.toString('latin1');
+    const first = text.search(/^@@ /m);
+    if (first < 0) return { header: text, hunks: [] };
+    const hunks: (Hunk & { text: string })[] = [];
+    const seen = new Map<string, number>();
+    for (const part of text.slice(first).split(/^(?=@@ )/m)) {
+      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(part);
+      if (!m) continue;
+      const body = part.slice(part.indexOf('\n') + 1);
+      const digest = crypto.createHash('sha1').update(body, 'latin1').digest('hex').slice(0, 16);
+      const n = seen.get(digest) ?? 0;
+      seen.set(digest, n + 1);
+      hunks.push({
+        key: `${digest}:${n}`, text: part,
+        oldStart: Number(m[1]), oldLines: m[2] === undefined ? 1 : Number(m[2]),
+        newStart: Number(m[3]), newLines: m[4] === undefined ? 1 : Number(m[4]),
+      });
+    }
+    return { header: text.slice(0, first), hunks };
+  }
+
+  /** Changed blocks of a tracked file (working tree against HEAD); empty for binary or unchanged files. */
+  async hunks(p: string): Promise<Hunk[]> {
+    if (!this.head.hash) return [];
+    try {
+      return (await this.rawHunks(p)).hunks.map(({ text: _text, ...h }) => h);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Commits through a temporary index so that only the selected hunks of some files are included,
+   * then brings the real index in line with the new HEAD for the committed paths.
+   */
+  private async commitPartial(o: CommitOptions, commitArgs: string[]): Promise<ExecResult> {
+    const tmp = path.join(this.gitDir, `idea-git-index-${process.pid}-${Date.now()}`);
+    const env = { GIT_INDEX_FILE: tmp };
+    const all: string[] = [];
+    const full: string[] = [];
+    try {
+      if (this.head.hash) await this.run(['read-tree', 'HEAD'], { env });
+      const patches: Buffer[] = [];
+      for (const c of o.changes) {
+        all.push(c.path);
+        const excluded = o.excludedHunks?.get(c.path);
+        if (excluded?.length && c.status === 'modified') {
+          const { header, hunks } = await this.rawHunks(c.path);
+          const keep = hunks.filter(h => !excluded.includes(h.key));
+          if (keep.length === hunks.length) full.push(c.path);
+          else if (keep.length) patches.push(Buffer.from(header + renumber(keep), 'latin1'));
+          continue;
+        }
+        full.push(c.path);
+        if (c.oldPath && c.status === 'renamed') { full.push(c.oldPath); all.push(c.oldPath); }
+      }
+      if (full.length) await this.run(['add', '-A', '--', ...full], { env });
+      for (const patch of patches) await this.run(['apply', '--cached', '--unidiff-zero', '--whitespace=nowarn', '-'], { env, input: patch });
+      const r = await this.run(commitArgs, { env, input: o.message });
+      if (all.length) await this.run(['reset', '-q', 'HEAD', '--', ...all], { okCodes: [1] });
+      return r;
+    } finally {
+      for (const f of [tmp, tmp + '.lock']) await fs.promises.rm(f, { force: true });
+    }
+  }
+
   async commit(o: CommitOptions): Promise<ExecResult> {
+    const partialAllowed = this.detectOperation() === 'none';
+    const hasPartial = partialAllowed && o.changes.some(c => c.status === 'modified' && o.excludedHunks?.get(c.path)?.length);
     const untracked = o.changes.filter(c => c.status === 'untracked').map(c => c.path);
-    if (untracked.length) await this.run(['add', '--', ...untracked]);
+    if (untracked.length && !hasPartial) await this.run(['add', '--', ...untracked]);
     const paths = new Set<string>();
     for (const c of o.changes) {
       paths.add(c.path);
@@ -493,7 +567,7 @@ export class Repository {
     if (o.signOff) args.push('--signoff');
     if (o.noVerify) args.push('--no-verify');
     args.push('-F', '-');
-    const partialAllowed = this.detectOperation() === 'none';
+    if (hasPartial) return this.commitPartial(o, args);
     if (partialAllowed) {
       // Like IDEA: commit exactly the selected files regardless of what is staged.
       args.push('--only');
@@ -801,6 +875,22 @@ export class Repository {
     args.push('-');
     return this.run(args, { input: patch });
   }
+}
+
+/**
+ * Joins a subset of zero-context hunks into a patch body. The new-side line numbers are recomputed
+ * as if only these hunks existed: `git apply --unidiff-zero` positions pure insertions by them.
+ */
+function renumber(hunks: (Hunk & { text: string })[]): string {
+  let delta = 0;
+  let out = '';
+  for (const h of hunks) {
+    const newStart = h.oldLines === 0 ? h.oldStart + 1 + delta : h.newLines === 0 ? h.oldStart - 1 + delta : h.oldStart + delta;
+    const body = h.text.slice(h.text.indexOf('\n') + 1);
+    out += `@@ -${h.oldStart},${h.oldLines} +${newStart},${h.newLines} @@\n${body}`;
+    delta += h.newLines - h.oldLines;
+  }
+  return out;
 }
 
 export function parseBlame(stdout: string): BlameLine[] {

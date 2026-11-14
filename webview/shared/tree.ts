@@ -19,6 +19,8 @@ export interface TreeOptions<T> {
   onActivate?(node: TreeNode<T>): void;
   onContextMenu?(nodes: TreeNode<T>[], x: number, y: number): void;
   onCheckChange?(node?: TreeNode<T>, value?: boolean): void;
+  /** A checked leaf that is only partly included is drawn as mixed. */
+  isPartial?(node: TreeNode<T>): boolean;
   onKey?(e: KeyboardEvent, nodes: TreeNode<T>[]): boolean | void;
   /** Initially collapsed node ids are expanded unless this returns false. */
   defaultExpanded?(node: TreeNode<T>): boolean;
@@ -105,7 +107,8 @@ export class Tree<T> {
     const leaves = this.leaves(n).filter(l => l.checkable);
     if (!leaves.length) return undefined;
     const c = leaves.filter(l => this.checked.has(l.id)).length;
-    return c === 0 ? false : c === leaves.length ? true : 'mixed';
+    if (c === 0) return false;
+    return c === leaves.length && !(this.opts.isPartial && leaves.some(l => this.opts.isPartial!(l))) ? true : 'mixed';
   }
 
   setChecked(n: TreeNode<T>, value: boolean): void {

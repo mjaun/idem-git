@@ -21,6 +21,15 @@ export interface CommitViewState {
   groupBy: 'directory' | 'none';
   /** Show a node per repository when there are several. */
   groupByRepository: boolean;
+  /** Files of which only some changes are included in the commit. */
+  partial: PartialInfo[];
+}
+
+export interface PartialInfo {
+  repo: string;
+  path: string;
+  included: number;
+  total: number;
 }
 
 export interface FileRef {

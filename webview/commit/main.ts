@@ -19,7 +19,9 @@ type NodeData =
 interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; }
 
 const api = vscode();
-let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory', groupByRepository: true };
+let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
+/** Partially included files by tree node id. */
+let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
 const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
 const known = new Set<string>();
@@ -40,7 +42,7 @@ const authorRow = h('div.row.commit-author.hidden');
 const commitBtn = h('button.button.primary', { title: 'Commit (Ctrl+Enter)' }, 'Commit') as HTMLButtonElement;
 const commitPushBtn = h('button.button', { title: 'Commit and Push… (Ctrl+Alt+K)' }, 'Commit and Push…') as HTMLButtonElement;
 
-const tree = new Tree<NodeData>({
+const tree: Tree<NodeData> = new Tree<NodeData>({
   checkboxes: true,
   render: renderNode,
   onSelectionChange: nodes => {
@@ -55,8 +57,16 @@ const tree = new Tree<NodeData>({
   onContextMenu: (nodes, x, y) => showMenu(contextMenu(nodes), x, y),
   onCheckChange: (node, value) => {
     if (node && value) restrictToChangelist(listOfNode(node));
+    // (un)checking a file by hand makes it whole again
+    const touched = [...(node ? [node] : []), ...tree.selectedNodes()].flatMap(n => tree.leaves(n)).filter(l => partial.has(l.id));
+    if (touched.length) {
+      for (const l of touched) partial.delete(l.id);
+      post({ type: 'clearPartial', files: touched.map(l => ref(l.data as any)) });
+      tree.refresh();
+    }
     updateButtons();
   },
+  isPartial: node => tree.checked.has(node.id) && partial.has(node.id),
   onKey: (e, nodes) => {
     const fileNodes = nodes.flatMap(n => tree.leaves(n)).filter(n => n.data.kind === 'file');
     const refs = fileNodes.map(n => ref(n.data as any));
@@ -216,7 +226,18 @@ function updateButtons(): void {
   commitBtn.textContent = amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
   status.textContent = files.length ? `${plural(files.length, 'file')} selected` : '';
+  reportInclusion(files);
   status.classList.remove('st-conflict');
+}
+
+let reported = '';
+/** Tells the host which files are checked (for the checkboxes in the editor gutter). */
+function reportInclusion(files: { repo: RepoState; change: Change }[]): void {
+  const refs = files.map(ref);
+  const sig = JSON.stringify(refs);
+  if (sig === reported) return;
+  reported = sig;
+  post({ type: 'inclusion', files: refs });
 }
 
 function validate(): boolean {
@@ -283,6 +304,8 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       el.classList.add(`st-${c.status}`, 'st');
       el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
       el.append(changeIcon(c), h('span.name', name));
+      const part = tree.checked.has(node.id) ? partial.get(node.id) : undefined;
+      if (part) el.append(h('span.count', { title: 'Only some changes of this file are included in the commit' }, `${part.included} of ${part.total} changes`));
       const shownDir = d.display !== undefined ? d.display.slice(0, Math.max(0, d.display.lastIndexOf('/'))) : dir;
       if (state.groupBy === 'none' && shownDir) el.append(h('span.desc', shownDir));
       break;
@@ -475,8 +498,19 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
 window.addEventListener('message', e => {
   const m = e.data;
   switch (m.type) {
+    case 'check': {
+      for (const f of m.files as FileRef[]) {
+        const id = `f:${f.repo}\n${f.path}`;
+        if (m.value) tree.checked.add(id); else tree.checked.delete(id);
+        if (m.value) restrictToChangelist(tree.node(id) ? listOfNode(tree.node(id)!) : undefined);
+      }
+      tree.refresh();
+      updateButtons();
+      break;
+    }
     case 'state':
       state = m.state;
+      partial = new Map((m.state.partial ?? []).map((p: { repo: string; path: string; included: number; total: number }) => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));
       history = m.history ?? [];
       render();
       break;

@@ -167,3 +167,38 @@ test('long edges are cut with arrows', () => {
   assert.equal(g.row(20).width, 1);
   assert.ok(g.row(39).edges.some(e => e.terminal && e.dir === 'up' && e.targetRow === 1));
 });
+
+test('partial commit: only the selected hunks', async () => {
+  const repo = await makeRepo();
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
+  fs.writeFileSync(repo.abs('big.txt'), lines.join('\n') + '\n');
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 'big');
+  await repo.refresh();
+  const edited = lines.slice();
+  edited[1] = 'line 2 changed';            // hunk 1: modification
+  edited.splice(10, 2);                    // hunk 2: deletion of lines 11-12
+  edited.splice(20, 0, 'inserted a', 'inserted b'); // hunk 3: insertion
+  fs.writeFileSync(repo.abs('big.txt'), edited.join('\n') + '\n');
+  fs.writeFileSync(repo.abs('a.txt'), 'two\n');
+  fs.writeFileSync(repo.abs('fresh.txt'), 'new\n');
+  await repo.refresh();
+  const hunks = await repo.hunks('big.txt');
+  assert.deepEqual(hunks.map(h => [h.oldStart, h.oldLines, h.newStart, h.newLines]), [[2, 1, 2, 1], [11, 2, 10, 0], [22, 0, 21, 2]]);
+  // leave out the deletion; commit the other two hunks, a new file, and nothing of a.txt
+  const changes = repo.changes.filter(c => c.path !== 'a.txt');
+  await repo.commit({ message: 'partial', changes, excludedHunks: new Map([['big.txt', [hunks[1].key]]]) });
+  await repo.refresh();
+  const committed = sh(repo.root, 'show', 'HEAD:big.txt').split('\n');
+  assert.equal(committed[1], 'line 2 changed');
+  assert.ok(committed.includes('line 11') && committed.includes('line 12'));
+  assert.ok(committed.includes('inserted a') && committed.includes('inserted b'));
+  assert.equal(sh(repo.root, 'show', 'HEAD:fresh.txt'), 'new\n');
+  // working tree untouched; the remaining change is exactly the deletion, nothing is left staged
+  assert.equal(fs.readFileSync(repo.abs('big.txt'), 'utf8'), edited.join('\n') + '\n');
+  assert.deepEqual(repo.changes.map(c => [c.path, c.status]).sort(), [['a.txt', 'modified'], ['big.txt', 'modified']]);
+  assert.equal(sh(repo.root, 'diff', '--cached', '--name-only'), '');
+  const rest = await repo.hunks('big.txt');
+  assert.deepEqual(rest.map(h => h.key), [hunks[1].key]);
+  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
+});

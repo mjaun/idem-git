@@ -6,6 +6,7 @@ import { Change } from '../git/types';
 import { CommitViewState, FileRef, RepoState } from '../protocol';
 import { debounce, plural } from '../util';
 import { setupWebview } from '../iconTheme';
+import { PartialCommit } from '../partial';
 import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
 import { Shelf } from '../actions/stash';
@@ -19,7 +20,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private pendingMessage: { message: string; amend?: boolean } | undefined;
   private readonly post = debounce(() => this.sendState(), 50);
 
-  constructor(private readonly ctx: Ctx, private readonly shelf: Shelf) {
+  constructor(private readonly ctx: Ctx, private readonly shelf: Shelf, private readonly partial: PartialCommit) {
+    partial.onDidChange(() => this.post());
+    partial.setFilesChecked = (files, value) => void this.view?.webview.postMessage({ type: 'check', files, value });
     ctx.repos.onDidChange(() => this.post());
     ctx.changelists.onDidChange(() => this.post());
   }
@@ -59,7 +62,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     cl.persist();
     const total = repos.reduce((n, r) => n + r.changes.filter(c => c.status !== 'untracked').length, 0);
     if (this.view) this.view.badge = total ? { value: total, tooltip: `${plural(total, 'changed file')}` } : undefined;
-    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true) };
+    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary() };
   }
 
   private sendState(): void {
@@ -121,6 +124,12 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         await vscode.workspace.getConfiguration('ideaGit').update('commit.groupByRepository', !!m.value, vscode.ConfigurationTarget.Global);
         this.sendState();
         break;
+      case 'inclusion':
+        this.partial.setChecked(m.files ?? []);
+        break;
+      case 'clearPartial':
+        this.partial.clear(m.files ?? []);
+        break;
       case 'commit':
         await this.commit(m);
         break;
@@ -152,7 +161,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Committing…' }, async () => {
         for (const [repo, changes] of byRepo) {
           for (const c of changes) if (c.status !== 'untracked') affectedLists.add(ctx.changelists.listOf(repo.root, c.path));
-          await repo.commit({ message: m.message, changes, amend: m.amend, signOff: m.signOff, noVerify: m.noVerify, author: m.author || undefined });
+          const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
+          await repo.commit({ message: m.message, changes, amend: m.amend, signOff: m.signOff, noVerify: m.noVerify, author: m.author || undefined, excludedHunks });
           committed += changes.length;
           done.push(repo);
           await repo.refresh();

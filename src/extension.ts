@@ -10,6 +10,7 @@ import { LogViewProvider } from './views/logView';
 import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
+import { PartialCommit } from './partial';
 import { setupAskpass } from './askpass';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
@@ -34,7 +35,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const changelists = new ChangelistManager(context.workspaceState);
   const ctx = { context, repos, changelists, output } as Ctx;
   const shelf = new Shelf(ctx);
-  const commitView = new CommitViewProvider(ctx, shelf);
+  const partial = new PartialCommit(repos);
+  context.subscriptions.push(partial);
+  const commitView = new CommitViewProvider(ctx, shelf, partial);
   const logView = new LogViewProvider(ctx);
   ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
   ctx.revealInLog = (repo, hash) => logView.reveal(repo, hash);
@@ -147,6 +150,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
   reg('ideaGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
   reg('ideaGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
+  reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle(a, b));
   reg('ideaGit.commitFile', withFile(() => commitView.focus()));
 
   await repos.scan();

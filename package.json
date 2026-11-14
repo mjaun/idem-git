@@ -308,6 +308,12 @@
         "command": "ideaGit.shelf.delete",
         "title": "Delete",
         "category": "Git"
+      },
+      {
+        "command": "ideaGit.toggleHunk",
+        "title": "Include/Exclude Changes in Commit",
+        "category": "Git",
+        "icon": "$(checklist)"
       }
     ],
     "viewsContainers": {
@@ -434,6 +440,11 @@
           "submenu": "ideaGit.menu",
           "group": "z_git",
           "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.toggleHunk",
+          "group": "z_git@0",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
         }
       ],
       "explorer/context": [
@@ -582,6 +593,11 @@
           "command": "ideaGit.annotate.showInLog",
           "group": "ideaGit@6",
           "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.toggleHunk",
+          "group": "ideaGit",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
         }
       ],
       "view/title": [
@@ -691,6 +707,13 @@
           "command": "ideaGit.shelf.delete",
           "when": "view == ideaGit.shelf && viewItem == shelf",
           "group": "2@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "ideaGit.toggleHunk",
+          "group": "navigation",
+          "when": "ideaGit.editorHasChanges"
         }
       ]
     },

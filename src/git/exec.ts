@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 
 export interface ExecOptions {
-  input?: string;
+  input?: string | Buffer;
   env?: NodeJS.ProcessEnv;
   /** Exit codes that do not throw (0 always OK). */
   okCodes?: number[];
