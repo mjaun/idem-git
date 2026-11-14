@@ -20,7 +20,8 @@ function render(id: string | undefined): HTMLElement | undefined {
   const def = id !== undefined ? theme?.defs[id] : undefined;
   if (!def) return undefined;
   const el = h('span.file-icon');
-  if (def.img) el.style.backgroundImage = `url("${def.img}")`;
+  if (def.img && theme!.mask) { el.classList.add('mask'); el.style.setProperty('--icon', `url("${def.img}")`); }
+  else if (def.img) el.style.backgroundImage = `url("${def.img}")`;
   else {
     el.textContent = def.char ?? '';
     if (def.font) el.style.fontFamily = `'${def.font}'`;

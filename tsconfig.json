@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "resolveJsonModule": true,
     "module": "commonjs", "target": "ES2022", "lib": ["ES2022"], "moduleResolution": "node",
     "strict": true, "noUnusedLocals": false, "skipLibCheck": true, "esModuleInterop": true,
     "rootDir": ".", "outDir": "out", "types": ["node", "vscode"]

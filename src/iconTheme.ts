@@ -1,8 +1,12 @@
 // Makes the active file icon theme (the one the Explorer uses) available to the webviews.
 // VS Code has no API for this, so the theme contributed by the owning extension is read directly.
+// Only extensions of this extension host are visible: in a remote window (dev container, SSH, WSL)
+// a theme that is installed only on the local side cannot be reached and codicons are used instead;
+// a theme that is also installed in the remote is found on disk.
 import * as vscode from 'vscode';
 import { IconAssociations, IconDef, IconThemeData } from './protocol';
 import { webviewHtml } from './util';
+import builtinLanguages from './builtinLanguages.json';
 
 interface ThemeFont { id: string; src: { path: string; format: string }[]; weight?: string; style?: string; size?: string; }
 interface ThemeDoc extends RawAssociations {
@@ -10,6 +14,7 @@ interface ThemeDoc extends RawAssociations {
   iconDefinitions?: Record<string, { iconPath?: string; fontCharacter?: string; fontColor?: string; fontSize?: string; fontId?: string }>;
   light?: RawAssociations;
   highContrast?: RawAssociations;
+  usesCurrentColor?: boolean;
 }
 interface RawAssociations {
   file?: string; folder?: string; folderExpanded?: string;
@@ -18,9 +23,11 @@ interface RawAssociations {
   languageIds?: Record<string, string>;
 }
 
-interface Loaded { dir: vscode.Uri; doc: ThemeDoc; }
+/** `root` is the theme's extension folder, `dir` the folder of the theme file (icon paths are relative to it). */
+interface Loaded { root: vscode.Uri; dir: vscode.Uri; doc: ThemeDoc; }
 
 let loaded: Loaded | undefined;
+let extensionUri: vscode.Uri;
 let languages: { byExt: Record<string, string>; byName: Record<string, string> } | undefined;
 const attached = new Set<() => void>();
 
@@ -32,19 +39,47 @@ function parseJsonc(text: string): any {
   return JSON.parse(stripped);
 }
 
+async function read(root: vscode.Uri, themePath: string): Promise<Loaded> {
+  const file = vscode.Uri.joinPath(root, themePath);
+  const doc = parseJsonc(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
+  return { root, dir: vscode.Uri.joinPath(file, '..'), doc };
+}
+
+type ThemeContribution = { id: string; path: string };
+
+/**
+ * Extensions installed next to this one. An icon theme extension that is installed here but runs on
+ * the local side of a remote window (extensionKind "ui") is not in `vscode.extensions.all`, yet its
+ * files are on this machine.
+ */
+async function installedOnDisk(): Promise<{ root: vscode.Uri; themes: ThemeContribution[] }[]> {
+  const out: { root: vscode.Uri; themes: ThemeContribution[] }[] = [];
+  const dir = vscode.Uri.joinPath(extensionUri, '..');
+  try {
+    for (const [name, type] of await vscode.workspace.fs.readDirectory(dir)) {
+      if (!(type & vscode.FileType.Directory)) continue;
+      const root = vscode.Uri.joinPath(dir, name);
+      try {
+        const pkg = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'package.json'))));
+        const themes = pkg?.contributes?.iconThemes;
+        if (Array.isArray(themes) && themes.length) out.push({ root, themes });
+      } catch { /* not an extension */ }
+    }
+  } catch { /* directory not readable */ }
+  return out;
+}
+
 async function load(): Promise<Loaded | undefined> {
   const id = vscode.workspace.getConfiguration('workbench').get<string | null>('iconTheme');
   if (!id) return undefined;
-  for (const ext of vscode.extensions.all) {
-    const themes: { id: string; path: string }[] = ext.packageJSON?.contributes?.iconThemes ?? [];
-    const theme = themes.find(t => t.id === id);
-    if (!theme) continue;
-    try {
-      const file = vscode.Uri.joinPath(ext.extensionUri, theme.path);
-      const doc = parseJsonc(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
-      return { dir: vscode.Uri.joinPath(file, '..'), doc };
-    } catch {
-      return undefined;
+  const sources = vscode.extensions.all.map(e => ({ root: e.extensionUri, themes: (e.packageJSON?.contributes?.iconThemes ?? []) as ThemeContribution[] }));
+  for (const list of [sources, undefined]) {
+    for (const src of list ?? await installedOnDisk()) {
+      const theme = src.themes.find(t => t.id === id);
+      if (!theme) continue;
+      try {
+        return await read(src.root, theme.path);
+      } catch { /* try the next source */ }
     }
   }
   return undefined;
@@ -61,6 +96,9 @@ function languageMap(): NonNullable<typeof languages> {
       for (const n of lang.filenames ?? []) byName[String(n).toLowerCase()] ??= lang.id;
     }
   }
+  // Built-in languages are missing from a remote extension host; fill the gaps.
+  for (const [k, v] of Object.entries(builtinLanguages.byExt)) byExt[k] ??= v;
+  for (const [k, v] of Object.entries(builtinLanguages.byName)) byName[k] ??= v;
   return (languages = { byExt, byName });
 }
 
@@ -100,14 +138,15 @@ function dataFor(webview: vscode.Webview): IconThemeData | undefined {
   }
   const langs = languageMap();
   return {
-    css, defs, ...associations(doc),
+    css, defs, mask: doc.usesCurrentColor === true, ...associations(doc),
     light: doc.light && associations(doc.light),
     highContrast: doc.highContrast && associations(doc.highContrast),
     langByExt: langs.byExt, langByName: langs.byName,
   };
 }
 
-export async function initIconTheme(): Promise<vscode.Disposable[]> {
+export async function initIconTheme(extUri: vscode.Uri): Promise<vscode.Disposable[]> {
+  extensionUri = extUri;
   loaded = await load();
   const reload = async () => {
     languages = undefined;
@@ -131,7 +170,7 @@ export function setupWebview(webview: vscode.Webview, extensionUri: vscode.Uri, 
     if (key === current) return;
     current = key;
     const roots = [vscode.Uri.joinPath(extensionUri, 'media')];
-    if (loaded) roots.push(loaded.dir);
+    if (loaded) roots.push(loaded.root);
     webview.options = { ...extraOptions, enableScripts: true, localResourceRoots: roots };
     webview.html = webviewHtml(webview, extensionUri, script, title, dataFor(webview));
   };

@@ -96,6 +96,9 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
   `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
   The log shows one repository at a time (*Repository* filter in the log toolbar).
 - Diffs and three-way merges use VS Code's own editors.
+- File icons come from the active file icon theme when the extension can read it. In a remote window (dev container,
+  SSH, WSL) VS Code's built-in themes exist only on the local side, so generic icons are shown unless an icon
+  theme is installed in the remote as well.
 
 ## Development
 

@@ -28,7 +28,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     env,
   });
 
-  context.subscriptions.push(...await initIconTheme());
+  context.subscriptions.push(...await initIconTheme(context.extensionUri));
 
   const repos = new RepoManager();
   const changelists = new ChangelistManager(context.workspaceState);

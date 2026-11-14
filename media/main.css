@@ -95,6 +95,9 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 /* Icons of the active file icon theme (font glyph or image), sized like the Explorer's. */
 .file-icon { flex: none; display: inline-block; width: 16px; height: 22px; line-height: 22px; text-align: center; vertical-align: middle;
   background: center / 16px no-repeat; -webkit-font-smoothing: antialiased; }
+/* Monochrome themes: the image is a mask painted in the row's text colour, not the file-status colour. */
+.file-icon.mask { background: var(--vscode-foreground); -webkit-mask: var(--icon) center / 16px no-repeat; mask: var(--icon) center / 16px no-repeat; }
+.vlist:focus .tree-row.selected .file-icon.mask, table.grid tr.selected .file-icon.mask { background: currentColor; }
 .st-modified { color: var(--st-modified); } .st-added { color: var(--st-added); } .st-deleted { color: var(--st-deleted); }
 .st-untracked { color: var(--st-untracked); } .st-conflict { color: var(--st-conflict); } .st-renamed, .st-copied { color: var(--st-renamed); }
 .st-deleted .name { text-decoration: line-through; }

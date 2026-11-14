@@ -59,6 +59,8 @@ export interface IconAssociations {
 /** The active file icon theme, prepared for a webview. Keys of the name/extension maps are lower case. */
 export interface IconThemeData extends IconAssociations {
   css: string;
+  /** Image icons are monochrome masks painted in the text colour (theme flag usesCurrentColor). */
+  mask?: boolean;
   defs: Record<string, IconDef>;
   light?: IconAssociations;
   highContrast?: IconAssociations;
