@@ -67,7 +67,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (typeof arg === 'string') { const r = repos.byRoot(arg); if (r) return r; }
     if (arg instanceof vscode.Uri) { const r = repos.forUri(arg); if (r) return r; }
     const r = await repos.pick();
-    if (!r) void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    // no message when the user dismissed the repository picker
+    if (!r && !repos.repositories.length) void vscode.window.showInformationMessage('No Git repository found in the workspace.');
     return r;
   };
   const withRepo = (fn: (repo: Repository) => unknown) => async (arg?: unknown) => {

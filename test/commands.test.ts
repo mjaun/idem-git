@@ -1,0 +1,1042 @@
+// Command-palette commands: remote operations, merge/rebase, branches and tags, reset, remotes,
+// paused operations, annotations, file comparison, the status bar and repository detection.
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { A, buttons, conflicting, items, localCommit, pause, remoteCommit } from './commands.util';
+
+const parents = (h: Harness, rev = 'HEAD') => h.git('log', '-1', '--format=%P', rev).split(' ').filter(Boolean);
+const upstream = (h: Harness, branch: string) => h.git('rev-parse', '--abbrev-ref', `${branch}@{upstream}`);
+const keep = (o: any) => o.value;      // accepts an input box with its proposed value
+const backup: Fixture = { setup: ({ git, root }) => { const dir = path.join(root, '..', 'backup.git'); git('init', '-q', '--bare', dir); git('remote', 'add', 'backup', dir); } };
+/** The current branch is `old`, which is two commits behind main and has no tracked branch. */
+const behind: Fixture = { setup: ({ git }) => { git('checkout', '-q', '-b', 'old', 'v1'); } };
+
+// ------------------------------------------------------------------ views
+
+test('Show Git Log focuses the Log view', () => withHarness(async h => {
+  await h.run('ideaGit.showLog');
+  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+}));
+
+test('Show Git Console shows the output channel with the executed commands', () => withHarness(async h => {
+  await h.run('ideaGit.fetch', h.root);
+  await h.run('ideaGit.showConsole');
+  assert.equal(stub.control.executed('output.show').length, 1);
+  assert.ok(stub.state.output.some(l => /git .*fetch/.test(l)), stub.state.output.slice(-5).join('\n'));
+}));
+
+test('Refresh VCS Changes picks up changes made outside the editor', () => withHarness(async h => {
+  h.write('b.txt', 'edited\n');
+  h.git('checkout', '-q', '-b', 'elsewhere');
+  await h.run('ideaGit.refresh');
+  assert.deepEqual(h.changes(), ['modified b.txt']);
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) elsewhere');
+}));
+
+// ------------------------------------------------------------------ fetch / update / pull
+
+test('Fetch updates the remote branches and prunes deleted ones', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  h.git({ cwd: h.origin }, 'branch', '-q', '-D', 'feature');
+  await h.run('ideaGit.fetch', h.root);
+  assert.equal(h.rev('origin/main'), incoming);
+  assert.equal(h.git('branch', '-r', '--list', 'origin/feature'), '');
+  assert.notEqual(h.rev(), incoming);
+  assert.deepEqual(stub.state.statusMessages, ['Fetch successful']);
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) main ↙1');
+}));
+
+test('Fetch without remotes', () => withHarness(async h => {
+  await h.run('ideaGit.fetch', h.root);
+  assert.deepEqual(ui.messages(), ['Fetch failed: no remotes are configured']);
+}, { noRemote: true }));
+
+test('Fetch reports a failure with a link to the console', () => withHarness(async h => {
+  h.git('remote', 'set-url', 'origin', path.join(h.base, 'missing.git'));
+  ui.answer('Show Console');
+  await h.run('ideaGit.fetch', h.root);
+  assert.match(ui.messages()[0], /^Fetch failed: /);
+  assert.equal(stub.control.executed('output.show').length, 1);
+}));
+
+test('Fetch on startup (setting)', () => withHarness(async h => {
+  await settle();
+  assert.equal(h.rev('origin/main'), h.git({ cwd: path.join(h.base, 'clone') }, 'rev-parse', 'HEAD'));
+}, {
+  setup: ({ git, root }) => {
+    const clone = path.join(root, '..', 'clone');
+    git('clone', '-q', path.join(root, '..', 'origin.git'), clone);
+    git('-C', clone, 'commit', '-q', '--allow-empty', '-m', 'remote change');
+    git('-C', clone, 'push', '-q', 'origin', 'main');
+    stub.control.setConfig('ideaGit.fetchOnStartup', true);
+  },
+}));
+
+test('Update Project… asks for the method; Merge merges the incoming commits', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  const local = await localCommit(h);
+  ui.answer('Merge incoming changes into the current branch');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(items('Update Project'), ['Merge incoming changes into the current branch', 'Rebase the current branch on top of incoming changes']);
+  assert.deepEqual(parents(h), [local, incoming]);
+  assert.equal(ui.messages()[0], 'Update method: merge.');
+  assert.deepEqual(buttons('Update method: merge.'), ["Don't Show Again"]);
+  assert.deepEqual(buttons(/^1 file updated in/), ['View Commits']);
+}));
+
+test('Update Project… reports the number of updated files and incoming commits', () => withHarness(async h => {
+  remoteCommit(h); remoteCommit(h, 'main', 'remote2.txt', 'two\n', 'second remote change');
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(ui.messages(), ['2 files updated in 2 commits']);
+}));
+
+test('Update Project… by merge does not count its own merge commit as incoming', () => withHarness(async h => {
+    remoteCommit(h);
+    await localCommit(h);
+    stub.control.setConfig('ideaGit.updateMethod', 'merge');
+    await h.run('ideaGit.updateProject', h.root);
+    assert.deepEqual(ui.messages(), ['1 file updated in 1 commit']);
+  }));
+
+test('Update Project… → Rebase puts the local commits on top of the incoming ones', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  await localCommit(h);
+  ui.answer('Rebase the current branch on top of incoming changes');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(h.subjects('HEAD', 2), ['local change', 'remote change']);
+  assert.deepEqual(parents(h), [incoming]);
+}));
+
+test("Update Project… → Don't Show Again remembers the method", () => withHarness(async h => {
+  remoteCommit(h);
+  ui.answer('Rebase the current branch on top of incoming changes', "Don't Show Again");
+  await h.run('ideaGit.updateProject', h.root);
+  assert.equal(stub.workspace.getConfiguration('ideaGit').get('updateMethod'), 'rebase');
+  const incoming = remoteCommit(h, 'main', 'remote2.txt');
+  await localCommit(h);
+  await h.run('ideaGit.updateProject', h.root);          // no question this time
+  assert.equal(ui.log.filter(l => l.kind === 'quickPick').length, 1);
+  assert.deepEqual(parents(h), [incoming]);
+}));
+
+test('Update Project… with the update method setting does not ask', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  const local = await localCommit(h);
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(parents(h), [local, incoming]);
+  assert.deepEqual(ui.log.map(l => l.kind), ['message']);
+}));
+
+test('Update Project… → View Commits opens the incoming commits in the Log', () => withHarness(async h => {
+  const before = h.rev();
+  const incoming = remoteCommit(h);
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  ui.answer('View Commits');
+  await h.run('ideaGit.updateProject', h.root);
+  const t = h.log.last('openTab').tab;
+  assert.deepEqual([t.title, t.kind, t.filter], ['Update Info', 'compare', { range: `${before}..${incoming}` }]);
+}));
+
+test('Update Project… when nothing is incoming', () => withHarness(async h => {
+  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(ui.messages(), ['All files are up to date']);
+}));
+
+test('Update Project… on a branch without tracked branch asks for one and sets it', () => withHarness(async h => {
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  ui.answer('origin/main');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(items('Update'), ['origin/feature', 'origin/main']);
+  assert.equal(upstream(h, 'old'), 'origin/main');
+  assert.equal(h.rev(), h.rev('origin/main'));
+}, behind));
+
+test('Update Project… with conflicts stops and opens the Conflicts dialog', () => withHarness(async h => {
+  remoteCommit(h, 'main', 'b.txt', 'theirs\n');
+  await localCommit(h, 'b.txt', 'mine\n');
+  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(ui.messages(), ['Rebase stopped due to conflicts']);
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.match(stub.state.statusBarItems[0].text, /^\$\(warning\) Rebasing [0-9a-f]{8}/);
+}));
+
+test('Update Project… is refused in detached HEAD, without remotes and during an unfinished operation', () => withHarness(async h => {
+  h.git('checkout', '-q', '--detach');
+  await h.refresh();
+  await h.run('ideaGit.updateProject', h.root);
+  h.git('checkout', '-q', 'main');
+  await pause(h, 'merge');
+  await h.run('ideaGit.updateProject', h.root);
+  h.git('merge', '--abort'); h.git('remote', 'remove', 'origin');
+  await h.refresh();
+  await h.run('ideaGit.updateProject', h.root);
+  assert.deepEqual(ui.messages(), ['Cannot update: detached HEAD', 'Cannot update: you have unfinished merge. These conflicts must be resolved before update.', 'Cannot update: no remotes are configured']);
+}, conflicting));
+
+test('Pull… merges the chosen remote branch', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  const local = await localCommit(h);
+  ui.answer('main', []);
+  await h.run('ideaGit.pull', h.root);
+  assert.equal(ui.log[0].title, 'Pull to main: git pull origin');
+  assert.deepEqual(ui.log[0].items, ['main', 'feature']);
+  assert.deepEqual(items('Add Pull Options'), ['--rebase', '--ff-only', '--no-ff', '--squash', '--no-commit', '--no-verify']);
+  assert.deepEqual(parents(h), [local, incoming]);
+}));
+
+test('Pull… of another branch merges it into the current one', () => withHarness(async h => {
+  ui.answer('feature', []);
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(parents(h), [h.rev('origin/main'), h.rev('origin/feature')]);
+}));
+
+test('Pull… with --rebase', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  await localCommit(h);
+  ui.answer('main', ['--rebase']);
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(parents(h), [incoming]);
+  assert.equal(h.subjects('HEAD', 1)[0], 'local change');
+}));
+
+test('Pull… with --no-ff creates a merge commit even when a fast-forward is possible', () => withHarness(async h => {
+  const before = h.rev();
+  const incoming = remoteCommit(h);
+  ui.answer('main', ['--no-ff']);
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(parents(h), [before, incoming]);
+}));
+
+test('Pull… with --ff-only fails when the branches have diverged', () => withHarness(async h => {
+  remoteCommit(h);
+  const local = await localCommit(h);
+  ui.answer('main', ['--ff-only']);
+  await h.run('ideaGit.pull', h.root);
+  assert.equal(h.rev(), local);
+  assert.match(ui.messages()[0], /^Update failed: /);
+}));
+
+test('Pull… with --squash and --no-commit leaves the result uncommitted', () => withHarness(async h => {
+  const before = h.rev();
+  remoteCommit(h);
+  ui.answer('main', ['--squash', '--no-commit']);
+  await h.run('ideaGit.pull', h.root);
+  assert.equal(h.rev(), before);
+  assert.equal(h.status(), 'A  remote.txt');
+}));
+
+test('Pull… refuses incompatible options', () => withHarness(async h => {
+  const before = h.rev();
+  remoteCommit(h);
+  ui.answer('main', ['--rebase', '--squash']);
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(ui.messages(), ['Options --rebase and --squash are incompatible']);
+  assert.equal(h.rev(), before);
+}));
+
+test('Pull… with several remotes asks for the remote first', () => withHarness(async h => {
+  h.git('push', '-q', 'backup', 'feature:main');
+  await h.run('ideaGit.fetch', h.root);
+  ui.answer('backup', 'main', []);
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(items('Pull to main'), ['backup', 'origin']);
+  assert.deepEqual(parents(h), [h.rev('origin/main'), h.rev('feature')]);
+}, backup));
+
+test('Pull… without remotes', () => withHarness(async h => {
+  await h.run('ideaGit.pull', h.root);
+  assert.deepEqual(ui.messages(), ['No remotes']);
+}, { noRemote: true }));
+
+// ------------------------------------------------------------------ merge / rebase
+
+test('Merge… fast-forwards when possible and offers to delete the merged branch', () => withHarness(async h => {
+  ui.answer('main', []);
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(ui.log[0].title, 'Merge into old');
+  assert.deepEqual(ui.log[0].items, ['feature', 'main', 'origin/feature', 'origin/main', 'v1']);
+  assert.deepEqual(items('Add Merge Options'), ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories']);
+  assert.equal(h.rev('old'), h.rev('main'));
+  assert.deepEqual(buttons('Merged main to old'), ['Delete main']);
+}, behind));
+
+test('Merge… creates a merge commit when the branches have diverged', () => withHarness(async h => {
+  ui.answer('feature', []);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(parents(h), [h.rev('origin/main'), h.rev('feature')]);
+  assert.equal(h.subjects('HEAD', 1)[0], "Merge branch 'feature'");
+  assert.ok(h.exists('f.txt'));
+}));
+
+test('Merge… with --no-ff', () => withHarness(async h => {
+  ui.answer('main', ['--no-ff']);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(parents(h), [h.rev('v1'), h.rev('main')]);
+}, behind));
+
+test('Merge… with --ff-only fails when the branches have diverged', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--ff-only']);
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(h.rev(), before);
+  assert.match(ui.messages()[0], /^Merge of feature failed: /);
+}));
+
+test('Merge… with --squash stages the changes without committing', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--squash']);
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(h.rev(), before);
+  assert.equal(h.status(), 'A  f.txt');
+  assert.equal(h.exists('.git/MERGE_HEAD'), false);
+}));
+
+test('Merge… with -m asks for the commit message', () => withHarness(async h => {
+  ui.answer('feature', ['-m'], 'Bring in the feature');
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(ui.last('input')!.value, "Merge branch 'feature' into main");
+  assert.equal(h.subjects('HEAD', 1)[0], 'Bring in the feature');
+  assert.equal(parents(h).length, 2);
+}));
+
+test('Merge… with --no-commit leaves the merge to be committed', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--no-commit']);
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(h.rev(), before);
+  assert.equal(h.git('rev-parse', 'MERGE_HEAD'), h.rev('feature'));
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) Merging main');
+}));
+
+test('Merge… refuses incompatible options', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--no-ff', '--ff-only']);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(ui.messages(), ['Options --no-ff and --ff-only are incompatible']);
+  assert.equal(h.rev(), before);
+}));
+
+test('Merge… of a branch that is already merged', () => withHarness(async h => {
+  ui.answer('v1', []);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(ui.messages(), ['Already up to date']);
+}));
+
+test('Merge… with conflicts opens the Conflicts dialog', () => withHarness(async h => {
+  ui.answer('feature', []);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(ui.messages(), ['Merge stopped due to conflicts']);
+  const page = h.panel('ideaGit.conflicts');
+  await page.send({ type: 'ready' });
+  assert.deepEqual(page.last('state').files, [{ path: 'a.txt', yours: 'Modified', theirs: 'Modified' }]);
+  assert.match(h.status(), /^UU a\.txt$/m);
+}, conflicting));
+
+test('Rebase… puts the commits of the current branch on top of the chosen one', () => withHarness(async h => {
+  ui.answer('feature', []);
+  await h.run('ideaGit.rebase', h.root);
+  assert.equal(ui.log[0].title, 'Rebase');
+  assert.deepEqual(ui.log[0].items, ['feature', 'origin/feature', 'origin/main', 'v1']);
+  assert.deepEqual(items('Add Rebase Options'), ['--interactive', '--rebase-merges', '--keep-empty', '--update-refs', '--autosquash', '--no-autosquash']);
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+}));
+
+test('Rebase… with --update-refs moves the branches that point into the rebased commits', () => withHarness(async h => {
+  h.git('branch', 'mid');
+  await localCommit(h);
+  ui.answer('feature', ['--update-refs']);
+  await h.run('ideaGit.rebase', h.root);
+  assert.equal(h.rev('mid'), h.rev('HEAD~1'));
+  assert.deepEqual(h.subjects('HEAD', 3), ['local change', 'change a', 'feature work']);
+}));
+
+test('Rebase… refuses incompatible options', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--interactive', '--rebase-merges']);
+  await h.run('ideaGit.rebase', h.root);
+  assert.deepEqual(ui.messages(), ['Options --rebase-merges and --interactive are incompatible']);
+  assert.equal(h.rev(), before);
+}));
+
+test('Rebase… with conflicts opens the Conflicts dialog', () => withHarness(async h => {
+  ui.answer('feature', []);
+  await h.run('ideaGit.rebase', h.root);
+  assert.deepEqual(ui.messages(), ['Rebase stopped due to conflicts']);
+  assert.ok(h.exists('.git/rebase-merge'));
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+}, conflicting));
+
+test('Rebase… is refused while rebasing and in detached HEAD', () => withHarness(async h => {
+  await pause(h, 'rebase');
+  await h.run('ideaGit.rebase', h.root);
+  h.git('rebase', '--abort'); h.git('checkout', '-q', '--detach');
+  await h.refresh();
+  ui.answer('feature', []);
+  await h.run('ideaGit.rebase', h.root);
+  assert.deepEqual(ui.messages(), ['Interactive rebase is already in progress for this Git root', 'Rebase is not possible in the detached HEAD state']);
+}, conflicting));
+
+// ------------------------------------------------------------------ branches, tags, checkout, reset
+
+test('New Branch… creates and checks out the branch', () => withHarness(async h => {
+  ui.answer('my new topic');
+  await h.run('ideaGit.newBranch', h.root);
+  assert.equal(ui.log[0].title, 'Create New Branch');
+  assert.equal(h.branch(), 'my-new-topic');        // spaces become dashes
+  assert.equal(h.rev(), h.rev('main'));
+  assert.deepEqual(stub.state.statusMessages, ['Branch my-new-topic was created and checked out']);
+}));
+
+test('New Branch… with "Checkout branch" switched off only creates the branch', () => withHarness(async h => {
+  ui.answer({ value: 'topic', buttons: [0] });
+  await h.run('ideaGit.newBranch', h.root);
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.rev('topic'), h.rev('main'));
+  assert.deepEqual(stub.state.statusMessages, ['Branch topic was created']);
+}));
+
+test('New Branch… follows the "checkout new branch" setting', () => withHarness(async h => {
+  stub.control.setConfig('ideaGit.newBranch.checkout', false);
+  let prompt = '';
+  ui.answer((input: any) => { prompt = input.prompt; input.value = 'topic'; input.valueEmitter.fire('topic'); input.accept.fire(); });
+  await h.run('ideaGit.newBranch', h.root);
+  assert.equal(prompt, 'Press Enter to create the branch');
+  assert.equal(h.branch(), 'main');
+  assert.ok(h.rev('topic'));
+}));
+
+test('New Branch… with the name of an existing branch warns and overwrites it', () => withHarness(async h => {
+  let warning: any;
+  ui.answer((input: any) => { input.value = 'feature'; input.valueEmitter.fire('feature'); warning = input.validationMessage; input.accept.fire(); });
+  await h.run('ideaGit.newBranch', h.root);
+  assert.equal(warning.message, 'Branch name feature already exists. Press Enter to overwrite the existing branch.');
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.rev('feature'), h.rev('main'));
+}));
+
+test('New Branch… cannot overwrite the current branch without checking it out', () => withHarness(async h => {
+  ui.answer({ value: 'main', buttons: [0] });
+  await h.run('ideaGit.newBranch', h.root);
+  assert.deepEqual(ui.messages(), ['Cannot overwrite the current branch main']);
+}));
+
+test('New Branch… rejects an invalid name', () => withHarness(async h => {
+  const seen: unknown[] = [];
+  ui.answer((input: any) => {
+    for (const v of ['bad..name', 'HEAD', 'ends.lock', '-dash']) { input.value = v; input.valueEmitter.fire(v); input.accept.fire(); seen.push(input.validationMessage); }
+    input.hide();
+  });
+  await h.run('ideaGit.newBranch', h.root);
+  assert.deepEqual(seen, ['Branch name bad..name is not valid', 'HEAD is a reserved keyword', 'Branch name ends.lock is not valid', 'Branch name -dash is not valid']);
+  assert.deepEqual(h.git('branch', '--format=%(refname:short)').split('\n'), ['feature', 'main']);
+}));
+
+test('New Tag… tags the current commit', () => withHarness(async h => {
+  ui.answer('v2');
+  await h.run('ideaGit.newTag', h.root);
+  assert.equal(ui.log[0].title, `Create New Tag On ${h.rev()}`);
+  assert.equal(h.rev('v2'), h.rev('HEAD'));
+  assert.deepEqual(stub.state.statusMessages, ['Created tag v2']);
+}));
+
+test('New Tag… rejects existing and invalid names', () => withHarness(async h => {
+  for (const name of ['v1', 'with space', 'bad..name']) { ui.answer(name); await h.run('ideaGit.newTag', h.root); }
+  assert.deepEqual(ui.log.map(l => l.detail), ['invalid: Tag v1 already exists', 'invalid: Tag name must not contain spaces', 'invalid: Tag name bad..name is not valid']);
+  assert.equal(h.git('tag', '--list'), 'v1');
+}));
+
+test('Checkout Tag or Revision… with a tag detaches HEAD', () => withHarness(async h => {
+  ui.answer('v1');
+  await h.run('ideaGit.checkoutRevision', h.root);
+  assert.equal(h.branch(), 'HEAD');
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.deepEqual(stub.state.statusMessages, ['Checked out v1']);
+  assert.equal(stub.state.statusBarItems[0].text, `$(warning) ${h.rev().slice(0, 8)}`);
+}));
+
+test('Checkout Tag or Revision… with a commit hash or an expression', () => withHarness(async h => {
+  const initial = h.rev('HEAD~2');
+  ui.answer(initial);
+  await h.run('ideaGit.checkoutRevision', h.root);
+  assert.equal(h.rev(), initial);
+  assert.equal(h.branch(), 'HEAD');
+  ui.answer('main~1');
+  await h.run('ideaGit.checkoutRevision', h.root);
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.deepEqual(stub.state.statusMessages, [`Checked out ${initial.slice(0, 8)}`, 'Checked out main~1']);
+}));
+
+test('Checkout Tag or Revision… with a branch name checks out the branch', () => withHarness(async h => {
+  ui.answer('feature');
+  await h.run('ideaGit.checkoutRevision', h.root);
+  assert.equal(h.branch(), 'feature');
+}));
+
+test('Checkout Tag or Revision… rejects an unknown reference', () => withHarness(async h => {
+  ui.answer('nope');
+  await h.run('ideaGit.checkoutRevision', h.root);
+  assert.equal(ui.log[0].detail, "invalid: Reference 'nope' not found");
+  assert.equal(h.branch(), 'main');
+}));
+
+test('Reset HEAD… → Hard moves the branch and discards local changes', () => withHarness(async h => {
+  h.write('b.txt', 'local edit\n');
+  ui.answer('HEAD~1', 'Hard');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(ui.log[0].value, 'HEAD');
+  assert.equal(ui.log[1].title, 'Git Reset: main → HEAD~1');
+  assert.deepEqual(ui.log[1].items, ['Soft', 'Mixed', 'Hard', 'Keep']);
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.equal(h.status(), '');
+  assert.deepEqual(stub.state.statusMessages, ['Reset successful: main → HEAD~1']);
+}));
+
+test('Reset HEAD… → Soft keeps the differences staged', () => withHarness(async h => {
+  ui.answer('HEAD~1', 'Soft');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.equal(h.status(), 'M  a.txt');
+}));
+
+test('Reset HEAD… → Mixed (the default mode) keeps the differences unstaged', () => withHarness(async h => {
+  ui.answer('v1', {});
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.equal(h.status(), ' M a.txt');
+}));
+
+test('Reset HEAD… → Keep resets the files but keeps local changes', () => withHarness(async h => {
+  h.write('b.txt', 'local edit\n');
+  ui.answer('HEAD~1', 'Keep');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.equal(h.status(), ' M b.txt');
+  assert.equal(h.read('a.txt'), 'a1\n' + A);
+}));
+
+test('Reset HEAD… proposes the mode used last', () => withHarness(async h => {
+  ui.answer('HEAD', 'Hard');
+  await h.run('ideaGit.resetHead', h.root);
+  h.write('b.txt', 'local edit\n');
+  ui.answer('HEAD', {});
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.status(), '');
+}));
+
+test('Reset HEAD… rejects an unknown commit and can be cancelled', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('nope');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(ui.log[0].detail, 'invalid: There is no such commit');
+  ui.answer('HEAD~1', undefined);
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), before);
+}));
+
+// ------------------------------------------------------------------ remotes
+
+test('Manage Remotes… → Add Remote…', () => withHarness(async h => {
+  ui.answer('Add Remote…', 'upstream', 'https://example.com/upstream.git');
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.deepEqual(items('Git Remotes'), ['origin', 'Add Remote…']);
+  assert.equal(h.git('remote', 'get-url', 'upstream'), 'https://example.com/upstream.git');
+  assert.deepEqual(stub.state.statusMessages, ['Added remote upstream']);
+}));
+
+test('Manage Remotes… → Add Remote… proposes "origin" for the first remote and validates the name', () => withHarness(async h => {
+  ui.answer('Add Remote…', 'bad name');
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.deepEqual([ui.last('input')!.value, ui.last('input')!.detail], ['origin', 'invalid: Invalid remote name']);
+  assert.equal(h.git('remote'), '');
+}, { noRemote: true }));
+
+test('Manage Remotes… → selecting a remote edits its URL', () => withHarness(async h => {
+  ui.answer('origin', keep, 'https://example.com/moved.git');
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.deepEqual(ui.log.slice(1).map(l => l.value), ['origin', h.origin]);
+  assert.equal(h.git('remote', 'get-url', 'origin'), 'https://example.com/moved.git');
+}));
+
+test('Manage Remotes… → Edit button renames the remote', () => withHarness(async h => {
+  ui.answer({ itemButton: ['origin', 0] }, 'renamed', keep);
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.equal(h.git('remote'), 'renamed');
+  assert.equal(h.git('remote', 'get-url', 'renamed'), h.origin);
+  assert.equal(upstream(h, 'main'), 'renamed/main');
+}));
+
+test('Manage Remotes… → Remove button removes the remote after confirmation', () => withHarness(async h => {
+  ui.answer({ itemButton: ['origin', 1] });
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.equal(ui.last('message')!.detail, 'Remove remote origin?');
+  assert.equal(h.git('remote'), 'origin');
+  ui.answer({ itemButton: ['origin', 1] }, 'Remove');
+  await h.run('ideaGit.manageRemotes', h.root);
+  assert.equal(h.git('remote'), '');
+}));
+
+// ------------------------------------------------------------------ paused operations
+
+test('Commit Merge (Continue) concludes a merge whose conflicts are resolved', () => withHarness(async h => {
+  await pause(h, 'merge');
+  h.write('a.txt', 'a1 merged\n' + A); h.git('add', 'a.txt');
+  await h.refresh();
+  await h.run('ideaGit.continueOperation', h.root);
+  assert.deepEqual(parents(h), [h.rev('origin/main'), h.rev('feature')]);
+  assert.deepEqual(ui.messages(), ['Merge successful']);
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) main ↗3');
+}, conflicting));
+
+test('Continue with unresolved conflicts opens the Conflicts dialog instead', () => withHarness(async h => {
+  await pause(h, 'merge');
+  await h.run('ideaGit.continueOperation', h.root);
+  assert.deepEqual(buttons('Cannot proceed due to merge conflicts'), ['Resolve…']);
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.ok(h.exists('.git/MERGE_HEAD'));
+}, conflicting));
+
+test('Continue Rebase', () => withHarness(async h => {
+  await pause(h, 'rebase');
+  h.write('a.txt', 'a1 rebased\n' + A); h.git('add', 'a.txt');
+  await h.refresh();
+  await h.run('ideaGit.continueOperation', h.root);
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(h.subjects('HEAD', 2), ['change a', 'feature a']);
+  assert.deepEqual(ui.messages(), ['Rebase successful']);
+}, conflicting));
+
+test('Continue Cherry-Pick', () => withHarness(async h => {
+  await pause(h, 'cherry-pick');
+  h.write('a.txt', 'a1 picked\n' + A); h.git('add', 'a.txt');
+  await h.refresh();
+  await h.run('ideaGit.continueOperation', h.root);
+  assert.deepEqual(h.subjects('HEAD', 2), ['feature a', 'change a']);
+  assert.deepEqual(ui.messages(), ['Cherry-Pick successful']);
+}, conflicting));
+
+test('Continue Revert', () => withHarness(async h => {
+  await pause(h, 'revert');
+  h.write('a.txt', 'a1 reverted\n' + A); h.git('add', 'a.txt');
+  await h.refresh();
+  await h.run('ideaGit.continueOperation', h.root);
+  assert.deepEqual(h.subjects('HEAD', 2), ['Revert "change a"', 'change a again']);
+  assert.deepEqual(ui.messages(), ['Revert successful']);
+}, conflicting));
+
+for (const op of ['merge', 'rebase', 'cherry-pick', 'revert'] as const) {
+  const name = { merge: 'Merge', rebase: 'Rebase', 'cherry-pick': 'Cherry-Pick', revert: 'Revert' }[op];
+  test(`Abort ${name} asks for confirmation and restores the state before the ${op}`, () => withHarness(async h => {
+    await pause(h, op);
+    const head = h.rev('main');
+    await h.run('ideaGit.abortOperation', h.root);          // not confirmed
+    assert.deepEqual([ui.last('message')!.title, ui.last('message')!.detail], [`Abort ${name}`, `Abort ${op} in work?`]);
+    assert.match(h.status(), /^UU a\.txt$/m);
+    ui.answer('Abort');
+    await h.run('ideaGit.abortOperation', h.root);
+    assert.equal(h.status(), '');
+    assert.equal(h.branch(), 'main');
+    assert.equal(h.rev(), head);
+    assert.deepEqual(stub.state.statusMessages, [`${name} aborted`]);
+    assert.equal(stub.state.statusBarItems[0].text.replace(/ ↗\d+$/, ''), '$(git-branch) main');
+  }, conflicting));
+}
+
+test('Skip Commit (Rebase) drops the conflicting commit and finishes the rebase', () => withHarness(async h => {
+  await pause(h, 'rebase');
+  await h.run('ideaGit.skipCommit', h.root);
+  assert.equal(h.exists('.git/rebase-merge'), false);
+  assert.equal(h.rev('main'), h.rev('feature'));
+  assert.equal(h.status(), '');
+}, conflicting));
+
+test('Continue, Abort and Skip Commit do nothing when no operation is in progress', () => withHarness(async h => {
+  const before = h.rev();
+  for (const c of ['continueOperation', 'abortOperation', 'skipCommit']) await h.run(`ideaGit.${c}`, h.root);
+  assert.deepEqual(ui.log, []);
+  assert.equal(h.rev(), before);
+}));
+
+// ------------------------------------------------------------------ annotate
+
+/** The annotation gutter of an editor, one text per line. */
+function gutter(ed: stub.StubEditor): string[] {
+  const all = [...ed.decorations.values()].flat() as any[];
+  return all.map(d => String(d.renderOptions.before.contentText).replace(/ /g, ' ').trim());
+}
+const cursor = (line: number) => { const ed = stub.window.activeTextEditor!; ed.selection = new stub.Selection(new stub.Position(line, 0), new stub.Position(line, 0)); };
+const hover = (ed: stub.StubEditor, line: number, character = 0): string | undefined =>
+  (stub.state.hoverProviders.map(p => p.provideHover(ed.document, new stub.Position(line, character))).find(Boolean) as any)?.contents.value;
+const DATE = String.raw`\d[\d./\-‏年月日 ]*\d\.?`;
+
+test('Annotate with Git Blame shows date and author of every line; running it again closes the annotations', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  await h.run('ideaGit.annotate');
+  const lines = gutter(ed);
+  assert.equal(lines.length, 8);
+  for (const l of lines) assert.match(l, new RegExp(`^${DATE}  Tester$`));
+  const bg = ([...ed.decorations.values()][0] as any[]).map(d => d.renderOptions.before.backgroundColor);
+  assert.deepEqual([bg[0], bg[1]], ['rgba(64, 132, 214, 0.350)', 'rgba(64, 132, 214, 0.050)']);   // newest commit is the most intense
+  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.annotated').at(-1), ['ideaGit.annotated', true]);
+  await h.run('ideaGit.annotate');
+  assert.deepEqual(gutter(ed), []);
+}));
+
+test('Close Annotations removes the annotation gutter', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.closeAnnotations');
+  assert.deepEqual(gutter(ed), []);
+  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.annotated').at(-1), ['ideaGit.annotated', false]);
+  assert.equal(hover(ed, 0), undefined);
+}));
+
+test('Annotations follow the annotate settings (revision, names, colors)', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  await h.run('ideaGit.annotate');
+  stub.control.setConfig('ideaGit.annotate.showRevision', true);
+  stub.control.setConfig('ideaGit.annotate.showDate', false);
+  stub.control.setConfig('ideaGit.annotate.names', 'initials');
+  stub.control.setConfig('ideaGit.annotate.colors', 'hide');
+  await settle();
+  assert.deepEqual(gutter(ed).slice(0, 2), [`${h.rev().slice(0, 8)}  T`, `${h.rev('HEAD~2').slice(0, 8)}  T`]);
+  assert.equal(([...ed.decorations.values()][0] as any[])[0].renderOptions.before.backgroundColor, undefined);
+}));
+
+test('Annotate marks lines that are not committed yet', () => withHarness(async h => {
+  h.write('a.txt', 'a1 changed\na2\nnew line\n' + A.slice(3));
+  const ed = await h.open('a.txt');
+  await h.run('ideaGit.annotate');
+  assert.equal(gutter(ed)[2], '');
+  assert.notEqual(gutter(ed)[1], '');
+  assert.equal(hover(ed, 2), 'Not committed yet');
+  cursor(2);
+  await h.run('ideaGit.annotate.copyRevision');
+  assert.equal(stub.state.clipboard, '');
+}));
+
+test('Annotate of a file outside of any repository', () => withHarness(async h => {
+  fs.writeFileSync(path.join(h.base, 'loose.txt'), 'x\n');
+  await stub.window.showTextDocument(stub.Uri.file(path.join(h.base, 'loose.txt')));
+  await h.run('ideaGit.annotate');
+  assert.deepEqual(ui.messages(), ['Annotations are not available: the file is not under Git version control']);
+}));
+
+test('Annotation hover shows the commit and links to the annotate actions', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  assert.equal(hover(ed, 0), undefined);
+  await h.run('ideaGit.annotate');
+  const first = hover(ed, 0)!;
+  const arg = encodeURIComponent(JSON.stringify([{ repo: h.root, hash: h.rev(), path: 'a.txt', line: 0 }]));
+  assert.ok(first.startsWith(`commit [${h.rev()}](command:ideaGit.annotate.showInLog?${arg})\n\nAuthor: Tester <tester@example\\.com>\n\nDate: `), first);
+  assert.ok(first.includes('change a\n\n---\n\n'));
+  assert.deepEqual([...first.matchAll(/\[([^\]]+)\]\(command:ideaGit\.annotate\.(\w+)\?/g)].slice(1).map(m => [m[1], m[2]]),
+    [['Show Diff', 'showDiff'], ['Copy Revision Number', 'copyRevision'], ['Annotate Revision', 'annotateRevision'], ['Annotate Previous Revision', 'annotatePrevious']]);
+  assert.ok(!hover(ed, 1)!.includes('annotatePrevious'));      // the line comes from the first revision of the file
+  assert.equal(hover(ed, 0, 3), undefined);
+}));
+
+test('Annotate: Copy Revision Number (cursor line, gutter menu and hover link)', () => withHarness(async h => {
+  await h.open('a.txt', 0);
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.annotate.copyRevision');
+  assert.equal(stub.state.clipboard, h.rev());
+  assert.deepEqual(stub.state.statusMessages, [`Copied ${h.rev().slice(0, 8)}`]);
+  await h.run('ideaGit.annotate.copyRevision', { lineNumber: 2 });         // editor line number menu
+  assert.equal(stub.state.clipboard, h.rev('HEAD~2'));
+  stub.state.clipboard = '';
+  await h.run('ideaGit.annotate.copyRevision', { repo: h.root, hash: h.rev(), path: 'a.txt', line: 0 });   // hover link
+  assert.equal(stub.state.clipboard, h.rev());
+}));
+
+test('Annotate: Show Diff opens the changes the commit made to the file', () => withHarness(async h => {
+  await h.open('a.txt', 0);
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.annotate.showDiff');
+  cursor(1);
+  await h.run('ideaGit.annotate.showDiff');
+  const [changed, added] = h.diffs();
+  const short = (r: string) => h.rev(r).slice(0, 8);
+  assert.equal(changed.title, `a.txt (${short('HEAD~1')} ↔ ${short('HEAD')})`);
+  assert.deepEqual([JSON.parse(changed.left.query).rev, JSON.parse(changed.right.query).rev], [h.rev('HEAD~1'), h.rev()]);
+  assert.equal(added.title, `a.txt (added ↔ ${short('HEAD~2')})`);
+  assert.deepEqual([JSON.parse(added.left.query).rev, JSON.parse(added.right.query).rev], ['empty', h.rev('HEAD~2')]);
+}));
+
+test('Annotate: Annotate Revision opens the file at the commit of the line, annotated', () => withHarness(async h => {
+  await h.open('a.txt', 1);
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.annotate.annotateRevision');
+  const ed = stub.window.activeTextEditor!;
+  assert.deepEqual([ed.document.uri.scheme, JSON.parse(ed.document.uri.query)], ['idea-git', { repo: h.root, rev: h.rev('HEAD~2'), path: 'a.txt' }]);
+  assert.equal(ed.document.getText(), 'a1\n' + A);
+  assert.equal(gutter(ed).length, 8);
+  assert.ok(hover(ed, 0)!.startsWith(`commit [${h.rev('HEAD~2')}]`));
+}));
+
+test('Annotate: Annotate Previous Revision opens the file before the commit of the line', () => withHarness(async h => {
+  await h.open('a.txt', 0);
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.annotate.annotatePrevious');
+  const ed = stub.window.activeTextEditor!;
+  assert.equal(JSON.parse(ed.document.uri.query).rev, h.rev('HEAD~1'));
+  assert.equal(ed.document.getText(), 'a1\n' + A);
+  assert.equal(gutter(ed).length, 8);
+  // in that revision every line comes from the first revision of the file
+  await h.run('ideaGit.annotate.annotatePrevious');
+  assert.deepEqual(ui.messages(), ['This line was added in the first revision of the file']);
+}));
+
+test('Annotate: Show in Git Log selects the commit of the line in the Log', () => withHarness(async h => {
+  await h.open('a.txt', 1);
+  await h.run('ideaGit.annotate');
+  await h.run('ideaGit.annotate.showInLog');
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('HEAD~2') });
+  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+}));
+
+test('Annotate actions do nothing in an editor without annotations', () => withHarness(async h => {
+  await h.open('a.txt', 0);
+  for (const c of ['copyRevision', 'showDiff', 'annotateRevision', 'annotatePrevious', 'showInLog']) await h.run(`ideaGit.annotate.${c}`);
+  assert.deepEqual([stub.state.clipboard, h.diffs().length, h.log.last('reveal'), ui.log.length], ['', 0, undefined, 0]);
+}));
+
+// ------------------------------------------------------------------ compare
+
+test('Compare with Revision… diffs the file against the chosen revision', () => withHarness(async h => {
+  await h.open('a.txt');
+  ui.answer('initial');
+  await h.run('ideaGit.compareWithRevision');
+  assert.equal(ui.log[0].title, 'File Revisions: a.txt');
+  assert.deepEqual(ui.log[0].items, ['change a', 'initial']);
+  const [d] = h.diffs();
+  assert.equal(d.title, `a.txt (${h.rev('HEAD~2').slice(0, 8)} ↔ Local)`);
+  assert.deepEqual([JSON.parse(d.left.query).rev, d.right.fsPath], [h.rev('HEAD~2'), h.abs('a.txt')]);
+  assert.equal((await stub.workspace.openTextDocument(d.left)).getText(), 'a1\n' + A);
+}));
+
+test('Compare with Revision… from the Explorer (file argument)', () => withHarness(async h => {
+  ui.answer('add c');
+  await h.run('ideaGit.compareWithRevision', h.uri('src/c.ts'));
+  assert.deepEqual(ui.log[0].items, ['add c']);
+  assert.equal(h.diffs()[0].title, `c.ts (${h.rev('v1').slice(0, 8)} ↔ Local)`);
+}));
+
+test('Compare with Branch or Tag… diffs the file against the chosen branch', () => withHarness(async h => {
+  await h.open('a.txt');
+  ui.answer('feature');
+  await h.run('ideaGit.compareWithBranch');
+  assert.equal(ui.log[0].title, 'Select Branch to Compare');
+  assert.deepEqual(ui.log[0].items, ['feature', 'main', 'origin/feature', 'origin/main', 'v1']);
+  const [d] = h.diffs();
+  assert.equal(d.title, 'a.txt (feature ↔ Local)');
+  assert.deepEqual([JSON.parse(d.left.query), d.right.fsPath], [{ repo: h.root, rev: 'feature', path: 'a.txt' }, h.abs('a.txt')]);
+  ui.answer('v1');
+  await h.run('ideaGit.compareWithBranch', h.uri('src/c.ts'));
+  assert.equal(h.diffs()[1].title, 'c.ts (v1 ↔ Local)');
+}));
+
+test('Compare with Revision… / Branch… without a file under version control', () => withHarness(async h => {
+  await h.run('ideaGit.compareWithRevision');
+  fs.writeFileSync(path.join(h.base, 'loose.txt'), 'x\n');
+  await h.run('ideaGit.compareWithBranch', stub.Uri.file(path.join(h.base, 'loose.txt')));
+  assert.deepEqual(ui.messages(), ['The file is not under Git version control', 'The file is not under Git version control']);
+}));
+
+test('Show History opens a Log tab for the file', () => withHarness(async h => {
+  await h.open('src/c.ts');
+  await h.run('ideaGit.showHistory');
+  const t = h.log.last('openTab').tab;
+  assert.deepEqual([t.title, t.kind, t.filter], ['History: c.ts', 'history', { paths: ['src/c.ts'], follow: true }]);
+}));
+
+test('Show History for Selection… opens a Log tab for the selected lines', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  ed.selection = new stub.Selection(new stub.Position(1, 0), new stub.Position(3, 0));
+  await h.run('ideaGit.showHistoryForSelection');
+  const t = h.log.last('openTab').tab;
+  assert.deepEqual([t.title, t.kind, t.filter], ['History: a.txt (2–3)', 'history', { paths: ['a.txt'], lines: { start: 2, end: 3 } }]);
+}));
+
+test('Commit File… focuses the Commit view', () => withHarness(async h => {
+  await h.run('ideaGit.commitFile', h.uri('a.txt'));
+  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+  assert.ok(h.commit.last('focusMessage'));
+}));
+
+// ------------------------------------------------------------------ branch status bar item
+
+test('Branch status bar item shows the branch, opens the Branches popup and counts incoming and outgoing commits', () => withHarness(async h => {
+  const [item] = stub.state.statusBarItems;
+  assert.deepEqual([item.text, item.command, item.visible, item.tooltip.value], ['$(git-branch) main', 'ideaGit.branches', true, 'Git Branch: **main**']);
+  await localCommit(h);
+  assert.deepEqual([item.text, item.tooltip.value], ['$(git-branch) main ↗1', 'Git Branch: **main**\n\n1 outgoing commit']);
+  remoteCommit(h);
+  await h.run('ideaGit.fetch', h.root);
+  assert.deepEqual([item.text, item.tooltip.value], ['$(git-branch) main ↙1 ↗1', 'Git Branch: **main**\n\n1 incoming and 1 outgoing commits']);
+  ui.answer(undefined);
+  await h.run(item.command);
+  assert.equal(ui.last('quickPick')!.title, 'Git Branches');
+}));
+
+test('Branch status bar item shows a detached HEAD and a paused operation', () => withHarness(async h => {
+  const [item] = stub.state.statusBarItems;
+  h.git('checkout', '-q', '--detach', 'v1');
+  await h.refresh();
+  assert.deepEqual([item.text, item.tooltip.value, item.backgroundColor], [`$(warning) ${h.rev('v1').slice(0, 8)}`, "Git: Detached HEAD doesn't point to any branch", undefined]);
+  h.git('checkout', '-q', 'main');
+  await pause(h, 'cherry-pick');
+  assert.equal(item.text, '$(git-branch) Cherry-picking in main');
+  assert.equal(item.backgroundColor.id, 'statusBarItem.warningBackground');
+  h.git('cherry-pick', '--abort');
+  await pause(h, 'revert');
+  assert.equal(item.text, '$(git-branch) Reverting in main ↗1');
+}, conflicting));
+
+// ------------------------------------------------------------------ repositories
+
+/** Creates another repository (branch `dev`, one commit with file.txt). */
+function makeRepo(h: Harness, dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const g = (...a: string[]) => h.git({ cwd: dir }, ...a);
+  g('init', '-q', '-b', 'dev');
+  fs.writeFileSync(path.join(dir, 'file.txt'), 'one\n');
+  g('add', '.'); g('commit', '-q', '-m', 'first');
+  return dir;
+}
+/** Names of the repositories the extension knows (the Stash tree groups by repository when there are several). */
+async function repositories(h: Harness): Promise<string[]> {
+  const nodes = await h.tree('ideaGit.stash');
+  return nodes.some(n => n.kind === 'repo') ? nodes.map(n => n.repo.name) : ['(single)'];
+}
+const nested = (rel: string): Fixture => ({
+  setup: ({ git, root }) => {
+    const dir = path.join(root, rel);
+    fs.mkdirSync(dir, { recursive: true });
+    git('-C', dir, 'init', '-q', '-b', 'dev');
+    git('-C', dir, 'commit', '-q', '--allow-empty', '-m', 'first');
+    fs.writeFileSync(path.join(dir, 'file.txt'), 'one\n');
+  },
+});
+
+test('A nested repository within the scan depth is found at startup', () => withHarness(async h => {
+  assert.deepEqual(await repositories(h), ['work', 'inner']);
+  assert.equal(stub.state.statusBarItems[0].tooltip.value, 'Git Branch: **main**\n\nRoot: work');
+  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', true]);
+}, nested('libs/inner')));
+
+test('A repository below the scan depth is found when the depth setting is raised', () => withHarness(async h => {
+  assert.deepEqual(await repositories(h), ['(single)']);
+  stub.control.setConfig('ideaGit.repositoryScanMaxDepth', 3);
+  await settle();
+  assert.deepEqual(await repositories(h), ['work', 'deep']);
+}, nested('x/y/deep')));
+
+test('A repository below the scan depth is found when one of its files is opened', () => withHarness(async h => {
+  await h.open('x/y/deep/file.txt');
+  assert.deepEqual(await repositories(h), ['work', 'deep']);
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) dev');     // the repository of the active editor
+  await h.run('ideaGit.refresh');
+  assert.deepEqual(await repositories(h), ['work', 'deep']);              // and it stays
+}, nested('x/y/deep')));
+
+test('A repository outside the workspace is found when one of its files is opened', () => withHarness(async h => {
+  const other = makeRepo(h, path.join(h.base, 'elsewhere'));
+  await stub.window.showTextDocument(stub.Uri.file(path.join(other, 'file.txt')));
+  await settle();
+  assert.deepEqual(await repositories(h), ['work', 'elsewhere']);
+  ui.answer('topic');
+  await h.run('ideaGit.newBranch', stub.Uri.file(path.join(other, 'file.txt')));   // commands invoked on a file use its repository
+  assert.equal(h.git({ cwd: other }, 'rev-parse', '--abbrev-ref', 'HEAD'), 'topic');
+  assert.equal(h.branch(), 'main');
+}));
+
+test('Several workspace folders: commands ask for the repository', () => withHarness(async h => {
+  const other = makeRepo(h, path.join(h.base, 'second'));
+  stub.control.setFolders([h.root, other]);
+  await settle();
+  assert.deepEqual(await repositories(h), ['work', 'second']);
+  ui.answer('second', 'topic');
+  await h.run('ideaGit.newBranch');
+  assert.equal(ui.log[0].title, 'Select repository');
+  assert.deepEqual(ui.log[0].items, ['work', 'second']);
+  assert.equal(h.git({ cwd: other }, 'rev-parse', '--abbrev-ref', 'HEAD'), 'topic');
+  assert.equal(h.branch(), 'main');
+}));
+
+test('Repository picker lists the repository of the active editor first', () => withHarness(async h => {
+  const other = makeRepo(h, path.join(h.base, 'second'));
+  stub.control.setFolders([h.root, other]);
+  await settle();
+  await stub.window.showTextDocument(stub.Uri.file(path.join(other, 'file.txt')));
+  await settle();
+  ui.answer(undefined);
+  await h.run('ideaGit.fetch');
+  assert.deepEqual(ui.log[0].items, ['second', 'work']);
+}));
+
+test('A file opened while the workspace is being scanned does not register its repository twice', () => withHarness(async h => {
+    const other = makeRepo(h, path.join(h.base, 'second'));
+    stub.control.setFolders([h.root, other]);
+    await stub.window.showTextDocument(stub.Uri.file(path.join(other, 'file.txt')));
+    await settle();
+    assert.deepEqual(await repositories(h), ['work', 'second']);
+  }));
+
+test('Branches popup with several repositories asks for the repository and names it', () => withHarness(async h => {
+  ui.answer('inner', undefined);
+  await h.run('ideaGit.branches');
+  assert.deepEqual(ui.log.map(l => l.title), ['Select repository', 'Git Branches in inner']);
+  assert.deepEqual(ui.log[1].items.slice(5), ['dev']);
+}, nested('libs/inner')));
+
+test('Stash tree → Clear with several repositories asks for the repository', () => withHarness(async h => {
+  h.write('a.txt', 'stashed\n'); h.git('stash', 'push', '-q');
+  const inner = h.abs('libs/inner');
+  fs.writeFileSync(path.join(inner, 'file.txt'), 'two\n');
+  h.git({ cwd: inner }, 'add', '.'); h.git({ cwd: inner }, 'stash', 'push', '-q');
+  ui.answer('inner', 'Remove');
+  await h.run('ideaGit.stash.clear');
+  assert.equal(h.git({ cwd: inner }, 'stash', 'list'), '');
+  assert.notEqual(h.git('stash', 'list'), '');
+  const nodes = await h.tree('ideaGit.stash');
+  assert.deepEqual(await Promise.all(nodes.map(async n => (await h.tree('ideaGit.stash', n)).length)), [1, 0]);
+}, nested('libs/inner')));
+
+test('Resolve Conflicts… with several repositories opens the one that has conflicts', () => withHarness(async h => {
+  const inner = h.abs('libs/inner');
+  const g = (...a: string[]) => h.git({ cwd: inner }, ...a);
+  g('add', '.'); g('commit', '-qm', 'file');
+  g('checkout', '-q', '-b', 'side'); fs.writeFileSync(path.join(inner, 'file.txt'), 'side\n'); g('commit', '-qam', 'side');
+  g('checkout', '-q', 'dev'); fs.writeFileSync(path.join(inner, 'file.txt'), 'dev\n'); g('commit', '-qam', 'dev');
+  assert.throws(() => g('merge', 'side'));
+  await h.refresh();
+  await h.run('ideaGit.resolveConflicts');
+  const page = h.panel('ideaGit.conflicts');
+  await page.send({ type: 'ready' });
+  assert.deepEqual([page.last('state').description, page.last('state').files.map((f: any) => f.path)], ['Merging branch side into branch dev', ['file.txt']]);
+}, nested('libs/inner')));
+
+test('Cancelling the repository picker does nothing', () => withHarness(async h => {
+  ui.answer(undefined);
+  await h.run('ideaGit.fetch');
+  assert.deepEqual(ui.messages(), []);
+}, nested('libs/inner')));
+
+test('Without a repository commands say so and the branch status bar item is hidden', () => withHarness(async h => {
+  const empty = path.join(h.base, 'empty');
+  fs.mkdirSync(empty);
+  stub.control.setFolders([empty]);
+  await settle();
+  for (const c of ['fetch', 'branches', 'newBranch']) await h.run(`ideaGit.${c}`);
+  assert.deepEqual(ui.messages(), Array(3).fill('No Git repository found in the workspace.'));
+  assert.equal(stub.state.statusBarItems[0].visible, false);
+  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', false]);
+}));

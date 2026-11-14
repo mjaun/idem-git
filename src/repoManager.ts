@@ -30,7 +30,16 @@ export class RepoManager implements vscode.Disposable {
     );
   }
 
-  async scan(): Promise<void> {
+  private scanning: Promise<void> = Promise.resolve();
+
+  /** Looks for repositories. Scans run one after the other, so two of them never register the same repository. */
+  scan(): Promise<void> {
+    const next = this.scanning.then(() => this.doScan());
+    this.scanning = next.catch(() => undefined);
+    return next;
+  }
+
+  private async doScan(): Promise<void> {
     const found = new Map<string, Repository>();
     const candidates: string[] = [];
     const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', 2);

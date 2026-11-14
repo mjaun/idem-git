@@ -1,0 +1,217 @@
+// Activates the real extension against the stubbed VS Code API (test/stub/vscode.ts) and a temporary
+// Git repository, and lets a test act like the user: run commands, send the messages the webviews send
+// when something is clicked, and answer prompts.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import * as stub from './stub/vscode';
+import { activate } from '../src/extension';
+
+export { stub };
+export const ui = stub.ui;
+
+// Keep the user's and the machine's Git configuration out of the tests.
+Object.assign(process.env, {
+  GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true',
+  GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.com', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.com',
+});
+
+const leftovers: string[] = [];
+process.on('exit', () => { for (const d of leftovers) fs.rmSync(d, { recursive: true, force: true }); });
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+function childProcesses(): number {
+  return ((process as any)._getActiveHandles() as { constructor: { name: string } }[]).filter(h => h.constructor.name === 'ChildProcess').length;
+}
+
+/**
+ * Waits until the extension has finished what an action started: no git process has been running for
+ * a short while. Needed because webview message handlers and prompts run detached from the caller.
+ */
+export async function settle(quiet = 120): Promise<void> {
+  let calm = 0;
+  for (let waited = 0; waited < 30000; waited += 10) {
+    calm = childProcesses() === 0 ? calm + 10 : 0;
+    if (calm >= quiet) return;
+    await sleep(10);
+  }
+  throw new Error('The extension did not settle within 30 s');
+}
+
+/** A webview of the extension, driven from the test. */
+export class Page {
+  constructor(readonly webview: stub.StubWebview) {}
+  /** Sends what the page sends when the user acts in it, and waits for the extension to finish. */
+  async send(message: Record<string, unknown>): Promise<void> {
+    await this.webview.received.fireAsync(message);
+    await settle();
+  }
+  /** The last message of a type the extension posted to the page. */
+  last(type: string): any { return this.webview.last(type); }
+  posted(type: string): any[] { return this.webview.posted.filter(m => m?.type === type); }
+  clear(): void { this.webview.posted.length = 0; }
+}
+
+export interface Fixture {
+  /** Skip the remote (`origin` is a bare repository next to the working copy otherwise). */
+  noRemote?: boolean;
+  /** Called after the standard history exists and before the extension starts. */
+  setup?: (h: { root: string; git: (...args: string[]) => string; write: (rel: string, content: string) => void }) => void;
+}
+
+export class Harness {
+  readonly base: string;
+  readonly root: string;
+  readonly origin: string;
+  context: any;
+  commit!: Page;
+  log!: Page;
+
+  constructor() {
+    this.base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-it-')));
+    this.root = path.join(this.base, 'work');
+    this.origin = path.join(this.base, 'origin.git');
+  }
+
+  /** Runs git in the working copy (or another directory with `{ cwd }` as the first argument). */
+  git = (...args: (string | { cwd: string })[]): string => {
+    const cwd = typeof args[0] === 'object' ? (args.shift() as { cwd: string }).cwd : this.root;
+    return execFileSync('git', args as string[], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\n$/, '');
+  };
+  write = (rel: string, content: string): void => {
+    const file = path.join(this.root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  };
+  read = (rel: string): string => fs.readFileSync(path.join(this.root, rel), 'utf8');
+  exists = (rel: string): boolean => fs.existsSync(path.join(this.root, rel));
+  abs = (rel: string): string => path.join(this.root, rel);
+  uri = (rel: string): stub.Uri => stub.Uri.file(this.abs(rel));
+  /** Full hash of a revision. */
+  rev = (r = 'HEAD'): string => this.git('rev-parse', r);
+  /** Subjects of the commits reachable from a revision, newest first. */
+  subjects = (r = 'HEAD', n = 20): string[] => this.git('log', `-${n}`, '--format=%s', r).split('\n').filter(Boolean);
+  branch = (): string => this.git('rev-parse', '--abbrev-ref', 'HEAD');
+  status = (): string => this.git('status', '--porcelain');
+
+  /**
+   * The standard history: main with "initial" (a.txt, b.txt), "add c" (src/c.ts) and "change a";
+   * branch `feature` with "feature work" (f.txt) on top of "add c"; tag v1 on "add c";
+   * origin with main (tracked) and feature.
+   */
+  private fixture(f: Fixture): void {
+    fs.mkdirSync(this.root, { recursive: true });
+    const { git, write } = this;
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'Tester');
+    git('config', 'user.email', 'tester@example.com');
+    let t = 1700000000;
+    const commit = (msg: string) => {
+      t += 3600;
+      execFileSync('git', ['commit', '-q', '-m', msg], { cwd: this.root, env: { ...process.env, GIT_AUTHOR_DATE: `${t} +0000`, GIT_COMMITTER_DATE: `${t} +0000` } });
+    };
+    write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8\n');
+    write('b.txt', 'b1\n');
+    git('add', '.'); commit('initial');
+    write('src/c.ts', 'export const c = 1;\n');
+    git('add', '.'); commit('add c');
+    git('tag', 'v1');
+    git('checkout', '-q', '-b', 'feature');
+    write('f.txt', 'feature\n');
+    git('add', '.'); commit('feature work');
+    git('checkout', '-q', 'main');
+    write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n');
+    git('add', '.'); commit('change a');
+    if (!f.noRemote) {
+      execFileSync('git', ['init', '-q', '--bare', '-b', 'main', this.origin]);
+      git('remote', 'add', 'origin', this.origin);
+      git('push', '-q', '-u', 'origin', 'main');
+      git('push', '-q', 'origin', 'feature');
+    }
+    f.setup?.({ root: this.root, git: this.git as (...a: string[]) => string, write });
+  }
+
+  async start(f: Fixture = {}): Promise<this> {
+    stub.reset();
+    this.fixture(f);
+    stub.control.setFolders([this.root]);
+    this.context = stub.createContext(path.resolve(__dirname, '..'), path.join(this.base, 'storage'));
+    await activate(this.context);
+    this.commit = new Page(stub.control.resolveView('ideaGit.commit').webview);
+    this.log = new Page(stub.control.resolveView('ideaGit.log').webview);
+    await this.commit.send({ type: 'ready' });
+    await this.log.send({ type: 'ready' });
+    return this;
+  }
+
+  /** Runs a command of the extension like the command palette or a menu would. */
+  async run(command: string, ...args: unknown[]): Promise<unknown> {
+    assert.ok(stub.state.commands.has(command), `command ${command} is not registered`);
+    const result = await stub.commands.executeCommand(command, ...args);
+    await settle();
+    return result;
+  }
+
+  /** Re-reads the repository state after the test changed files behind the extension's back. */
+  async refresh(): Promise<void> {
+    await this.run('ideaGit.refresh');
+  }
+
+  /** The changes the Commit view shows, as "status path" lines. */
+  changes(): string[] {
+    const s = this.commit.last('state');
+    return (s?.state?.repos ?? s?.repos ?? []).flatMap((r: any) => r.changes.map((c: any) => `${c.status} ${c.path}`)).sort();
+  }
+
+  /** Opens a file in the (stub) editor, as clicking it in the Explorer would. */
+  async open(rel: string, line = 0): Promise<stub.StubEditor> {
+    const editor = await stub.window.showTextDocument(this.uri(rel), { selection: new stub.Range(line, 0, line, 0) });
+    await settle();
+    return editor;
+  }
+
+  /** The panel (Push, Rebase, Conflicts dialog) opened last, as a page. */
+  panel(viewType?: string): Page & { panel: stub.StubPanel } {
+    const p = [...stub.state.panels].reverse().find(x => !x.disposed && (!viewType || x.viewType === viewType));
+    assert.ok(p, `no open panel${viewType ? ' ' + viewType : ''}`);
+    return Object.assign(new Page(p.webview), { panel: p });
+  }
+
+  /** Nodes of a tree view (Stash, Shelf) of the extension. */
+  async tree(id: string, parent?: unknown): Promise<any[]> {
+    const provider = stub.state.treeProviders.get(id);
+    assert.ok(provider, `no tree ${id}`);
+    return (await provider.getChildren(parent)) ?? [];
+  }
+
+  /** Diff editors the extension opened: [title, left, right]. */
+  diffs(): { title: string; left: stub.Uri; right: stub.Uri }[] {
+    return stub.control.executed('vscode.diff').map(a => ({ left: a[0], right: a[1], title: a[2] }));
+  }
+
+  async dispose(): Promise<void> {
+    await settle(50);
+    for (const d of this.context?.subscriptions ?? []) { try { d.dispose(); } catch { /* ignore */ } }
+    for (const p of stub.state.panels) p.dispose();
+    // delayed refreshes may still run git in the folder: remove it when the process ends
+    leftovers.push(this.base);
+  }
+}
+
+/** Starts the extension on a fresh repository, runs the test body and cleans up. */
+export async function withHarness(fn: (h: Harness) => Promise<void>, f: Fixture = {}): Promise<void> {
+  const h = new Harness();
+  try {
+    await h.start(f);
+    await fn(h);
+    assert.deepEqual(ui.answers, [], 'answers that no prompt consumed');
+    const broken = ui.log.filter(l => l.severity === 'stub-error').map(l => l.title);
+    assert.deepEqual(broken, [], 'prompts that could not be answered');
+  } finally {
+    await h.dispose();
+  }
+}

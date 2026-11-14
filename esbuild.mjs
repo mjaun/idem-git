@@ -9,9 +9,11 @@ const common = { bundle: true, minify: production, sourcemap: !production, logLe
 
 const configs = test
   ? [{
-      ...common, platform: 'node', format: 'cjs', target: 'node20', outdir: 'dist-test',
-      entryPoints: readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => `test/${f}`),
-      external: ['vscode'],
+      // TEST_OUT / TEST_ONLY (a file name prefix) allow building a subset into another folder
+      ...common, platform: 'node', format: 'cjs', target: 'node20', outdir: process.env.TEST_OUT ?? 'dist-test',
+      entryPoints: readdirSync('test').filter(f => f.endsWith('.test.ts') && f.startsWith(process.env.TEST_ONLY ?? '')).map(f => `test/${f}`),
+      // the extension runs against a stand-in for the VS Code API
+      alias: { vscode: './test/stub/vscode.ts' },
     }]
   : [
       { ...common, platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'],

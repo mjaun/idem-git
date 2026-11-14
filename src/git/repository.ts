@@ -380,11 +380,14 @@ export class Repository {
       args.push(filter.regex ? '--extended-regexp' : '--fixed-strings');
     }
     let paths = filter.paths ?? [];
-    if (filter.lines && paths.length === 1) {
-      args.push('--no-patch', `-L${filter.lines.start},${filter.lines.end}:${paths[0]}`);
+    const lines = filter.lines && paths.length === 1;
+    if (lines) {
+      args.push('--no-patch', `-L${filter.lines!.start},${filter.lines!.end}:${paths[0]}`);
       paths = [];
     } else if (filter.follow && paths.length === 1) args.push('--follow');
     if (filter.range) args.push(filter.range);
+    // a line history starts from exactly one revision
+    else if (lines) args.push(filter.branches?.[0] ?? 'HEAD');
     else if (filter.branches?.length) args.push(...filter.branches);
     else args.push('HEAD', '--branches', '--remotes', '--tags');
     args.push('--');

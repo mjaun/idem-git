@@ -1,0 +1,566 @@
+// The branches pane of the Git Log view: the context menu and toolbar of local branches, remote branches and tags.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as path from 'node:path';
+import { withHarness, ui, stub, Harness, Fixture } from './harness';
+
+const local = (name: string) => `refs/heads/${name}`;
+const remote = (name: string) => `refs/remotes/${name}`;
+const tag = (name: string) => `refs/tags/${name}`;
+/** A menu item or toolbar button of the branches pane, for the selected ref. */
+const act = (h: Harness, id: string, ref?: string, extra: Record<string, unknown> = {}) => h.log.send({ type: 'action', id, repo: h.root, ref, ...extra });
+const refs = (h: Harness): any[] => h.log.last('repos').repos[0].refs;
+const refNames = (h: Harness, type?: string): string[] => refs(h).filter(r => !type || r.type === type).map(r => r.name).sort();
+const branches = (h: Harness) => h.git('branch', '--format=%(refname:short)').split('\n').sort();
+const onOrigin = (h: Harness, ...args: string[]) => h.git({ cwd: h.origin }, ...args);
+const originHas = (h: Harness, ref: string) => onOrigin(h, 'for-each-ref', '--format=%(refname)', ref) !== '';
+const changesShown = () => stub.control.executed('vscode.changes').map(a => ({ title: a[0] as string, files: (a[1] as stub.Uri[][]).map(r => path.basename(r[0].fsPath)).sort() }));
+const A1 = 'a1\na2\na3\na4\na5\na6\na7\na8\n';
+const A2 = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
+
+/** origin/feature is one commit ("feature 2", f2.txt) ahead of the local feature, which tracks it. */
+const featureBehind: Fixture = {
+  setup: ({ git, write }) => {
+    git('checkout', '-q', 'feature');
+    write('f2.txt', 'two\n'); git('add', '.'); git('commit', '-qm', 'feature 2');
+    git('push', '-q', '-u', 'origin', 'feature');
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-f', 'feature', 'feature~1');
+  },
+};
+/** origin/main is one commit ("remote 1", r1.txt) ahead of the local main. */
+const mainBehind: Fixture = {
+  setup: ({ git, write }) => {
+    write('r1.txt', 'r1\n'); git('add', '.'); git('commit', '-qm', 'remote 1');
+    git('push', '-q', 'origin', 'main');
+    git('reset', '-q', '--hard', 'HEAD~1');
+  },
+};
+
+// =================================================================== checkout
+
+test('Checkout (local branch) switches to the branch', () => withHarness(async h => {
+  await act(h, 'checkout', local('feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.exists('f.txt'), true);
+  assert.equal(stub.state.statusMessages.at(-1), 'Checked out feature');
+  assert.equal(h.log.last('repos').repos[0].head.branch, 'feature');
+}));
+
+test('Checkout (remote branch) creates a tracking local branch', () => withHarness(async h => {
+  await act(h, 'checkout', remote('origin/topic'));
+  assert.equal(h.branch(), 'topic');
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'topic@{upstream}'), 'origin/topic');
+  assert.equal(h.rev(), h.rev('origin/topic'));
+  assert.equal(stub.state.statusMessages.at(-1), 'Checked out new branch topic from origin/topic');
+}, { setup: ({ git }) => { git('push', '-q', 'origin', 'feature:topic'); } }));
+
+test('Checkout (remote branch) switches to the local branch of that name when it is at the same commit', () => withHarness(async h => {
+  await act(h, 'checkout', remote('origin/feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.deepEqual(ui.log, []);
+  assert.equal(stub.state.statusMessages.at(-1), 'Checked out feature');
+}));
+
+test('Checkout (remote branch) asks what to do when the local branch of that name differs', () => withHarness(async h => {
+  const before = h.rev('feature');
+  await act(h, 'checkout', remote('origin/feature')); // cancelled
+  const prompt = ui.last('message')!;
+  assert.equal(prompt.title, 'Checkout origin/feature');
+  assert.deepEqual(prompt.items, ['Checkout Local Branch', 'Reset Local Branch and Checkout']);
+  assert.equal(h.branch(), 'main');
+
+  ui.answer('Checkout Local Branch');
+  await act(h, 'checkout', remote('origin/feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.rev(), before);
+
+  h.git('checkout', '-q', 'main');
+  await h.refresh();
+  ui.answer('Reset Local Branch and Checkout');
+  await act(h, 'checkout', remote('origin/feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.rev(), h.rev('origin/feature'));
+  assert.notEqual(h.rev(), before);
+}, featureBehind));
+
+test('Checkout (tag) detaches HEAD at the tag', () => withHarness(async h => {
+  await act(h, 'checkout', tag('v1'));
+  assert.equal(h.branch(), 'HEAD');
+  assert.equal(h.rev(), h.rev('v1'));
+  assert.equal(stub.state.statusMessages.at(-1), 'Checked out v1');
+}));
+
+test('Checkout with conflicting local changes › Smart Checkout carries them over', () => withHarness(async h => {
+  h.write('a.txt', A2 + 'local\n');
+  await h.refresh();
+  ui.answer('Smart Checkout');
+  await act(h, 'checkout', local('feature'));
+  assert.equal(ui.last('message')!.title, 'Git Checkout Problem');
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.read('a.txt'), A1 + 'local\n');
+  assert.equal(h.git('stash', 'list'), '');
+}));
+
+test('Checkout with conflicting local changes › Force Checkout discards them; cancelling stays', () => withHarness(async h => {
+  h.write('a.txt', A2 + 'local\n');
+  await h.refresh();
+  await act(h, 'checkout', local('feature'));
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.read('a.txt'), A2 + 'local\n');
+  ui.answer('Force Checkout');
+  await act(h, 'checkout', local('feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.read('a.txt'), A1);
+  assert.equal(h.status(), '');
+}));
+
+test('Checkout and Rebase onto \'main\' checks the branch out and rebases it onto the previous branch', () => withHarness(async h => {
+  await act(h, 'checkoutAndRebase', local('feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
+  assert.equal(h.rev('HEAD~1'), h.rev('main'));
+  assert.deepEqual(ui.messages(), ['Rebase successful: checked out feature and rebased it on main']);
+}));
+
+test('Checkout and Rebase (remote branch) creates the local branch and rebases it', () => withHarness(async h => {
+  await act(h, 'checkoutAndRebase', remote('origin/topic'));
+  assert.equal(h.branch(), 'topic');
+  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
+}, { setup: ({ git }) => { git('push', '-q', 'origin', 'feature:topic'); } }));
+
+test('Checkout and Update checks the branch out and pulls its tracked branch', () => withHarness(async h => {
+  ui.answer('View Commits');
+  await act(h, 'checkoutAndUpdate', local('feature'));
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.rev(), h.rev('origin/feature'));
+  assert.equal(h.read('f2.txt'), 'two\n');
+  const done = ui.last('message')!;
+  assert.equal(done.title, '1 file updated in 1 commit');
+  assert.deepEqual(done.items, ['View Commits']);
+  // View Commits: a tab with what came in
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, 'Update Info');
+  assert.equal(tab.kind, 'compare');
+  assert.equal(tab.filter.range, `${h.rev('HEAD~1')}..${h.rev()}`);
+}, featureBehind));
+
+// =================================================================== new branch / tag, rename, delete
+
+test('New Branch from \'feature\'… creates a branch at the selected branch', () => withHarness(async h => {
+  ui.answer('topic');
+  await act(h, 'newBranch', local('feature'));
+  assert.equal(ui.last('input')!.title, 'Create Branch from feature');
+  assert.equal(h.branch(), 'topic');
+  assert.equal(h.rev(), h.rev('feature'));
+}));
+
+test('New Branch from a remote branch proposes its name without the remote', () => withHarness(async h => {
+  ui.answer({ value: 'feature-copy' });
+  await act(h, 'newBranch', remote('origin/feature'));
+  assert.equal(ui.last('input')!.value, 'feature');
+  assert.equal(h.branch(), 'feature-copy');
+  assert.equal(h.rev(), h.rev('origin/feature'));
+}));
+
+test('New Branch (toolbar, nothing selected) creates a branch at HEAD', () => withHarness(async h => {
+  ui.answer('from head');
+  await act(h, 'newBranch');
+  assert.equal(ui.last('input')!.title, 'Create New Branch');
+  assert.equal(h.branch(), 'from-head'); // spaces are replaced as in IDEA
+  assert.equal(h.rev(), h.rev('main'));
+}));
+
+test('New Tag on a branch tags its commit', () => withHarness(async h => {
+  ui.answer('feature-tag');
+  await act(h, 'newTag', local('feature'));
+  assert.equal(h.rev('feature-tag'), h.rev('feature'));
+  ui.answer('head-tag');
+  await act(h, 'newTag');
+  assert.equal(h.rev('head-tag'), h.rev('main'));
+}));
+
+test('Rename… renames the local branch', () => withHarness(async h => {
+  ui.answer('feature/renamed');
+  await act(h, 'rename', local('feature'));
+  const prompt = ui.last('input')!;
+  assert.equal(prompt.title, 'Rename Branch feature');
+  assert.equal(prompt.value, 'feature');
+  assert.deepEqual(branches(h), ['feature/renamed', 'main']);
+  assert.equal(stub.state.statusMessages.at(-1), 'Branch feature was renamed to feature/renamed');
+  assert.deepEqual(refNames(h, 'local'), ['feature/renamed', 'main']);
+  // the current branch can be renamed too
+  ui.answer('trunk');
+  await act(h, 'rename', local('main'));
+  assert.equal(h.branch(), 'trunk');
+}));
+
+test('Rename… to the same name, an existing name or cancelled changes nothing', () => withHarness(async h => {
+  ui.answer('feature');
+  await act(h, 'rename', local('feature'));
+  await act(h, 'rename', local('feature'));
+  // an existing name is refused: the input box stays open with the error
+  let error: unknown;
+  ui.answer((box: any) => { box.value = 'main'; box.valueEmitter.fire('main'); box.accept.fire(); error = box.validationMessage; box.hide(); });
+  await act(h, 'rename', local('feature'));
+  assert.equal(error, 'Branch name main already exists');
+  assert.deepEqual(branches(h), ['feature', 'main']);
+}));
+
+test('Delete (local branch, merged) deletes it; Restore brings it back', () => withHarness(async h => {
+  await act(h, 'delete', local('done'));
+  assert.deepEqual(branches(h), ['feature', 'main']);
+  const info = ui.last('message')!;
+  assert.equal(info.title, 'Deleted Branch: done');
+  assert.deepEqual(info.items, ['Restore']);
+  assert.deepEqual(refNames(h, 'local'), ['feature', 'main']);
+
+  h.git('branch', 'done', 'v1');
+  await h.refresh();
+  ui.answer('Restore');
+  await act(h, 'delete', local('done'));
+  assert.deepEqual(branches(h), ['done', 'feature', 'main']);
+  assert.equal(h.rev('done'), h.rev('v1'));
+  assert.equal(stub.state.statusMessages.at(-1), 'Restored branch done');
+}, { setup: ({ git }) => git('branch', 'done', 'v1') }));
+
+test('Delete (local branch with unmerged commits) deletes it and says so; View Commits shows what was discarded', () => withHarness(async h => {
+  h.git('push', '-q', 'origin', '--delete', 'feature'); // so that the commits are nowhere else
+  h.git('fetch', '-q', '--prune');
+  await h.refresh();
+  const tip = h.rev('feature');
+  ui.answer('View Commits');
+  await act(h, 'delete', local('feature'));
+  assert.deepEqual(branches(h), ['main']);
+  const info = ui.last('message')!;
+  assert.equal(info.title, 'Deleted Branch: feature. Unmerged commits were discarded');
+  assert.deepEqual(info.items, ['Restore', 'View Commits']);
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, 'Unmerged: feature');
+  assert.equal(tab.kind, 'compare');
+  assert.equal(tab.filter.range, `${h.rev()}..${tip}`);
+}));
+
+test('Delete (local branch with unmerged commits) › Restore recreates it with its tracked branch', () => withHarness(async h => {
+  const tip = h.rev('feature');
+  ui.answer('Restore');
+  await act(h, 'delete', local('feature'));
+  assert.equal(h.rev('feature'), tip);
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
+}, { setup: ({ git }) => { git('branch', '-q', '-u', 'origin/feature', 'feature'); git('branch', '-q', '-f', 'feature', 'feature~1'); git('commit', '-q', '--allow-empty', '-m', 'x'); git('branch', '-q', '-f', 'feature', 'HEAD'); git('reset', '-q', '--hard', 'HEAD~1'); } }));
+
+test('Delete (local branch) › Delete Tracked Branch also deletes the branch on the remote', () => withHarness(async h => {
+  ui.answer('Delete Tracked Branch');
+  await act(h, 'delete', local('feature'));
+  assert.deepEqual(ui.log.find(l => l.title.startsWith('Deleted Branch: feature'))!.items.slice(-1), ['Delete Tracked Branch']);
+  assert.deepEqual(branches(h), ['main']);
+  assert.equal(originHas(h, 'refs/heads/feature'), false);
+  assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature');
+  assert.deepEqual(refNames(h, 'remote'), ['origin/main']);
+}, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
+
+test('Delete does nothing for the current branch', () => withHarness(async h => {
+  await act(h, 'delete', local('main'));
+  assert.deepEqual(branches(h), ['feature', 'main']);
+  assert.deepEqual(ui.log, []);
+}));
+
+test('Delete (remote branch) deletes the branch on the remote after confirmation', () => withHarness(async h => {
+  await act(h, 'delete', remote('origin/feature')); // not confirmed
+  const confirm = ui.last('message')!;
+  assert.equal(confirm.title, 'Delete Remote Branch');
+  assert.equal(confirm.detail, 'Delete remote branch origin/feature?');
+  assert.deepEqual(confirm.items, ['Delete']);
+  assert.equal(originHas(h, 'refs/heads/feature'), true);
+
+  ui.answer('Delete');
+  await act(h, 'delete', remote('origin/feature'));
+  assert.equal(originHas(h, 'refs/heads/feature'), false);
+  assert.equal(originHas(h, 'refs/heads/main'), true);
+  assert.deepEqual(branches(h), ['feature', 'main']); // the local branch stays
+  assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature');
+  assert.deepEqual(refNames(h, 'remote'), ['origin/main']);
+}));
+
+test('Delete (remote branch) › Delete with Tracking Local Branch deletes both', () => withHarness(async h => {
+  ui.answer(/^Delete with Tracking Local Branch/);
+  await act(h, 'delete', remote('origin/feature'));
+  assert.deepEqual(ui.log[0].items, ['Delete', 'Delete with Tracking Local Branch feature']);
+  assert.equal(originHas(h, 'refs/heads/feature'), false);
+  assert.deepEqual(branches(h), ['main']);
+  assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature. Also deleted local branch: feature');
+}, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
+
+test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(async h => {
+  const at = h.rev('v1');
+  await act(h, 'delete', tag('v1'));
+  assert.equal(h.git('tag'), '');
+  const info = ui.last('message')!;
+  assert.equal(info.title, 'Deleted Tag: v1');
+  assert.deepEqual(info.items, ['Restore', 'Delete on Remote']);
+  assert.deepEqual(refNames(h, 'tag'), []);
+
+  h.git('tag', 'v1', at);
+  await h.refresh();
+  ui.answer('Restore');
+  await act(h, 'delete', tag('v1'));
+  assert.equal(h.rev('v1'), at);
+}));
+
+test('Delete (tag) › Delete on Remote removes the tag from the remote too', () => withHarness(async h => {
+  assert.equal(originHas(h, 'refs/tags/v1'), true);
+  ui.answer('Delete on Remote');
+  await act(h, 'delete', tag('v1'));
+  assert.equal(h.git('tag'), '');
+  assert.equal(originHas(h, 'refs/tags/v1'), false);
+}, { setup: ({ git }) => git('push', '-q', 'origin', 'v1') }));
+
+test('Push to origin (tag) pushes the tag', () => withHarness(async h => {
+  assert.equal(originHas(h, 'refs/tags/v1'), false);
+  await act(h, 'pushTag', tag('v1'), { remote: 'origin' });
+  assert.equal(onOrigin(h, 'rev-parse', 'refs/tags/v1'), h.rev('v1'));
+  assert.deepEqual(ui.messages(), ['Pushed tag v1 to origin']);
+}));
+
+// =================================================================== compare
+
+test('Compare with \'main\' opens a tab with the commits of the branch that the current one lacks', () => withHarness(async h => {
+  await act(h, 'compare', local('feature'));
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, 'feature ↔ main');
+  assert.equal(tab.kind, 'compare');
+  assert.deepEqual(tab.filter, { range: 'main..feature' });
+  await h.log.send({ type: 'load', tab: tab.id, repo: h.root, req: 1, filter: tab.filter, skip: 0, count: 50 });
+  assert.deepEqual(h.log.last('commits').commits.map((c: any) => c.subject), ['feature work']);
+  assert.equal(h.log.last('commits').tab, tab.id);
+  // what the tab asks for its changed files
+  await h.log.send({ type: 'rangeChanges', repo: h.root, key: tab.id, from: 'main', to: 'feature' });
+  assert.deepEqual(h.log.last('rangeChanges').changes, [{ path: 'a.txt', status: 'modified' }, { path: 'f.txt', status: 'added' }]);
+}));
+
+test('Compare Branches (two selected) opens a tab with the commits one has and the other lacks', () => withHarness(async h => {
+  await act(h, 'compareBranches', undefined, { a: 'origin/main', b: 'feature' });
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, 'feature ↔ origin/main');
+  assert.equal(tab.kind, 'compare');
+  assert.deepEqual(tab.filter, { range: 'origin/main..feature' });
+}));
+
+test('Show Files Diff (two selected) shows the files that differ between the branches', () => withHarness(async h => {
+  await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'feature' });
+  assert.deepEqual(changesShown(), [{ title: 'main ↔ feature', files: ['a.txt', 'f.txt'] }]);
+  await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'origin/main' });
+  assert.deepEqual(ui.messages(), ['There are no differences.']);
+}));
+
+test('Show Diff with Working Tree shows the files that differ from the branch or tag', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nlocal\n');
+  await act(h, 'diffWithWorkingTree', local('feature'));
+  await act(h, 'diffWithWorkingTree', tag('v1'));
+  assert.deepEqual(changesShown(), [
+    { title: 'feature ↔ Working Tree', files: ['a.txt', 'b.txt', 'f.txt'] },
+    { title: 'v1 ↔ Working Tree', files: ['a.txt', 'b.txt'] },
+  ]);
+  const resources = stub.control.executed('vscode.changes')[1][1] as stub.Uri[][];
+  const b = resources.find(r => r[0].fsPath === h.abs('b.txt'))!;
+  assert.equal(JSON.parse(b[1].query).rev, 'v1');
+  assert.equal(b[2].fsPath, h.abs('b.txt'));
+}));
+
+// =================================================================== rebase, merge
+
+test('Rebase \'main\' onto \'feature\' rebases the current branch onto the selected one', () => withHarness(async h => {
+  await act(h, 'rebaseOnto', local('feature'));
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+  assert.equal(h.rev('HEAD~1'), h.rev('feature'));
+  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+}));
+
+test('Rebase onto a branch that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
+  await act(h, 'rebaseOnto', local('feature'));
+  assert.ok(ui.messages().includes('Rebase stopped due to conflicts'));
+  assert.equal(h.log.last('repos').repos[0].head.operation, 'rebase');
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
+
+test('Merge \'feature\' into \'main\' merges the branch', () => withHarness(async h => {
+  await act(h, 'merge', local('feature'));
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('feature')]);
+  assert.equal(h.read('f.txt'), 'feature\n');
+  const done = ui.last('message')!;
+  assert.equal(done.title, 'Merged feature to main');
+  assert.deepEqual(done.items, ['Delete feature']);
+  assert.deepEqual(branches(h), ['feature', 'main']);
+}));
+
+test('Merge › Delete feature deletes the merged branch', () => withHarness(async h => {
+  ui.answer('Delete feature');
+  await act(h, 'merge', local('feature'));
+  assert.deepEqual(branches(h), ['main']);
+  assert.equal(ui.last('message')!.title, 'Deleted Branch: feature');
+}));
+
+test('Merge of a remote branch or tag offers no deletion; a merged one is "Already up to date"', () => withHarness(async h => {
+  await act(h, 'merge', remote('origin/feature'));
+  assert.equal(ui.last('message')!.title, 'Merged origin/feature to main');
+  assert.deepEqual(ui.last('message')!.items, []);
+  assert.equal(h.exists('f.txt'), true);
+  const head = h.rev();
+  await act(h, 'merge', tag('v1'));
+  assert.equal(ui.last('message')!.title, 'Already up to date');
+  assert.equal(h.rev(), head);
+}));
+
+test('Merge that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
+  await act(h, 'merge', local('feature'));
+  assert.ok(ui.messages().includes('Merge stopped due to conflicts'));
+  assert.match(h.status(), /^UU a\.txt$/m);
+  assert.equal(h.log.last('repos').repos[0].head.operation, 'merge');
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
+
+// =================================================================== update, pull, push, fetch
+
+test('Update (branch that is not checked out) fast-forwards it to its tracked branch', () => withHarness(async h => {
+  await act(h, 'update', local('feature'));
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.rev('feature'), h.rev('origin/feature'));
+  assert.deepEqual(h.subjects('feature').slice(0, 2), ['feature 2', 'feature work']);
+  assert.equal(stub.state.statusMessages.at(-1), 'Updated feature');
+  assert.deepEqual(ui.log, []);
+}, featureBehind));
+
+test('Update (current branch) pulls the tracked branch', () => withHarness(async h => {
+  await act(h, 'update', local('main'));
+  assert.equal(h.rev(), h.rev('origin/main'));
+  assert.equal(h.read('r1.txt'), 'r1\n');
+  assert.equal(ui.last('message')!.title, '1 file updated in 1 commit');
+  await act(h, 'update', local('main'));
+  assert.equal(ui.last('message')!.title, 'All files are up to date');
+}, mainBehind));
+
+test('Update of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
+  await act(h, 'update', local('plain'));
+  assert.deepEqual(ui.messages(), ["Tracked branch is not configured for 'plain'"]);
+  const before = h.rev('feature');
+  await act(h, 'update', local('feature'));
+  assert.equal(ui.messages().at(-1), "Couldn't update feature: it has diverged from origin/feature. Check out the branch and update it.");
+  assert.equal(h.rev('feature'), before);
+}, {
+  setup: ({ git, write }) => {
+    git('branch', 'plain');
+    git('checkout', '-q', 'feature'); git('branch', '-q', '-u', 'origin/feature');
+    git('reset', '-q', '--hard', 'HEAD~1'); write('other.txt', 'o\n'); git('add', '.'); git('commit', '-qm', 'other feature work');
+    git('checkout', '-q', 'main');
+  },
+}));
+
+test('Pull into \'main\' Using Merge merges the remote branch into the current one', () => withHarness(async h => {
+  await act(h, 'pullMerge', remote('origin/feature'));
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('origin/feature')]);
+  assert.equal(h.read('f.txt'), 'feature\n');
+  assert.match(ui.last('message')!.title, /^1 file updated in \d commits?$/);
+}));
+
+test('Pull into \'main\' Using Rebase rebases the current branch onto the remote branch', () => withHarness(async h => {
+  await act(h, 'pullRebase', remote('origin/feature'));
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+  assert.equal(h.rev('HEAD~1'), h.rev('origin/feature'));
+}));
+
+test('Pull fetches what is new on the remote first', () => withHarness(async h => {
+  // the remote moves on behind our back
+  const other = path.join(h.base, 'other');
+  h.git({ cwd: h.base }, 'clone', '-q', h.origin, other);
+  h.git({ cwd: other }, '-c', 'user.name=Other', '-c', 'user.email=other@example.com', 'commit', '-q', '--allow-empty', '-m', 'from elsewhere');
+  h.git({ cwd: other }, 'push', '-q', 'origin', 'main');
+  await act(h, 'pullMerge', remote('origin/main'));
+  assert.deepEqual(h.subjects().slice(0, 2), ['from elsewhere', 'change a']);
+  assert.equal(h.rev(), onOrigin(h, 'rev-parse', 'main'));
+}));
+
+test('Push… (branch) opens the push dialog for the branch and pushes it', () => withHarness(async h => {
+  await act(h, 'push', local('feature'));
+  const dialog = h.panel('ideaGit.push');
+  assert.equal(dialog.panel.title, 'Push Commits');
+  await dialog.send({ type: 'ready' });
+  const state = dialog.last('state');
+  assert.equal(state.source, 'feature');
+  assert.equal(state.remote, 'origin');
+  assert.equal(state.target, 'feature');
+  assert.equal(state.isNew, false);
+  assert.deepEqual(state.commits.map((c: any) => c.subject), ['feature 2']);
+  await dialog.send({ type: 'push', force: false });
+  assert.equal(onOrigin(h, 'rev-parse', 'feature'), h.rev('feature'));
+  assert.equal(h.branch(), 'main');
+  assert.equal(dialog.panel.disposed, true);
+  assert.deepEqual(ui.messages(), ['Pushed 1 commit to origin/feature']);
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
+}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('f2.txt', 'two\n'); git('add', '.'); git('commit', '-qm', 'feature 2'); git('checkout', '-q', 'main'); } }));
+
+test('Push… (new branch) pushes it as a new remote branch; Cancel closes the dialog', () => withHarness(async h => {
+  await act(h, 'push', local('fresh'));
+  const dialog = h.panel('ideaGit.push');
+  await dialog.send({ type: 'ready' });
+  assert.equal(dialog.last('state').isNew, true);
+  assert.equal(dialog.last('state').target, 'fresh');
+  await dialog.send({ type: 'cancel' });
+  assert.equal(dialog.panel.disposed, true);
+  assert.equal(originHas(h, 'refs/heads/fresh'), false);
+
+  await act(h, 'push', local('fresh'));
+  const again = h.panel('ideaGit.push');
+  await again.send({ type: 'ready' });
+  await again.send({ type: 'push', force: false });
+  assert.equal(onOrigin(h, 'rev-parse', 'fresh'), h.rev('fresh'));
+  assert.deepEqual(ui.messages(), ['Pushed fresh to new branch origin/fresh']);
+}, { setup: ({ git }) => git('branch', 'fresh', 'v1') }));
+
+test('Fetch gets new branches and commits from the remote', () => withHarness(async h => {
+  onOrigin(h, 'branch', 'elsewhere', 'feature');
+  onOrigin(h, 'branch', '-D', '-q', 'feature');
+  await act(h, 'fetch');
+  assert.equal(h.rev('origin/elsewhere'), h.rev('feature'));
+  assert.equal(stub.state.statusMessages.at(-1), 'Fetch successful');
+  assert.ok(refNames(h, 'remote').includes('origin/elsewhere'));
+}));
+
+test('Fetch without a remote says so', () => withHarness(async h => {
+  await act(h, 'fetch');
+  assert.deepEqual(ui.messages(), ['Fetch failed: no remotes are configured']);
+}, { noRemote: true }));
+
+test('Refresh re-reads branches and tags changed outside the editor', () => withHarness(async h => {
+  h.git('branch', 'outside', 'v1');
+  h.git('tag', 'v2');
+  h.git('checkout', '-q', 'feature');
+  h.log.clear();
+  await act(h, 'refresh');
+  assert.deepEqual(refNames(h), ['feature', 'main', 'origin/feature', 'origin/main', 'outside', 'v1', 'v2']);
+  assert.equal(h.log.last('repos').repos[0].head.branch, 'feature');
+}));
+
+test('Mark/Unmark as Favorite toggles the star of a branch', () => withHarness(async h => {
+  const fav = (): string[] => h.log.last('repos').repos[0].favorites;
+  await h.log.send({ type: 'favorite', repo: h.root, name: 'feature' });
+  assert.deepEqual(fav(), ['main', 'master', 'origin/main', 'origin/master', 'feature']);
+  await h.log.send({ type: 'favorite', repo: h.root, name: 'main' });
+  assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master', 'feature']);
+  await h.log.send({ type: 'favorite', repo: h.root, name: 'feature' });
+  assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master']);
+  // kept for the next start of the page
+  await h.log.send({ type: 'ready' });
+  assert.deepEqual(h.log.last('init').repos[0].favorites, ['master', 'origin/main', 'origin/master']);
+}));
+
+test('An action for a branch that no longer exists does nothing', () => withHarness(async h => {
+  for (const id of ['checkout', 'merge', 'delete', 'rename', 'rebaseOnto', 'update', 'compare']) await act(h, id, local('gone'));
+  assert.equal(h.branch(), 'main');
+  assert.deepEqual(ui.log, []);
+  assert.equal(h.log.last('openTab'), undefined);
+}));

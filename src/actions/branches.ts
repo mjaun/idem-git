@@ -347,7 +347,10 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   let summary = 'Project updated';
   try {
     const files = (await repo.diffNameStatus(before, after)).length;
-    const commits = (await repo.run(['rev-list', '--count', `${before}..${after}`], { silent: true })).stdout.trim();
+    // a merge commit this update created is not an incoming commit
+    const parents = (await repo.run(['rev-list', '--parents', '-n', '1', after], { silent: true })).stdout.trim().split(' ').slice(1);
+    const incoming = parents.length === 2 && parents[0] === before ? parents[1] : after;
+    const commits = (await repo.run(['rev-list', '--count', `${before}..${incoming}`], { silent: true })).stdout.trim();
     summary = `${files} ${files === 1 ? 'file' : 'files'} updated in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
   } catch { /* keep generic summary */ }
   const choice = await vscode.window.showInformationMessage(summary, 'View Commits');
