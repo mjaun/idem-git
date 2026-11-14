@@ -1,0 +1,147 @@
+import * as vscode from 'vscode';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { Repository } from '../git/repository';
+import { Change, Commit } from '../git/types';
+import { Ctx, run, status } from '../ctx';
+import { openChangeDiff, revUri } from '../content';
+import { plural, shortHash } from '../util';
+import { savePatch } from './history';
+
+export interface FileTarget { repo: Repository; path: string; }
+
+export function targetOf(ctx: Ctx, uri?: vscode.Uri): FileTarget | undefined {
+  const u = uri ?? vscode.window.activeTextEditor?.document.uri;
+  if (!u || u.scheme !== 'file') return undefined;
+  const repo = ctx.repos.forUri(u);
+  const rel = repo?.rel(u.fsPath);
+  if (!repo || rel === undefined) return undefined;
+  return { repo, path: rel };
+}
+
+export async function rollback(ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {
+  const tracked = changes.filter(c => c.status !== 'untracked');
+  if (!tracked.length) { void vscode.window.showInformationMessage('Nothing to rollback'); return; }
+  const hasAdded = tracked.some(c => c.status === 'added');
+  const detail = `${tracked.length === 1 ? tracked[0].path : plural(tracked.length, 'file')} will be reverted to the last committed state. This cannot be undone.`;
+  const buttons = hasAdded ? ['Rollback', 'Rollback and Delete Added Files'] : ['Rollback'];
+  const choice = await vscode.window.showWarningMessage('Rollback Changes', { modal: true, detail }, ...buttons);
+  if (!choice) return;
+  const r = await run(ctx, repo, 'Rolling back changes…', () => repo.rollback(tracked, choice !== 'Rollback'), { failTitle: 'Rollback failed' });
+  if (r.ok) status(`Rolled back ${plural(tracked.length, 'file')}`);
+}
+
+export async function addToVcs(ctx: Ctx, repo: Repository, paths: string[]): Promise<void> {
+  await run(ctx, repo, 'Adding files to Git…', () => repo.add(paths), { failTitle: 'Adding files to Git failed' });
+}
+
+export async function addToGitignore(ctx: Ctx, repo: Repository, paths: string[], exclude = false): Promise<void> {
+  const file = exclude ? path.join(repo.commonDir, 'info', 'exclude') : path.join(repo.root, '.gitignore');
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  let text = '';
+  try { text = await fs.promises.readFile(file, 'utf8'); } catch { /* new file */ }
+  if (text && !text.endsWith('\n')) text += '\n';
+  text += paths.map(p => '/' + p).join('\n') + '\n';
+  await fs.promises.writeFile(file, text);
+  await repo.refresh({ status: true });
+}
+
+export async function deleteFiles(ctx: Ctx, repo: Repository, paths: string[]): Promise<void> {
+  const ok = await vscode.window.showWarningMessage('Delete', { modal: true, detail: `Delete ${paths.length === 1 ? `file "${path.basename(paths[0])}"` : plural(paths.length, 'file')}?` }, 'Delete');
+  if (!ok) return;
+  for (const p of paths) {
+    try {
+      await vscode.workspace.fs.delete(vscode.Uri.file(repo.abs(p)), { useTrash: true, recursive: true });
+    } catch {
+      await vscode.workspace.fs.delete(vscode.Uri.file(repo.abs(p)), { useTrash: false, recursive: true }).then(undefined, () => undefined);
+    }
+  }
+  await repo.refresh({ status: true });
+}
+
+export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {
+  const untracked = changes.filter(c => c.status === 'untracked').map(c => c.path);
+  if (untracked.length) await repo.run(['add', '-N', '--', ...untracked]);
+  try {
+    const paths = changes.flatMap(c => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
+    const patch = await repo.diffPatch(paths);
+    await savePatch(repo, patch, 'local_changes');
+  } finally {
+    if (untracked.length) await repo.run(['reset', '-q', '--', ...untracked]).catch(() => undefined);
+  }
+}
+
+// ------------------------------------------------------------------ current file
+
+export function showHistory(ctx: Ctx, t: FileTarget): void {
+  ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path], follow: true }, 'history');
+}
+
+export async function compareWithSame(_ctx: Ctx, t: FileTarget): Promise<void> {
+  const change = t.repo.changes.find(c => c.path === t.path) ?? { path: t.path, status: 'modified' as const };
+  await openChangeDiff(t.repo, change, 'HEAD', undefined, { preview: false });
+}
+
+export async function compareWithBranch(_ctx: Ctx, t: FileTarget): Promise<void> {
+  const repo = t.repo;
+  const items = [
+    ...repo.localBranches.map(b => ({ label: `$(git-branch) ${b.name}`, ref: b.name })),
+    ...repo.remoteBranches.map(b => ({ label: `$(git-branch) ${b.name}`, ref: b.name })),
+    ...repo.tags.map(b => ({ label: `$(tag) ${b.name}`, ref: b.name })),
+  ];
+  const sel = await vscode.window.showQuickPick(items, { title: 'Select Branch to Compare', placeHolder: 'Branch or tag' });
+  if (!sel) return;
+  await vscode.commands.executeCommand('vscode.diff', revUri(repo, sel.ref, t.path), vscode.Uri.file(repo.abs(t.path)),
+    `${path.posix.basename(t.path)} (${sel.ref} ↔ Local)`, { preview: false });
+}
+
+export async function compareWithRevision(_ctx: Ctx, t: FileTarget): Promise<void> {
+  const repo = t.repo;
+  const commits = await repo.log({ paths: [t.path], follow: true }, 0, 500);
+  if (!commits.length) { void vscode.window.showInformationMessage('The file has no history'); return; }
+  const items = commits.map((c: Commit) => ({
+    label: c.subject, description: `${shortHash(c.hash)}  ${c.author}`, detail: new Date(c.authorDate * 1000).toLocaleString(), commit: c,
+  }));
+  const sel = await vscode.window.showQuickPick(items, { title: `File Revisions: ${path.posix.basename(t.path)}`, matchOnDescription: true, placeHolder: 'Select revision to compare with' });
+  if (!sel) return;
+  await vscode.commands.executeCommand('vscode.diff', revUri(repo, sel.commit.hash, t.path), vscode.Uri.file(repo.abs(t.path)),
+    `${path.posix.basename(t.path)} (${shortHash(sel.commit.hash)} ↔ Local)`, { preview: false });
+}
+
+/** "Get from Revision": overwrite the working tree file with its content at a revision. */
+export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, change: Change): Promise<void> {
+  await run(ctx, repo, 'Getting revision…', async () => {
+    if (change.status === 'deleted') {
+      await fs.promises.rm(repo.abs(change.path), { force: true });
+    } else {
+      const buf = await repo.show(rev, change.path);
+      await fs.promises.mkdir(path.dirname(repo.abs(change.path)), { recursive: true });
+      await fs.promises.writeFile(repo.abs(change.path), buf);
+    }
+  }, { failTitle: 'Get from revision failed' });
+}
+
+/** "Revert Selected Changes" of a commit: apply the reverse patch of those files to the working tree. */
+export async function revertSelectedChanges(ctx: Ctx, repo: Repository, commit: Commit, changes: Change[]): Promise<void> {
+  const parent = commit.parents[0];
+  const paths = changes.flatMap(c => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
+  const r = await run(ctx, repo, 'Reverting changes…', async () => {
+    const args = parent ? ['diff', '--binary', parent, commit.hash, '--', ...paths] : ['show', '--binary', '--format=', commit.hash, '--', ...paths];
+    const patch = (await repo.run(args, { silent: true })).stdout;
+    await repo.applyPatch(patch, { reverse: true, threeWay: true });
+    await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
+  }, { failTitle: 'Failed to revert changes', operation: 'Revert' });
+  if (r.ok) status(`Reverted ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
+}
+
+export async function cherryPickSelectedChanges(ctx: Ctx, repo: Repository, commit: Commit, changes: Change[]): Promise<void> {
+  const parent = commit.parents[0];
+  const paths = changes.flatMap(c => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
+  const r = await run(ctx, repo, 'Applying changes…', async () => {
+    const args = parent ? ['diff', '--binary', parent, commit.hash, '--', ...paths] : ['show', '--binary', '--format=', commit.hash, '--', ...paths];
+    const patch = (await repo.run(args, { silent: true })).stdout;
+    await repo.applyPatch(patch, { threeWay: true });
+    await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
+  }, { failTitle: 'Failed to apply changes', operation: 'Cherry-pick' });
+  if (r.ok) status(`Applied ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
+}

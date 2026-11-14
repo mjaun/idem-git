@@ -1,0 +1,465 @@
+import { clear, h, icon, iconButton, splitter, vscode } from '../shared/dom';
+import { MenuItem, showDropdown, showMenu } from '../shared/menu';
+import { buildPathTree, Tree, TreeNode } from '../shared/tree';
+import { plural } from '../shared/format';
+import type { Changelist, CommitViewState, FileRef, RepoState } from '../../src/protocol';
+import type { Change } from '../../src/git/types';
+
+type FileChange = Change & { changelist: string };
+
+type NodeData =
+  | { kind: 'changelist'; list: Changelist; count: number }
+  | { kind: 'unversioned'; count: number }
+  | { kind: 'conflicts'; count: number }
+  | { kind: 'repo'; repo: RepoState; count: number }
+  | { kind: 'dir'; name: string; count: number }
+  | { kind: 'file'; repo: RepoState; change: FileChange };
+
+interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; }
+
+const api = vscode();
+let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory' };
+let history: string[] = [];
+const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
+const known = new Set<string>();
+let firstState = true;
+
+const fileId = (repo: string, c: Change) => `${c.status === 'untracked' ? 'u' : 'f'}:${repo}\n${c.path}`;
+
+// ------------------------------------------------------------------ DOM skeleton
+
+const root = document.getElementById('root')!;
+const banners = h('div');
+const status = h('div.muted.ellipsis', { style: 'flex:1;min-width:0' });
+const message = h('textarea', { placeholder: 'Commit Message', spellcheck: 'false' }) as HTMLTextAreaElement;
+message.value = saved.message;
+const amendBox = h('span.checkbox');
+const amendLabel = h('label.check', { title: 'Amend the last commit' }, amendBox, 'Amend');
+const authorRow = h('div.row.commit-author.hidden');
+const commitBtn = h('button.button.primary', { title: 'Commit (Ctrl+Enter)' }, 'Commit') as HTMLButtonElement;
+const commitPushBtn = h('button.button', { title: 'Commit and Push… (Ctrl+Alt+K)' }, 'Commit and Push…') as HTMLButtonElement;
+
+const tree = new Tree<NodeData>({
+  checkboxes: true,
+  render: renderNode,
+  onSelectionChange: nodes => {
+    if (nodes.length === 1 && nodes[0].data.kind === 'file') {
+      const d = nodes[0].data;
+      scheduleDiff({ repo: d.repo.root, path: d.change.path });
+    }
+  },
+  onActivate: node => {
+    if (node.data.kind === 'file') post({ type: 'diff', file: ref(node.data), preview: false });
+  },
+  onContextMenu: (nodes, x, y) => showMenu(contextMenu(nodes), x, y),
+  onCheckChange: (node, value) => {
+    if (node && value) restrictToChangelist(listOfNode(node));
+    updateButtons();
+  },
+  onKey: (e, nodes) => {
+    const fileNodes = nodes.flatMap(n => tree.leaves(n)).filter(n => n.data.kind === 'file');
+    const refs = fileNodes.map(n => ref(n.data as any));
+    if (e.key === 'F4' && refs.length) { refs.forEach(f => post({ type: 'open', file: f })); return true; }
+    if (e.key === 'd' && (e.ctrlKey || e.metaKey) && refs.length) { post({ type: 'diff', file: refs[0], preview: false }); return true; }
+    if (e.key === 'Delete' && refs.length) {
+      const untracked = fileNodes.filter(n => (n.data as any).change.status === 'untracked').map(n => ref(n.data as any));
+      if (untracked.length === refs.length) action('delete', refs); else action('rollback', refs);
+      return true;
+    }
+    if (e.key === 'z' && e.ctrlKey && e.altKey && refs.length) { action('rollback', refs); return true; }
+    return false;
+  },
+  defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
+});
+
+const toolbar = h('div.toolbar',
+  iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
+  iconButton('discard', 'Rollback…', () => action('rollback', selectedOrChecked())),
+  iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); }),
+  iconButton('list-tree', 'Changelists', e => showDropdown(e.currentTarget as HTMLElement, changelistMenu(selectedChangelist(), selectedFiles()))),
+  iconButton('inbox', 'Shelve Silently', () => action('shelveSilently', activeListFiles())),
+  iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
+    { label: 'Group By', enabled: false },
+    { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
+  ])),
+  h('span.spacer'),
+  iconButton('expand-all', 'Expand All', () => tree.expandAll()),
+  iconButton('collapse-all', 'Collapse All', () => tree.collapseAll()),
+);
+
+const panel = h('div.commit-panel',
+  h('div.commit-options',
+    amendLabel,
+    iconButton('history', 'Commit Message History', e => showDropdown(e.currentTarget as HTMLElement,
+      history.length ? history.map(m => ({ label: m.split('\n')[0].slice(0, 80), run: () => setMessage(m) })) : [{ label: 'No commit message history', enabled: false }])),
+    h('span', { style: 'flex:1' }),
+    iconButton('gear', 'Show Commit Options', e => showDropdown(e.currentTarget as HTMLElement, [
+      { label: 'Git', enabled: false },
+      { label: 'Author…', checked: !!saved.author, run: editAuthor },
+      { label: 'Sign-off commit', checked: saved.signOff, run: () => { saved.signOff = !saved.signOff; persist(); } },
+      { separator: true },
+      { label: 'Commit Checks', enabled: false },
+      { label: 'Run Git hooks', checked: saved.runHooks, run: () => { saved.runHooks = !saved.runHooks; persist(); } },
+    ])),
+  ),
+  message,
+  authorRow,
+  h('div.commit-buttons', commitBtn, commitPushBtn, status),
+);
+const split = h('div.split-v');
+root.append(h('div.commit-root', toolbar, banners, tree.el, split, panel));
+splitter(split, panel, { vertical: true, invert: true, min: 110 });
+split.addEventListener('mousedown', () => document.body.classList.add('v'));
+document.addEventListener('mouseup', () => document.body.classList.remove('v'));
+
+// ------------------------------------------------------------------ helpers
+
+/** Changelist id of the tracked files below a node ('' for unversioned files / conflicts). */
+function listOfNode(node: TreeNode<NodeData>): string | undefined {
+  for (const l of tree.leaves(node)) {
+    if (l.data.kind === 'file' && l.data.change.changelist) return l.data.change.changelist;
+  }
+  return undefined;
+}
+
+/** Like IDEA, a commit takes changes from one changelist: unchecks tracked files of all other lists. */
+function restrictToChangelist(listId: string | undefined): void {
+  if (!listId) return;
+  let changed = false;
+  for (const l of tree.allLeaves()) {
+    if (l.data.kind !== 'file' || !tree.checked.has(l.id)) continue;
+    const cl = l.data.change.changelist;
+    if (cl && cl !== listId) { tree.checked.delete(l.id); changed = true; }
+  }
+  if (changed) tree.refresh();
+}
+
+
+function post(m: unknown): void { api.postMessage(m); }
+function persist(): void { saved.message = message.value; api.setState(saved); }
+function ref(d: { repo: RepoState; change: Change }): FileRef { return { repo: d.repo.root, path: d.change.path }; }
+function action(id: string, files: FileRef[], extra: Record<string, unknown> = {}): void { post({ type: 'action', id, files, ...extra }); }
+
+let diffTimer: number | undefined;
+function scheduleDiff(file: FileRef): void {
+  clearTimeout(diffTimer);
+  diffTimer = window.setTimeout(() => post({ type: 'diff', file, preview: true }), 180);
+}
+
+function fileNodesOf(nodes: TreeNode<NodeData>[]): Extract<NodeData, { kind: 'file' }>[] {
+  const seen = new Set<string>();
+  const out: Extract<NodeData, { kind: 'file' }>[] = [];
+  for (const n of nodes) for (const l of tree.leaves(n)) {
+    if (l.data.kind === 'file' && !seen.has(l.id)) { seen.add(l.id); out.push(l.data); }
+  }
+  return out;
+}
+function selectedFiles(): FileRef[] { return fileNodesOf(tree.selectedNodes()).map(ref); }
+function checkedFiles(): Extract<NodeData, { kind: 'file' }>[] {
+  return tree.allLeaves().filter(l => l.data.kind === 'file' && tree.checked.has(l.id)).map(l => l.data as any);
+}
+function selectedOrChecked(): FileRef[] {
+  const s = selectedFiles();
+  return s.length ? s : checkedFiles().map(ref);
+}
+function selectedChangelist(): Changelist | undefined {
+  for (const n of tree.selectedNodes()) {
+    if (n.data.kind === 'changelist') return n.data.list;
+    if (n.data.kind === 'file' && n.data.change.changelist) return state.changelists.find(l => l.id === (n.data as any).change.changelist);
+  }
+  return undefined;
+}
+function activeListFiles(): FileRef[] {
+  const active = state.changelists.find(l => l.active);
+  return state.repos.flatMap(r => r.changes.filter(c => c.changelist === active?.id && c.status !== 'conflict').map(c => ({ repo: r.root, path: c.path })));
+}
+
+function setMessage(m: string): void {
+  message.value = m;
+  persist();
+  updateButtons();
+}
+
+function setAmend(on: boolean): void {
+  saved.amend = on;
+  amendBox.classList.toggle('checked', on);
+  clear(amendBox);
+  if (on) amendBox.append(icon('check'));
+  if (on && !message.value.trim()) post({ type: 'amendMessage', repo: checkedFiles()[0]?.repo.root ?? state.repos[0]?.root });
+  persist();
+  updateButtons();
+}
+amendLabel.addEventListener('click', () => setAmend(!saved.amend));
+
+function editAuthor(): void {
+  clear(authorRow);
+  authorRow.classList.remove('hidden');
+  const input = h('input', { type: 'text', placeholder: 'Author: Name <email>', value: saved.author, style: 'flex:1' }) as HTMLInputElement;
+  const done = () => { saved.author = input.value.trim(); persist(); renderAuthor(); };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') done(); if (e.key === 'Escape') renderAuthor(); });
+  input.addEventListener('blur', done);
+  authorRow.append(input);
+  input.focus();
+}
+function renderAuthor(): void {
+  clear(authorRow);
+  authorRow.classList.toggle('hidden', !saved.author);
+  if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
+}
+
+function updateButtons(): void {
+  const files = checkedFiles();
+  const hasMsg = !!message.value.trim();
+  const amend = saved.amend;
+  commitBtn.textContent = amend ? 'Amend Commit' : 'Commit';
+  commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
+  status.textContent = files.length ? `${plural(files.length, 'file')} selected` : '';
+  status.classList.remove('st-conflict');
+}
+
+function validate(): boolean {
+  const files = checkedFiles();
+  const hasMsg = !!message.value.trim();
+  const needFiles = !saved.amend && files.length === 0;
+  const text = needFiles && !hasMsg ? 'Select files to commit and specify commit message' : needFiles ? 'Select files to commit' : !hasMsg ? 'Specify commit message' : '';
+  if (text) {
+    status.textContent = text;
+    status.classList.add('st-conflict');
+    if (!hasMsg) message.focus();
+    return false;
+  }
+  return true;
+}
+
+function commit(push: boolean): void {
+  if (!validate()) return;
+  post({
+    type: 'commit', message: message.value.trim(), files: checkedFiles().map(ref), amend: saved.amend, push,
+    signOff: saved.signOff, noVerify: !saved.runHooks, author: saved.author,
+  });
+}
+commitBtn.addEventListener('click', () => commit(false));
+commitPushBtn.addEventListener('click', () => commit(true));
+message.addEventListener('input', () => { persist(); updateButtons(); });
+message.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(false); }
+  if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && e.altKey) { e.preventDefault(); commit(true); }
+});
+
+// ------------------------------------------------------------------ rendering
+
+function fileIcon(c: Change): HTMLElement {
+  return icon(c.status === 'conflict' ? 'warning' : 'file');
+}
+
+function renderNode(node: TreeNode<NodeData>, el: HTMLElement): void {
+  const d = node.data;
+  const count = (n: number) => h('span.count', n === 0 ? 'No files' : plural(n, 'file'));
+  switch (d.kind) {
+    case 'changelist':
+      el.append(h('span.name.changelist-name', { className: d.list.active ? 'active' : '', title: d.list.comment ?? '' }, d.list.name || '<empty name>'),
+        d.list.comment ? h('span.count', '(i)') : '', count(d.count));
+      break;
+    case 'unversioned':
+      el.append(h('span.name', 'Unversioned Files'), count(d.count));
+      break;
+    case 'conflicts':
+      el.append(h('span.name', 'Merge Conflicts'), count(d.count),
+        h('a.link', { style: 'margin-left:6px', onclick: (e: MouseEvent) => { e.stopPropagation(); action('resolve', []); } }, 'Resolve'));
+      break;
+    case 'repo':
+      el.append(icon('repo'), h('span.name', d.repo.name), h('span.count', d.repo.head.branch ?? 'detached'), count(d.count));
+      break;
+    case 'dir':
+      el.append(icon('folder'), h('span.name', d.name), count(d.count));
+      break;
+    case 'file': {
+      const c = d.change;
+      const slash = c.path.lastIndexOf('/');
+      const name = c.path.slice(slash + 1);
+      const dir = slash >= 0 ? c.path.slice(0, slash) : '';
+      el.classList.add(`st-${c.status}`, 'st');
+      el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
+      el.append(fileIcon(c), h('span.name', name));
+      if (state.groupBy === 'none' && dir) el.append(h('span.desc', dir));
+      break;
+    }
+  }
+}
+
+function filesToNodes(repo: RepoState, changes: FileChange[], prefix: string): TreeNode<NodeData>[] {
+  if (state.groupBy === 'none') {
+    return changes.slice().sort((a, b) => a.path.localeCompare(b.path))
+      .map(c => ({ id: fileId(repo.root, c), data: { kind: 'file' as const, repo, change: c }, checkable: true }));
+  }
+  const nodes = buildPathTree<FileChange, NodeData>(changes, `${prefix}${repo.root}:`,
+    name => ({ kind: 'dir', name, count: 0 }),
+    c => ({ kind: 'file', repo, change: c }),
+    c => fileId(repo.root, c));
+  const fill = (n: TreeNode<NodeData>): number => {
+    if (!n.children) return 1;
+    const total = n.children.reduce((s, c) => s + fill(c), 0);
+    if (n.data.kind === 'dir') n.data.count = total;
+    return total;
+  };
+  nodes.forEach(fill);
+  return nodes;
+}
+
+function group(prefix: string, pick: (c: FileChange) => boolean): { nodes: TreeNode<NodeData>[]; count: number } {
+  const multi = state.repos.length > 1;
+  const nodes: TreeNode<NodeData>[] = [];
+  let count = 0;
+  for (const repo of state.repos) {
+    const changes = repo.changes.filter(pick);
+    if (!changes.length) continue;
+    count += changes.length;
+    const children = filesToNodes(repo, changes, prefix);
+    if (multi) nodes.push({ id: `${prefix}repo:${repo.root}`, data: { kind: 'repo', repo, count: changes.length }, children });
+    else nodes.push(...children);
+  }
+  return { nodes, count };
+}
+
+function render(): void {
+  const roots: TreeNode<NodeData>[] = [];
+  const conflicts = group('c:', c => c.status === 'conflict');
+  if (conflicts.count) roots.push({ id: 'conflicts', data: { kind: 'conflicts', count: conflicts.count }, children: conflicts.nodes });
+  const lists = state.changelists.slice().sort((a, b) => (a.active ? -1 : b.active ? 1 : a.name.localeCompare(b.name)));
+  for (const list of lists) {
+    const g = group(`l:${list.id}:`, c => c.status !== 'untracked' && c.status !== 'conflict' && c.changelist === list.id);
+    roots.push({ id: `list:${list.id}`, data: { kind: 'changelist', list, count: g.count }, children: g.nodes });
+  }
+  const unv = group('u:', c => c.status === 'untracked');
+  if (unv.count) roots.push({ id: 'unversioned', data: { kind: 'unversioned', count: unv.count }, children: unv.nodes });
+
+  // inclusion: new changes of the active changelist are included when the user has not narrowed the selection
+  const active = state.changelists.find(l => l.active);
+  const all = new Map<string, FileChange>();
+  for (const r of state.repos) for (const c of r.changes) all.set(fileId(r.root, c), c);
+  const activeIds = [...all].filter(([, c]) => c.changelist === active?.id && c.status !== 'untracked' && c.status !== 'conflict').map(([id]) => id);
+  const checkedExisting = [...tree.checked].filter(id => all.has(id));
+  const autoInclude = firstState || checkedExisting.length === 0 || checkedExisting.some(id => activeIds.includes(id));
+  tree.setRoots(roots);
+  for (const id of activeIds) if (!known.has(id) && autoInclude) tree.checked.add(id);
+  // files that moved between changelists must not make the selection span several lists
+  const checkedLists = new Set([...tree.checked].map(id => all.get(id)?.changelist).filter(Boolean) as string[]);
+  if (checkedLists.size > 1) restrictToChangelist(active && checkedLists.has(active.id) ? active.id : [...checkedLists][0]);
+  for (const id of all.keys()) known.add(id);
+  for (const id of [...known]) if (!all.has(id)) known.delete(id);
+  if (state.repos.length) firstState = false;
+  tree.refresh();
+
+  // banners for operations in progress
+  clear(banners);
+  for (const r of state.repos) {
+    const op = r.head.operation;
+    if (op === 'none') continue;
+    const nConf = r.changes.filter(c => c.status === 'conflict').length;
+    const name = { merge: 'Merging', rebase: 'Rebasing', 'cherry-pick': 'Cherry-picking', revert: 'Reverting' }[op];
+    const cont = { merge: 'Commit Merge', rebase: 'Continue Rebase', 'cherry-pick': 'Continue Cherry-Pick', revert: 'Continue Revert' }[op];
+    const abort = { merge: 'Abort Merge', rebase: 'Abort Rebase', 'cherry-pick': 'Abort Cherry-Pick', revert: 'Abort Revert' }[op];
+    banners.append(h('div.banner',
+      icon('warning'), h('span', `${name}${state.repos.length > 1 ? ` in ${r.name}` : ''}${nConf ? `: ${plural(nConf, 'conflict')}` : ''}`),
+      h('span.spacer'),
+      nConf ? h('a.link', { onclick: () => action('resolve', [], { repo: r.root }) }, 'Resolve…') : h('a.link', { onclick: () => action('continue', [], { repo: r.root }) }, cont),
+      h('a.link', { onclick: () => action('abort', [], { repo: r.root }) }, abort),
+    ));
+  }
+  if (!state.repos.length) {
+    clear(banners);
+    banners.append(h('div.empty', 'No Git repository found in the workspace.'));
+  }
+  updateButtons();
+}
+
+// ------------------------------------------------------------------ menus
+
+function changelistMenu(list: Changelist | undefined, files: FileRef[]): MenuItem[] {
+  return [
+    { label: 'New Changelist…', run: () => action('newChangelist', []) },
+    { label: 'Edit Changelist…', enabled: !!list, run: () => action('editChangelist', [], { changelist: list!.id }) },
+    { label: 'Delete Changelist', enabled: !!list && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
+    { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
+    { label: 'Move to Another Changelist…', enabled: files.length > 0, run: () => action('moveToChangelist', files) },
+  ];
+}
+
+function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
+  const files = fileNodesOf(nodes);
+  const refs = files.map(ref);
+  const tracked = files.filter(f => f.change.status !== 'untracked' && f.change.status !== 'conflict');
+  const untracked = files.filter(f => f.change.status === 'untracked');
+  const conflicts = files.filter(f => f.change.status === 'conflict');
+  const list = selectedChangelist();
+  const onList = nodes.length === 1 && nodes[0].data.kind === 'changelist';
+  const single = files.length === 1;
+  return [
+    ...(conflicts.length ? [
+      { label: 'Merge…', run: () => action('resolve', conflicts.map(ref)) },
+      { label: 'Accept Theirs', run: () => action('acceptTheirs', conflicts.map(ref)) },
+      { label: 'Accept Yours', run: () => action('acceptYours', conflicts.map(ref)) },
+      { separator: true },
+    ] as MenuItem[] : []),
+    {
+      label: files.length > 1 || !single ? 'Commit Files…' : 'Commit File…', enabled: tracked.length + untracked.length > 0,
+      run: () => { tree.checked.clear(); for (const f of files) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
+    },
+    { label: 'Rollback…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
+    { label: 'Move to Another Changelist…', enabled: tracked.length > 0, run: () => action('moveToChangelist', tracked.map(ref)) },
+    { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
+    { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
+    { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
+    { separator: true },
+    { label: 'Delete', hint: 'Delete', enabled: files.length > 0 && files.every(f => f.change.status !== 'deleted'), run: () => action('delete', refs) },
+    { label: 'Add to VCS', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
+    untracked.length ? {
+      label: 'Add to .gitignore', submenu: [
+        { label: '.gitignore', run: () => action('ignore', untracked.map(ref)) },
+        { label: '.git/info/exclude', run: () => action('exclude', untracked.map(ref)) },
+      ],
+    } : undefined,
+    { separator: true },
+    { label: 'New Changelist…', run: () => action('newChangelist', tracked.map(ref)) },
+    { label: 'Delete Changelist', enabled: !!list && onList && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
+    { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
+    { label: 'Edit Changelist…', enabled: !!list && onList, run: () => action('editChangelist', [], { changelist: list!.id }) },
+    { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },
+    { label: 'Shelve Changes…', enabled: tracked.length + untracked.length > 0, run: () => action('shelve', [...tracked, ...untracked].map(ref), { changelist: list?.id }) },
+    { separator: true },
+    { label: 'Refresh', run: () => post({ type: 'refresh' }) },
+    { separator: true },
+    single ? { label: 'Git', submenu: [{ label: 'Show History', run: () => action('history', refs) }, { label: 'Reveal in Explorer', run: () => action('reveal', refs) }] } : undefined,
+  ].filter(Boolean) as MenuItem[];
+}
+
+// ------------------------------------------------------------------ messages
+
+window.addEventListener('message', e => {
+  const m = e.data;
+  switch (m.type) {
+    case 'state':
+      state = m.state;
+      history = m.history ?? [];
+      render();
+      break;
+    case 'setMessage':
+      setMessage(m.message);
+      if (m.amend !== undefined) setAmend(m.amend);
+      break;
+    case 'amendMessage':
+      if (!message.value.trim()) setMessage(m.message);
+      break;
+    case 'committed':
+      setMessage('');
+      if (saved.amend) setAmend(false);
+      break;
+    case 'focusMessage':
+      message.focus();
+      break;
+  }
+});
+
+setAmend(saved.amend);
+renderAuthor();
+post({ type: 'ready' });

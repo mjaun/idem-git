@@ -1,0 +1,114 @@
+# IDEA Git for VS Code
+
+Git integration that works the way it does in JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm …), rendered
+with native VS Code styling: every colour comes from the active VS Code theme, icons are codicons, prompts are
+Quick Picks and notifications.
+
+The behaviour, menu structure and wording follow the IntelliJ Platform sources; the commit graph is a port of
+the platform's layout algorithm, so the log looks the way you are used to.
+
+## Features
+
+### Commit tool window (activity bar → Commit, `Alt+0`)
+
+- Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Unversioned Files*
+  and *Merge Conflicts* nodes, directory grouping and file-status colours.
+- **Checkbox inclusion instead of a staging area**: exactly the checked files are committed
+  (`git commit --only`), regardless of what is staged. Unversioned files are added when checked.
+- Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,
+  **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
+- Context menu: Commit File…, Rollback…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
+  Add to VCS, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
+- Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
+- **Shelf** and **Stash** views below the commit panel.
+
+### Git Log (panel → Git, `Alt+9`)
+
+- IDEA's commit graph: same lane layout, colours derived from branch names, long edges collapsed into
+  clickable arrows, the HEAD commit drawn as a ring.
+- Reference labels grouped like IDEA (`origin & main`), with a compact mode and optional tag names.
+- Filters: text or hash (regex / match case), Branch, User (incl. *me*), Date, Paths; Go To Hash/Branch/Tag.
+- **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
+  double-click filters the log.
+- **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,
+  Cherry-Pick Selected Changes, Get from Revision, History Up to Here, Annotate) and commit details with
+  the "In N branches" line.
+- Commit context menu: Copy Revision Number, Create Patch…, Cherry-Pick, Checkout Revision, Compare with Local,
+  Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Undo Commit…,
+  Edit Commit Message…, Fixup…, Squash Into…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
+  Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
+- Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**.
+
+### Branches popup (status bar branch widget)
+
+Update Project…, Commit…, Push…, New Branch…, Checkout Tag or Revision…, then Recent / Local / Remote / Tags.
+Each branch offers IDEA's actions: Checkout, New Branch from…, Checkout and Rebase onto…, Compare with…,
+Show Diff with Working Tree, Rebase … onto …, Merge … into …, Update, Push…, Pull into … Using Rebase/Merge,
+Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notification). Checkout offers
+**Smart Checkout** / **Force Checkout** when local changes are in the way.
+
+### Dialogs
+
+- **Push**: commits to be pushed with their changes, editable target (`origin : branch`, *New* marker),
+  Push tags, Run Git hooks, Force Push (with lease), and Merge / Rebase / Force Push when a push is rejected.
+- **Interactive rebase**: reorder, Pick, Reword (inline), Squash, Fixup, Drop, Stop to Edit, then *Start Rebasing*.
+- **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
+  three-way merge editor); offers to continue the operation when everything is resolved.
+- Update Project (merge or rebase), Pull, Merge and Rebase with IDEA's option lists, Stash / Unstash,
+  Manage Remotes, Reset HEAD.
+
+### Editor
+
+- **Annotate with Git Blame** in the gutter (date and author, recency colouring) with hover actions:
+  Show Diff, Copy Revision Number, Annotate Revision, Annotate Previous Revision, show commit in the log.
+- **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Annotate,
+  Compare with Same Repository Version / Revision… / Branch or Tag…, Show History, Rollback…, and the
+  repository actions.
+
+## Keyboard shortcuts
+
+| Action | Default | With `ideaGit.ideaKeymap` |
+| --- | --- | --- |
+| Commit tool window | `Alt+0` | `Ctrl+K` |
+| Git Log | `Alt+9` | |
+| Rollback | `Ctrl+Alt+Z` | |
+| Push | | `Ctrl+Shift+K` |
+| Update Project | | `Ctrl+T` |
+| Branches | | ``Ctrl+Shift+` `` |
+| Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
+
+The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord prefix), so they are opt-in.
+
+## Settings
+
+All settings live under `ideaGit.*`: update method, annotate columns and colours, log page size,
+commit view grouping, fetch on startup. Every git command is logged to the **Git (IDEA Git Console)** output channel.
+
+## Differences from IDEA
+
+- Changelists work on whole files (no partial, per-hunk changelists).
+- Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
+  button in the input box.
+- Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is applied on close.
+- "Fixup…" / "Squash Into…" prefill the commit message; apply them with *Interactively Rebase from Here…*.
+- Several repositories are supported; the log shows one repository at a time.
+- Diffs and three-way merges use VS Code's own editors.
+
+## Development
+
+```
+npm install
+npm run build        # bundles the extension and the webviews
+npm run typecheck
+npm test             # Git layer and graph layout tests (node:test)
+npm run package      # produces a .vsix
+```
+
+Press `F5` in VS Code ("Run Extension") to start an Extension Development Host.
+
+Layout: `src/git` (Git process layer, no VS Code dependency), `src/actions` (user-level operations),
+`src/views` (webview hosts), `webview/*` (front-ends, plain TypeScript), `media/main.css` (styles).
+
+## License
+
+Apache-2.0. Not affiliated with JetBrains; see `NOTICE`.

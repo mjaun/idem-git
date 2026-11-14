@@ -1,0 +1,549 @@
+import * as vscode from 'vscode';
+import { Repository } from '../git/repository';
+import { Ref } from '../git/types';
+import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
+import { openChangesDiff } from '../content';
+import { q, sanitizeBranchName, shortHash, validateRefName } from '../util';
+
+// ------------------------------------------------------------------ checkout
+
+async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doCheckout: (force: boolean) => Promise<unknown>): Promise<boolean> {
+  const r = await run(ctx, repo, title, () => doCheckout(false), { quietError: true });
+  if (r.ok) return true;
+  const msg = isGitError(r.error) ? r.error.stderr : String(r.error);
+  if (/would be overwritten by (checkout|merge)|Please commit your changes or stash them/.test(msg)) {
+    const files = msg.split('\n').filter(l => /^\t/.test(l)).map(l => l.trim());
+    const choice = await vscode.window.showWarningMessage(
+      'Git Checkout Problem',
+      {
+        modal: true,
+        detail: `Your local changes to the following files would be overwritten by checkout:\n${files.slice(0, 15).join('\n')}${files.length > 15 ? '\n…' : ''}\n\n` +
+          'Smart Checkout stashes local changes, checks out, and then unstashes them. Force Checkout discards local changes.',
+      },
+      'Smart Checkout', 'Force Checkout',
+    );
+    if (choice === 'Smart Checkout') {
+      const r2 = await run(ctx, repo, title, async () => {
+        await repo.stash('Uncommitted changes before Checkout');
+        try {
+          await doCheckout(false);
+        } finally {
+          await repo.unstash('stash@{0}', { pop: true });
+        }
+      }, { failTitle: 'Smart checkout failed' });
+      return r2.ok;
+    }
+    if (choice === 'Force Checkout') {
+      const r2 = await run(ctx, repo, title, () => doCheckout(true), { failTitle: 'Could not checkout' });
+      return r2.ok;
+    }
+    return false;
+  }
+  void showError(ctx, 'Could not checkout', r.error);
+  return false;
+}
+
+export async function checkout(ctx: Ctx, repo: Repository, ref: Ref): Promise<boolean> {
+  if (ref.type === 'remote') {
+    const localName = ref.name.slice(ref.name.indexOf('/') + 1);
+    const existing = repo.localBranches.find(b => b.name === localName);
+    if (existing) {
+      if (existing.hash !== ref.hash) {
+        const choice = await vscode.window.showWarningMessage(
+          `Checkout ${ref.name}`,
+          { modal: true, detail: `Local branch '${localName}' already exists and points to a different commit than '${ref.name}'.` },
+          'Checkout Local Branch', 'Reset Local Branch and Checkout',
+        );
+        if (!choice) return false;
+        if (choice.startsWith('Reset')) {
+          const ok = await smartCheckout(ctx, repo, `Checking out ${ref.name}…`, async force => {
+            await repo.run(['checkout', ...(force ? ['-f'] : []), '-B', localName, '--track', ref.name]);
+          });
+          if (ok) status(`Checked out ${localName}`);
+          return ok;
+        }
+      }
+      const ok = await smartCheckout(ctx, repo, `Checking out ${localName}…`, force => repo.checkout(localName, { force }));
+      if (ok) status(`Checked out ${localName}`);
+      return ok;
+    }
+    const ok = await smartCheckout(ctx, repo, `Checking out ${ref.name}…`, async force => {
+      if (force) await repo.run(['checkout', '-f', '-b', localName, '--track', ref.name]);
+      else await repo.checkoutRemote(ref.name, localName);
+    });
+    if (ok) status(`Checked out new branch ${localName} from ${ref.name}`);
+    return ok;
+  }
+  const ok = await smartCheckout(ctx, repo, `Checking out ${ref.name}…`,
+    force => repo.checkout(ref.name, { force, detach: ref.type === 'tag' }));
+  if (ok) status(`Checked out ${ref.name}`);
+  return ok;
+}
+
+export async function checkoutRevision(ctx: Ctx, repo: Repository, rev: string): Promise<void> {
+  const ok = await smartCheckout(ctx, repo, `Checking out ${shortHash(rev)}…`, force => repo.checkout(rev, { force, detach: true }));
+  if (ok) status(`Checked out ${/^[0-9a-f]{40}$/.test(rev) ? shortHash(rev) : rev}`);
+}
+
+export async function checkoutTagOrRevision(ctx: Ctx, repo: Repository): Promise<void> {
+  const value = await vscode.window.showInputBox({
+    title: 'Checkout',
+    prompt: 'Enter reference (branch, tag) name or commit hash:',
+    validateInput: async v => (!v.trim() ? undefined : (await repo.resolve(v.trim())) ? undefined : `Reference '${v.trim()}' not found`),
+  });
+  if (!value?.trim()) return;
+  const ref = repo.findRef(value.trim());
+  if (ref && ref.type !== 'tag') await checkout(ctx, repo, ref);
+  else await checkoutRevision(ctx, repo, value.trim());
+}
+
+// ------------------------------------------------------------------ create / rename / delete
+
+/** Input box with IDEA's "Checkout branch" checkbox modelled as a toggle button. */
+function branchNameInput(repo: Repository, title: string, initial: string, okLabel: string, withCheckout: boolean, oldName?: string):
+  Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
+  return new Promise(resolve => {
+    const input = vscode.window.createInputBox();
+    let doCheckout = cfg('newBranch.checkout', true);
+    const button = (): vscode.QuickInputButton => ({
+      iconPath: new vscode.ThemeIcon(doCheckout ? 'pass-filled' : 'circle-large-outline'),
+      tooltip: `Checkout branch: ${doCheckout ? 'on' : 'off'} (click to toggle)`,
+    });
+    const refreshPrompt = () => {
+      input.prompt = withCheckout
+        ? `Press Enter to ${okLabel.toLowerCase()}${doCheckout ? ' and checkout' : ''} the branch`
+        : `Press Enter to ${okLabel.toLowerCase()}`;
+      if (withCheckout) input.buttons = [button()];
+    };
+    input.title = title;
+    input.placeholder = 'Branch name';
+    input.value = initial;
+    refreshPrompt();
+    let exists = false;
+    const validate = () => {
+      const name = sanitizeBranchName(input.value);
+      exists = false;
+      if (!name) { input.validationMessage = undefined; return false; }
+      const invalid = validateRefName(name);
+      if (invalid) { input.validationMessage = invalid; return false; }
+      if (name !== oldName && repo.localBranches.some(b => b.name === name)) {
+        exists = true;
+        if (oldName !== undefined) { input.validationMessage = `Branch name ${name} already exists`; return false; }
+        input.validationMessage = { message: `Branch name ${name} already exists. Press Enter to overwrite the existing branch.`, severity: vscode.InputBoxValidationSeverity.Warning };
+        return true;
+      }
+      input.validationMessage = undefined;
+      return true;
+    };
+    input.onDidChangeValue(validate);
+    input.onDidTriggerButton(() => { doCheckout = !doCheckout; refreshPrompt(); });
+    let done = false;
+    input.onDidAccept(() => {
+      if (!validate()) return;
+      const name = sanitizeBranchName(input.value);
+      if (!name) { input.validationMessage = 'Specify name for the new branch'; return; }
+      done = true;
+      input.hide();
+      resolve({ name, checkout: doCheckout, overwrite: exists });
+    });
+    input.onDidHide(() => { if (!done) resolve(undefined); input.dispose(); });
+    input.show();
+  });
+}
+
+export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string, startLabel?: string): Promise<void> {
+  const title = startPoint ? `Create Branch from ${startLabel ?? startPoint}` : 'Create New Branch';
+  let initial = '';
+  if (startPoint && startLabel && !/^[0-9a-f]{7,}$/.test(startLabel)) initial = startLabel.includes('/') && repo.findRef(startLabel)?.type === 'remote' ? startLabel.slice(startLabel.indexOf('/') + 1) : '';
+  const res = await branchNameInput(repo, title, initial, 'Create', true);
+  if (!res) return;
+  if (res.overwrite && res.name === repo.head.branch && !res.checkout) {
+    void vscode.window.showErrorMessage(`Cannot overwrite the current branch ${res.name}`);
+    return;
+  }
+  const r = await run(ctx, repo, `Creating branch ${res.name}…`,
+    () => repo.createBranch(res.name, startPoint, { checkout: res.checkout, force: res.overwrite }),
+    { failTitle: `Couldn't create new branch ${res.name}` });
+  if (r.ok) status(res.checkout ? `Branch ${res.name} was created and checked out` : `Branch ${res.name} was created`);
+}
+
+export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  const res = await branchNameInput(repo, `Rename Branch ${branch.name}`, branch.name, 'Rename', false, branch.name);
+  if (!res || res.name === branch.name) return;
+  const r = await run(ctx, repo, `Renaming branch ${branch.name}…`, () => repo.renameBranch(branch.name, res.name), { failTitle: `Couldn't rename ${branch.name} to ${res.name}` });
+  if (r.ok) status(`Branch ${branch.name} was renamed to ${res.name}`);
+}
+
+export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  if (branch.type === 'remote') return deleteRemoteBranch(ctx, repo, branch);
+  if (branch.type === 'tag') return deleteTag(ctx, repo, branch);
+  if (branch.name === repo.head.branch) return;
+  const tip = branch.hash;
+  const upstream = branch.upstream && !branch.upstreamGone ? branch.upstream : undefined;
+  let unmerged = false;
+  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
+    try {
+      await repo.deleteBranch(branch.name, false);
+    } catch (e) {
+      if (isGitError(e) && /not fully merged/.test(e.stderr)) {
+        unmerged = true;
+        await repo.deleteBranch(branch.name, true);
+      } else throw e;
+    }
+  }, { failTitle: 'Branch was not deleted' });
+  if (!r.ok) return;
+  const actions = ['Restore'];
+  if (unmerged) actions.push('View Commits');
+  const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
+  if (upstream && !trackedByOthers) actions.push('Delete Tracked Branch');
+  const choice = await vscode.window.showInformationMessage(
+    `Deleted Branch: ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
+  if (choice === 'Restore') {
+    const rr = await run(ctx, repo, `Restoring Branch ${branch.name}…`, async () => {
+      await repo.createBranch(branch.name, tip);
+      if (upstream) await repo.setUpstream(branch.name, upstream).catch(() => undefined);
+    });
+    if (rr.ok) status(`Restored branch ${branch.name}`);
+  } else if (choice === 'View Commits') {
+    ctx.openLogTab(repo, `Unmerged: ${branch.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${tip}` }, 'compare');
+  } else if (choice === 'Delete Tracked Branch' && upstream) {
+    const remoteRef = repo.findRef(upstream);
+    if (remoteRef) await deleteRemoteBranch(ctx, repo, remoteRef, true);
+  }
+}
+
+export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref, skipConfirm = false): Promise<void> {
+  const remote = branch.remote ?? branch.name.slice(0, branch.name.indexOf('/'));
+  const name = branch.name.slice(remote.length + 1);
+  const tracking = repo.localBranches.filter(b => b.upstream === branch.name && b.name !== repo.head.branch);
+  let alsoLocal = false;
+  if (!skipConfirm) {
+    const items = ['Delete'];
+    if (tracking.length) items.push(`Delete with Tracking Local Branch ${tracking.map(b => b.name).join(', ')}`);
+    const choice = await vscode.window.showWarningMessage('Delete Remote Branch', { modal: true, detail: `Delete remote branch ${branch.name}?` }, ...items);
+    if (!choice) return;
+    alsoLocal = choice !== 'Delete';
+  }
+  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
+    await repo.deleteRemoteBranch(remote, name);
+    if (alsoLocal) for (const b of tracking) await repo.deleteBranch(b.name, true);
+  }, { failTitle: `Failed to delete remote branch ${branch.name}` });
+  if (r.ok) void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}${alsoLocal ? `. Also deleted local branch: ${tracking.map(b => b.name).join(', ')}` : ''}`);
+}
+
+export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<void> {
+  const r = await run(ctx, repo, `Deleting tag ${tag.name}…`, () => repo.deleteTag(tag.name), { failTitle: 'Tag was not deleted' });
+  if (!r.ok) return;
+  const actions = ['Restore'];
+  if (repo.remotes.length) actions.push('Delete on Remote');
+  const choice = await vscode.window.showInformationMessage(`Deleted Tag: ${tag.name}`, ...actions);
+  if (choice === 'Restore') {
+    await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.createTag(tag.name, tag.hash));
+  } else if (choice === 'Delete on Remote') {
+    const remote = repo.remotes.length === 1 ? repo.remotes[0] : await vscode.window.showQuickPick(repo.remotes, { placeHolder: 'Select remote' });
+    if (remote) await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, () => repo.run(['push', remote, '--delete', `refs/tags/${tag.name}`]));
+  }
+}
+
+export async function pushTag(ctx: Ctx, repo: Repository, tag: Ref, remote: string): Promise<void> {
+  const r = await run(ctx, repo, `Pushing tag ${tag.name}…`, () => repo.pushTag(remote, tag.name), { failTitle: 'Push failed' });
+  if (r.ok) void vscode.window.showInformationMessage(`Pushed tag ${tag.name} to ${remote}`);
+}
+
+export async function newTag(ctx: Ctx, repo: Repository, target = 'HEAD'): Promise<void> {
+  const hash = (await repo.resolve(target)) ?? target;
+  const name = await vscode.window.showInputBox({
+    title: `Create New Tag On ${/^[0-9a-f]{40}$/.test(hash) ? hash : target}`,
+    prompt: 'Enter the name of new tag',
+    validateInput: v => !v ? undefined : /\s/.test(v) ? 'Tag name must not contain spaces' : repo.tags.some(t => t.name === v) ? `Tag ${v} already exists` : validateRefName(v)?.replace('Branch', 'Tag'),
+  });
+  if (!name) return;
+  const r = await run(ctx, repo, `Creating tag ${name}…`, () => repo.createTag(name, hash), { failTitle: `Couldn't create tag ${name}` });
+  if (r.ok) status(`Created tag ${name}`);
+}
+
+// ------------------------------------------------------------------ merge / rebase
+
+export async function merge(ctx: Ctx, repo: Repository, refName: string, options: string[] = []): Promise<void> {
+  const cur = repo.head.branch ?? 'HEAD';
+  const r = await run(ctx, repo, `Merging ${refName}…`, () => repo.merge(refName, options), { failTitle: `Merge of ${refName} failed`, operation: 'Merge' });
+  if (!r.ok) return;
+  const out = r.value.stdout;
+  if (/Already up to date/i.test(out)) { void vscode.window.showInformationMessage('Already up to date'); return; }
+  const ref = repo.findRef(refName);
+  const actions = ref?.type === 'local' && ref.name !== cur ? [`Delete ${refName}`] : [];
+  const choice = await vscode.window.showInformationMessage(`Merged ${refName} to ${cur}`, ...actions);
+  if (choice && ref) await deleteBranch(ctx, repo, ref);
+}
+
+export async function rebaseOnto(ctx: Ctx, repo: Repository, onto: string, options: string[] = []): Promise<boolean> {
+  const cur = repo.head.branch;
+  if (!cur) { void vscode.window.showErrorMessage('Rebase is not possible in the detached HEAD state'); return false; }
+  const r = await run(ctx, repo, `Rebasing ${cur} onto ${onto}…`, () => repo.rebase(onto, options), { failTitle: 'Rebase failed', operation: 'Rebase' });
+  if (r.ok) void vscode.window.showInformationMessage(`Rebase successful: rebased ${cur} on ${onto}`);
+  return r.ok;
+}
+
+export async function checkoutAndRebase(ctx: Ctx, repo: Repository, ref: Ref): Promise<void> {
+  const cur = repo.head.branch;
+  if (!cur) return;
+  if (!(await checkout(ctx, repo, ref))) return;
+  const now = repo.head.branch;
+  const r = await run(ctx, repo, `Rebasing ${now} onto ${cur}…`, () => repo.rebase(cur), { failTitle: 'Rebase failed', operation: 'Rebase' });
+  if (r.ok) void vscode.window.showInformationMessage(`Rebase successful: checked out ${now} and rebased it on ${cur}`);
+}
+
+// ------------------------------------------------------------------ compare
+
+export function compareWithCurrent(ctx: Ctx, repo: Repository, refName: string): void {
+  const cur = repo.head.branch ?? 'HEAD';
+  ctx.openLogTab(repo, `${refName} ↔ ${cur}`, { range: `${cur}..${refName}` }, 'compare');
+}
+
+export async function showDiffWithWorkingTree(_ctx: Ctx, repo: Repository, refName: string): Promise<void> {
+  const changes = await repo.diffNameStatus(refName);
+  await openChangesDiff(repo, `${refName} ↔ Working Tree`, changes, refName, undefined);
+}
+
+export async function showFilesDiff(_ctx: Ctx, repo: Repository, a: string, b: string): Promise<void> {
+  const changes = await repo.diffNameStatus(a, b);
+  await openChangesDiff(repo, `${a} ↔ ${b}`, changes, a, b);
+}
+
+// ------------------------------------------------------------------ update / pull
+
+export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  if (!branch.upstream || branch.upstreamGone) {
+    void vscode.window.showWarningMessage(`Tracked branch is not configured for ${q(branch.name)}`);
+    return;
+  }
+  const i = branch.upstream.indexOf('/');
+  const remote = branch.upstream.slice(0, i);
+  const remoteBranch = branch.upstream.slice(i + 1);
+  if (branch.name === repo.head.branch) {
+    await pull(ctx, repo, remote, remoteBranch, cfg<'merge' | 'rebase'>('updateMethod', 'merge'));
+    return;
+  }
+  const r = await run(ctx, repo, `Updating ${branch.name}…`, () => repo.run(['fetch', remote, `${remoteBranch}:${branch.name}`]), { quietError: true });
+  if (r.ok) status(`Updated ${branch.name}`);
+  else {
+    const msg = isGitError(r.error) ? r.error.stderr : '';
+    if (/non-fast-forward|rejected/.test(msg)) {
+      void vscode.window.showWarningMessage(`Couldn't update ${branch.name}: it has diverged from ${branch.upstream}. Check out the branch and update it.`);
+    } else void showError(ctx, `Update of ${branch.name} failed`, r.error);
+  }
+}
+
+export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<boolean> {
+  const before = repo.head.hash;
+  const r = await run(ctx, repo, `Updating ${repo.name}…`, () => repo.pull(remote, branch, mode, options),
+    { failTitle: 'Update failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge' });
+  if (!r.ok) return false;
+  const after = repo.head.hash;
+  if (before === after || !before || !after) {
+    void vscode.window.showInformationMessage('All files are up to date');
+    return true;
+  }
+  let summary = 'Project updated';
+  try {
+    const files = (await repo.diffNameStatus(before, after)).length;
+    const commits = (await repo.run(['rev-list', '--count', `${before}..${after}`], { silent: true })).stdout.trim();
+    summary = `${files} ${files === 1 ? 'file' : 'files'} updated in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
+  } catch { /* keep generic summary */ }
+  const choice = await vscode.window.showInformationMessage(summary, 'View Commits');
+  if (choice) ctx.openLogTab(repo, 'Update Info', { range: `${before}..${after}` }, 'compare');
+  return true;
+}
+
+export async function checkoutAndUpdate(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  if (await checkout(ctx, repo, branch)) {
+    const cur = repo.currentBranch;
+    if (cur) await updateBranch(ctx, repo, cur);
+  }
+}
+
+// ------------------------------------------------------------------ branches popup
+
+type Item = vscode.QuickPickItem & { run?: () => unknown; ref?: Ref };
+
+const sep = (label = ''): Item => ({ label, kind: vscode.QuickPickItemKind.Separator });
+
+function trackText(b: Ref): string {
+  const parts: string[] = [];
+  if (b.behind) parts.push(`↙${b.behind > 99 ? '99+' : b.behind}`);
+  if (b.ahead) parts.push(`↗${b.ahead > 99 ? '99+' : b.ahead}`);
+  return parts.join(' ');
+}
+
+/** The per-branch submenu of the Branches popup, shared with the Log's branch tree and commit context menu. */
+export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
+  const cur = repo.head.branch;
+  const curQ = cur ? q(cur) : 'current branch';
+  const x = q(ref.name);
+  const isCurrent = ref.type === 'local' && ref.name === cur;
+  const items: Item[] = [];
+  const add = (label: string, fn: () => unknown, enabled = true, description?: string) => {
+    if (enabled) items.push({ label, description, run: fn });
+  };
+  if (ref.type === 'tag') {
+    add('Checkout', () => checkout(ctx, repo, ref));
+    items.push(sep());
+    add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+    items.push(sep());
+    add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name));
+    items.push(sep());
+    for (const remote of repo.remotes) add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
+    items.push(sep());
+    add('Delete', () => deleteTag(ctx, repo, ref));
+    return trimSeps(items);
+  }
+  add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
+  add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
+  add(`Checkout and Rebase onto ${curQ}`, () => checkoutAndRebase(ctx, repo, ref), !isCurrent && !!cur);
+  add('Checkout and Update', () => checkoutAndUpdate(ctx, repo, ref), ref.type === 'local' && !isCurrent && !!ref.upstream && !ref.upstreamGone);
+  items.push(sep());
+  add(`Compare with ${x}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
+  add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+  items.push(sep());
+  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur);
+  add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent);
+  items.push(sep());
+  if (ref.type === 'local') {
+    add('Update', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0, ref.upstream && !ref.upstreamGone ? undefined : 'no tracked branch');
+    add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
+  } else {
+    const i = ref.name.indexOf('/');
+    const remote = ref.name.slice(0, i);
+    const rb = ref.name.slice(i + 1);
+    add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), !!cur);
+    add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), !!cur);
+  }
+  items.push(sep());
+  add('Rename…', () => renameBranch(ctx, repo, ref), ref.type === 'local');
+  add('Delete', () => deleteBranch(ctx, repo, ref), !isCurrent);
+  return trimSeps(items);
+}
+
+function trimSeps(items: Item[]): Item[] {
+  const out: Item[] = [];
+  for (const it of items) {
+    if (it.kind === vscode.QuickPickItemKind.Separator && (out.length === 0 || out[out.length - 1].kind === vscode.QuickPickItemKind.Separator)) continue;
+    out.push(it);
+  }
+  while (out.length && out[out.length - 1].kind === vscode.QuickPickItemKind.Separator) out.pop();
+  return out;
+}
+
+export async function showBranchActions(ctx: Ctx, repo: Repository, ref: Ref, back?: () => void): Promise<void> {
+  const qp = vscode.window.createQuickPick<Item>();
+  qp.title = ref.type === 'tag' ? `Tag ${q(ref.name)}` : `Branch ${q(ref.name)}`;
+  qp.items = branchActions(ctx, repo, ref);
+  qp.placeholder = 'Select action';
+  if (back) qp.buttons = [vscode.QuickInputButtons.Back];
+  qp.onDidTriggerButton(() => { qp.hide(); back?.(); });
+  qp.onDidAccept(() => {
+    const it = qp.selectedItems[0];
+    qp.hide();
+    void it?.run?.();
+  });
+  qp.onDidHide(() => qp.dispose());
+  qp.show();
+}
+
+export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise<void> {
+  const repo = repoArg ?? await ctx.repos.pick();
+  if (!repo) {
+    void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    return;
+  }
+  await repo.refresh({ refs: true, status: true });
+  const recent = await repo.recentBranches();
+  const cur = repo.head.branch;
+  const op = repo.head.operation;
+  const cmd = (label: string, command: string, description?: string): Item =>
+    ({ label, description, alwaysShow: false, run: () => vscode.commands.executeCommand(command, repo.root) });
+  const items: Item[] = [
+    cmd('$(arrow-down) Update Project…', 'ideaGit.updateProject'),
+    cmd('$(git-commit) Commit…', 'ideaGit.commit'),
+    cmd('$(arrow-up) Push…', 'ideaGit.push'),
+    sep(),
+  ];
+  if (op === 'rebase') items.push(cmd('Continue Rebase', 'ideaGit.continueOperation'), cmd('Skip Commit', 'ideaGit.skipCommit'), cmd('Abort Rebase', 'ideaGit.abortOperation'));
+  if (op === 'merge') items.push(cmd('Abort Merge', 'ideaGit.abortOperation'));
+  if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'ideaGit.continueOperation'), cmd('Abort Cherry-Pick', 'ideaGit.abortOperation'));
+  if (op === 'revert') items.push(cmd('Abort Revert', 'ideaGit.abortOperation'));
+  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Revision…', 'ideaGit.checkoutRevision'));
+
+  const branchItem = (b: Ref): Item => {
+    const isCur = b.type === 'local' && b.name === cur;
+    const iconName = b.type === 'tag' ? 'tag' : isCur ? 'target' : 'git-branch';
+    const track = b.type === 'local' ? trackText(b) : '';
+    return {
+      label: `$(${iconName}) ${b.name}`,
+      description: [track, b.type === 'local' && b.upstream ? b.upstream : ''].filter(Boolean).join('  '),
+      ref: b,
+      buttons: [{ iconPath: new vscode.ThemeIcon('chevron-right'), tooltip: 'Actions' }],
+    };
+  };
+  const locals = repo.localBranches.slice().sort((a, b) => (a.name === cur ? -1 : b.name === cur ? 1 : a.name.localeCompare(b.name)));
+  if (recent.length && cfg('branches.showRecent', true)) {
+    items.push(sep('Recent'));
+    for (const n of recent) { const b = repo.findRef(n); if (b) items.push(branchItem(b)); }
+  }
+  items.push(sep('Local'));
+  items.push(...locals.map(branchItem));
+  if (repo.remoteBranches.length) {
+    items.push(sep('Remote'));
+    items.push(...repo.remoteBranches.map(branchItem));
+  }
+  if (repo.tags.length && cfg('branches.showTags', true)) {
+    items.push(sep('Tags'));
+    items.push(...repo.tags.slice().reverse().slice(0, 200).map(branchItem));
+  }
+
+  const qp = vscode.window.createQuickPick<Item>();
+  qp.title = ctx.repos.repositories.length > 1 ? `Git Branches in ${repo.name}` : 'Git Branches';
+  qp.placeholder = 'Search for branches and actions';
+  qp.matchOnDescription = true;
+  qp.items = items;
+  const reopen = () => void showBranchesPopup(ctx, repo);
+  qp.onDidTriggerItemButton(e => {
+    if (e.item.ref) { qp.hide(); void showBranchActions(ctx, repo, e.item.ref, reopen); }
+  });
+  qp.onDidAccept(() => {
+    const it = qp.selectedItems[0];
+    if (!it) return;
+    qp.hide();
+    if (it.ref) void showBranchActions(ctx, repo, it.ref, reopen);
+    else void it.run?.();
+  });
+  qp.onDidHide(() => qp.dispose());
+  qp.show();
+}
+
+export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
+  const item = vscode.window.createStatusBarItem('ideaGit.branch', vscode.StatusBarAlignment.Left, 10000);
+  item.name = 'Git Branch (IDEA Git)';
+  item.command = 'ideaGit.branches';
+  const update = () => {
+    const repo = ctx.repos.active;
+    if (!repo) { item.hide(); return; }
+    const h = repo.head;
+    const name = h.branch ?? (h.hash ? shortHash(h.hash) : 'no commits');
+    const prefix = h.operation === 'merge' ? 'Merging ' : h.operation === 'rebase' ? 'Rebasing ' : h.operation === 'cherry-pick' ? 'Cherry-picking in ' : h.operation === 'revert' ? 'Reverting in ' : '';
+    const arrows = (h.behind ? ` ↙${h.behind}` : '') + (h.ahead ? ` ↗${h.ahead}` : '');
+    item.text = `$(${h.branch ? 'git-branch' : 'warning'}) ${prefix}${name}${arrows}`;
+    const tip = new vscode.MarkdownString();
+    tip.appendMarkdown(h.branch ? `Git Branch: **${h.branch}**` : `Git: Detached HEAD doesn't point to any branch`);
+    if (ctx.repos.repositories.length > 1) tip.appendMarkdown(`\n\nRoot: ${repo.name}`);
+    if (h.ahead && h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming and ${h.ahead} outgoing commits`);
+    else if (h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming ${h.behind === 1 ? 'commit' : 'commits'}`);
+    else if (h.ahead) tip.appendMarkdown(`\n\n${h.ahead} outgoing ${h.ahead === 1 ? 'commit' : 'commits'}`);
+    item.tooltip = tip;
+    item.backgroundColor = h.operation !== 'none' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    item.show();
+  };
+  const subs = [ctx.repos.onDidChange(update), vscode.window.onDidChangeActiveTextEditor(update)];
+  update();
+  return vscode.Disposable.from(item, ...subs);
+}

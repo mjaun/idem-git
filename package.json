@@ -1,0 +1,873 @@
+{
+  "name": "idea-git",
+  "displayName": "IDEA Git",
+  "description": "JetBrains IDEA-style Git integration: Commit tool window with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, annotate, shelf and more.",
+  "version": "0.1.0",
+  "publisher": "idea-git",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "intellij",
+    "idea",
+    "jetbrains",
+    "git log",
+    "changelist"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview",
+    "test": "node esbuild.mjs --test && node --test \"dist-test/*.js\"",
+    "package": "npm run build -- --production && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/codicons": "^0.0.36",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "ideaGit.commit",
+        "title": "Commit…",
+        "category": "Git",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "ideaGit.push",
+        "title": "Push…",
+        "category": "Git",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "ideaGit.updateProject",
+        "title": "Update Project…",
+        "category": "Git",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "ideaGit.pull",
+        "title": "Pull…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.fetch",
+        "title": "Fetch",
+        "category": "Git",
+        "icon": "$(repo-fetch)"
+      },
+      {
+        "command": "ideaGit.merge",
+        "title": "Merge…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.rebase",
+        "title": "Rebase…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.branches",
+        "title": "Branches…",
+        "category": "Git",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "ideaGit.newBranch",
+        "title": "New Branch…",
+        "category": "Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "ideaGit.newTag",
+        "title": "New Tag…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.checkoutRevision",
+        "title": "Checkout Tag or Revision…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.resetHead",
+        "title": "Reset HEAD…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.showLog",
+        "title": "Show Git Log",
+        "category": "Git",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "ideaGit.showConsole",
+        "title": "Show Git Console",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.refresh",
+        "title": "Refresh VCS Changes",
+        "category": "Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ideaGit.stash",
+        "title": "Stash Changes…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.unstash",
+        "title": "Unstash Changes…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.shelveSilently",
+        "title": "Shelve Silently",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.rollback",
+        "title": "Rollback…",
+        "category": "Git",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "ideaGit.createPatch",
+        "title": "Create Patch from Local Changes…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.applyPatch",
+        "title": "Apply Patch…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.manageRemotes",
+        "title": "Manage Remotes…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.resolveConflicts",
+        "title": "Resolve Conflicts…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.continueOperation",
+        "title": "Continue Rebase / Commit Merge / Continue Cherry-Pick",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.abortOperation",
+        "title": "Abort Rebase / Merge / Cherry-Pick / Revert",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.skipCommit",
+        "title": "Skip Commit (Rebase)",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.commitFile",
+        "title": "Commit File…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.add",
+        "title": "Add",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate",
+        "title": "Annotate with Git Blame",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.closeAnnotations",
+        "title": "Close Annotations",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.compareWithSame",
+        "title": "Compare with Same Repository Version",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.compareWithRevision",
+        "title": "Compare with Revision…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.compareWithBranch",
+        "title": "Compare with Branch or Tag…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.showHistory",
+        "title": "Show History",
+        "category": "Git",
+        "icon": "$(history)"
+      },
+      {
+        "command": "ideaGit.showHistoryForSelection",
+        "title": "Show History for Selection…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate.showDiff",
+        "title": "Annotate: Show Diff",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate.copyRevision",
+        "title": "Annotate: Copy Revision Number",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate.annotateRevision",
+        "title": "Annotate: Annotate Revision",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate.annotatePrevious",
+        "title": "Annotate: Annotate Previous Revision",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.annotate.showInLog",
+        "title": "Annotate: Show in Git Log",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.stash.refresh",
+        "title": "Refresh",
+        "category": "Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ideaGit.stash.apply",
+        "title": "Apply",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.stash.pop",
+        "title": "Pop",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.stash.drop",
+        "title": "Drop",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.stash.clear",
+        "title": "Clear",
+        "category": "Git",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "ideaGit.stash.showFileDiff",
+        "title": "Show Diff",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.shelf.unshelve",
+        "title": "Unshelve…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.shelf.unshelveAndRemove",
+        "title": "Unshelve and Remove",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.shelf.unshelveSilently",
+        "title": "Unshelve Silently",
+        "category": "Git",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "ideaGit.shelf.rename",
+        "title": "Rename…",
+        "category": "Git"
+      },
+      {
+        "command": "ideaGit.shelf.delete",
+        "title": "Delete",
+        "category": "Git"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ideaGitCommit",
+          "title": "Commit",
+          "icon": "media/commit.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "ideaGitPanel",
+          "title": "Git",
+          "icon": "media/commit.svg"
+        }
+      ]
+    },
+    "views": {
+      "ideaGitCommit": [
+        {
+          "id": "ideaGit.commit",
+          "name": "Commit",
+          "type": "webview",
+          "contextualTitle": "Commit"
+        },
+        {
+          "id": "ideaGit.shelf",
+          "name": "Shelf",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "ideaGit.stash",
+          "name": "Stash",
+          "visibility": "collapsed"
+        }
+      ],
+      "ideaGitPanel": [
+        {
+          "id": "ideaGit.log",
+          "name": "Log",
+          "type": "webview",
+          "contextualTitle": "Git"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ideaGit.shelf",
+        "contents": "No shelved changes.\nShelve changes from the Commit view to set them aside without committing."
+      },
+      {
+        "view": "ideaGit.stash",
+        "contents": "No stashes.\n[Stash Changes…](command:ideaGit.stash)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "ideaGit.menu",
+        "label": "Git"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ideaGit.annotate.showDiff",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.annotate.copyRevision",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.annotate.annotateRevision",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.annotate.annotatePrevious",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.annotate.showInLog",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.stash.apply",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.stash.pop",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.stash.drop",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.stash.showFileDiff",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.shelf.unshelve",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.shelf.unshelveAndRemove",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.shelf.rename",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.shelf.delete",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.closeAnnotations",
+          "when": "ideaGit.annotated"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "ideaGit.menu",
+          "group": "z_git",
+          "when": "ideaGit.hasRepository"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "ideaGit.menu",
+          "group": "7_modification@9",
+          "when": "ideaGit.hasRepository"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "submenu": "ideaGit.menu",
+          "group": "z_git",
+          "when": "ideaGit.hasRepository"
+        }
+      ],
+      "ideaGit.menu": [
+        {
+          "command": "ideaGit.commitFile",
+          "group": "1_commit@1"
+        },
+        {
+          "command": "ideaGit.add",
+          "group": "1_commit@2"
+        },
+        {
+          "command": "ideaGit.annotate",
+          "group": "2_file@1",
+          "when": "!ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.closeAnnotations",
+          "group": "2_file@1",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.compareWithSame",
+          "group": "2_file@2"
+        },
+        {
+          "command": "ideaGit.compareWithRevision",
+          "group": "2_file@3"
+        },
+        {
+          "command": "ideaGit.compareWithBranch",
+          "group": "2_file@4"
+        },
+        {
+          "command": "ideaGit.showHistory",
+          "group": "2_file@5"
+        },
+        {
+          "command": "ideaGit.showHistoryForSelection",
+          "group": "2_file@6",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "ideaGit.rollback",
+          "group": "2_file@7"
+        },
+        {
+          "command": "ideaGit.resolveConflicts",
+          "group": "3_conflicts@1"
+        },
+        {
+          "command": "ideaGit.push",
+          "group": "4_repo@1"
+        },
+        {
+          "command": "ideaGit.pull",
+          "group": "4_repo@2"
+        },
+        {
+          "command": "ideaGit.fetch",
+          "group": "4_repo@3"
+        },
+        {
+          "command": "ideaGit.merge",
+          "group": "5_merge@1"
+        },
+        {
+          "command": "ideaGit.rebase",
+          "group": "5_merge@2"
+        },
+        {
+          "command": "ideaGit.branches",
+          "group": "6_branches@1"
+        },
+        {
+          "command": "ideaGit.newBranch",
+          "group": "6_branches@2"
+        },
+        {
+          "command": "ideaGit.newTag",
+          "group": "6_branches@3"
+        },
+        {
+          "command": "ideaGit.resetHead",
+          "group": "6_branches@4"
+        },
+        {
+          "command": "ideaGit.stash",
+          "group": "7_stash@1"
+        },
+        {
+          "command": "ideaGit.unstash",
+          "group": "7_stash@2"
+        },
+        {
+          "command": "ideaGit.manageRemotes",
+          "group": "8_remotes@1"
+        }
+      ],
+      "editor/lineNumber/context": [
+        {
+          "command": "ideaGit.annotate",
+          "group": "ideaGit@1",
+          "when": "ideaGit.hasRepository && !ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.closeAnnotations",
+          "group": "ideaGit@1",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.showDiff",
+          "group": "ideaGit@2",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.copyRevision",
+          "group": "ideaGit@3",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.annotateRevision",
+          "group": "ideaGit@4",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.annotatePrevious",
+          "group": "ideaGit@5",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.showInLog",
+          "group": "ideaGit@6",
+          "when": "ideaGit.annotated"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ideaGit.stash.refresh",
+          "when": "view == ideaGit.stash",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.stash.clear",
+          "when": "view == ideaGit.stash",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ideaGit.stash",
+          "when": "view == ideaGit.stash",
+          "group": "1_stash@1"
+        },
+        {
+          "command": "ideaGit.unstash",
+          "when": "view == ideaGit.stash",
+          "group": "1_stash@2"
+        },
+        {
+          "command": "ideaGit.shelf.unshelveSilently",
+          "when": "view == ideaGit.shelf",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.shelveSilently",
+          "when": "view == ideaGit.shelf",
+          "group": "1_shelf@1"
+        },
+        {
+          "command": "ideaGit.updateProject",
+          "when": "view == ideaGit.commit",
+          "group": "1_git@1"
+        },
+        {
+          "command": "ideaGit.push",
+          "when": "view == ideaGit.commit",
+          "group": "1_git@2"
+        },
+        {
+          "command": "ideaGit.fetch",
+          "when": "view == ideaGit.commit",
+          "group": "1_git@3"
+        },
+        {
+          "command": "ideaGit.branches",
+          "when": "view == ideaGit.commit",
+          "group": "2_git@1"
+        },
+        {
+          "command": "ideaGit.stash",
+          "when": "view == ideaGit.commit",
+          "group": "3_git@1"
+        },
+        {
+          "command": "ideaGit.unstash",
+          "when": "view == ideaGit.commit",
+          "group": "3_git@2"
+        },
+        {
+          "command": "ideaGit.showConsole",
+          "when": "view == ideaGit.commit || view == ideaGit.log",
+          "group": "9_git@1"
+        },
+        {
+          "command": "ideaGit.fetch",
+          "when": "view == ideaGit.log",
+          "group": "1_git@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ideaGit.stash.pop",
+          "when": "view == ideaGit.stash && viewItem == stash",
+          "group": "1@1"
+        },
+        {
+          "command": "ideaGit.stash.apply",
+          "when": "view == ideaGit.stash && viewItem == stash",
+          "group": "1@2"
+        },
+        {
+          "command": "ideaGit.stash.drop",
+          "when": "view == ideaGit.stash && viewItem == stash",
+          "group": "1@3"
+        },
+        {
+          "command": "ideaGit.shelf.unshelve",
+          "when": "view == ideaGit.shelf && viewItem == shelf",
+          "group": "1@1"
+        },
+        {
+          "command": "ideaGit.shelf.unshelveAndRemove",
+          "when": "view == ideaGit.shelf && viewItem == shelf",
+          "group": "1@2"
+        },
+        {
+          "command": "ideaGit.shelf.rename",
+          "when": "view == ideaGit.shelf && viewItem == shelf",
+          "group": "2@1"
+        },
+        {
+          "command": "ideaGit.shelf.delete",
+          "when": "view == ideaGit.shelf && viewItem == shelf",
+          "group": "2@2"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ideaGit.commit",
+        "key": "alt+0",
+        "mac": "cmd+0"
+      },
+      {
+        "command": "ideaGit.showLog",
+        "key": "alt+9",
+        "mac": "cmd+9"
+      },
+      {
+        "command": "ideaGit.rollback",
+        "key": "ctrl+alt+z",
+        "mac": "cmd+alt+z",
+        "when": "ideaGit.hasRepository"
+      },
+      {
+        "command": "ideaGit.commit",
+        "key": "ctrl+k",
+        "mac": "cmd+k",
+        "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.push",
+        "key": "ctrl+shift+k",
+        "mac": "cmd+shift+k",
+        "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.updateProject",
+        "key": "ctrl+t",
+        "mac": "cmd+t",
+        "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.branches",
+        "key": "ctrl+shift+`",
+        "mac": "ctrl+shift+`",
+        "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.shelveSilently",
+        "key": "ctrl+shift+h",
+        "mac": "cmd+shift+h",
+        "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.shelf.unshelveSilently",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u",
+        "when": "config.ideaGit.ideaKeymap"
+      }
+    ],
+    "configuration": {
+      "title": "IDEA Git",
+      "properties": {
+        "ideaGit.ideaKeymap": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Update Project), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
+        },
+        "ideaGit.updateMethod": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "merge",
+            "rebase"
+          ],
+          "default": "ask",
+          "enumDescriptions": [
+            "Ask every time",
+            "Merge incoming changes into the current branch",
+            "Rebase the current branch on top of incoming changes"
+          ],
+          "description": "How Update Project integrates incoming changes."
+        },
+        "ideaGit.fetchOnStartup": {
+          "type": "boolean",
+          "default": false,
+          "description": "Fetch all remotes when the workspace is opened."
+        },
+        "ideaGit.newBranch.checkout": {
+          "type": "boolean",
+          "default": true,
+          "description": "Default state of \"Checkout branch\" when creating a new branch."
+        },
+        "ideaGit.cherryPick.addSuffix": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add the 'cherry picked from <hash>' suffix when cherry-picking commits."
+        },
+        "ideaGit.commit.groupBy": {
+          "type": "string",
+          "enum": [
+            "directory",
+            "none"
+          ],
+          "default": "directory",
+          "description": "Grouping of files in the Commit view."
+        },
+        "ideaGit.branches.showRecent": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show recent branches in the Branches popup."
+        },
+        "ideaGit.branches.showTags": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show tags in the Branches popup."
+        },
+        "ideaGit.log.pageSize": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 100,
+          "description": "Number of commits loaded per page in the Git Log."
+        },
+        "ideaGit.annotate.showDate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Annotate: show the commit date."
+        },
+        "ideaGit.annotate.showAuthor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Annotate: show the author."
+        },
+        "ideaGit.annotate.showRevision": {
+          "type": "boolean",
+          "default": false,
+          "description": "Annotate: show the revision number."
+        },
+        "ideaGit.annotate.names": {
+          "type": "string",
+          "enum": [
+            "initials",
+            "lastName",
+            "firstName",
+            "fullName"
+          ],
+          "default": "lastName",
+          "description": "Annotate: how author names are displayed."
+        },
+        "ideaGit.annotate.colors": {
+          "type": "string",
+          "enum": [
+            "order",
+            "author",
+            "hide"
+          ],
+          "default": "order",
+          "description": "Annotate: colour mode of the gutter."
+        },
+        "ideaGit.annotate.ignoreWhitespaces": {
+          "type": "boolean",
+          "default": true,
+          "description": "Annotate: ignore whitespace changes."
+        },
+        "ideaGit.annotate.detectMovements": {
+          "type": "string",
+          "enum": [
+            "none",
+            "file",
+            "all"
+          ],
+          "default": "file",
+          "enumDescriptions": [
+            "Do not detect movements",
+            "Detect Movements Within File",
+            "Detect Movements Across Files"
+          ],
+          "description": "Annotate: detection of moved lines."
+        }
+      }
+    }
+  }
+}

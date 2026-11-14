@@ -1,0 +1,241 @@
+import { clear, h, icon, iconButton, vscode } from '../shared/dom';
+import { showMenu, MenuItem } from '../shared/menu';
+import { buildPathTree, Tree } from '../shared/tree';
+import { shortHash } from '../shared/format';
+import type { Change, Commit, CommitDetails } from '../../src/git/types';
+
+const api = vscode();
+const post = (m: unknown) => api.postMessage(m);
+
+type Action = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
+interface Entry { commit: Commit; action: Action; message?: string; }
+
+/** Entries newest first, the way the dialog shows them (IDEA lists oldest first; we follow IDEA). */
+let entries: Entry[] = [];
+let original: string[] = [];
+let messages: Record<string, string> = {};
+let selected = new Set<number>();
+let anchor = 0;
+const details = new Map<string, CommitDetails>();
+type FNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; hash: string };
+
+const NAMES: Record<Action, string> = { pick: 'Pick', reword: 'Reword', squash: 'Squash', fixup: 'Fixup', drop: 'Drop', edit: 'Edit' };
+const ICONS: Record<Action, string> = { pick: 'git-commit', reword: 'edit', squash: 'fold-up', fixup: 'fold-up', drop: 'close', edit: 'debug-pause' };
+
+const title = h('h2', 'Rebasing Commits');
+const tbody = h('tbody');
+const tableBox = h('div', { style: 'flex:1;overflow:auto;outline:none', tabindex: 0 }, h('table.grid', h('thead', h('tr', h('th', { style: 'width:90px' }, 'Action'), h('th', { style: 'width:84px' }, 'Hash'), h('th', 'Subject'))), tbody));
+const resetLink = h('a.link.hidden', { onclick: () => reset() }, 'Reset');
+const infoBox = h('div.info', { style: 'flex:1 1 40%;overflow:auto;padding:8px 12px;border-top:1px solid var(--border);user-select:text' });
+const filesTree = new Tree<FNode>({
+  render: (n, el) => {
+    if (n.data.kind === 'dir') { el.append(icon('folder'), h('span.name', n.data.name)); return; }
+    el.classList.add(`st-${n.data.change.status}`, 'st');
+    el.append(icon('file'), h('span.name', n.data.change.path.split('/').pop()!));
+  },
+  onSelectionChange: nodes => { const d = nodes[0]?.data; if (nodes.length === 1 && d.kind === 'file') post({ type: 'diff', hash: d.hash, change: d.change }); },
+});
+
+const toolbar = h('div.toolbar',
+  iconButton('arrow-up', 'Move Up (Alt+Up)', () => move(-1)),
+  iconButton('arrow-down', 'Move Down (Alt+Down)', () => move(1)),
+  h('span.sep'),
+  h('button.button', { title: 'Alt+P', onclick: () => setAction('pick') }, 'Pick'),
+  h('button.button', { title: 'Alt+E', onclick: () => setAction('edit') }, 'Stop to Edit'),
+  h('span.sep'),
+  h('button.button', { title: 'Alt+R / F2', onclick: () => startReword() }, 'Reword'),
+  h('button.button', { title: 'Alt+S', onclick: () => setAction('squash') }, 'Squash'),
+  h('button.button', { title: 'Alt+F', onclick: () => setAction('fixup') }, 'Fixup'),
+  h('button.button', { title: 'Alt+D / Delete', onclick: () => setAction('drop') }, 'Drop'),
+  h('span.spacer'), resetLink);
+
+document.getElementById('root')!.append(h('div.dialog', title, toolbar,
+  h('div.panes',
+    h('div.pane', { style: 'flex:1 1 58%;border-right:1px solid var(--border)' }, tableBox),
+    h('div.pane', { style: 'flex:1 1 42%' }, filesTree.el, infoBox)),
+  h('div.footer', h('span.spacer'),
+    h('button.button.primary', { onclick: () => start() }, 'Start Rebasing'),
+    h('button.button', { onclick: () => post({ type: 'cancel', dirty: isDirty() }) }, 'Cancel'))));
+
+function isDirty(): boolean {
+  return entries.some((e, i) => e.action !== 'pick' || e.commit.hash !== original[i]);
+}
+
+function reset(): void {
+  const byHash = new Map(entries.map(e => [e.commit.hash, e.commit]));
+  entries = original.map(hash => ({ commit: byHash.get(hash)!, action: 'pick' as Action }));
+  render();
+}
+
+function setAction(a: Action): void {
+  for (const i of selected) {
+    // the first (oldest) entry cannot be squashed into anything
+    if ((a === 'squash' || a === 'fixup') && !entries.slice(0, i).some(e => e.action !== 'drop')) continue;
+    entries[i].action = a;
+    if (a !== 'reword') entries[i].message = undefined;
+  }
+  render();
+}
+
+function move(delta: number): void {
+  const idx = [...selected].sort((a, b) => a - b);
+  if (!idx.length) return;
+  if (delta < 0 && idx[0] === 0) return;
+  if (delta > 0 && idx[idx.length - 1] === entries.length - 1) return;
+  const order = delta < 0 ? idx : idx.reverse();
+  for (const i of order) [entries[i], entries[i + delta]] = [entries[i + delta], entries[i]];
+  selected = new Set(idx.map(i => i + delta));
+  anchor += delta;
+  // a squash/fixup that ended up first becomes a pick
+  const first = entries.findIndex(e => e.action !== 'drop');
+  if (first >= 0 && (entries[first].action === 'squash' || entries[first].action === 'fixup')) entries[first].action = 'pick';
+  render();
+}
+
+function startReword(): void {
+  const i = [...selected][0];
+  if (i === undefined) return;
+  const e = entries[i];
+  const cell = tbody.children[i]?.querySelector('.rb-subject') as HTMLElement | null;
+  if (!cell) return;
+  clear(cell);
+  const input = h('input', { type: 'text', value: (e.message ?? messages[e.commit.hash] ?? e.commit.subject).split('\n')[0], style: 'width:100%' }) as HTMLInputElement;
+  let done = false;
+  const apply = (ok: boolean) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    const old = messages[e.commit.hash] ?? e.commit.subject;
+    if (ok && v && v !== old.split('\n')[0]) {
+      e.action = 'reword';
+      const rest = old.includes('\n') ? old.slice(old.indexOf('\n')) : '';
+      e.message = v + rest;
+    }
+    render();
+    tableBox.focus();
+  };
+  input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') apply(true); if (ev.key === 'Escape') apply(false); });
+  input.addEventListener('blur', () => apply(true));
+  cell.append(input);
+  input.focus();
+  input.select();
+}
+
+function render(): void {
+  clear(tbody);
+  entries.forEach((e, i) => {
+    const subject = (e.message ?? e.commit.subject).split('\n')[0];
+    const tr = h('tr', { className: `rb-${e.action} ${selected.has(i) ? 'selected' : ''}` },
+      h('td', icon(ICONS[e.action]), ' ', h('span.rb-action', NAMES[e.action])),
+      h('td', { style: 'font-family:var(--vscode-editor-font-family)' }, shortHash(e.commit.hash)),
+      h('td.rb-subject', { title: subject }, subject));
+    tr.addEventListener('mousedown', ev => {
+      if (ev.button === 2 && selected.has(i)) return;
+      if (ev.shiftKey) { selected = new Set(); for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) selected.add(k); }
+      else if (ev.ctrlKey || ev.metaKey) { if (selected.has(i)) selected.delete(i); else selected.add(i); anchor = i; }
+      else { selected = new Set([i]); anchor = i; }
+      syncSelection();
+    });
+    tr.addEventListener('dblclick', () => startReword());
+    tr.addEventListener('contextmenu', ev => {
+      ev.preventDefault();
+      const items: MenuItem[] = [
+        { label: 'Pick', hint: 'Alt+P', run: () => setAction('pick') },
+        { label: 'Stop to Edit', hint: 'Alt+E', run: () => setAction('edit') },
+        { label: 'Reword', hint: 'Alt+R', run: () => startReword() },
+        { label: 'Squash', hint: 'Alt+S', run: () => setAction('squash') },
+        { label: 'Fixup', hint: 'Alt+F', run: () => setAction('fixup') },
+        { label: 'Drop', hint: 'Alt+D', run: () => setAction('drop') },
+      ];
+      showMenu(items, ev.clientX, ev.clientY);
+    });
+    tbody.append(tr);
+  });
+  resetLink.classList.toggle('hidden', !isDirty());
+  renderDetails();
+}
+
+function syncSelection(): void {
+  [...tbody.children].forEach((tr, i) => tr.classList.toggle('selected', selected.has(i)));
+  renderDetails();
+}
+
+function renderDetails(): void {
+  clear(infoBox);
+  const i = [...selected][0];
+  const e = selected.size === 1 ? entries[i] : undefined;
+  if (!e) { filesTree.setRoots([]); infoBox.append(h('div.muted', selected.size ? 'Select to show commit details' : 'No commits selected')); return; }
+  const d = details.get(e.commit.hash);
+  if (!d) post({ type: 'details', hash: e.commit.hash });
+  const items = (d?.changes ?? []).map(c => ({ path: c.path, change: c }));
+  filesTree.setRoots(buildPathTree<(typeof items)[number], FNode>(items, 'd:', name => ({ kind: 'dir', name }), it => ({ kind: 'file', change: it.change, hash: e.commit.hash }), it => `f:${it.path}`));
+  infoBox.append(h('div', { style: 'font-weight:600;white-space:pre-wrap' }, e.message ?? messages[e.commit.hash] ?? e.commit.subject),
+    h('div.muted', { style: 'margin-top:6px' }, `${shortHash(e.commit.hash)} ${e.commit.author} <${e.commit.email}> on ${new Date(e.commit.authorDate * 1000).toLocaleString()}`));
+}
+
+/** Converts the table into todo entries; squash groups get a combined message on their last member. */
+function start(): void {
+  const out: { action: Action; hash: string; message?: string }[] = [];
+  let group: { parts: string[]; custom: boolean } | undefined;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const msg = e.message ?? messages[e.commit.hash] ?? e.commit.subject;
+    if (e.action === 'drop') { out.push({ action: 'drop', hash: e.commit.hash }); continue; }
+    if (e.action === 'squash' || e.action === 'fixup') {
+      if (group && e.action === 'squash') { group.parts.push(msg); group.custom = true; }
+      out.push({ action: e.action, hash: e.commit.hash });
+    } else {
+      group = { parts: [msg], custom: e.action === 'reword' };
+      out.push({ action: e.action === 'reword' ? 'pick' : e.action, hash: e.commit.hash });
+    }
+    // close the group when the next non-dropped entry starts a new one
+    const next = entries.slice(i + 1).find(x => x.action !== 'drop');
+    if (group && (!next || (next.action !== 'squash' && next.action !== 'fixup'))) {
+      if (group.custom) {
+        const last = out[out.length - 1];
+        last.message = group.parts.join('\n\n');
+        if (last.action === 'pick') last.action = 'reword';
+      }
+      group = undefined;
+    }
+  }
+  post({ type: 'start', entries: out });
+}
+
+tableBox.addEventListener('keydown', e => {
+  const cur = [...selected].sort((a, b) => a - b);
+  const sel = (i: number) => { i = Math.max(0, Math.min(entries.length - 1, i)); if (e.shiftKey) { selected = new Set(); for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) selected.add(k); } else { selected = new Set([i]); anchor = i; } render(); tbody.children[i]?.scrollIntoView({ block: 'nearest' }); };
+  const k = e.key.toLowerCase();
+  if (e.altKey && e.key === 'ArrowUp') move(-1);
+  else if (e.altKey && e.key === 'ArrowDown') move(1);
+  else if (e.key === 'ArrowUp') sel((cur[0] ?? 1) - 1);
+  else if (e.key === 'ArrowDown') sel((cur[cur.length - 1] ?? -1) + 1);
+  else if (e.altKey && k === 'p') setAction('pick');
+  else if (e.altKey && k === 'e') setAction('edit');
+  else if ((e.altKey && k === 'r') || e.key === 'F2') startReword();
+  else if (e.altKey && k === 's') setAction('squash');
+  else if (e.altKey && k === 'f') setAction('fixup');
+  else if ((e.altKey && k === 'd') || e.key === 'Delete') setAction('drop');
+  else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start();
+  else if (e.key === 'Escape') post({ type: 'cancel', dirty: isDirty() });
+  else return;
+  e.preventDefault();
+});
+
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.type === 'state') {
+    messages = m.messages;
+    entries = (m.commits as Commit[]).map(c => ({ commit: c, action: 'pick' as Action }));
+    original = entries.map(x => x.commit.hash);
+    title.textContent = `Rebasing Commits (${m.branch})`;
+    selected = new Set([entries.length - 1]);
+    anchor = entries.length - 1;
+    render();
+    tableBox.focus();
+  } else if (m.type === 'details') {
+    details.set(m.details.hash, m.details);
+    renderDetails();
+  }
+});
+post({ type: 'ready' });

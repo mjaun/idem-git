@@ -1,0 +1,11 @@
+IDEA Git
+An independent VS Code extension. Not affiliated with or endorsed by JetBrains s.r.o.
+"IntelliJ IDEA" and "JetBrains" are trademarks of JetBrains s.r.o.
+
+The commit graph layout (webview/log/graph.ts) and reference label grouping
+(webview/log/refs.ts) are ports of algorithms from the IntelliJ Platform
+(https://github.com/JetBrains/intellij-community), Copyright 2000-2025 JetBrains s.r.o.
+and contributors, licensed under the Apache License, Version 2.0.
+User-interface wording follows the IntelliJ Platform resource bundles.
+
+Icons: vscode-codicons, Copyright (c) Microsoft Corporation, licensed under CC BY 4.0.

@@ -1,0 +1,91 @@
+import * as vscode from 'vscode';
+import { RepoManager } from './repoManager';
+import { ChangelistManager } from './changelists';
+import { Repository } from './git/repository';
+import { GitError } from './git/exec';
+import { LogFilter } from './git/types';
+
+export interface PushRequest {
+  /** Local branch to push (defaults to the current one). */
+  branch?: string;
+  /** Push only up to this commit. */
+  upTo?: string;
+}
+
+/** Services shared by all commands. View-related members are bound during activation. */
+export interface Ctx {
+  context: vscode.ExtensionContext;
+  repos: RepoManager;
+  changelists: ChangelistManager;
+  output: vscode.OutputChannel;
+  openLogTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void;
+  revealInLog(repo: Repository, hash: string): void;
+  showConflicts(repo: Repository): void;
+  showPushDialog(repo: Repository, req?: PushRequest): void;
+  showRebaseDialog(repo: Repository, baseHash: string | undefined): void;
+  setCommitMessage(message: string, amend?: boolean): void;
+  focusCommit(): void;
+}
+
+export function conflictCount(repo: Repository): number {
+  return repo.changes.filter(c => c.status === 'conflict').length;
+}
+
+export function status(text: string): void {
+  vscode.window.setStatusBarMessage(text, 6000);
+}
+
+export async function showError(ctx: Ctx, title: string, e: unknown): Promise<void> {
+  const msg = e instanceof Error ? e.message : String(e);
+  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg.trim() : ''}`, 'Show Console');
+  if (choice) ctx.output.show(true);
+}
+
+/**
+ * Runs a git operation with progress in the status bar, refreshes the repository afterwards
+ * and reports failures. Returns undefined when the operation failed.
+ */
+export async function run<T>(
+  ctx: Ctx, repo: Repository, progressTitle: string, fn: () => Promise<T>,
+  opts: { failTitle?: string; operation?: string; quietError?: boolean } = {},
+): Promise<{ ok: true; value: T } | { ok: false; error: unknown; conflicts: boolean }> {
+  try {
+    const value = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Window, title: progressTitle },
+      fn,
+    );
+    await repo.refresh();
+    return { ok: true, value };
+  } catch (e) {
+    await repo.refresh();
+    const conflicts = conflictCount(repo) > 0;
+    if (conflicts) {
+      void conflictNotification(ctx, repo, opts.operation ?? progressTitle.replace(/…$/, ''));
+    } else if (!opts.quietError) {
+      void showError(ctx, opts.failTitle ?? `${progressTitle.replace(/…$/, '')} failed`, e);
+    }
+    return { ok: false, error: e, conflicts };
+  }
+}
+
+async function conflictNotification(ctx: Ctx, repo: Repository, operation: string): Promise<void> {
+  ctx.showConflicts(repo);
+  const op = repo.head.operation;
+  const title = op === 'rebase' ? 'Rebase stopped due to conflicts'
+    : op === 'merge' ? 'Merge stopped due to conflicts'
+    : op === 'cherry-pick' ? 'Cherry-pick stopped due to conflicts'
+    : op === 'revert' ? 'Revert stopped due to conflicts'
+    : `${operation}: there are merge conflicts`;
+  const actions = op === 'none' ? ['Resolve…'] : ['Resolve…', 'Abort'];
+  const choice = await vscode.window.showWarningMessage(title, ...actions);
+  if (choice === 'Resolve…') ctx.showConflicts(repo);
+  else if (choice === 'Abort') await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
+}
+
+export function isGitError(e: unknown): e is GitError {
+  return e instanceof GitError;
+}
+
+export function cfg<T>(key: string, def: T): T {
+  return vscode.workspace.getConfiguration('ideaGit').get<T>(key, def);
+}

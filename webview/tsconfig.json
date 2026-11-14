@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "module": "ESNext", "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "moduleResolution": "bundler",
+    "strict": true, "skipLibCheck": true, "noEmit": true, "types": []
+  },
+  "include": ["./**/*.ts", "../src/protocol.ts", "../src/git/types.ts"]
+}

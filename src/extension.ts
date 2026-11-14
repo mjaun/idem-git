@@ -1,0 +1,155 @@
+import * as vscode from 'vscode';
+import { configureGit } from './git/exec';
+import { Repository } from './git/repository';
+import { RepoManager } from './repoManager';
+import { ChangelistManager } from './changelists';
+import { Ctx, conflictCount, showError } from './ctx';
+import { RevisionContentProvider, SCHEME } from './content';
+import { CommitViewProvider } from './views/commitView';
+import { LogViewProvider } from './views/logView';
+import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/dialogs';
+import { Annotator } from './blame';
+import { setupAskpass } from './askpass';
+import * as br from './actions/branches';
+import * as hist from './actions/history';
+import * as remote from './actions/remote';
+import * as files from './actions/files';
+import { registerStashViews, Shelf, stashDialog, unstashDialog } from './actions/stash';
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const output = vscode.window.createOutputChannel('Git (IDEA Git Console)');
+  context.subscriptions.push(output);
+  let env: NodeJS.ProcessEnv = {};
+  try { env = await setupAskpass(context); } catch (e) { output.appendLine(`askpass unavailable: ${e}`); }
+  configureGit({
+    path: vscode.workspace.getConfiguration('git').get<string | string[] | null>('path')?.toString() || undefined,
+    logger: line => output.appendLine(line),
+    env,
+  });
+
+  const repos = new RepoManager();
+  const changelists = new ChangelistManager(context.workspaceState);
+  const ctx = { context, repos, changelists, output } as Ctx;
+  const shelf = new Shelf(ctx);
+  const commitView = new CommitViewProvider(ctx, shelf);
+  const logView = new LogViewProvider(ctx);
+  ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
+  ctx.revealInLog = (repo, hash) => logView.reveal(repo, hash);
+  ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
+  ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
+  ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);
+  ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
+  ctx.focusCommit = () => commitView.focus();
+
+  const annotator = new Annotator(ctx);
+
+  context.subscriptions.push(
+    repos,
+    annotator,
+    ...annotator.register(),
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, new RevisionContentProvider(repos)),
+    vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
+    ...registerStashViews(ctx, shelf),
+    br.createBranchStatusBar(ctx),
+  );
+
+  // -------------------------------------------------------------- commands
+
+  /** Resolves the repository from a command argument (root path, Uri) or asks the user. */
+  const repoOf = async (arg?: unknown): Promise<Repository | undefined> => {
+    if (typeof arg === 'string') { const r = repos.byRoot(arg); if (r) return r; }
+    if (arg instanceof vscode.Uri) { const r = repos.forUri(arg); if (r) return r; }
+    const r = await repos.pick();
+    if (!r) void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    return r;
+  };
+  const withRepo = (fn: (repo: Repository) => unknown) => async (arg?: unknown) => {
+    const repo = await repoOf(arg);
+    if (repo) await fn(repo);
+  };
+  const withFile = (fn: (t: files.FileTarget) => unknown) => async (arg?: unknown) => {
+    const t = files.targetOf(ctx, arg instanceof vscode.Uri ? arg : undefined);
+    if (!t) { void vscode.window.showWarningMessage('The file is not under Git version control'); return; }
+    await fn(t);
+  };
+  const reg = (id: string, fn: (...args: any[]) => unknown) => {
+    context.subscriptions.push(vscode.commands.registerCommand(id, async (...args: unknown[]) => {
+      try { return await fn(...args); } catch (e) { void showError(ctx, 'Git operation failed', e); }
+    }));
+  };
+
+  reg('ideaGit.commit', () => commitView.focus());
+  reg('ideaGit.showLog', () => vscode.commands.executeCommand('ideaGit.log.focus'));
+  reg('ideaGit.showConsole', () => output.show());
+  reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
+  reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, typeof arg === 'string' ? repos.byRoot(arg) : undefined));
+  reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
+  reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
+  reg('ideaGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));
+  reg('ideaGit.push', withRepo(r => showPushDialog(ctx, r)));
+  reg('ideaGit.updateProject', withRepo(r => remote.updateProject(ctx, r)));
+  reg('ideaGit.pull', withRepo(r => remote.pullDialog(ctx, r)));
+  reg('ideaGit.fetch', withRepo(r => remote.fetch(ctx, r)));
+  reg('ideaGit.merge', withRepo(r => remote.mergeDialog(ctx, r)));
+  reg('ideaGit.rebase', withRepo(r => remote.rebaseDialog(ctx, r)));
+  reg('ideaGit.resetHead', withRepo(r => hist.resetHead(ctx, r)));
+  reg('ideaGit.stash', withRepo(r => stashDialog(ctx, r)));
+  reg('ideaGit.unstash', withRepo(r => unstashDialog(ctx, r)));
+  reg('ideaGit.manageRemotes', withRepo(r => remote.manageRemotes(ctx, r)));
+  reg('ideaGit.continueOperation', withRepo(r => remote.continueOperation(ctx, r)));
+  reg('ideaGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
+  reg('ideaGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));
+  reg('ideaGit.resolveConflicts', async (arg?: unknown) => {
+    const r = (typeof arg === 'string' && repos.byRoot(arg)) || repos.repositories.find(x => conflictCount(x)) || await repoOf(arg);
+    if (r) await showConflictsDialog(ctx, r);
+  });
+  reg('ideaGit.rollback', async (arg?: unknown) => {
+    const t = files.targetOf(ctx, arg instanceof vscode.Uri ? arg : undefined);
+    if (t) {
+      const prefix = t.path ? t.path + '/' : '';
+      const changes = t.repo.changes.filter(c => c.path === t.path || c.path.startsWith(prefix));
+      await files.rollback(ctx, t.repo, changes);
+    } else {
+      const r = await repoOf(arg);
+      if (r) await files.rollback(ctx, r, r.changes);
+    }
+  });
+  reg('ideaGit.createPatch', withRepo(r => files.createPatchFromChanges(ctx, r, r.changes)));
+  reg('ideaGit.applyPatch', withRepo(async r => {
+    const [uri] = (await vscode.window.showOpenDialog({ title: 'Apply Patch', filters: { Patch: ['patch', 'diff'] }, defaultUri: vscode.Uri.file(r.root) })) ?? [];
+    if (!uri) return;
+    const patch = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
+    try { await r.applyPatch(patch, { threeWay: true }); await r.run(['reset', '-q'], { okCodes: [1] }); void vscode.window.showInformationMessage('Patch successfully applied'); }
+    catch (e) { void showError(ctx, 'Failed to apply patch', e); }
+    await r.refresh();
+  }));
+  reg('ideaGit.shelveSilently', async () => {
+    for (const r of repos.repositories) {
+      const changes = r.changes.filter(c => c.status !== 'untracked' && changelists.listOf(r.root, c.path) === changelists.active.id);
+      if (changes.length) await shelf.shelve(r, changes, changelists.active.name);
+    }
+  });
+
+  // current file
+  reg('ideaGit.showHistory', withFile(t => files.showHistory(ctx, t)));
+  reg('ideaGit.showHistoryForSelection', withFile(t => {
+    const ed = vscode.window.activeTextEditor;
+    if (!ed) return;
+    const s = ed.selection.start.line + 1;
+    const e = ed.selection.end.line + 1 - (ed.selection.end.character === 0 && ed.selection.end.line > ed.selection.start.line ? 1 : 0);
+    ctx.openLogTab(t.repo, `History: ${t.path.split('/').pop()} (${s}–${e})`, { paths: [t.path], lines: { start: s, end: e } }, 'history');
+  }));
+  reg('ideaGit.compareWithSame', withFile(t => files.compareWithSame(ctx, t)));
+  reg('ideaGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
+  reg('ideaGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
+  reg('ideaGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
+  reg('ideaGit.commitFile', withFile(() => commitView.focus()));
+
+  await repos.scan();
+  if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
+    for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
+  }
+}
+
+export function deactivate(): void { /* nothing */ }

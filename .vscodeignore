@@ -1,0 +1,12 @@
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!NOTICE
+!dist/extension.js
+!dist/askpass.js
+!media/main.css
+!media/commit.svg
+!media/codicons/**
+!media/dist/*.js

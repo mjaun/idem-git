@@ -1,0 +1,848 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
+import {
+  BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, LogFilter, OperationState, Ref, StashEntry,
+} from './types';
+
+type Listener<T> = (e: T) => void;
+
+export class Emitter<T> {
+  private listeners = new Set<Listener<T>>();
+  readonly event = (l: Listener<T>): { dispose(): void } => {
+    this.listeners.add(l);
+    return { dispose: () => this.listeners.delete(l) };
+  };
+  fire(e: T): void {
+    for (const l of [...this.listeners]) {
+      try { l(e); } catch (err) { console.error(err); }
+    }
+  }
+}
+
+export interface RepositoryChange {
+  status: boolean;
+  refs: boolean;
+}
+
+const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%at', '%cn', '%ce', '%ct', '%s'].join('%x1f') + '%x1e';
+
+export function parseLog(stdout: string): Commit[] {
+  const commits: Commit[] = [];
+  for (const rec of stdout.split('\x1e')) {
+    const r = rec.replace(/^\n+/, '');
+    if (!r) continue;
+    const f = r.split('\x1f');
+    if (f.length < 9) continue;
+    commits.push({
+      hash: f[0],
+      parents: f[1] ? f[1].split(' ') : [],
+      author: f[2],
+      email: f[3],
+      authorDate: Number(f[4]),
+      committer: f[5],
+      committerEmail: f[6],
+      commitDate: Number(f[7]),
+      subject: f[8],
+    });
+  }
+  return commits;
+}
+
+export function parseNameStatus(stdout: string): Change[] {
+  const parts = stdout.split('\0');
+  const changes: Change[] = [];
+  for (let i = 0; i < parts.length;) {
+    const code = parts[i++];
+    if (!code) continue;
+    const c = code[0];
+    if (c === 'R' || c === 'C') {
+      const oldPath = parts[i++];
+      const p = parts[i++];
+      changes.push({ path: p, oldPath, status: c === 'R' ? 'renamed' : 'copied' });
+    } else {
+      const p = parts[i++];
+      if (p === undefined) break;
+      const status: FileStatus = c === 'A' ? 'added' : c === 'D' ? 'deleted' : c === 'U' ? 'conflict' : 'modified';
+      changes.push({ path: p, status });
+    }
+  }
+  return changes;
+}
+
+export interface StatusResult {
+  head: HeadInfo;
+  changes: Change[];
+}
+
+export function parseStatus(stdout: string): Omit<StatusResult, 'head'> & { head: Omit<HeadInfo, 'operation'> } {
+  const parts = stdout.split('\0');
+  const head: Omit<HeadInfo, 'operation'> = { ahead: 0, behind: 0 };
+  const changes: Change[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const line = parts[i];
+    if (!line) continue;
+    const kind = line[0];
+    if (kind === '#') {
+      const m = /^# branch\.(\S+) (.*)$/.exec(line);
+      if (!m) continue;
+      if (m[1] === 'oid' && m[2] !== '(initial)') head.hash = m[2];
+      else if (m[1] === 'head' && m[2] !== '(detached)') head.branch = m[2];
+      else if (m[1] === 'upstream') head.upstream = m[2];
+      else if (m[1] === 'ab') {
+        const ab = /^\+(\d+) -(\d+)$/.exec(m[2]);
+        if (ab) { head.ahead = Number(ab[1]); head.behind = Number(ab[2]); }
+      }
+    } else if (kind === '1') {
+      // 1 XY sub mH mI mW hH hI path
+      const f = splitFields(line, 8);
+      changes.push({ path: f[8], status: statusFromXY(f[1]), xy: f[1] });
+    } else if (kind === '2') {
+      // 2 XY sub mH mI mW hH hI Xscore path \0 origPath
+      const f = splitFields(line, 9);
+      const orig = parts[++i];
+      const xy = f[1];
+      const st = statusFromXY(xy);
+      changes.push({
+        path: f[9],
+        oldPath: orig,
+        status: st === 'deleted' ? 'deleted' : xy.includes('C') ? 'copied' : 'renamed',
+        xy,
+      });
+    } else if (kind === 'u') {
+      // u XY sub m1 m2 m3 mW h1 h2 h3 path
+      const f = splitFields(line, 10);
+      changes.push({ path: f[10], status: 'conflict', xy: f[1] });
+    } else if (kind === '?') {
+      changes.push({ path: line.slice(2), status: 'untracked' });
+    }
+  }
+  return { head, changes };
+}
+
+function splitFields(line: string, n: number): string[] {
+  const out: string[] = [];
+  let pos = 0;
+  for (let i = 0; i < n; i++) {
+    const sp = line.indexOf(' ', pos);
+    out.push(line.slice(pos, sp));
+    pos = sp + 1;
+  }
+  out.push(line.slice(pos));
+  return out;
+}
+
+function statusFromXY(xy: string): FileStatus {
+  const x = xy[0];
+  const y = xy[1];
+  if (x === 'D' || y === 'D') return 'deleted';
+  if (x === 'A' || y === 'A') return 'added';
+  return 'modified';
+}
+
+export interface CommitOptions {
+  message: string;
+  /** Changes to include. Untracked files are added first. */
+  changes: Change[];
+  amend?: boolean;
+  author?: string;
+  signOff?: boolean;
+  noVerify?: boolean;
+}
+
+export interface PushOptions {
+  remote: string;
+  /** Local branch (or any refspec source). */
+  branch: string;
+  /** Remote branch name. */
+  target: string;
+  force?: boolean;
+  setUpstream?: boolean;
+  tags?: 'all' | 'follow' | undefined;
+  noVerify?: boolean;
+}
+
+export type ResetMode = 'soft' | 'mixed' | 'hard' | 'keep';
+
+export interface RebaseTodoEntry {
+  action: 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
+  hash: string;
+  /** New message for reword, or for the resulting commit of a squash group (set on the group's last entry). */
+  message?: string;
+}
+
+export class Repository {
+  /** Working tree root (absolute, native separators). */
+  readonly root: string;
+  /** Path of the .git directory for this working tree. */
+  readonly gitDir: string;
+  /** Shared .git directory (differs from gitDir in linked worktrees). */
+  readonly commonDir: string;
+
+  head: HeadInfo = { ahead: 0, behind: 0, operation: 'none' };
+  changes: Change[] = [];
+  refs: Ref[] = [];
+  remotes: string[] = [];
+
+  private readonly changeEmitter = new Emitter<RepositoryChange>();
+  readonly onDidChange = this.changeEmitter.event;
+
+  private refreshing: Promise<void> | undefined;
+  private pending: RepositoryChange | undefined;
+  private refsSignature = '';
+  private statusSignature = '';
+
+  constructor(root: string, gitDir: string, commonDir: string) {
+    this.root = root;
+    this.gitDir = gitDir;
+    this.commonDir = commonDir;
+  }
+
+  static async open(dir: string): Promise<Repository | undefined> {
+    try {
+      const r = await git(dir, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], { silent: true });
+      const [top, gitDir, common] = r.stdout.split('\n');
+      if (!top || !gitDir) return undefined;
+      const root = path.normalize(top);
+      return new Repository(root, path.normalize(gitDir), path.resolve(dir, common || gitDir));
+    } catch {
+      return undefined;
+    }
+  }
+
+  get name(): string {
+    return path.basename(this.root);
+  }
+
+  run(args: string[], options?: ExecOptions): Promise<ExecResult> {
+    return git(this.root, args, options);
+  }
+
+  abs(relPath: string): string {
+    return path.join(this.root, relPath);
+  }
+
+  /** Repo-relative path with forward slashes, or undefined when outside the repository. */
+  rel(absPath: string): string | undefined {
+    const r = path.relative(this.root, absPath);
+    if (r.startsWith('..') || path.isAbsolute(r)) return undefined;
+    return r.split(path.sep).join('/');
+  }
+
+  // ---------------------------------------------------------------- refresh
+
+  /** Refreshes status (and refs when requested); coalesces concurrent requests. */
+  refresh(what: Partial<RepositoryChange> = { status: true, refs: true }): Promise<void> {
+    const want: RepositoryChange = { status: !!what.status, refs: !!what.refs };
+    if (this.refreshing) {
+      this.pending = {
+        status: want.status || !!this.pending?.status,
+        refs: want.refs || !!this.pending?.refs,
+      };
+      return this.refreshing.then(() => this.drain());
+    }
+    this.refreshing = this.doRefresh(want).finally(() => { this.refreshing = undefined; });
+    return this.refreshing.then(() => this.drain());
+  }
+
+  private drain(): Promise<void> {
+    if (this.pending && !this.refreshing) {
+      const p = this.pending;
+      this.pending = undefined;
+      return this.refresh(p);
+    }
+    return this.refreshing ?? Promise.resolve();
+  }
+
+  private async doRefresh(want: RepositoryChange): Promise<void> {
+    const changed: RepositoryChange = { status: false, refs: false };
+    try {
+      if (want.status) {
+        const r = await this.run(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { silent: true });
+        const parsed = parseStatus(r.stdout);
+        const operation = this.detectOperation();
+        const sig = r.stdout + '|' + operation;
+        if (sig !== this.statusSignature) {
+          this.statusSignature = sig;
+          const headChanged = parsed.head.hash !== this.head.hash || parsed.head.branch !== this.head.branch;
+          this.head = { ...parsed.head, operation };
+          this.changes = parsed.changes;
+          changed.status = true;
+          if (headChanged) want.refs = true;
+        }
+      }
+      if (want.refs) {
+        const [refs, remotes] = await Promise.all([this.loadRefs(), this.loadRemotes()]);
+        const sig = JSON.stringify([refs, remotes]);
+        if (sig !== this.refsSignature) {
+          this.refsSignature = sig;
+          this.refs = refs;
+          this.remotes = remotes;
+          changed.refs = true;
+        }
+      }
+    } catch (e) {
+      console.error('idea-git: refresh failed', e);
+    }
+    if (changed.status || changed.refs) this.changeEmitter.fire(changed);
+  }
+
+  private detectOperation(): OperationState {
+    const has = (f: string) => fs.existsSync(path.join(this.gitDir, f));
+    if (has('rebase-merge') || has('rebase-apply')) return 'rebase';
+    if (has('MERGE_HEAD')) return 'merge';
+    if (has('CHERRY_PICK_HEAD')) return 'cherry-pick';
+    if (has('REVERT_HEAD')) return 'revert';
+    return 'none';
+  }
+
+  private async loadRemotes(): Promise<string[]> {
+    const r = await this.run(['remote'], { silent: true });
+    return r.stdout.split('\n').filter(Boolean);
+  }
+
+  private async loadRefs(): Promise<Ref[]> {
+    const fmt = ['%(refname)', '%(objectname)', '%(*objectname)', '%(upstream:short)', '%(upstream:track)', '%(HEAD)'].join('%1f');
+    const r = await this.run(
+      ['for-each-ref', `--format=${fmt}`, 'refs/heads', 'refs/remotes', 'refs/tags'],
+      { silent: true },
+    );
+    const refs: Ref[] = [];
+    for (const line of r.stdout.split('\n')) {
+      if (!line) continue;
+      const [full, obj, peeled, upstream, track, headMark] = line.split('\x1f');
+      if (full.startsWith('refs/heads/')) {
+        const ref: Ref = { name: full.slice(11), fullName: full, type: 'local', hash: obj };
+        if (upstream) {
+          ref.upstream = upstream;
+          if (track === '[gone]') ref.upstreamGone = true;
+          const a = /ahead (\d+)/.exec(track);
+          const b = /behind (\d+)/.exec(track);
+          ref.ahead = a ? Number(a[1]) : 0;
+          ref.behind = b ? Number(b[1]) : 0;
+        }
+        if (headMark === '*') ref.current = true;
+        refs.push(ref);
+      } else if (full.startsWith('refs/remotes/')) {
+        const name = full.slice(13);
+        if (name.endsWith('/HEAD')) continue;
+        refs.push({ name, fullName: full, type: 'remote', hash: obj, remote: name.slice(0, name.indexOf('/')) });
+      } else if (full.startsWith('refs/tags/')) {
+        refs.push({ name: full.slice(10), fullName: full, type: 'tag', hash: peeled || obj });
+      }
+    }
+    return refs;
+  }
+
+  get localBranches(): Ref[] { return this.refs.filter(r => r.type === 'local'); }
+  get remoteBranches(): Ref[] { return this.refs.filter(r => r.type === 'remote'); }
+  get tags(): Ref[] { return this.refs.filter(r => r.type === 'tag'); }
+  get currentBranch(): Ref | undefined { return this.refs.find(r => r.type === 'local' && r.name === this.head.branch); }
+
+  findRef(name: string): Ref | undefined {
+    return this.refs.find(r => r.name === name) ?? this.refs.find(r => r.fullName === name);
+  }
+
+  /** Branch names recently checked out (most recent first), derived from the reflog. */
+  async recentBranches(limit = 5): Promise<string[]> {
+    try {
+      const r = await this.run(['reflog', '-n', '300', '--format=%gs'], { silent: true });
+      const seen = new Set<string>();
+      const local = new Set(this.localBranches.map(b => b.name));
+      for (const line of r.stdout.split('\n')) {
+        const m = /^checkout: moving from (\S+) to (\S+)$/.exec(line);
+        if (!m) continue;
+        for (const n of [m[2], m[1]]) {
+          if (local.has(n) && n !== this.head.branch) seen.add(n);
+        }
+        if (seen.size >= limit) break;
+      }
+      return [...seen].slice(0, limit);
+    } catch {
+      return [];
+    }
+  }
+
+  // ---------------------------------------------------------------- log
+
+  async log(filter: LogFilter, skip: number, maxCount: number): Promise<Commit[]> {
+    const args = ['log', `--format=${LOG_FORMAT}`, '--date-order', `--max-count=${maxCount}`];
+    if (skip > 0) args.push(`--skip=${skip}`);
+    for (const u of filter.users ?? []) args.push(`--author=${u}`);
+    if (filter.after) args.push(`--since=${filter.after}`);
+    if (filter.before) args.push(`--until=${filter.before}`);
+    if (filter.text) {
+      args.push(`--grep=${filter.text}`);
+      if (!filter.matchCase) args.push('-i');
+      args.push(filter.regex ? '--extended-regexp' : '--fixed-strings');
+    }
+    let paths = filter.paths ?? [];
+    if (filter.lines && paths.length === 1) {
+      args.push('--no-patch', `-L${filter.lines.start},${filter.lines.end}:${paths[0]}`);
+      paths = [];
+    } else if (filter.follow && paths.length === 1) args.push('--follow');
+    if (filter.range) args.push(filter.range);
+    else if (filter.branches?.length) args.push(...filter.branches);
+    else args.push('HEAD', '--branches', '--remotes', '--tags');
+    args.push('--');
+    args.push(...paths);
+    // An empty repository has no HEAD: treat as no commits.
+    const r = await this.run(args, { okCodes: [128, 129], silent: true });
+    if (r.code !== 0) {
+      if (/does not have any commits yet|bad revision 'HEAD'|unknown revision/.test(r.stderr)) return [];
+      throw new GitError(args, r.code, r.stdout, r.stderr);
+    }
+    return parseLog(r.stdout);
+  }
+
+  async commitDetails(hash: string): Promise<CommitDetails> {
+    const fmt = LOG_FORMAT.replace('%x1e', '%x1f%B%x1e');
+    const r = await this.run(['show', '-s', `--format=${fmt}`, hash], { silent: true });
+    const rec = r.stdout.split('\x1e')[0];
+    const body = rec.split('\x1f')[9] ?? '';
+    const commit = parseLog(rec + '\x1e')[0];
+    const changes = await this.commitChanges(hash, commit.parents);
+    return { ...commit, body: body.replace(/\s+$/, ''), changes };
+  }
+
+  /** Changes of a commit relative to its first parent. */
+  async commitChanges(hash: string, parents: string[]): Promise<Change[]> {
+    const args = parents.length === 0
+      ? ['diff-tree', '-r', '-M', '--name-status', '-z', '--root', '--no-commit-id', hash]
+      : ['diff', '-M', '--name-status', '-z', parents[0], hash];
+    const r = await this.run(args, { silent: true });
+    return parseNameStatus(r.stdout);
+  }
+
+  /** Changes between two revisions; when `to` is omitted compares against the working tree. */
+  async diffNameStatus(from: string, to?: string, paths: string[] = []): Promise<Change[]> {
+    const args = ['diff', '-M', '--name-status', '-z', from];
+    if (to) args.push(to);
+    args.push('--', ...paths);
+    const r = await this.run(args, { silent: true });
+    return parseNameStatus(r.stdout);
+  }
+
+  async branchesContaining(hash: string): Promise<string[]> {
+    const r = await this.run(['branch', '-a', '--contains', hash, '--format=%(refname:short)'], { silent: true });
+    return r.stdout.split('\n').filter(l => l && !l.startsWith('(') && !l.endsWith('/HEAD'));
+  }
+
+  async resolve(rev: string): Promise<string | undefined> {
+    const r = await this.run(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { okCodes: [1, 128], silent: true });
+    return r.code === 0 ? r.stdout.trim() : undefined;
+  }
+
+  async isAncestor(ancestor: string, descendant: string): Promise<boolean> {
+    const r = await this.run(['merge-base', '--is-ancestor', ancestor, descendant], { okCodes: [1, 128], silent: true });
+    return r.code === 0;
+  }
+
+  async mergeBase(a: string, b: string): Promise<string | undefined> {
+    const r = await this.run(['merge-base', a, b], { okCodes: [1, 128], silent: true });
+    return r.code === 0 ? r.stdout.trim() : undefined;
+  }
+
+  async authors(): Promise<string[]> {
+    const r = await this.run(['shortlog', '-sn', '--all', '--no-merges'], { silent: true, okCodes: [128] });
+    return r.stdout.split('\n').map(l => l.replace(/^\s*\d+\s+/, '')).filter(Boolean);
+  }
+
+  async config(key: string): Promise<string | undefined> {
+    const r = await this.run(['config', '--get', key], { okCodes: [1], silent: true });
+    return r.code === 0 ? r.stdout.trim() : undefined;
+  }
+
+  // ---------------------------------------------------------------- content
+
+  /** File content at a revision. `rev` may be a commit-ish, or ":1"/":2"/":3" for index stages, or "" for the index. */
+  async show(rev: string, relPath: string): Promise<Buffer> {
+    const spec = rev.startsWith(':') || rev === '' ? `${rev || ':'}${rev.length > 1 ? ':' : ''}${relPath}` : `${rev}:${relPath}`;
+    return gitBuffer(this.root, ['show', spec]);
+  }
+
+  async blame(relPath: string, options: { rev?: string; contents?: string; ignoreWhitespace?: boolean; detectMoves?: 'none' | 'file' | 'all' } = {}): Promise<BlameLine[]> {
+    const args = ['blame', '--porcelain'];
+    if (options.ignoreWhitespace) args.push('-w');
+    if (options.detectMoves === 'file') args.push('-M');
+    if (options.detectMoves === 'all') args.push('-M', '-C');
+    if (options.rev) args.push(options.rev);
+    else if (options.contents !== undefined) args.push('--contents', '-');
+    args.push('--', relPath);
+    const r = await this.run(args, { input: options.rev ? undefined : options.contents, silent: true });
+    return parseBlame(r.stdout);
+  }
+
+  // ---------------------------------------------------------------- working tree operations
+
+  async add(paths: string[]): Promise<void> {
+    if (paths.length) await this.run(['add', '--', ...paths]);
+  }
+
+  async commit(o: CommitOptions): Promise<ExecResult> {
+    const untracked = o.changes.filter(c => c.status === 'untracked').map(c => c.path);
+    if (untracked.length) await this.run(['add', '--', ...untracked]);
+    const paths = new Set<string>();
+    for (const c of o.changes) {
+      paths.add(c.path);
+      if (c.oldPath && c.status === 'renamed') paths.add(c.oldPath);
+    }
+    const args = ['commit'];
+    if (o.amend) args.push('--amend');
+    if (o.author) args.push(`--author=${o.author}`);
+    if (o.signOff) args.push('--signoff');
+    if (o.noVerify) args.push('--no-verify');
+    args.push('-F', '-');
+    const partialAllowed = this.detectOperation() === 'none';
+    if (partialAllowed) {
+      // Like IDEA: commit exactly the selected files regardless of what is staged.
+      args.push('--only');
+      if (paths.size) args.push('--', ...paths);
+    } else {
+      // During a merge/cherry-pick partial commits are impossible: stage the selection and commit the index.
+      const existing = [...paths];
+      if (existing.length) await this.run(['add', '-A', '--', ...existing]);
+    }
+    return this.run(args, { input: o.message });
+  }
+
+  /**
+   * Reverts local changes of the given files to HEAD.
+   * Added files become unversioned unless deleteAdded is set.
+   */
+  async rollback(changes: Change[], deleteAdded = false): Promise<void> {
+    const tracked: string[] = [];
+    const reset: string[] = [];
+    const remove: string[] = [];
+    for (const c of changes) {
+      if (c.status === 'untracked') continue;
+      if (c.status === 'added') {
+        reset.push(c.path);
+        if (deleteAdded) remove.push(c.path);
+      } else if (c.status === 'renamed' || c.status === 'copied') {
+        reset.push(c.path);
+        remove.push(c.path);
+        if (c.oldPath && c.status === 'renamed') tracked.push(c.oldPath);
+      } else {
+        tracked.push(c.path);
+      }
+    }
+    if (reset.length) await this.run(['reset', '-q', 'HEAD', '--', ...reset], { okCodes: [1] });
+    if (tracked.length) {
+      if (this.head.hash) await this.run(['checkout', 'HEAD', '--', ...tracked]);
+    }
+    for (const p of remove) {
+      await fs.promises.rm(this.abs(p), { force: true });
+    }
+  }
+
+  async acceptConflict(paths: string[], side: 'ours' | 'theirs'): Promise<void> {
+    const toAdd: string[] = [];
+    const toRemove: string[] = [];
+    for (const p of paths) {
+      const stage = side === 'ours' ? 2 : 3;
+      const r = await this.run(['ls-files', '-s', '--', p], { silent: true });
+      const exists = r.stdout.split('\n').some(l => new RegExp(`^\\d+ [0-9a-f]+ ${stage}\\t`).test(l));
+      if (exists) {
+        await this.run(['checkout', `--${side}`, '--', p]);
+        toAdd.push(p);
+      } else {
+        toRemove.push(p);
+      }
+    }
+    if (toAdd.length) await this.run(['add', '--', ...toAdd]);
+    if (toRemove.length) await this.run(['rm', '-q', '--ignore-unmatch', '--', ...toRemove]);
+  }
+
+  // ---------------------------------------------------------------- branch operations
+
+  checkout(ref: string, opts: { detach?: boolean; force?: boolean } = {}): Promise<ExecResult> {
+    const args = ['checkout'];
+    if (opts.force) args.push('-f');
+    if (opts.detach) args.push('--detach');
+    args.push(ref);
+    return this.run(args);
+  }
+
+  /** Creates a local tracking branch from a remote branch and checks it out. */
+  checkoutRemote(remoteBranch: string, localName: string): Promise<ExecResult> {
+    return this.run(['checkout', '-b', localName, '--track', remoteBranch]);
+  }
+
+  async createBranch(name: string, startPoint: string | undefined, opts: { checkout?: boolean; force?: boolean } = {}): Promise<void> {
+    const sp = startPoint ? [startPoint] : [];
+    if (opts.checkout) {
+      await this.run(['checkout', opts.force ? '-B' : '-b', name, '--no-track', ...sp]);
+    } else {
+      await this.run(['branch', ...(opts.force ? ['-f'] : []), '--no-track', name, ...sp]);
+    }
+  }
+
+  renameBranch(oldName: string, newName: string): Promise<ExecResult> {
+    return this.run(['branch', '-m', oldName, newName]);
+  }
+
+  deleteBranch(name: string, force = false): Promise<ExecResult> {
+    return this.run(['branch', force ? '-D' : '-d', name]);
+  }
+
+  deleteRemoteBranch(remote: string, branch: string): Promise<ExecResult> {
+    return this.run(['push', remote, '--delete', branch]);
+  }
+
+  setUpstream(branch: string, upstream: string): Promise<ExecResult> {
+    return this.run(['branch', `--set-upstream-to=${upstream}`, branch]);
+  }
+
+  merge(ref: string, options: string[] = []): Promise<ExecResult> {
+    return this.run(['merge', ...options, ref]);
+  }
+
+  rebase(onto: string, options: string[] = []): Promise<ExecResult> {
+    return this.run(['rebase', ...options, onto], { env: { GIT_EDITOR: 'true' } });
+  }
+
+  cherryPick(hashes: string[], opts: { recordOrigin?: boolean } = {}): Promise<ExecResult> {
+    return this.run(['cherry-pick', ...(opts.recordOrigin ? ['-x'] : []), ...hashes], { env: { GIT_EDITOR: 'true' } });
+  }
+
+  revert(hashes: string[]): Promise<ExecResult> {
+    return this.run(['revert', '--no-edit', ...hashes], { env: { GIT_EDITOR: 'true' } });
+  }
+
+  reset(target: string, mode: ResetMode): Promise<ExecResult> {
+    return this.run(['reset', `--${mode}`, target]);
+  }
+
+  continueOperation(): Promise<ExecResult> {
+    const op = this.detectOperation();
+    const env = { GIT_EDITOR: 'true' };
+    if (op === 'merge') return this.run(['commit', '--no-edit'], { env });
+    if (op === 'none') return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+    return this.run([op, '--continue'], { env });
+  }
+
+  abortOperation(): Promise<ExecResult> {
+    const op = this.detectOperation();
+    if (op === 'none') return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+    return this.run([op, '--abort']);
+  }
+
+  skipRebaseCommit(): Promise<ExecResult> {
+    return this.run(['rebase', '--skip'], { env: { GIT_EDITOR: 'true' } });
+  }
+
+  createTag(name: string, target: string, message?: string, force = false): Promise<ExecResult> {
+    const args = ['tag'];
+    if (force) args.push('-f');
+    if (message) args.push('-a', '-m', message);
+    args.push(name, target);
+    return this.run(args);
+  }
+
+  deleteTag(name: string): Promise<ExecResult> {
+    return this.run(['tag', '-d', name]);
+  }
+
+  // ---------------------------------------------------------------- remote operations
+
+  fetch(remote?: string, opts: { prune?: boolean; all?: boolean } = {}): Promise<ExecResult> {
+    const args = ['fetch', '--progress', '--recurse-submodules=no'];
+    if (opts.prune !== false) args.push('--prune');
+    if (remote) args.push(remote);
+    else if (opts.all !== false) args.push('--all');
+    return this.run(args);
+  }
+
+  pull(remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<ExecResult> {
+    const args = ['pull', mode === 'rebase' ? '--rebase' : '--no-rebase', ...options, remote, branch];
+    return this.run(args, { env: { GIT_EDITOR: 'true' } });
+  }
+
+  push(o: PushOptions): Promise<ExecResult> {
+    const args = ['push', '--porcelain', '--progress'];
+    if (o.force) args.push('--force-with-lease');
+    if (o.setUpstream) args.push('--set-upstream');
+    if (o.tags === 'all') args.push('--tags');
+    else if (o.tags === 'follow') args.push('--follow-tags');
+    if (o.noVerify) args.push('--no-verify');
+    args.push(o.remote, `${o.branch}:refs/heads/${o.target}`);
+    return this.run(args);
+  }
+
+  pushTag(remote: string, tag: string): Promise<ExecResult> {
+    return this.run(['push', remote, `refs/tags/${tag}`]);
+  }
+
+  async remoteUrls(): Promise<{ name: string; fetchUrl: string; pushUrl: string }[]> {
+    const r = await this.run(['remote', '-v'], { silent: true });
+    const map = new Map<string, { name: string; fetchUrl: string; pushUrl: string }>();
+    for (const line of r.stdout.split('\n')) {
+      const m = /^(\S+)\t(\S+) \((fetch|push)\)$/.exec(line);
+      if (!m) continue;
+      const e = map.get(m[1]) ?? { name: m[1], fetchUrl: '', pushUrl: '' };
+      if (m[3] === 'fetch') e.fetchUrl = m[2]; else e.pushUrl = m[2];
+      map.set(m[1], e);
+    }
+    return [...map.values()];
+  }
+
+  // ---------------------------------------------------------------- stash
+
+  async stashList(): Promise<StashEntry[]> {
+    const r = await this.run(['stash', 'list', '--format=%gd%x1f%H%x1f%gs%x1f%ct'], { silent: true, okCodes: [128] });
+    const out: StashEntry[] = [];
+    for (const line of r.stdout.split('\n')) {
+      if (!line) continue;
+      const [ref, hash, subject, date] = line.split('\x1f');
+      const idx = Number(/\{(\d+)\}/.exec(ref)?.[1] ?? 0);
+      const m = /^(?:WIP on|On) ([^:]+): (.*)$/.exec(subject);
+      out.push({ index: idx, ref, hash, message: m ? m[2] : subject, branch: m?.[1], date: Number(date) });
+    }
+    return out;
+  }
+
+  stash(message?: string, opts: { keepIndex?: boolean; includeUntracked?: boolean; paths?: string[] } = {}): Promise<ExecResult> {
+    const args = ['stash', 'push'];
+    if (opts.keepIndex) args.push('--keep-index');
+    if (opts.includeUntracked) args.push('--include-untracked');
+    if (message) args.push('-m', message);
+    if (opts.paths?.length) args.push('--', ...opts.paths);
+    return this.run(args);
+  }
+
+  unstash(ref: string, opts: { pop?: boolean; reinstateIndex?: boolean; branch?: string } = {}): Promise<ExecResult> {
+    if (opts.branch) return this.run(['stash', 'branch', opts.branch, ref]);
+    const args = ['stash', opts.pop ? 'pop' : 'apply'];
+    if (opts.reinstateIndex) args.push('--index');
+    args.push(ref);
+    return this.run(args);
+  }
+
+  stashDrop(ref: string): Promise<ExecResult> { return this.run(['stash', 'drop', ref]); }
+  stashClear(): Promise<ExecResult> { return this.run(['stash', 'clear']); }
+
+  async stashChanges(ref: string): Promise<Change[]> {
+    const r = await this.run(['diff', '-M', '--name-status', '-z', `${ref}^1`, ref], { silent: true });
+    return parseNameStatus(r.stdout);
+  }
+
+  // ---------------------------------------------------------------- history rewriting
+
+  /**
+   * Runs a non-interactive "interactive rebase" using a prepared todo list.
+   * `entries` are ordered oldest first; `base` is the parent of the oldest entry (undefined = --root).
+   */
+  async rebaseWithTodo(base: string | undefined, entries: RebaseTodoEntry[]): Promise<ExecResult> {
+    const dir = path.join(this.gitDir, 'idea-git');
+    await fs.promises.mkdir(dir, { recursive: true });
+    const lines: string[] = [];
+    let n = 0;
+    const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+    for (const e of entries) {
+      if (e.action === 'drop') { lines.push(`drop ${e.hash}`); continue; }
+      const action = e.action === 'reword' ? 'pick' : e.action === 'squash' ? 'fixup' : e.action;
+      lines.push(`${action} ${e.hash}`);
+      if (e.message !== undefined && e.action !== 'edit') {
+        const file = path.join(dir, `message-${n++}.txt`);
+        await fs.promises.writeFile(file, e.message.endsWith('\n') ? e.message : e.message + '\n');
+        lines.push(`exec git commit --amend --no-verify --allow-empty -q -F ${shq(file.split(path.sep).join('/'))}`);
+      }
+    }
+    const todo = path.join(dir, 'rebase-todo');
+    await fs.promises.writeFile(todo, lines.join('\n') + '\n');
+    const args = ['rebase', '-i', '--no-autosquash', '--keep-empty'];
+    if (base) args.push(base); else args.push('--root');
+    return this.run(args, {
+      env: { GIT_SEQUENCE_EDITOR: `cp ${shq(todo.split(path.sep).join('/'))}`, GIT_EDITOR: 'true' },
+    });
+  }
+
+  /** Commits from `base` (exclusive) to HEAD, oldest first. */
+  async commitsSince(base: string | undefined): Promise<Commit[]> {
+    const args = ['log', `--format=${LOG_FORMAT}`, '--reverse', '--topo-order', base ? `${base}..HEAD` : 'HEAD'];
+    const r = await this.run(args, { silent: true });
+    return parseLog(r.stdout);
+  }
+
+  async commitMessage(hash: string): Promise<string> {
+    const r = await this.run(['show', '-s', '--format=%B', hash], { silent: true });
+    return r.stdout.replace(/\s+$/, '');
+  }
+
+  /** Commits that are in `branch` but not in `upstream` (newest first). */
+  async outgoing(branch: string, upstream: string | undefined): Promise<Commit[]> {
+    const args = ['log', `--format=${LOG_FORMAT}`, '--max-count=1000', branch];
+    if (upstream) args.push(`^${upstream}`);
+    else args.push('--not', '--remotes');
+    const r = await this.run(args, { silent: true, okCodes: [128] });
+    return parseLog(r.stdout);
+  }
+
+  async formatPatch(hashes: string[]): Promise<string> {
+    let out = '';
+    for (const h of hashes) {
+      const r = await this.run(['format-patch', '-1', '--stdout', h], { silent: true });
+      out += r.stdout;
+    }
+    return out;
+  }
+
+  async diffPatch(paths: string[], staged = false): Promise<string> {
+    const r = await this.run(['diff', '--binary', ...(staged ? ['--cached'] : ['HEAD']), '--', ...paths], { silent: true });
+    return r.stdout;
+  }
+
+  applyPatch(patch: string, opts: { threeWay?: boolean; reverse?: boolean; check?: boolean } = {}): Promise<ExecResult> {
+    const args = ['apply', '--whitespace=nowarn'];
+    if (opts.threeWay) args.push('--3way');
+    if (opts.reverse) args.push('-R');
+    if (opts.check) args.push('--check');
+    args.push('-');
+    return this.run(args, { input: patch });
+  }
+}
+
+export function parseBlame(stdout: string): BlameLine[] {
+  interface Meta { author: string; email: string; date: number; subject: string; path: string; previous?: { hash: string; path: string } }
+  const metas = new Map<string, Meta>();
+  const lines: BlameLine[] = [];
+  const rows = stdout.split('\n');
+  let cur: { hash: string; origLine: number } | undefined;
+  let meta: Meta | undefined;
+  for (const row of rows) {
+    if (row.startsWith('\t')) {
+      if (cur && meta) {
+        lines.push({
+          hash: cur.hash, origLine: cur.origLine, author: meta.author, email: meta.email, date: meta.date,
+          subject: meta.subject, origPath: meta.path, previous: meta.previous,
+        });
+      }
+      continue;
+    }
+    const h = /^([0-9a-f]{40}) (\d+) (\d+)/.exec(row);
+    if (h) {
+      cur = { hash: h[1], origLine: Number(h[2]) };
+      meta = metas.get(h[1]);
+      if (!meta) {
+        meta = { author: '', email: '', date: 0, subject: '', path: '' };
+        metas.set(h[1], meta);
+      }
+      continue;
+    }
+    if (!meta) continue;
+    const sp = row.indexOf(' ');
+    const key = sp < 0 ? row : row.slice(0, sp);
+    const val = sp < 0 ? '' : row.slice(sp + 1);
+    if (key === 'author') meta.author = val;
+    else if (key === 'author-mail') meta.email = val.replace(/[<>]/g, '');
+    else if (key === 'author-time') meta.date = Number(val);
+    else if (key === 'summary') meta.subject = val;
+    else if (key === 'filename') meta.path = val;
+    else if (key === 'previous') {
+      const i = val.indexOf(' ');
+      meta.previous = { hash: val.slice(0, i), path: val.slice(i + 1) };
+    }
+  }
+  return lines;
+}

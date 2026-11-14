@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Repository } from '../src/git/repository';
+import { Graph, graphColor, javaHashCode } from '../webview/log/graph';
+
+function sh(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, {
+    cwd, encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 't@example.com' },
+  });
+}
+
+async function makeRepo(): Promise<Repository> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-test-'));
+  sh(dir, 'init', '-q', '-b', 'main');
+  sh(dir, 'config', 'user.name', 'Tester');
+  sh(dir, 'config', 'user.email', 't@example.com');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'one\n');
+  sh(dir, 'add', '.');
+  sh(dir, 'commit', '-q', '-m', 'initial');
+  const repo = await Repository.open(dir);
+  assert.ok(repo);
+  await repo.refresh();
+  return repo;
+}
+
+test('status, partial commit, amend', async () => {
+  const repo = await makeRepo();
+  assert.equal(repo.head.branch, 'main');
+  assert.equal(repo.changes.length, 0);
+  fs.writeFileSync(repo.abs('a.txt'), 'two\n');
+  fs.writeFileSync(repo.abs('b.txt'), 'two\n');
+  fs.writeFileSync(repo.abs('new file.txt'), 'x\n');
+  await repo.refresh();
+  assert.deepEqual(repo.changes.map(c => [c.path, c.status]).sort(), [
+    ['a.txt', 'modified'], ['b.txt', 'modified'], ['new file.txt', 'untracked'],
+  ]);
+  // commit only a.txt and the new file, even though b.txt is staged
+  sh(repo.root, 'add', 'b.txt');
+  await repo.commit({ message: 'second\n\nbody', changes: repo.changes.filter(c => c.path !== 'b.txt') });
+  await repo.refresh();
+  assert.deepEqual(repo.changes.map(c => c.path), ['b.txt']);
+  const log = await repo.log({}, 0, 10);
+  assert.deepEqual(log.map(c => c.subject), ['second', 'initial']);
+  const d = await repo.commitDetails(log[0].hash);
+  assert.equal(d.body, 'second\n\nbody');
+  assert.deepEqual(d.changes.map(c => [c.path, c.status]).sort(), [['a.txt', 'modified'], ['new file.txt', 'added']]);
+  // amend message only
+  await repo.commit({ message: 'second amended', changes: [], amend: true });
+  await repo.refresh();
+  assert.equal((await repo.log({}, 0, 1))[0].subject, 'second amended');
+  assert.deepEqual(repo.changes.map(c => c.path), ['b.txt']);
+});
+
+test('rollback, rename, delete', async () => {
+  const repo = await makeRepo();
+  fs.writeFileSync(repo.abs('a.txt'), 'changed\n');
+  sh(repo.root, 'mv', 'b.txt', 'c.txt');
+  fs.writeFileSync(repo.abs('added.txt'), 'x');
+  sh(repo.root, 'add', 'added.txt');
+  await repo.refresh();
+  const byPath = new Map(repo.changes.map(c => [c.path, c]));
+  assert.equal(byPath.get('c.txt')?.status, 'renamed');
+  assert.equal(byPath.get('c.txt')?.oldPath, 'b.txt');
+  assert.equal(byPath.get('added.txt')?.status, 'added');
+  await repo.rollback(repo.changes);
+  await repo.refresh();
+  assert.deepEqual(repo.changes.map(c => [c.path, c.status]), [['added.txt', 'untracked']]);
+  assert.equal(fs.readFileSync(repo.abs('a.txt'), 'utf8'), 'one\n');
+  assert.ok(fs.existsSync(repo.abs('b.txt')));
+  fs.rmSync(repo.abs('a.txt'));
+  await repo.refresh();
+  assert.equal(repo.changes.find(c => c.path === 'a.txt')?.status, 'deleted');
+  await repo.commit({ message: 'delete a', changes: repo.changes.filter(c => c.path === 'a.txt') });
+  assert.equal((await repo.log({}, 0, 1))[0].subject, 'delete a');
+});
+
+test('branches, merge conflict, refs', async () => {
+  const repo = await makeRepo();
+  await repo.createBranch('feature/x', undefined, { checkout: true });
+  fs.writeFileSync(repo.abs('a.txt'), 'feature\n');
+  await repo.refresh();
+  await repo.commit({ message: 'feature change', changes: repo.changes });
+  await repo.checkout('main');
+  fs.writeFileSync(repo.abs('a.txt'), 'main\n');
+  await repo.refresh();
+  await repo.commit({ message: 'main change', changes: repo.changes });
+  await assert.rejects(repo.merge('feature/x'));
+  await repo.refresh();
+  assert.equal(repo.head.operation, 'merge');
+  assert.deepEqual(repo.changes.map(c => [c.path, c.status]), [['a.txt', 'conflict']]);
+  assert.equal((await repo.show(':2', 'a.txt')).toString(), 'main\n');
+  assert.equal((await repo.show(':3', 'a.txt')).toString(), 'feature\n');
+  await repo.acceptConflict(['a.txt'], 'theirs');
+  await repo.refresh();
+  await repo.commit({ message: 'merged', changes: repo.changes });
+  await repo.refresh();
+  assert.equal(repo.head.operation, 'none');
+  assert.deepEqual(repo.localBranches.map(b => b.name).sort(), ['feature/x', 'main']);
+  assert.equal(repo.currentBranch?.name, 'main');
+  const log = await repo.log({}, 0, 10);
+  assert.equal(log[0].parents.length, 2);
+  assert.deepEqual(await repo.recentBranches(), ['feature/x']);
+
+  const g = new Graph(log, new Map([[log[0].hash, [{ name: 'main', type: 'local' as const }]]]));
+  const rows = log.map((_, i) => g.row(i));
+  assert.equal(rows[0].nodePos, 0);
+  // the two branch commits sit side by side with one in column 1
+  assert.ok(rows.some(r => r.nodePos === 1));
+  assert.equal(rows[0].nodeColorId, javaHashCode('main'));
+});
+
+test('rebase with todo: reword, squash, drop', async () => {
+  const repo = await makeRepo();
+  for (const n of ['c1', 'c2', 'c3', 'c4']) {
+    fs.writeFileSync(repo.abs(n + '.txt'), n);
+    await repo.refresh();
+    await repo.commit({ message: n, changes: repo.changes });
+  }
+  const base = (await repo.log({}, 0, 10)).at(-1)!.hash;
+  const commits = await repo.commitsSince(base);
+  assert.deepEqual(commits.map(c => c.subject), ['c1', 'c2', 'c3', 'c4']);
+  await repo.rebaseWithTodo(base, [
+    { action: 'reword', hash: commits[0].hash, message: "c1 reworded 'quoted'" },
+    { action: 'pick', hash: commits[1].hash },
+    { action: 'squash', hash: commits[2].hash, message: 'c2+c3' },
+    { action: 'drop', hash: commits[3].hash },
+  ]);
+  const after = await repo.log({}, 0, 10);
+  assert.deepEqual(after.map(c => c.subject), ['c2+c3', "c1 reworded 'quoted'", 'initial']);
+  assert.ok(!fs.existsSync(repo.abs('c4.txt')));
+});
+
+test('stash, blame, graph colors', async () => {
+  const repo = await makeRepo();
+  fs.writeFileSync(repo.abs('a.txt'), 'one\ntwo\n');
+  await repo.refresh();
+  await repo.stash('my stash');
+  const list = await repo.stashList();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].message, 'my stash');
+  assert.deepEqual((await repo.stashChanges(list[0].ref)).map(c => c.path), ['a.txt']);
+  await repo.unstash(list[0].ref, { pop: true });
+  const blame = await repo.blame('a.txt', { contents: 'one\ntwo\n' });
+  assert.equal(blame.length, 2);
+  assert.equal(blame[0].author, 'Tester');
+  assert.match(blame[1].hash, /^0+$/);
+  assert.match(graphColor(5, false)!, /^rgb\(/);
+  assert.equal(graphColor(0, true), undefined);
+});
+
+test('long edges are cut with arrows', () => {
+  // main line of 40 commits; a side commit at row 1 whose parent is row 39
+  const commits = [];
+  for (let i = 0; i < 40; i++) commits.push({ hash: 'm' + i, parents: i < 39 ? ['m' + (i + 1)] : [] });
+  commits.splice(1, 0, { hash: 'side', parents: ['m39'] });
+  const g = new Graph(commits, new Map([['m0', [{ name: 'main', type: 'local' as const }]], ['side', [{ name: 'side', type: 'local' as const }]]]));
+  assert.equal(g.row(1).nodePos, 1);
+  const r2 = g.row(2);
+  assert.ok(r2.edges.some(e => e.terminal && e.dir === 'down' && e.targetRow === 40));
+  assert.equal(g.row(20).edges.filter(e => e.terminal).length, 0);
+  assert.equal(g.row(20).width, 1);
+  assert.ok(g.row(39).edges.some(e => e.terminal && e.dir === 'up' && e.targetRow === 1));
+});

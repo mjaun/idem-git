@@ -1,0 +1,59 @@
+import * as vscode from 'vscode';
+import * as crypto from 'node:crypto';
+
+export function nonce(): string {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+export function shortHash(hash: string): string {
+  return hash.slice(0, 8);
+}
+
+export function plural(n: number, one: string, many = one + 's'): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Truncates a branch name for use inside menu labels, as IDEA does (40 chars). */
+export function q(name: string): string {
+  return `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
+}
+
+export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, bodyClass = ''): string {
+  const n = nonce();
+  const media = (...p: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', ...p));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${n}'; img-src ${webview.cspSource} data:;">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="${media('codicons', 'codicon.css')}" rel="stylesheet">
+<link href="${media('main.css')}" rel="stylesheet">
+<title>${title}</title>
+</head>
+<body class="${bodyClass}">
+<div id="root"></div>
+<script nonce="${n}" src="${media('dist', script + '.js')}"></script>
+</body>
+</html>`;
+}
+
+export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (...args: A) => void {
+  let t: NodeJS.Timeout | undefined;
+  return (...args: A) => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => { t = undefined; fn(...args); }, ms);
+  };
+}
+
+/** Sanitises user input into a valid branch name the way IDEA does (spaces become dashes). */
+export function sanitizeBranchName(s: string): string {
+  return s.trim().replace(/\s+/g, '-');
+}
+
+export function validateRefName(name: string): string | undefined {
+  if (!name) return undefined;
+  if (name === 'HEAD') return 'HEAD is a reserved keyword';
+  if (/[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\.lock$/.test(name)) return `Branch name ${name} is not valid`;
+  return undefined;
+}

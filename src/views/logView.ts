@@ -1,0 +1,276 @@
+import * as vscode from 'vscode';
+import { Ctx, cfg, showError, status } from '../ctx';
+import { Repository } from '../git/repository';
+import { Change, Commit, LogFilter, Ref } from '../git/types';
+import { LogRepoInfo, LogTab } from '../protocol';
+import { debounce, webviewHtml } from '../util';
+import { openChangeDiff, revUri } from '../content';
+import * as br from '../actions/branches';
+import * as hist from '../actions/history';
+import * as files from '../actions/files';
+import { fetch } from '../actions/remote';
+
+const FAV_KEY = 'ideaGit.favoriteBranches';
+
+export class LogViewProvider implements vscode.WebviewViewProvider {
+  static readonly viewId = 'ideaGit.log';
+  private view: vscode.WebviewView | undefined;
+  private ready = false;
+  private queue: unknown[] = [];
+  private tabs: LogTab[] = [];
+  private readonly users = new Map<string, { name?: string; email?: string }>();
+
+  constructor(private readonly ctx: Ctx) {
+    const changed = debounce(() => this.sendRepos(), 100);
+    ctx.repos.onDidChange(e => { if (e.change.refs || e.listChanged || e.change.status) changed(); });
+  }
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    this.ready = false;
+    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.ctx.context.extensionUri, 'media')] };
+    view.webview.html = webviewHtml(view.webview, this.ctx.context.extensionUri, 'log', 'Git Log');
+    view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
+    view.onDidChangeVisibility(() => { if (view.visible) this.ctx.repos.refreshAll(); });
+    view.onDidDispose(() => { this.view = undefined; this.ready = false; });
+  }
+
+  private postMessage(m: unknown): void {
+    if (this.view && this.ready) void this.view.webview.postMessage(m);
+    else this.queue.push(m);
+  }
+
+  private async show(): Promise<void> {
+    await vscode.commands.executeCommand('ideaGit.log.focus');
+  }
+
+  private favorites(repo: Repository): string[] {
+    const all = this.ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
+    return all[repo.root] ?? ['main', 'master', 'origin/main', 'origin/master'];
+  }
+
+  private async repoInfo(repo: Repository): Promise<LogRepoInfo> {
+    let user = this.users.get(repo.root);
+    if (!user) {
+      user = { name: await repo.config('user.name'), email: await repo.config('user.email') };
+      this.users.set(repo.root, user);
+    }
+    return {
+      root: repo.root, name: repo.name, head: repo.head, refs: repo.refs, remotes: repo.remotes,
+      userName: user.name, userEmail: user.email, favorites: this.favorites(repo),
+    };
+  }
+
+  private async sendRepos(): Promise<void> {
+    if (!this.view) return;
+    const repos = await Promise.all(this.ctx.repos.repositories.map(r => this.repoInfo(r)));
+    this.postMessage({ type: 'repos', repos });
+  }
+
+  openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void {
+    const existing = this.tabs.find(t => t.repo === repo.root && t.title === title && t.kind === kind);
+    const tab: LogTab = existing ?? { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, repo: repo.root, filter, kind, closable: true };
+    if (!existing) this.tabs.push(tab);
+    else existing.filter = filter;
+    void this.show();
+    this.postMessage({ type: 'openTab', tab });
+  }
+
+  reveal(repo: Repository, hash: string): void {
+    void this.show();
+    this.postMessage({ type: 'reveal', repo: repo.root, hash });
+  }
+
+  private async onMessage(m: any): Promise<void> {
+    const ctx = this.ctx;
+    const repo = m.repo ? ctx.repos.byRoot(m.repo) : undefined;
+    switch (m.type) {
+      case 'ready': {
+        this.ready = true;
+        const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
+        void this.view?.webview.postMessage({
+          type: 'init', repos, tabs: this.tabs, active: ctx.repos.active?.root,
+          config: { pageSize: cfg('log.pageSize', 2000) },
+        });
+        for (const q of this.queue.splice(0)) void this.view?.webview.postMessage(q);
+        break;
+      }
+      case 'load': {
+        if (!repo) break;
+        try {
+          const filter: LogFilter = { ...m.filter };
+          let commits = await repo.log(filter, m.skip, m.count);
+          // a text filter that looks like a hash also matches commits by hash
+          if (m.skip === 0 && filter.text && /^[0-9a-fA-F]{7,40}$/.test(filter.text.trim())) {
+            const h = await repo.resolve(filter.text.trim());
+            if (h && !commits.some(c => c.hash === h)) {
+              const [c] = await repo.log({ range: h }, 0, 1);
+              if (c) commits = [c, ...commits];
+            }
+          }
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, skip: m.skip, commits, hasMore: commits.length >= m.count });
+        } catch (e) {
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, skip: m.skip, commits: [], hasMore: false, error: e instanceof Error ? e.message : String(e) });
+        }
+        break;
+      }
+      case 'details': {
+        if (!repo) break;
+        for (const hash of (m.hashes as string[]).slice(0, 50)) {
+          const d = await repo.commitDetails(hash);
+          this.postMessage({ type: 'details', repo: repo.root, details: d });
+          void repo.branchesContaining(hash).then(
+            containedIn => this.postMessage({ type: 'contained', repo: repo.root, hash, containedIn }),
+            () => undefined);
+        }
+        break;
+      }
+      case 'rangeChanges': {
+        // combined changes for a multi-commit selection or a compare tab
+        if (!repo) break;
+        const changes = await repo.diffNameStatus(m.from, m.to);
+        this.postMessage({ type: 'rangeChanges', key: m.key, changes });
+        break;
+      }
+      case 'closeTab':
+        this.tabs = this.tabs.filter(t => t.id !== m.id);
+        break;
+      case 'diff': {
+        if (!repo) break;
+        const change: Change = m.change;
+        await openChangeDiff(repo, change, m.from, m.to, { preview: m.preview !== false, preserveFocus: m.preview !== false });
+        break;
+      }
+      case 'favorite': {
+        if (!repo) break;
+        const all = ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
+        const cur = new Set(this.favorites(repo));
+        if (cur.has(m.name)) cur.delete(m.name); else cur.add(m.name);
+        all[repo.root] = [...cur];
+        await ctx.context.workspaceState.update(FAV_KEY, all);
+        await this.sendRepos();
+        break;
+      }
+      case 'pick':
+        if (repo) await this.pickFilter(repo, m);
+        break;
+      case 'action':
+        if (repo) await this.action(repo, m);
+        break;
+    }
+  }
+
+  /** Filter popups that need host UI (user list, date input, path picker). */
+  private async pickFilter(repo: Repository, m: any): Promise<void> {
+    const reply = (value: unknown) => this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value });
+    if (m.key === 'users') {
+      const authors = await repo.authors();
+      const sel = await vscode.window.showQuickPick(authors.map(a => ({ label: a, picked: (m.current ?? []).includes(a) })), { title: 'Select User', canPickMany: true, placeHolder: 'User name' });
+      if (sel) reply(sel.map(s => s.label));
+    } else if (m.key === 'date') {
+      const since = await vscode.window.showInputBox({ title: 'Select Period', prompt: 'Since (YYYY-MM-DD), leave empty for no lower bound', validateInput: v => (!v || !isNaN(Date.parse(v)) ? undefined : 'Invalid date') });
+      if (since === undefined) return;
+      const until = await vscode.window.showInputBox({ title: 'Select Period', prompt: 'Until (YYYY-MM-DD), leave empty for no upper bound', validateInput: v => (!v || !isNaN(Date.parse(v)) ? undefined : 'Invalid date') });
+      if (until === undefined) return;
+      reply({ after: since ? Math.floor(new Date(since + 'T00:00:00').getTime() / 1000) : undefined, before: until ? Math.floor(new Date(until + 'T23:59:59').getTime() / 1000) : undefined });
+    } else if (m.key === 'paths') {
+      const uris = await vscode.window.showOpenDialog({ title: 'Select Paths to Filter by', defaultUri: vscode.Uri.file(repo.root), canSelectFiles: true, canSelectFolders: true, canSelectMany: true, openLabel: 'Select' });
+      if (!uris) return;
+      const rel = uris.map(u => repo.rel(u.fsPath)).filter((p): p is string => p !== undefined);
+      reply(rel.map(p => p || '.'));
+    } else if (m.key === 'branches') {
+      const v = await vscode.window.showInputBox({ title: 'Select Branch', prompt: 'Branch names or ranges (a..b), separated by commas', value: (m.current ?? []).join(', ') });
+      if (v !== undefined) reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));
+    } else if (m.key === 'goto') {
+      const v = await vscode.window.showInputBox({ title: 'Go To Hash/Branch/Tag', prompt: 'Enter hash or branch/tag name:' });
+      if (!v?.trim()) return;
+      const hash = await repo.resolve(v.trim());
+      if (!hash) { void vscode.window.showWarningMessage(`${v.trim()} not found`); return; }
+      this.postMessage({ type: 'reveal', repo: repo.root, hash });
+    }
+  }
+
+  private async action(repo: Repository, m: any): Promise<void> {
+    const ctx = this.ctx;
+    const commits: Commit[] = m.commits ?? [];
+    const c = commits[0];
+    const ref: Ref | undefined = m.ref ? repo.findRef(m.ref) : undefined;
+    const changes: Change[] = m.changes ?? [];
+    switch (m.id as string) {
+      // ---- commit context menu
+      case 'copyRevision':
+        await vscode.env.clipboard.writeText(commits.map(x => x.hash).join(' '));
+        status(commits.length === 1 ? `Copied ${c.hash.slice(0, 8)}` : `Copied ${commits.length} revision numbers`);
+        break;
+      case 'createPatch': await hist.createPatch(ctx, repo, commits); break;
+      case 'cherryPick': await hist.cherryPick(ctx, repo, commits); break;
+      case 'checkoutRevision': await br.checkoutRevision(ctx, repo, c.hash); break;
+      case 'compareVersions': await hist.compareVersions(ctx, repo, commits[0], commits[1]); break;
+      case 'compareWithLocal': await hist.compareWithLocal(ctx, repo, c); break;
+      case 'reset': await hist.resetTo(ctx, repo, c.hash, c.subject, c.author); break;
+      case 'revert': await hist.revertCommits(ctx, repo, commits); break;
+      case 'undoCommit': await hist.undoCommit(ctx, repo, c); break;
+      case 'reword': await hist.reword(ctx, repo, c); break;
+      case 'fixup': await hist.fixupInto(ctx, repo, c, 'fixup'); break;
+      case 'squashInto': await hist.fixupInto(ctx, repo, c, 'squash'); break;
+      case 'drop': await hist.dropCommits(ctx, repo, commits); break;
+      case 'squash': await hist.squashCommits(ctx, repo, commits); break;
+      case 'interactiveRebase': await hist.interactiveRebase(ctx, repo, c); break;
+      case 'pushUpTo': ctx.showPushDialog(repo, { upTo: c.hash }); break;
+      case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
+      case 'newBranch': await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name); break;
+      case 'newTag': await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'); break;
+      // ---- branch actions
+      case 'checkout': if (ref) await br.checkout(ctx, repo, ref); break;
+      case 'checkoutAndRebase': if (ref) await br.checkoutAndRebase(ctx, repo, ref); break;
+      case 'checkoutAndUpdate': if (ref) await br.checkoutAndUpdate(ctx, repo, ref); break;
+      case 'compare': if (ref) br.compareWithCurrent(ctx, repo, ref.name); break;
+      case 'compareBranches': ctx.openLogTab(repo, `${m.b} ↔ ${m.a}`, { range: `${m.a}..${m.b}` }, 'compare'); break;
+      case 'showFilesDiff': await br.showFilesDiff(ctx, repo, m.a, m.b); break;
+      case 'diffWithWorkingTree': if (ref) await br.showDiffWithWorkingTree(ctx, repo, ref.name); break;
+      case 'rebaseOnto': if (ref) await br.rebaseOnto(ctx, repo, ref.name); break;
+      case 'merge': if (ref) await br.merge(ctx, repo, ref.name); break;
+      case 'update': if (ref) await br.updateBranch(ctx, repo, ref); break;
+      case 'push': ctx.showPushDialog(repo, { branch: ref?.name }); break;
+      case 'pullRebase':
+      case 'pullMerge':
+        if (ref) { const i = ref.name.indexOf('/'); await br.pull(ctx, repo, ref.name.slice(0, i), ref.name.slice(i + 1), m.id === 'pullRebase' ? 'rebase' : 'merge'); }
+        break;
+      case 'rename': if (ref) await br.renameBranch(ctx, repo, ref); break;
+      case 'delete': if (ref) await br.deleteBranch(ctx, repo, ref); break;
+      case 'pushTag': if (ref) await br.pushTag(ctx, repo, ref, m.remote); break;
+      case 'fetch': await fetch(ctx, repo); break;
+      case 'refresh': await repo.refresh(); await this.sendRepos(); break;
+      // ---- changed files
+      case 'openFile':
+        if (changes[0]) await vscode.window.showTextDocument(vscode.Uri.file(repo.abs(changes[0].path)), { preview: false });
+        break;
+      case 'openRepositoryVersion':
+        for (const ch of changes) {
+          const rev = ch.status === 'deleted' ? c.parents[0] : c.hash;
+          if (rev) await vscode.window.showTextDocument(revUri(repo, rev, ch.path), { preview: false });
+        }
+        break;
+      case 'compareFileWithLocal':
+        for (const ch of changes) await openChangeDiff(repo, { path: ch.path, status: 'modified' }, c.hash, undefined, { preview: false });
+        break;
+      case 'compareBeforeWithLocal':
+        for (const ch of changes) if (c.parents[0]) await openChangeDiff(repo, { path: ch.path, oldPath: ch.oldPath, status: 'modified' }, c.parents[0], undefined, { preview: false });
+        break;
+      case 'revertChanges': await files.revertSelectedChanges(ctx, repo, c, changes); break;
+      case 'cherryPickChanges': await files.cherryPickSelectedChanges(ctx, repo, c, changes); break;
+      case 'getFromRevision': for (const ch of changes) await files.getFromRevision(ctx, repo, c.hash, ch); break;
+      case 'fileHistory':
+        if (changes[0]) ctx.openLogTab(repo, `History: ${changes[0].path.split('/').pop()}`, { paths: [changes[0].path], follow: true, range: c?.hash }, 'history');
+        break;
+      case 'annotate':
+        if (changes[0] && c) {
+          const doc = await vscode.workspace.openTextDocument(revUri(repo, c.hash, changes[0].path));
+          await vscode.window.showTextDocument(doc, { preview: false });
+          await vscode.commands.executeCommand('ideaGit.annotate');
+        }
+        break;
+      case 'showInLog': if (c) this.reveal(repo, c.hash); break;
+    }
+  }
+}

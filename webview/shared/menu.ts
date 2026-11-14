@@ -1,0 +1,161 @@
+import { h, icon } from './dom';
+
+export interface MenuItem {
+  label?: string;
+  /** Right-aligned hint (shortcut). */
+  hint?: string;
+  icon?: string;
+  enabled?: boolean;
+  checked?: boolean;
+  separator?: boolean;
+  submenu?: MenuItem[];
+  run?: () => void;
+}
+
+let openMenus: HTMLElement[] = [];
+let cleanup: (() => void) | undefined;
+
+export function closeMenu(): void {
+  for (const m of openMenus) m.remove();
+  openMenus = [];
+  cleanup?.();
+  cleanup = undefined;
+}
+
+function normalize(items: (MenuItem | undefined | false)[]): MenuItem[] {
+  // drop falsy entries, leading/trailing/double separators
+  const out: MenuItem[] = [];
+  for (const it of items) {
+    if (!it) continue;
+    if (it.separator && (out.length === 0 || out[out.length - 1].separator)) continue;
+    if (it.submenu && normalize(it.submenu).length === 0) continue;
+    out.push(it);
+  }
+  while (out.length && out[out.length - 1].separator) out.pop();
+  return out;
+}
+
+function build(items: MenuItem[], level: number): HTMLElement {
+  const menu = h('div.menu', { role: 'menu', tabindex: -1 });
+  const hasChecks = items.some(i => i.checked !== undefined || i.icon);
+  let openSub: { el: HTMLElement; row: HTMLElement } | undefined;
+  const closeSub = () => {
+    if (!openSub) return;
+    const idx = openMenus.indexOf(openSub.el);
+    if (idx >= 0) for (const m of openMenus.splice(idx)) m.remove();
+    openSub.row.classList.remove('open');
+    openSub = undefined;
+  };
+  for (const item of items) {
+    if (item.separator) { menu.append(h('div.menu-separator')); continue; }
+    const enabled = item.enabled !== false;
+    const row = h('div.menu-item', { role: 'menuitem', className: enabled ? '' : 'disabled' },
+      hasChecks ? h('span.menu-check', item.checked ? icon('check') : item.icon ? icon(item.icon) : null) : null,
+      h('span.menu-label', item.label ?? ''),
+      item.hint ? h('span.menu-hint', item.hint) : null,
+      item.submenu ? icon('chevron-right', 'menu-arrow') : null,
+    );
+    const showSub = () => {
+      if (!item.submenu || !enabled || openSub?.row === row) return;
+      closeSub();
+      const sub = build(normalize(item.submenu), level + 1);
+      document.body.append(sub);
+      openMenus.push(sub);
+      const r = row.getBoundingClientRect();
+      place(sub, r.right - 2, r.top - 4, r.left + 2);
+      row.classList.add('open');
+      openSub = { el: sub, row };
+    };
+    row.addEventListener('mouseenter', () => {
+      menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
+      row.classList.add('focused');
+      if (item.submenu) showSub(); else closeSub();
+    });
+    row.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!enabled) return;
+      if (item.submenu) { showSub(); return; }
+      closeMenu();
+      item.run?.();
+    });
+    (row as any)._item = item;
+    (row as any)._showSub = showSub;
+    menu.append(row);
+  }
+  menu.addEventListener('keydown', e => {
+    const rows = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(.disabled)')];
+    const cur = rows.findIndex(r => r.classList.contains('focused'));
+    const focus = (i: number) => {
+      rows.forEach(r => r.classList.remove('focused'));
+      rows[(i + rows.length) % rows.length]?.classList.add('focused');
+    };
+    if (e.key === 'ArrowDown') { focus(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { focus(cur < 0 ? rows.length - 1 : cur - 1); e.preventDefault(); }
+    else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+      const row = rows[cur] as any;
+      if (!row) return;
+      if (row._item.submenu) {
+        row._showSub();
+        const sub = openMenus[openMenus.length - 1];
+        sub.focus();
+        sub.querySelector('.menu-item:not(.disabled)')?.classList.add('focused');
+      } else if (e.key !== 'ArrowRight') row.click();
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && level > 0) {
+      const parent = openMenus[openMenus.indexOf(menu) - 1];
+      const idx = openMenus.indexOf(menu);
+      for (const m of openMenus.splice(idx)) m.remove();
+      parent?.querySelector('.menu-item.open')?.classList.remove('open');
+      parent?.focus();
+      e.preventDefault();
+    } else if (e.key === 'Escape') { closeMenu(); e.preventDefault(); }
+    e.stopPropagation();
+  });
+  return menu;
+}
+
+function place(menu: HTMLElement, x: number, y: number, flipX?: number): void {
+  const w = menu.offsetWidth;
+  const hgt = menu.offsetHeight;
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  let left = x;
+  if (left + w > vw) left = flipX !== undefined ? flipX - w : vw - w - 2;
+  if (left < 0) left = Math.max(0, vw - w - 2);
+  let top = y;
+  if (top + hgt > vh) top = Math.max(0, vh - hgt - 2);
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  if (hgt > vh) { menu.style.maxHeight = vh - 4 + 'px'; menu.style.overflowY = 'auto'; }
+}
+
+export function showMenu(items: (MenuItem | undefined | false)[], x: number, y: number): void {
+  closeMenu();
+  const list = normalize(items);
+  if (!list.length) return;
+  const prevFocus = document.activeElement as HTMLElement | null;
+  const menu = build(list, 0);
+  document.body.append(menu);
+  openMenus.push(menu);
+  place(menu, x, y);
+  menu.focus();
+  const onDown = (e: MouseEvent) => {
+    if (!(e.target as HTMLElement).closest?.('.menu')) closeMenu();
+  };
+  const onBlur = () => closeMenu();
+  setTimeout(() => {
+    document.addEventListener('mousedown', onDown, true);
+    window.addEventListener('blur', onBlur);
+  });
+  cleanup = () => {
+    document.removeEventListener('mousedown', onDown, true);
+    window.removeEventListener('blur', onBlur);
+    prevFocus?.focus?.();
+  };
+}
+
+/** Shows a menu anchored below an element (dropdown). */
+export function showDropdown(anchor: HTMLElement, items: (MenuItem | undefined | false)[]): void {
+  const r = anchor.getBoundingClientRect();
+  showMenu(items, r.left, r.bottom + 2);
+}

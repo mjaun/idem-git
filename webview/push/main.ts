@@ -1,0 +1,141 @@
+import { clear, h, icon, vscode } from '../shared/dom';
+import { showDropdown } from '../shared/menu';
+import { buildPathTree, Tree, TreeNode } from '../shared/tree';
+import { plural, prettyDate, shortHash } from '../shared/format';
+import type { Change, Commit, CommitDetails } from '../../src/git/types';
+
+const api = vscode();
+const post = (m: unknown) => api.postMessage(m);
+
+interface State {
+  repo: string; source: string; remote: string; target: string; remotes: string[]; remoteBranches: string[];
+  isNew: boolean; setUpstream: boolean; commits: Commit[]; behind: number;
+}
+let state: State | undefined;
+const details = new Map<string, CommitDetails>();
+let pushTags = false;
+let tagsMode: 'all' | 'follow' = 'all';
+let runHooks = true;
+
+type Node = { kind: 'repo' } | { kind: 'commit'; commit: Commit };
+type FNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; hash: string };
+
+const commitTree = new Tree<Node>({
+  rowHeight: 24,
+  render: (n, el) => {
+    if (n.data.kind === 'repo') {
+      const s = state!;
+      const target = h('span.push-target', { title: 'Click to edit the target branch', onclick: (e: MouseEvent) => { e.stopPropagation(); post({ type: 'editTarget' }); } }, s.target);
+      const remote = h('span.push-target', { title: 'Click to select another remote', onclick: (e: MouseEvent) => { e.stopPropagation(); post({ type: 'editRemote' }); } }, s.remote);
+      el.append(h('span.name', s.source), h('span.muted', '→'), remote, h('span.muted', ':'), target);
+      const mark = s.isNew ? (s.setUpstream ? 'New & Upstream' : 'New') : s.setUpstream ? 'Upstream' : '';
+      if (mark) el.append(h('span.push-new', mark));
+      return;
+    }
+    const c = n.data.commit;
+    el.title = `${shortHash(c.hash)}  ${prettyDate(c.authorDate)}  by ${c.author}\n\n${c.subject}`;
+    el.append(icon('git-commit'), h('span.name', c.subject), h('span.desc', `${c.author}, ${prettyDate(c.authorDate)}`));
+  },
+  onSelectionChange: () => renderRight(),
+});
+
+const filesTree = new Tree<FNode>({
+  render: (n, el) => {
+    if (n.data.kind === 'dir') { el.append(icon('folder'), h('span.name', n.data.name)); return; }
+    const c = n.data.change;
+    el.classList.add(`st-${c.status}`, 'st');
+    el.title = c.path;
+    el.append(icon('file'), h('span.name', c.path.split('/').pop()!));
+  },
+  onSelectionChange: nodes => { const d = nodes[0]?.data; if (nodes.length === 1 && d.kind === 'file') post({ type: 'diff', hash: d.hash, change: d.change }); },
+});
+
+const title = h('h2', 'Push Commits');
+const banner = h('div.banner.hidden');
+const filesEmpty = h('div.empty', 'No commits selected');
+const infoBox = h('div.info', { style: 'flex:0 0 32%;overflow:auto;padding:8px 12px;border-top:1px solid var(--border);user-select:text' });
+const tagsCheck = h('span.checkbox');
+const hooksCheck = h('span.checkbox.checked', icon('check'));
+const tagsSelect = h('select', { disabled: true }, h('option', { value: 'all' }, 'All'), h('option', { value: 'follow' }, 'Current Branch')) as HTMLSelectElement;
+const pushBtn = h('button.button.primary', 'Push') as HTMLButtonElement;
+const pushMore = h('button.button.primary', { title: 'More push actions' }, icon('chevron-down')) as HTMLButtonElement;
+
+document.getElementById('root')!.append(h('div.dialog',
+  title, banner,
+  h('div.panes',
+    h('div.pane', { style: 'flex:1 1 50%;border-right:1px solid var(--border)' }, commitTree.el),
+    h('div.pane', { style: 'flex:1 1 50%' }, filesEmpty, filesTree.el, infoBox)),
+  h('div.footer',
+    h('label.check', { onclick: () => { pushTags = !pushTags; tagsCheck.classList.toggle('checked', pushTags); clear(tagsCheck); if (pushTags) tagsCheck.append(icon('check')); tagsSelect.disabled = !pushTags; } }, tagsCheck, 'Push tags'),
+    tagsSelect,
+    h('label.check', { style: 'margin-left:12px', title: "If unchecked, Git hooks will be skipped with the '--no-verify' option", onclick: () => { runHooks = !runHooks; hooksCheck.classList.toggle('checked', runHooks); clear(hooksCheck); if (runHooks) hooksCheck.append(icon('check')); } }, hooksCheck, 'Run Git hooks'),
+    h('span.spacer'),
+    h('span.button-group', pushBtn, pushMore),
+    h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel'))));
+
+tagsSelect.addEventListener('change', () => { tagsMode = tagsSelect.value as 'all' | 'follow'; });
+const push = (force: boolean) => post({ type: 'push', force, tags: pushTags ? tagsMode : undefined, noVerify: !runHooks });
+pushBtn.addEventListener('click', () => push(false));
+pushMore.addEventListener('click', () => showDropdown(pushMore, [
+  { label: 'Force Push', run: () => push(true) },
+  { label: 'Fetch', run: () => post({ type: 'fetch' }) },
+]));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') post({ type: 'cancel' });
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) push(false);
+});
+
+function render(): void {
+  const s = state!;
+  title.textContent = `Push Commits to ${s.repo}`;
+  const children: TreeNode<Node>[] = s.commits.map(c => ({ id: c.hash, data: { kind: 'commit', commit: c } }));
+  commitTree.setRoots([{ id: 'repo', data: { kind: 'repo' }, children }]);
+  banner.classList.toggle('hidden', s.behind === 0);
+  if (s.behind) {
+    clear(banner);
+    banner.append(icon('warning'), h('span', `Push will be rejected, branch '${s.source}' has diverged from the remote: ${plural(s.behind, 'remote commit')} ${s.behind === 1 ? 'is' : 'are'} not in your local branch. To keep them, update the project first. To replace them, use Force Push.`));
+  }
+  renderRight();
+}
+
+function renderRight(): void {
+  const sel = commitTree.selectedNodes().filter(n => n.data.kind === 'commit').map(n => (n.data as any).commit as Commit);
+  const s = state;
+  const commits = sel.length ? sel : commitTree.selected.has('repo') && s ? s.commits.slice(0, 30) : [];
+  clear(infoBox);
+  if (!commits.length) {
+    filesTree.setRoots([]);
+    filesEmpty.classList.remove('hidden');
+    filesEmpty.textContent = s && !s.commits.length ? 'No commits to push' : 'No commits selected';
+    return;
+  }
+  const missing = commits.filter(c => !details.has(c.hash));
+  for (const c of missing) post({ type: 'details', hash: c.hash });
+  const byPath = new Map<string, { path: string; change: Change; hash: string }>();
+  for (const c of commits) for (const ch of details.get(c.hash)?.changes ?? []) if (!byPath.has(ch.path)) byPath.set(ch.path, { path: ch.path, change: ch, hash: c.hash });
+  const items = [...byPath.values()];
+  filesTree.setRoots(buildPathTree<(typeof items)[number], FNode>(items, 'd:', name => ({ kind: 'dir', name }), it => ({ kind: 'file', change: it.change, hash: it.hash }), it => `f:${it.hash}:${it.path}`));
+  filesEmpty.classList.toggle('hidden', items.length > 0);
+  filesEmpty.textContent = missing.length ? 'Loading…' : 'No differences';
+  if (commits.length === 1) {
+    const c = commits[0];
+    const d = details.get(c.hash);
+    infoBox.append(h('div.subject', { style: 'font-weight:600;white-space:pre-wrap' }, d?.body ?? c.subject),
+      h('div.meta.muted', { style: 'margin-top:6px' }, `${shortHash(c.hash)} ${c.author} <${c.email}> on ${new Date(c.authorDate * 1000).toLocaleString()}`));
+  } else {
+    infoBox.append(h('div.muted', 'Select to show commit details'));
+  }
+}
+
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.type === 'state') {
+    state = m;
+    render();
+    if (!commitTree.selected.size) commitTree.select(['repo'], false);
+  } else if (m.type === 'details') {
+    details.set(m.details.hash, m.details);
+    renderRight();
+  }
+});
+post({ type: 'ready' });
