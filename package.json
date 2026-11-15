@@ -296,6 +296,12 @@
         "icon": "$(go-to-file)"
       },
       {
+        "command": "ideaGit.changes.getFromRevision",
+        "title": "Get from Revision",
+        "category": "Git",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "ideaGit.changes.groupByDirectory",
         "title": "Group by Directory",
         "category": "Git",
@@ -558,6 +564,10 @@
         },
         {
           "command": "ideaGit.changes.jumpToSource",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.getFromRevision",
           "when": "false"
         },
         {
@@ -964,6 +974,11 @@
           "command": "ideaGit.changes.jumpToSource",
           "when": "view == ideaGit.changes && viewItem == change",
           "group": "1_diff@2"
+        },
+        {
+          "command": "ideaGit.changes.getFromRevision",
+          "when": "view == ideaGit.changes",
+          "group": "2_get@1"
         }
       ],
       "editor/title": [

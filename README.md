@@ -55,9 +55,11 @@ the platform's layout algorithm, so the log looks the way you are used to.
 
 ### Changes (activity bar, while a comparison is open)
 
-*Compare with Local* and *Compare Versions* of the log, *Show Diff with Working Tree* of a branch and *Show Files
-Diff* of two branches list the files that differ in the **Changes** view, as IDEA does, instead of opening the
-diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local file. The files are
+*Compare with Local* and *Compare Versions* of the log, *Show Diff with Working Tree* of a branch, *Show Files
+Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
+instead of opening the diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local
+file. *Get from Revision* (files or directories, several at once) makes the local files what they are in the
+compared revision: it overwrites them, restores missing ones and removes those the revision does not have. The files are
 grouped by directory or shown as a list, a comparison with the working tree follows the local changes, and
 *Close* removes the view from the activity bar again.
 

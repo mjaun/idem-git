@@ -59,9 +59,8 @@ export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   qp.onDidTriggerButton(() => { qp.hide(); void clearStashes(ctx, repo); });
   qp.onDidTriggerItemButton(async e => {
     if (e.button === view) {
-      const changes = await repo.stashChanges(e.item.entry.ref);
-      const { openChangesDiff } = await import('../content');
-      await openChangesDiff(repo, `Paths Affected by ${e.item.entry.ref}`, changes, `${e.item.entry.hash}^1`, e.item.entry.hash);
+      qp.hide();
+      await ctx.showChanges(repo, `Paths Affected by ${e.item.entry.ref}`, `${e.item.entry.hash}^1`, e.item.entry.hash);
     } else {
       qp.hide();
       await dropStash(ctx, repo, e.item.entry);

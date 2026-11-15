@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { Ctx } from '../ctx';
+import * as fs from 'node:fs';
+import { Ctx, run, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { Change, FileStatus } from '../git/types';
 import { openChangeDiff } from '../content';
@@ -63,6 +64,10 @@ export function buildTree(changes: Change[]): ChangesNode[] {
   return finish(root).children;
 }
 
+function filesOf(n: ChangesNode): FileNode[] {
+  return n.kind === 'file' ? [n] : n.children.flatMap(filesOf);
+}
+
 function nameOf(n: ChangesNode): string {
   return n.kind === 'dir' ? n.label : path.posix.basename(n.change.path);
 }
@@ -86,7 +91,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
 
   constructor(private readonly ctx: Ctx) {
     this.grouped = ctx.context.workspaceState.get(GROUPING_KEY, true);
-    this.view = vscode.window.createTreeView(ChangesViewProvider.viewId, { treeDataProvider: this, showCollapseAll: true });
+    this.view = vscode.window.createTreeView(ChangesViewProvider.viewId, { treeDataProvider: this, showCollapseAll: true, canSelectMany: true });
     const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
     this.disposables.push(
       this.view, this.treeEmitter, this.decorationEmitter,
@@ -95,6 +100,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       ctx.repos.onDidChange(e => { const c = this.comparison; if (c && e.repo === c.repo && c.to === undefined) void this.refresh(); }),
       reg('ideaGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
       reg('ideaGit.changes.jumpToSource', (n?: ChangesNode) => this.jumpToSource(n)),
+      reg('ideaGit.changes.getFromRevision', (n?: ChangesNode, all?: ChangesNode[]) => this.getFromRevision(n, all)),
       reg('ideaGit.changes.groupByDirectory', () => this.setGrouped(true)),
       reg('ideaGit.changes.viewAsList', () => this.setGrouped(false)),
       reg('ideaGit.changes.refresh', () => this.refresh()),
@@ -170,6 +176,38 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     } catch {
       void vscode.window.showWarningMessage(`${path.posix.basename(file.change.path)} does not exist in the working tree.`);
     }
+  }
+
+  /**
+   * "Get from Revision": makes the working tree files what they are in the revision the working tree is
+   * compared with, or in the newer one of two compared revisions.
+   */
+  private async getFromRevision(n?: ChangesNode, all?: ChangesNode[]): Promise<void> {
+    const c = this.comparison;
+    if (!c) return;
+    const nodes = all?.length ? all : n ? [n] : [...this.view.selection];
+    const changes = [...new Set(nodes.flatMap(filesOf))].map(f => f.change);
+    if (!changes.length) return;
+    const rev = c.to ?? c.from;
+    // paths to take from the revision and paths that do not exist in it
+    const take: string[] = [], remove: string[] = [];
+    for (const ch of changes) {
+      if (c.to !== undefined) (ch.status === 'deleted' ? remove : take).push(ch.path);
+      else if (ch.status === 'added' || ch.status === 'copied') remove.push(ch.path);
+      else if (ch.status === 'renamed' && ch.oldPath) { take.push(ch.oldPath); remove.push(ch.path); }
+      else take.push(ch.path);
+    }
+    const r = await run(this.ctx, c.repo, 'Getting revision…', async () => {
+      for (const p of remove) await fs.promises.rm(c.repo.abs(p), { force: true });
+      for (const p of take) {
+        const buf = await c.repo.show(rev, p);
+        await fs.promises.mkdir(path.dirname(c.repo.abs(p)), { recursive: true });
+        await fs.promises.writeFile(c.repo.abs(p), buf);
+      }
+      // a file whose removal was staged is known to Git again (without staging its content)
+      if (take.length) await c.repo.run(['add', '--intent-to-add', '--', ...take], { okCodes: [1], silent: true });
+    }, { failTitle: 'Get from revision failed' });
+    if (r.ok) status(`Got ${plural(changes.length, 'file')} from ${/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev}`);
   }
 
   // ---------------------------------------------------------------- tree

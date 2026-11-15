@@ -119,15 +119,16 @@ test('Unstash Changes… → As New Branch… creates a branch with the stashed 
   assert.deepEqual(stashes(h), []);
 }));
 
-test('Unstash Changes… → View (eye button) shows the files of the stash', () => withHarness(async h => {
+test('Unstash Changes… → View (eye button) lists the files of the stash in the Changes view', () => withHarness(async h => {
   await stash(h);
   ui.answer({ itemButton: ['stash@{0}: wip', 0] });
   await h.run('ideaGit.unstash', h.root);
-  const [[title, resources]] = stub.control.executed('vscode.changes');
-  assert.equal(title, 'Paths Affected by stash@{0}');
-  assert.deepEqual(resources.map((r: any[]) => r[0].fsPath), [h.abs('a.txt')]);
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['Paths Affected by stash@{0}', ['a.txt']]);
+  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
+  const [d] = h.diffs();
   const stashHash = h.rev('stash@{0}');
-  assert.deepEqual([JSON.parse(resources[0][1].query).rev, JSON.parse(resources[0][2].query).rev], [`${stashHash}^1`, stashHash]);
+  assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [`${stashHash}^1`, stashHash]);
 }));
 
 test('Unstash Changes… → Drop (trash button) removes the stash after confirmation', () => withHarness(async h => {

@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- *Compare with Local*, *Compare Versions*, *Show Diff with Working Tree* and *Show Files Diff* list the files
-  that differ in a new **Changes** view of the activity bar instead of opening the diffs of all files at once;
-  clicking a file opens its diff.
-
+- *Compare with Local*, *Compare Versions*, *Show Diff with Working Tree*, *Show Files Diff* and *View* of a
+  stash list the files that differ in a new **Changes** view of the activity bar instead of opening the diffs
+  of all files at once; clicking a file opens its diff, *Get from Revision* takes the files of the revision.
 - With several repositories the Git Log shows the commits of all of them together. The *Repository* filter
   selects any number of repositories and can be cleared; the Branches panel has a node per repository.
 - The *Branch*, *User* and *Repository* filters of the Git Log take several values: their menus stay open and

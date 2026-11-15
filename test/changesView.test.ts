@@ -108,3 +108,49 @@ test('Changes view › Jump to Source opens the file of the working tree', () =>
   await h.run('ideaGit.changes.jumpToSource', shown.node('a.txt'));
   assert.equal(stub.window.activeTextEditor!.document.uri.fsPath, h.abs('a.txt'));
 }));
+
+test('Changes view › Get from Revision makes the local files what they are in the compared revision', () => withHarness(async h => {
+  h.write('b.txt', 'edited\n');
+  h.git('mv', 'a.txt', 'moved.txt');
+  h.write('new.txt', 'new\n'); h.git('add', 'new.txt');
+  h.git('rm', '-q', 'src/c.ts');
+  await compareWithLocal(h, 'add c');
+  let shown = await h.compared();
+  assert.deepEqual(shown.files.map(f => `${shown.node(f).change.status} ${f}`), ['modified b.txt', 'renamed moved.txt', 'added new.txt', 'deleted src/c.ts']);
+
+  // one file: the modified one gets the content of the revision
+  await h.run('ideaGit.changes.getFromRevision', shown.node('b.txt'));
+  assert.equal(h.read('b.txt'), 'b1\n');
+  assert.deepEqual(stub.state.statusMessages.slice(-1), [`Got 1 file from ${h.rev('v1').slice(0, 8)}`]);
+  shown = await h.compared();
+  assert.deepEqual(shown.files, ['moved.txt', 'new.txt', 'src/c.ts']); // the view followed
+
+  // several selected: the missing file comes back, the renamed one returns to its old path, the new one goes
+  await h.run('ideaGit.changes.getFromRevision', shown.node('new.txt'), shown.files.map(shown.node));
+  assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
+  assert.equal(h.read('a.txt'), h.git('show', 'v1:a.txt') + '\n');
+  assert.deepEqual([h.exists('moved.txt'), h.exists('new.txt')], [false, false]);
+  assert.equal(h.git('diff', '--stat', 'v1'), '');
+}));
+
+test('Changes view › Get from Revision on a directory takes all its files', () => withHarness(async h => {
+  h.write('src/c.ts', 'changed\n');
+  h.write('src/d.ts', 'd\n'); h.git('add', 'src/d.ts');
+  await compareWithLocal(h, 'change a');
+  const [src] = await h.tree(VIEW);
+  assert.equal(src.kind, 'dir');
+  await h.run('ideaGit.changes.getFromRevision', src);
+  assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
+  assert.equal(h.exists('src/d.ts'), false);
+}));
+
+test('Changes view › Get from Revision between two revisions takes the newer version', () => withHarness(async h => {
+  h.git('checkout', '-q', 'feature');
+  await h.refresh();
+  const hashOf = (s: string) => h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${s}`).split('\n')[0];
+  const commits = ['initial', 'change a'].map(subject => ({ hash: hashOf(subject), parents: [], subject, commitDate: subject === 'initial' ? 1 : 2 }));
+  await h.log.send({ type: 'action', id: 'compareVersions', repo: h.root, commits });
+  const shown = await h.compared();
+  await h.run('ideaGit.changes.getFromRevision', shown.node('a.txt'));
+  assert.equal(h.read('a.txt'), h.git('show', 'main:a.txt') + '\n');
+}));

@@ -56,21 +56,3 @@ export async function openChangeDiff(
     preserveFocus: options.preserveFocus ?? false,
   });
 }
-
-/** Opens the multi-file diff editor for a set of changes. */
-export async function openChangesDiff(repo: Repository, title: string, changes: Change[], from: string, to: string | undefined): Promise<void> {
-  if (changes.length === 0) {
-    void vscode.window.showInformationMessage('There are no differences.');
-    return;
-  }
-  const resources = changes.map(c => {
-    const left = c.status === 'added' || c.status === 'untracked' ? undefined : revUri(repo, from, c.oldPath ?? c.path);
-    const right = c.status === 'deleted' ? undefined : to === undefined ? vscode.Uri.file(repo.abs(c.path)) : revUri(repo, to, c.path);
-    return [vscode.Uri.file(repo.abs(c.path)), left, right];
-  });
-  try {
-    await vscode.commands.executeCommand('vscode.changes', title, resources);
-  } catch {
-    await openChangeDiff(repo, changes[0], from, to, { preview: false });
-  }
-}
