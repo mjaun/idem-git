@@ -57,3 +57,27 @@ export function validateRefName(name: string): string | undefined {
   if (/[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\.lock$/.test(name)) return `Branch name ${name} is not valid`;
   return undefined;
 }
+
+/**
+ * Merges the logs of several repositories into one list, newest commit first. Every log keeps its own
+ * order. The result ends where a log that has more commits runs out: what comes next in it is not known
+ * yet, so later commits of the other logs are left for the next page.
+ */
+export function mergeLogs<T extends { commitDate: number }>(logs: { commits: T[]; hasMore: boolean }[]): { commits: T[]; hasMore: boolean } {
+  if (logs.length === 1) return logs[0];
+  const pos = logs.map(() => 0);
+  const out: T[] = [];
+  for (;;) {
+    let best = -1;
+    for (let i = 0; i < logs.length; i++) {
+      const l = logs[i];
+      if (pos[i] >= l.commits.length) {
+        if (l.hasMore) return { commits: out, hasMore: true };
+        continue;
+      }
+      if (best < 0 || l.commits[pos[i]].commitDate > logs[best].commits[pos[best]].commitDate) best = i;
+    }
+    if (best < 0) return { commits: out, hasMore: false };
+    out.push(logs[best].commits[pos[best]++]);
+  }
+}

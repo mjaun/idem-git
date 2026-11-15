@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 import { Ctx, cfg, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
+import { GitError } from '../git/exec';
 import { Change, Commit, LogFilter, Ref } from '../git/types';
-import { LogRepoInfo, LogTab } from '../protocol';
-import { debounce } from '../util';
+import { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../protocol';
+import { debounce, mergeLogs } from '../util';
 import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import * as br from '../actions/branches';
@@ -67,6 +68,24 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: 'repos', repos });
   }
 
+  /** One repository's share of a page of the log. */
+  private async loadPart(p: LogLoadPart): Promise<{ commits: LogCommit[]; hasMore: boolean }> {
+    const repo = this.ctx.repos.byRoot(p.repo);
+    if (!repo) return { commits: [], hasMore: false };
+    const filter: LogFilter = { ...p.filter };
+    let commits = await repo.log(filter, p.skip, p.count);
+    const hasMore = commits.length >= p.count;
+    // a text filter that looks like a hash also matches commits by hash
+    if (p.skip === 0 && filter.text && /^[0-9a-fA-F]{7,40}$/.test(filter.text.trim())) {
+      const h = await repo.resolve(filter.text.trim());
+      if (h && !commits.some(c => c.hash === h)) {
+        const [c] = await repo.log({ range: h }, 0, 1);
+        if (c) commits = [c, ...commits];
+      }
+    }
+    return { commits: commits.map(c => ({ ...c, repo: repo.root })), hasMore };
+  }
+
   openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void {
     const existing = this.tabs.find(t => t.repo === repo.root && t.title === title && t.kind === kind);
     const tab: LogTab = existing ?? { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, repo: repo.root, filter, kind, closable: true };
@@ -96,21 +115,19 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       }
       case 'load': {
-        if (!repo) break;
         try {
-          const filter: LogFilter = { ...m.filter };
-          let commits = await repo.log(filter, m.skip, m.count);
-          // a text filter that looks like a hash also matches commits by hash
-          if (m.skip === 0 && filter.text && /^[0-9a-fA-F]{7,40}$/.test(filter.text.trim())) {
-            const h = await repo.resolve(filter.text.trim());
-            if (h && !commits.some(c => c.hash === h)) {
-              const [c] = await repo.log({ range: h }, 0, 1);
-              if (c) commits = [c, ...commits];
-            }
-          }
-          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, skip: m.skip, commits, hasMore: commits.length >= m.count });
+          // A branch or revision of the filter may exist in some of the repositories only: the others have
+          // no commits to show. When no repository knows it, the error is reported.
+          const results = await Promise.all((m.parts as LogLoadPart[]).map(p => this.loadPart(p).catch((e: unknown) => {
+            if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) return e as GitError;
+            throw e;
+          })));
+          const logs = results.filter((r): r is { commits: LogCommit[]; hasMore: boolean } => !(r instanceof GitError));
+          if (!logs.length && results.length) throw results[0];
+          const { commits, hasMore } = mergeLogs(logs);
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits, hasMore });
         } catch (e) {
-          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, skip: m.skip, commits: [], hasMore: false, error: e instanceof Error ? e.message : String(e) });
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: false, error: e instanceof Error ? e.message : String(e) });
         }
         break;
       }
@@ -162,9 +179,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
   /** Filter popups that need host UI (user list, date input, path picker). */
   private async pickFilter(repo: Repository, m: any): Promise<void> {
-    const reply = (value: unknown) => this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value });
+    const reply = (value: unknown, extra: Record<string, unknown> = {}) => this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value, ...extra });
+    // the repositories the log shows; `repo` is the first of them
+    const shown = ((m.repos ?? []) as string[]).map(r => this.ctx.repos.byRoot(r)).filter((r): r is Repository => !!r);
+    if (!shown.length) shown.push(repo);
     if (m.key === 'users') {
-      const authors = await repo.authors();
+      const authors = [...new Set((await Promise.all(shown.map(r => r.authors()))).flat())];
       const sel = await vscode.window.showQuickPick(authors.map(a => ({ label: a, picked: (m.current ?? []).includes(a) })), { title: 'Select User', canPickMany: true, placeHolder: 'User name' });
       if (sel) reply(sel.map(s => s.label));
     } else if (m.key === 'date') {
@@ -176,17 +196,21 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     } else if (m.key === 'paths') {
       const uris = await vscode.window.showOpenDialog({ title: 'Select Paths to Filter by', defaultUri: vscode.Uri.file(repo.root), canSelectFiles: true, canSelectFolders: true, canSelectMany: true, openLabel: 'Select' });
       if (!uris) return;
-      const rel = uris.map(u => repo.rel(u.fsPath)).filter((p): p is string => p !== undefined);
-      reply(rel.map(p => p || '.'));
+      // paths are relative to one repository: the innermost one that contains the first selected path
+      const owner = shown.filter(r => r.rel(uris[0].fsPath) !== undefined).sort((a, b) => b.root.length - a.root.length)[0] ?? repo;
+      const rel = uris.map(u => owner.rel(u.fsPath)).filter((p): p is string => p !== undefined);
+      reply(rel.map(p => p || '.'), { repo: owner.root });
     } else if (m.key === 'branches') {
       const v = await vscode.window.showInputBox({ title: 'Select Branch', prompt: 'Branch names or ranges (a..b), separated by commas', value: (m.current ?? []).join(', ') });
       if (v !== undefined) reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));
     } else if (m.key === 'goto') {
       const v = await vscode.window.showInputBox({ title: 'Go To Hash/Branch/Tag', prompt: 'Enter hash or branch/tag name:' });
       if (!v?.trim()) return;
-      const hash = await repo.resolve(v.trim());
-      if (!hash) { void vscode.window.showWarningMessage(`${v.trim()} not found`); return; }
-      this.postMessage({ type: 'reveal', repo: repo.root, hash });
+      for (const r of shown) {
+        const hash = await r.resolve(v.trim());
+        if (hash) { this.postMessage({ type: 'reveal', repo: r.root, hash }); return; }
+      }
+      void vscode.window.showWarningMessage(`${v.trim()} not found`);
     }
   }
 

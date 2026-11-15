@@ -5,13 +5,15 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { withHarness, settle, ui, stub, Harness, Fixture } from './harness';
+import { mergeLogs } from '../src/util';
 
 let req = 0;
 /** Loads commits like the page does for a tab and returns the answer of the extension. */
 async function loadPage(h: Harness, filter: Record<string, unknown> = {}, o: { skip?: number; count?: number; tab?: string } = {}): Promise<any> {
   const id = ++req;
-  await h.log.send({ type: 'load', tab: o.tab ?? 'main', repo: h.root, req: id, filter, skip: o.skip ?? 0, count: o.count ?? 100 });
+  await h.log.send({ type: 'load', tab: o.tab ?? 'main', req: id, append: !!o.skip, parts: [{ repo: h.root, filter, skip: o.skip ?? 0, count: o.count ?? 100 }] });
   return h.log.posted('commits').find(m => m.req === id);
 }
 const subjectsOf = (m: any): string[] => m.commits.map((c: any) => c.subject);
@@ -81,7 +83,7 @@ test('The log lists the commits of all branches, newest first, and loads further
   assert.equal(first.hasMore, true);
   const next = await loadPage(h, {}, { skip: 3, count: 3 });
   assert.deepEqual(subjectsOf(next), ['initial']);
-  assert.equal(next.skip, 3);
+  assert.equal(next.append, true);
   assert.equal(next.hasMore, false);
 }));
 
@@ -169,7 +171,7 @@ test('Path filter › Select in Tree… takes files and folders of the repositor
   ui.answer(h.uri('src'));
   await pick(h, 'paths');
   assert.equal(ui.last('openDialog')!.title, 'Select Paths to Filter by');
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: ['src'] });
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: ['src'], repo: h.root });
   ui.answer(h.root); // the repository root itself
   await pick(h, 'paths');
   assert.deepEqual(h.log.last('filterValue').value, ['.']);
@@ -1127,3 +1129,108 @@ test('Changed file › Annotate opens the version of the commit with annotations
   assert.equal(decorated.length >= 8, true, 'every line is annotated');
   assert.deepEqual(ui.messages(), []);
 }));
+
+// =================================================================== several repositories
+
+/**
+ * A second repository `lib` nested in the working copy, with "lib one" (one.txt, between "initial" and "add c")
+ * and "lib two" (two.txt, between "feature work" and "change a") on main, by Olga.
+ */
+const twoRepos: Fixture = {
+  setup: ({ root }) => {
+    const lib = path.join(root, 'lib');
+    fs.mkdirSync(lib);
+    const git = (date: number, ...args: string[]) => execFileSync('git', args, {
+      cwd: lib, env: { ...process.env, GIT_AUTHOR_NAME: 'Olga', GIT_AUTHOR_EMAIL: 'olga@example.com', GIT_AUTHOR_DATE: `${date} +0000`, GIT_COMMITTER_DATE: `${date} +0000` },
+    });
+    git(0, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(lib, 'one.txt'), 'one\n');
+    git(0, 'add', '.'); git(1700000000 + 5400, 'commit', '-q', '-m', 'lib one');
+    fs.writeFileSync(path.join(lib, 'two.txt'), 'two\n');
+    git(0, 'add', '.'); git(1700000000 + 12600, 'commit', '-q', '-m', 'lib two');
+  },
+};
+const libOf = (h: Harness) => path.join(h.root, 'lib');
+/** Loads a page of the log over both repositories. */
+async function loadBoth(h: Harness, filter: Record<string, unknown> = {}, o: { skip?: [number, number]; count?: number } = {}): Promise<any> {
+  const id = ++req;
+  const [a, b] = o.skip ?? [0, 0];
+  await h.log.send({ type: 'load', tab: 'main', req: id, append: a + b > 0, parts: [
+    { repo: h.root, filter, skip: a, count: o.count ?? 100 },
+    { repo: libOf(h), filter, skip: b, count: o.count ?? 100 },
+  ] });
+  return h.log.posted('commits').find(m => m.req === id);
+}
+
+test('With several repositories the log lists the commits of all of them together, newest first', () => withHarness(async h => {
+  assert.deepEqual(h.log.last('init').repos.map((r: any) => r.name).sort(), ['lib', 'work']);
+  const all = await loadBoth(h);
+  assert.deepEqual(subjectsOf(all), ['change a', 'lib two', 'feature work', 'add c', 'lib one', 'initial']);
+  assert.equal(all.hasMore, false);
+  // every commit says which repository it is from
+  assert.deepEqual(all.commits.map((c: any) => path.basename(c.repo)), ['work', 'lib', 'work', 'work', 'lib', 'work']);
+
+  // one repository alone, as the Repository filter asks for it
+  const id = ++req;
+  await h.log.send({ type: 'load', tab: 'main', req: id, parts: [{ repo: libOf(h), filter: {}, skip: 0, count: 100 }] });
+  assert.deepEqual(subjectsOf(h.log.posted('commits').find(m => m.req === id)), ['lib two', 'lib one']);
+
+  // filters apply to every repository
+  assert.deepEqual(subjectsOf(await loadBoth(h, { users: ['Olga'] })), ['lib two', 'lib one']);
+  assert.deepEqual(subjectsOf(await loadBoth(h, { text: 'one' })), ['lib one']);
+  // a branch that only one repository has
+  assert.deepEqual(subjectsOf(await loadBoth(h, { branches: ['feature'] })), ['feature work', 'add c', 'initial']);
+}, twoRepos));
+
+test('With several repositories further pages continue each repository where the last page stopped', () => withHarness(async h => {
+  // two commits per repository: the list ends where the first repository runs out of loaded commits
+  const first = await loadBoth(h, {}, { count: 2 });
+  assert.deepEqual(subjectsOf(first), ['change a', 'lib two', 'feature work']);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.append, false);
+  const second = await loadBoth(h, {}, { skip: [2, 1], count: 2 });
+  assert.deepEqual(subjectsOf(second), ['add c', 'lib one', 'initial']);
+  assert.equal(second.append, true);
+  const third = await loadBoth(h, {}, { skip: [4, 2], count: 2 });
+  assert.deepEqual(subjectsOf(third), []);
+  assert.equal(third.hasMore, false);
+}, twoRepos));
+
+test('With several repositories the filter popups and Go To look in all of them', () => withHarness(async h => {
+  const repos = [h.root, libOf(h)];
+  ui.answer([]);
+  await pick(h, 'users', { repos });
+  assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester']);
+
+  // a path belongs to the innermost repository that contains it
+  ui.answer(stub.Uri.file(path.join(libOf(h), 'two.txt')));
+  await pick(h, 'paths', { repos });
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: ['two.txt'], repo: libOf(h) });
+
+  const libHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: libOf(h), encoding: 'utf8' }).trim();
+  ui.answer(libHead.slice(0, 10));
+  await pick(h, 'goto', { repos });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: libOf(h), hash: libHead });
+  ui.answer('v1');
+  await pick(h, 'goto', { repos });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1') });
+}, twoRepos));
+
+test('Merging logs keeps the order of each log and stops where a log with more commits runs out', () => {
+  const log = (name: string, dates: number[], hasMore = false) => ({ commits: dates.map(d => ({ id: `${name}${d}`, commitDate: d })), hasMore });
+  const ids = (r: { commits: { id: string }[] }) => r.commits.map(c => c.id).join(' ');
+
+  const done = mergeLogs([log('a', [9, 7, 3]), log('b', [8, 4]), log('c', [])]);
+  assert.equal(ids(done), 'a9 b8 a7 b4 a3');
+  assert.equal(done.hasMore, false);
+
+  // a has more commits after a7: they may be newer than b4, which waits for the next page
+  const partial = mergeLogs([log('a', [9, 7], true), log('b', [8, 4])]);
+  assert.equal(ids(partial), 'a9 b8 a7');
+  assert.equal(partial.hasMore, true);
+
+  // an older commit listed before a newer one (date order follows the parents) stays where its log has it
+  assert.equal(ids(mergeLogs([log('a', [5, 9, 2]), log('b', [6])])), 'b6 a5 a9 a2');
+  // one log passes through unchanged
+  assert.deepEqual(mergeLogs([log('a', [2, 1], true)]), log('a', [2, 1], true));
+});

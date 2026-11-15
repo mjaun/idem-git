@@ -331,7 +331,7 @@ test('Compare with \'main\' opens a tab with the commits of the branch that the 
   assert.equal(tab.title, 'feature ↔ main');
   assert.equal(tab.kind, 'compare');
   assert.deepEqual(tab.filter, { range: 'main..feature' });
-  await h.log.send({ type: 'load', tab: tab.id, repo: h.root, req: 1, filter: tab.filter, skip: 0, count: 50 });
+  await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
   assert.deepEqual(h.log.last('commits').commits.map((c: any) => c.subject), ['feature work']);
   assert.equal(h.log.last('commits').tab, tab.id);
   // what the tab asks for its changed files

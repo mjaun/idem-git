@@ -183,6 +183,8 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .commit-row .c-hash, .log-table-head .c-hash { flex: 0 0 76px; padding: 0 8px; font-family: var(--vscode-editor-font-family); font-size: .92em; }
 .commit-row .c-author, .commit-row .c-date, .commit-row .c-hash { color: var(--muted); }
 .log-table-head .c-subject { flex: 1 1 0; padding: 0 8px 0 12px; min-width: 120px; }
+.repo-mark { display: inline-block; flex: none; width: 4px; height: 14px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.commit-row .repo-mark { align-self: stretch; height: auto; margin: 2px 4px 2px 0; }
 .commit-row svg.graph { flex: none; height: 100%; overflow: hidden; }
 .commit-row .subject { overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 40px; padding-right: 8px; }
 .commit-row.head-branch .subject { font-weight: 600; }

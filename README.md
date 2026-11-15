@@ -121,7 +121,8 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 - "Fixup…" / "Squash Into…" prefill the commit message; apply them with *Interactively Rebase from Here…*.
 - Several repositories are supported: workspace folders, repositories nested up to
   `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
-  The log shows one repository at a time (*Repository* filter in the log toolbar).
+  The log shows the commits of all repositories together, newest first, each marked with the colour of its
+  repository; the *Repository* filter in the log toolbar narrows it to some of them.
 - Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built
   from regular editors, which sets its limits: no connecting ribbons between the panes, actions are CodeLens
   links rather than gutter arrows, scrolling is synchronised line by line, and the panes are not padded to

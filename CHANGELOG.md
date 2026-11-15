@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With several repositories the Git Log shows the commits of all of them together. The *Repository* filter
+  selects any number of repositories and can be cleared; the Branches panel has a node per repository.
 - Experimental three-pane merge editor (`ideaGit.merge.editor: threePane`): Yours | Result | Theirs made of
   regular editors, so Vim and other editor extensions keep working while merging.
 

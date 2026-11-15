@@ -48,9 +48,22 @@ export interface LogRepoInfo {
   favorites: string[];
 }
 
+/** A commit in the log, with the root of the repository it belongs to. */
+export type LogCommit = Commit & { repo: string };
+
+/** What the log page asks of one repository when it loads commits. */
+export interface LogLoadPart {
+  repo: string;
+  filter: LogFilter;
+  /** Commits of this repository the page already has. */
+  skip: number;
+  count: number;
+}
+
 export interface LogTab {
   id: string;
   title: string;
+  /** Repository of a history or comparison tab. The Log tab shows all repositories. */
   repo: string;
   /** Fixed filter of the tab (file history, branch comparison). */
   filter: LogFilter;

@@ -6,7 +6,7 @@ import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/format';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
-import type { LogRepoInfo, LogTab } from '../../src/protocol';
+import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
 const api = vscode();
@@ -16,12 +16,16 @@ const COL = 16; // graph column pitch
 const R = 4; // node radius
 
 interface UserFilter {
+  /** Roots of the repositories to show; empty = all. */
+  repos: string[];
   branches: string[];
   users: string[];
   after?: number;
   before?: number;
   dateLabel?: string;
   paths: string[];
+  /** The repository the paths belong to. */
+  pathsRepo?: string;
   text: string;
   regex: boolean;
   matchCase: boolean;
@@ -29,9 +33,9 @@ interface UserFilter {
 
 interface TabState {
   tab: LogTab;
-  repo: string;
   filter: UserFilter;
-  commits: Commit[];
+  commits: LogCommit[];
+  /** Row by commit id (see `key`): hashes alone are not unique across repositories. */
   rowOf: Map<string, number>;
   hasMore: boolean;
   loading: boolean;
@@ -44,7 +48,7 @@ interface TabState {
   scrollTop: number;
   inHead: Set<string>;
   error?: string;
-  pendingReveal?: { hash: string; tries: number };
+  pendingReveal?: { repo: string; hash: string; tries: number };
   refsSig: string;
 }
 
@@ -60,7 +64,23 @@ const detailsCache = new Map<string, CommitDetails>();
 const rangeCache = new Map<string, Change[]>();
 
 const repoInfo = (root: string) => repos.find(r => r.root === root);
-const emptyFilter = (): UserFilter => ({ branches: [], users: [], paths: [], text: '', regex: false, matchCase: false });
+const emptyFilter = (): UserFilter => ({ repos: [], branches: [], users: [], paths: [], text: '', regex: false, matchCase: false });
+const isFiltered = (f: UserFilter) => !!(f.repos.length || f.text || f.users.length || f.branches.length || f.after || f.before || f.paths.length);
+/** Identifies a commit of a repository. */
+const key = (repo: string, hash: string) => `${repo}\n${hash}`;
+const idOf = (c: LogCommit) => key(c.repo, c.hash);
+
+/** The repositories a tab shows: all of them in the Log tab unless filtered, the tab's own one otherwise. */
+function shownRepos(t: TabState): LogRepoInfo[] {
+  if (t.tab.kind !== 'log') { const r = repoInfo(t.tab.repo); return r ? [r] : []; }
+  const owner = t.filter.paths.length && t.filter.pathsRepo ? repoInfo(t.filter.pathsRepo) : undefined;
+  if (owner) return [owner];
+  const sel = repos.filter(r => t.filter.repos.includes(r.root));
+  return sel.length ? sel : repos;
+}
+const shownRoots = (t: TabState) => shownRepos(t).map(r => r.root);
+const multiRepo = (t: TabState) => shownRepos(t).length > 1;
+const repoColor = (root: string) => `hsl(${(repos.findIndex(r => r.root === root) * 137 + 210) % 360} 65% 55%)`;
 
 // =================================================================== DOM skeleton
 
@@ -105,16 +125,23 @@ splitter(splitV, filesBox, { vertical: true, min: 60 });
 
 // =================================================================== loading
 
-function gitFilter(t: TabState): LogFilter {
+/** The filter for one repository, or undefined when the branch filter names no branch of it. */
+function gitFilter(t: TabState, info: LogRepoInfo): LogFilter | undefined {
   const f = t.filter;
   const fixed = t.tab.filter;
-  const branchSel = f.branches.filter(b => !b.includes('..'));
   const range = f.branches.find(b => b.includes('..'));
+  let branchSel = f.branches.filter(b => !b.includes('..'));
+  if (repos.length > 1 && branchSel.length) {
+    // a branch name selects the repositories that have the branch; anything else (a hash, a pattern) goes to all
+    const known = (b: string) => repos.some(r => r.refs.some(x => x.name === b));
+    branchSel = branchSel.filter(b => b === 'HEAD' || !known(b) || info.refs.some(x => x.name === b));
+    if (!branchSel.length && !range && !fixed.range) return undefined;
+  }
   return {
     ...fixed,
     branches: fixed.range || range ? undefined : branchSel.length ? branchSel : undefined,
     range: fixed.range ?? range,
-    users: f.users.length ? f.users.map(u => (u === 'me' ? repoInfo(t.repo)?.userName ?? 'me' : u)) : undefined,
+    users: f.users.length ? f.users.map(u => (u === 'me' ? info.userName ?? 'me' : u)) : undefined,
     after: f.after, before: f.before,
     text: f.text || undefined, regex: f.regex, matchCase: f.matchCase,
     paths: fixed.paths ?? (f.paths.length ? f.paths : undefined),
@@ -127,19 +154,31 @@ function isLinear(t: TabState): boolean {
 }
 
 function load(t: TabState, reset: boolean): void {
-  if (!repoInfo(t.repo)) return;
+  const shown = shownRepos(t);
+  if (!shown.length) return;
   t.req++;
   t.loading = true;
-  const keep = reset ? Math.max(pageSize, Math.min(t.commits.length, 20000)) : pageSize;
-  post({ type: 'load', tab: t.tab.id, repo: t.repo, req: t.req, filter: gitFilter(t), skip: reset ? 0 : t.commits.length, count: keep });
+  const have = new Map<string, number>();
+  for (const c of t.commits) have.set(c.repo, (have.get(c.repo) ?? 0) + 1);
+  const parts: LogLoadPart[] = [];
+  for (const info of shown) {
+    const filter = gitFilter(t, info);
+    const n = have.get(info.root) ?? 0;
+    if (filter) parts.push({ repo: info.root, filter, skip: reset ? 0 : n, count: reset ? Math.max(pageSize, Math.min(n, 20000)) : pageSize });
+  }
+  post({ type: 'load', tab: t.tab.id, req: t.req, append: !reset, parts });
   if (t === active) renderEmpty();
 }
 
-function refsByHash(info: LogRepoInfo): Map<string, Ref[]> {
+/** Refs of all repositories by commit id. */
+function refsByCommit(): Map<string, Ref[]> {
   const m = new Map<string, Ref[]>();
-  for (const r of info.refs) {
-    const l = m.get(r.hash);
-    if (l) l.push(r); else m.set(r.hash, [r]);
+  for (const info of repos) {
+    for (const r of info.refs) {
+      const k = key(info.root, r.hash);
+      const l = m.get(k);
+      if (l) l.push(r); else m.set(k, [r]);
+    }
   }
   return m;
 }
@@ -147,47 +186,61 @@ function refsByHash(info: LogRepoInfo): Map<string, Ref[]> {
 let refMap = new Map<string, Ref[]>();
 
 function rebuild(t: TabState): void {
-  const info = repoInfo(t.repo);
-  t.rowOf = new Map(t.commits.map((c, i) => [c.hash, i]));
+  const ids = t.commits.map(idOf);
+  t.rowOf = new Map(ids.map((id, i) => [id, i]));
   t.linear = isLinear(t);
+  const shown = shownRepos(t);
   const graphRefs = new Map<string, GraphRef[]>();
-  if (info) {
+  for (const info of shown) {
     for (const r of info.refs) {
-      const l = graphRefs.get(r.hash) ?? [];
+      const k = key(info.root, r.hash);
+      const l = graphRefs.get(k) ?? [];
       l.push({ name: r.name, type: r.type });
-      graphRefs.set(r.hash, l);
+      graphRefs.set(k, l);
     }
     if (info.head.hash) {
-      const l = graphRefs.get(info.head.hash) ?? [];
+      const k = key(info.root, info.head.hash);
+      const l = graphRefs.get(k) ?? [];
       l.push({ name: 'HEAD', type: 'head' });
-      graphRefs.set(info.head.hash, l);
+      graphRefs.set(k, l);
     }
   }
+  // the graph works on commit ids, so the histories of several repositories lie side by side in it
   const input = t.linear
-    ? t.commits.map((c, i) => ({ hash: c.hash, parents: i + 1 < t.commits.length ? [t.commits[i + 1].hash] : [] }))
-    : t.commits;
+    ? ids.map((id, i) => ({ hash: id, parents: i + 1 < ids.length ? [ids[i + 1]] : [] }))
+    : t.commits.map((c, i) => ({ hash: ids[i], parents: c.parents.map(p => key(c.repo, p)) }));
   t.graph = new Graph(input, t.linear ? new Map() : graphRefs);
-  // commits reachable from HEAD (for bold current-branch rows and action enablement)
+  // commits reachable from a HEAD (for bold current-branch rows and action enablement)
   t.inHead = new Set();
-  const headHash = info?.head.hash;
-  if (headHash && t.rowOf.has(headHash) && !t.linear) {
-    const stack = [headHash];
+  if (t.linear) return;
+  for (const info of shown) {
+    const headId = info.head.hash && key(info.root, info.head.hash);
+    if (!headId || !t.rowOf.has(headId)) continue;
+    const stack = [headId];
     while (stack.length) {
-      const hsh = stack.pop()!;
-      if (t.inHead.has(hsh)) continue;
-      t.inHead.add(hsh);
-      const row = t.rowOf.get(hsh);
-      if (row === undefined) continue;
-      for (const p of t.commits[row].parents) if (t.rowOf.has(p) && !t.inHead.has(p)) stack.push(p);
+      const id = stack.pop()!;
+      if (t.inHead.has(id)) continue;
+      t.inHead.add(id);
+      const c = t.commits[t.rowOf.get(id)!];
+      for (const p of c.parents) { const pid = key(c.repo, p); if (t.rowOf.has(pid) && !t.inHead.has(pid)) stack.push(pid); }
     }
   }
+}
+
+const parentRowOf = (t: TabState, c: LogCommit) => c.parents.map(p => t.rowOf.get(key(c.repo, p))).find(x => x !== undefined);
+
+function childRowOf(t: TabState, row: number, limit = Infinity): number | undefined {
+  const c = t.commits[row];
+  if (!c) return undefined;
+  for (let k = row - 1; k >= 0 && k > row - limit; k--) if (t.commits[k].repo === c.repo && t.commits[k].parents.includes(c.hash)) return k;
+  return undefined;
 }
 
 // =================================================================== tabs
 
 function makeTab(tab: LogTab): TabState {
   return {
-    tab, repo: tab.repo, filter: emptyFilter(), commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
+    tab, filter: emptyFilter(), commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
     graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), refsSig: '',
   };
 }
@@ -219,7 +272,6 @@ function activate(t: TabState | undefined): void {
   active = t;
   renderTabs();
   if (!t) return;
-  refMap = repoInfo(t.repo) ? refsByHash(repoInfo(t.repo)!) : new Map();
   const isMain = t.tab.kind === 'log';
   branchesPane.classList.toggle('hidden', !isMain || !ui.showBranches);
   splitL.classList.toggle('hidden', !isMain || !ui.showBranches);
@@ -241,6 +293,7 @@ function setFilter(patch: Partial<UserFilter>): void {
   Object.assign(active.filter, patch);
   active.selected.clear();
   renderToolbar();
+  if ('repos' in patch || 'paths' in patch) renderBranches(); // the panel lists the shown repositories
   load(active, true);
 }
 
@@ -261,20 +314,26 @@ function filterButton(label: string, value: string | undefined, menu: () => Menu
 
 const joinValues = (v: string[]) => { const s = v.join('|'); return s.length > 20 ? s.slice(0, 19) + '…' : s; };
 
+function pick(t: TabState, pickKey: string, extra: Record<string, unknown> = {}): void {
+  const roots = shownRoots(t);
+  post({ type: 'pick', key: pickKey, tab: t.tab.id, repo: roots[0], repos: roots, ...extra });
+}
+
 function branchFilterMenu(t: TabState): MenuItem[] {
-  const info = repoInfo(t.repo);
-  if (!info) return [];
-  const pick = (name: string): MenuItem => ({ label: name, checked: t.filter.branches.includes(name) || undefined, run: () => setFilter({ branches: [name] }) });
-  const favs = info.refs.filter(r => r.type !== 'tag' && info.favorites.includes(r.name));
-  const remotes = info.remotes.map(remote => ({
-    label: `${remote}/…`, submenu: info.refs.filter(r => r.type === 'remote' && r.remote === remote).map(r => pick(r.name)),
+  const shown = shownRepos(t);
+  if (!shown.length) return [];
+  const item = (name: string): MenuItem => ({ label: name, checked: t.filter.branches.includes(name) || undefined, run: () => setFilter({ branches: [name] }) });
+  // branches of the shown repositories, one entry per name
+  const names = (test: (r: Ref, info: LogRepoInfo) => boolean) => [...new Set(shown.flatMap(info => info.refs.filter(r => test(r, info)).map(r => r.name)))];
+  const remotes = [...new Set(shown.flatMap(info => info.remotes))].map(remote => ({
+    label: `${remote}/…`, submenu: names(r => r.type === 'remote' && r.remote === remote).map(item),
   }));
   return [
-    { label: 'Select…', run: () => post({ type: 'pick', key: 'branches', tab: t.tab.id, repo: t.repo, current: t.filter.branches }) },
-    pick('HEAD'),
-    ...favs.map(r => pick(r.name)),
+    { label: 'Select…', run: () => pick(t, 'branches', { current: t.filter.branches }) },
+    item('HEAD'),
+    ...names((r, info) => r.type !== 'tag' && info.favorites.includes(r.name)).map(item),
     { separator: true },
-    { label: 'Local', submenu: info.refs.filter(r => r.type === 'local').map(r => pick(r.name)) },
+    { label: 'Local', submenu: names(r => r.type === 'local').map(item) },
     ...remotes,
   ];
 }
@@ -302,9 +361,15 @@ function renderToolbar(): void {
     opt('case-sensitive', 'Match Case', f.matchCase, () => setFilter({ matchCase: !f.matchCase, text: input.value.trim() })))));
 
   if (repos.length > 1 && isMain) {
-    toolbar.append(filterButton('Repository', repoInfo(t.repo)?.name, () => repos.map(r => ({
-      label: r.name, checked: r.root === t.repo, run: () => { t.repo = r.root; t.filter = emptyFilter(); t.commits = []; t.selected.clear(); activate(t); load(t, true); },
-    })), () => undefined));
+    // no value = all repositories
+    const picked = repos.filter(r => f.repos.includes(r.root));
+    toolbar.append(filterButton('Repository', picked.length ? joinValues(picked.map(r => r.name)) : undefined, () => repos.map(r => ({
+      label: r.name, checked: f.repos.includes(r.root),
+      run: () => {
+        const next = repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root);
+        setFilter({ repos: next.length === repos.length ? [] : next });
+      },
+    })), () => setFilter({ repos: [] })));
   }
   if (!t.tab.filter.range) {
     toolbar.append(filterButton('Branch', f.branches.length ? joinValues(f.branches) : undefined, () => branchFilterMenu(t), () => setFilter({ branches: [] })));
@@ -312,21 +377,21 @@ function renderToolbar(): void {
   if (t.tab.kind !== 'history') {
     toolbar.append(
       filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
-        { label: 'Select…', run: () => post({ type: 'pick', key: 'users', tab: t.tab.id, repo: t.repo, current: f.users }) },
+        { label: 'Select…', run: () => pick(t, 'users', { current: f.users }) },
         { label: 'me', checked: f.users.includes('me') || undefined, run: () => setFilter({ users: ['me'] }) },
       ], () => setFilter({ users: [] })),
       filterButton('Date', f.dateLabel, () => [
-        { label: 'Select…', run: () => post({ type: 'pick', key: 'date', tab: t.tab.id, repo: t.repo }) },
+        { label: 'Select…', run: () => pick(t, 'date') },
         { label: 'Last 24 hours', run: () => setFilter({ after: Math.floor(Date.now() / 1000) - 86400, before: undefined, dateLabel: 'Last 24 hours' }) },
         { label: 'Last 7 days', run: () => setFilter({ after: Math.floor(Date.now() / 1000) - 7 * 86400, before: undefined, dateLabel: 'Last 7 days' }) },
       ], () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.map(p => p.split('/').pop() || p)) : undefined, () => [
-        { label: 'Select in Tree…', run: () => post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: t.repo }) },
-      ], () => setFilter({ paths: [] })),
+        { label: 'Select in Tree…', run: () => pick(t, 'paths') },
+      ], () => setFilter({ paths: [], pathsRepo: undefined })),
     );
   }
   toolbar.append(h('span.spacer'),
-    iconButton('refresh', 'Refresh', () => { post({ type: 'action', id: 'refresh', repo: t.repo }); load(t, true); }),
+    iconButton('refresh', 'Refresh', () => { for (const repo of shownRoots(t)) post({ type: 'action', id: 'refresh', repo }); load(t, true); }),
     iconButton('debug-step-into', 'Cherry-Pick', () => commitAction('cherryPick')),
     iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
       { label: 'Show', enabled: false },
@@ -339,7 +404,7 @@ function renderToolbar(): void {
         label: c[0].toUpperCase() + c.slice(1), checked: ui.cols[c], run: () => { ui.cols[c] = !ui.cols[c]; saveUi(); renderHead(); table.invalidate(); },
       })),
     ])),
-    iconButton('search', 'Go To Hash/Branch/Tag (Ctrl+F)', () => post({ type: 'pick', key: 'goto', tab: t.tab.id, repo: t.repo })),
+    iconButton('search', 'Go To Hash/Branch/Tag (Ctrl+F)', () => pick(t, 'goto')),
   );
 }
 
@@ -362,9 +427,7 @@ function renderEmpty(): void {
   if (t.loading) emptyMsg.append(icon('loading', 'spin'), ' Loading…');
   else if (t.error) emptyMsg.append(t.error);
   else {
-    const f = t.filter;
-    const filtered = !!(f.text || f.users.length || f.branches.length || f.after || f.before || f.paths.length);
-    if (filtered) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true); } } }, 'Reset filters'));
+    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true); } } }, 'Reset filters'));
     else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : 'No commits.');
   }
 }
@@ -421,13 +484,16 @@ function renderRow(i: number): HTMLElement {
     return h('div.loading-row', icon('loading', 'spin'), 'Loading more commits…');
   }
   const c = t.commits[i];
-  const info = repoInfo(t.repo);
+  const id = idOf(c);
+  const info = repoInfo(c.repo);
   const isHead = info?.head.hash === c.hash;
-  const refs = refMap.get(c.hash) ?? [];
+  const refs = refMap.get(id) ?? [];
   const row = h('div.commit-row', {
-    className: [t.selected.has(c.hash) ? 'selected' : '', c.parents.length > 1 ? 'merge' : '', t.inHead.has(c.hash) && highlightCurrent(t) ? 'current-branch' : ''].join(' '),
+    className: [t.selected.has(id) ? 'selected' : '', c.parents.length > 1 ? 'merge' : '', t.inHead.has(id) && highlightCurrent(t, info) ? 'current-branch' : ''].join(' '),
   });
   const subject = h('span.c-subject');
+  // several repositories in one list: a stripe in the colour of the repository
+  if (info && multiRepo(t)) subject.append(h('span.repo-mark', { title: info.name, style: `background:${repoColor(c.repo)}` }));
   if (t.graph) {
     const g = graphSvg(t, i, isHead && !t.linear);
     const holder = h('span', { style: `flex:none;width:${g.width}px;height:${ROW}px;display:inline-flex` });
@@ -451,7 +517,7 @@ function renderRow(i: number): HTMLElement {
       e.preventDefault();
       return;
     }
-    if (e.button === 2 && t.selected.has(c.hash)) return;
+    if (e.button === 2 && t.selected.has(id)) return;
     selectRow(t, i, e);
   });
   row.addEventListener('contextmenu', e => {
@@ -461,8 +527,8 @@ function renderRow(i: number): HTMLElement {
   return row;
 }
 
-function highlightCurrent(t: TabState): boolean {
-  const cur = repoInfo(t.repo)?.head.branch;
+function highlightCurrent(t: TabState, info: LogRepoInfo | undefined): boolean {
+  const cur = info?.head.branch;
   const b = t.filter.branches;
   return b.length > 0 && !b.includes('HEAD') && !(cur && b.includes(cur));
 }
@@ -471,30 +537,31 @@ function selectRow(t: TabState, i: number, e?: MouseEvent | KeyboardEvent, cente
   i = Math.max(0, Math.min(t.commits.length - 1, i));
   const c = t.commits[i];
   if (!c) return;
+  const id = idOf(c);
   if (e?.shiftKey && t.anchor !== undefined && t.rowOf.has(t.anchor)) {
     const a = t.rowOf.get(t.anchor)!;
     if (!(e.ctrlKey || e.metaKey)) t.selected.clear();
-    for (let k = Math.min(a, i); k <= Math.max(a, i); k++) t.selected.add(t.commits[k].hash);
+    for (let k = Math.min(a, i); k <= Math.max(a, i); k++) t.selected.add(idOf(t.commits[k]));
   } else if (e && (e.ctrlKey || e.metaKey) && e instanceof MouseEvent) {
-    if (t.selected.has(c.hash)) t.selected.delete(c.hash); else t.selected.add(c.hash);
-    t.anchor = c.hash;
+    if (t.selected.has(id)) t.selected.delete(id); else t.selected.add(id);
+    t.anchor = id;
   } else {
     t.selected.clear();
-    t.selected.add(c.hash);
-    t.anchor = c.hash;
+    t.selected.add(id);
+    t.anchor = id;
   }
-  t.focus = c.hash;
+  t.focus = id;
   table.scrollToIndex(i, center);
   syncSelection(t);
   scheduleDetails();
 }
 
 function syncSelection(t: TabState): void {
-  table.eachRow((i, el) => el.classList.toggle('selected', i < t.commits.length && t.selected.has(t.commits[i].hash)));
+  table.eachRow((i, el) => el.classList.toggle('selected', i < t.commits.length && t.selected.has(idOf(t.commits[i]))));
 }
 
-function selectedCommits(t: TabState): Commit[] {
-  return t.commits.filter(c => t.selected.has(c.hash));
+function selectedCommits(t: TabState): LogCommit[] {
+  return t.commits.filter(c => t.selected.has(idOf(c)));
 }
 
 table.onRangeChange = (_first, last) => {
@@ -515,17 +582,17 @@ table.el.addEventListener('keydown', e => {
     case 'Home': go(0); break;
     case 'End': go(t.commits.length - 1); break;
     case 'ArrowRight': { // go to parent
-      const p = t.commits[cur]?.parents.map(x => t.rowOf.get(x)).find(x => x !== undefined);
+      const p = t.commits[cur] && parentRowOf(t, t.commits[cur]);
       if (p !== undefined) { selectRow(t, p, undefined, false); e.preventDefault(); }
       break;
     }
     case 'ArrowLeft': { // go to child
-      const hsh = t.commits[cur]?.hash;
-      for (let k = cur - 1; k >= 0 && hsh; k--) if (t.commits[k].parents.includes(hsh)) { selectRow(t, k); break; }
+      const k = childRowOf(t, cur);
+      if (k !== undefined) selectRow(t, k);
       e.preventDefault();
       break;
     }
-    case 'a': if (e.ctrlKey || e.metaKey) { for (const c of t.commits) t.selected.add(c.hash); syncSelection(t); scheduleDetails(); e.preventDefault(); } break;
+    case 'a': if (e.ctrlKey || e.metaKey) { for (const c of t.commits) t.selected.add(idOf(c)); syncSelection(t); scheduleDetails(); e.preventDefault(); } break;
     case 'c': if (e.ctrlKey || e.metaKey) { commitAction('copyRevision'); e.preventDefault(); } break;
     case 'F10': if (e.shiftKey) { const r = table.el.getBoundingClientRect(); showMenu(commitMenu(t), r.left + 80, r.top + 40); e.preventDefault(); } break;
   }
@@ -533,7 +600,7 @@ table.el.addEventListener('keydown', e => {
 
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { (document.getElementById('text-filter') as HTMLInputElement | null)?.focus(); e.preventDefault(); }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && active) { post({ type: 'pick', key: 'goto', tab: active.tab.id, repo: active.repo }); e.preventDefault(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && active) { pick(active, 'goto'); e.preventDefault(); }
 });
 
 // =================================================================== commit context menu
@@ -542,8 +609,10 @@ function commitAction(id: string, extra: Record<string, unknown> = {}): void {
   const t = active;
   if (!t) return;
   const commits = selectedCommits(t);
-  if (!commits.length && !extra.ref) return;
-  post({ type: 'action', id, repo: t.repo, commits, ...extra });
+  if (!commits.length) return;
+  // a Git operation runs in one repository; only the hashes can be copied across several
+  if (id !== 'copyRevision' && commits.some(c => c.repo !== commits[0].repo)) return;
+  post({ type: 'action', id, repo: commits[0].repo, commits, ...extra });
 }
 
 const q = (name: string) => `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
@@ -593,22 +662,23 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
 }
 
 function commitMenu(t: TabState): MenuItem[] {
-  const info = repoInfo(t.repo);
   const commits = selectedCommits(t);
-  if (!info || !commits.length) return [];
+  const info = commits.length ? repoInfo(commits[0].repo) : undefined;
+  if (!info) return [];
+  const a = (id: string, extra?: Record<string, unknown>) => () => commitAction(id, extra);
+  if (commits.some(x => x.repo !== info.root)) return [{ label: 'Copy Revision Number', hint: 'Ctrl+C', run: a('copyRevision') }];
   const single = commits.length === 1;
   const c = commits[0];
   const cur = info.head.branch;
-  const refs = single ? refMap.get(c.hash) ?? [] : [];
+  const refs = single ? refMap.get(idOf(c)) ?? [] : [];
   const otherLocals = refs.filter(r => r.type === 'local' && r.name !== cur);
   const branchRefs = refs.filter(r => r.type !== 'tag' && !(r.type === 'local' && r.name === cur));
   const tagRefs = refs.filter(r => r.type === 'tag');
-  const allInHead = commits.every(x => t.inHead.has(x.hash));
+  const allInHead = commits.every(x => t.inHead.has(idOf(x)));
   const anyMerge = commits.some(x => x.parents.length > 1);
   const isHeadCommit = single && c.hash === info.head.hash;
   const editable = allInHead && !anyMerge && info.head.operation === 'none';
   const hasChanges = true;
-  const a = (id: string, extra?: Record<string, unknown>) => () => commitAction(id, extra);
 
   const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
     ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), { label: `Revision '${shortHash(c.hash)}'`, run: a('checkoutRevision') }] }
@@ -619,17 +689,15 @@ function commitMenu(t: TabState): MenuItem[] {
     if (branchRefs.length) {
       const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r) }));
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
-    } else if (!t.inHead.has(c.hash)) {
+    } else if (!t.inHead.has(idOf(c))) {
       branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, enabled: !!cur, run: a('rebaseOntoCommit') });
     }
     if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
     else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });
   }
 
-  const row = t.rowOf.get(c.hash) ?? 0;
-  const parentRow = c.parents.map(p => t.rowOf.get(p)).find(p => p !== undefined);
-  let childRow: number | undefined;
-  for (let k = row - 1; k >= 0 && k > row - 2000; k--) if (t.commits[k].parents.includes(c.hash)) { childRow = k; break; }
+  const parentRow = parentRowOf(t, c);
+  const childRow = childRowOf(t, t.rowOf.get(idOf(c)) ?? 0, 2000);
 
   return [
     { label: 'Copy Revision Number', hint: 'Ctrl+C', run: a('copyRevision') },
@@ -663,11 +731,14 @@ function commitMenu(t: TabState): MenuItem[] {
 
 // =================================================================== branches panel
 
-type BranchNode =
+/** Every node knows its repository (root): the panel lists the branches of all shown repositories. */
+type BranchNode = { repo: string } & (
+  | { kind: 'repo'; label: string }
   | { kind: 'head' }
   | { kind: 'group'; label: string; type: 'local' | 'remote' | 'tags' | 'remoteName' }
   | { kind: 'folder'; label: string }
-  | { kind: 'ref'; ref: Ref; label: string };
+  | { kind: 'ref'; ref: Ref; label: string });
+interface RepoRef { info: LogRepoInfo; ref: Ref; }
 
 let branchSearch = '';
 const branchTree = new Tree<BranchNode>({
@@ -678,57 +749,68 @@ const branchTree = new Tree<BranchNode>({
   },
   onContextMenu: (nodes, x, y) => showMenu(branchMenu(nodes), x, y),
   onKey: (e, nodes) => {
-    const refs = nodes.filter(n => n.data.kind === 'ref').map(n => (n.data as any).ref as Ref);
-    if (e.key === 'Delete' && refs.length === 1 && active) { post({ type: 'action', id: 'delete', repo: active.repo, ref: refs[0].fullName }); return true; }
-    if (e.key === 'F2' && refs.length === 1 && refs[0].type === 'local' && active) { post({ type: 'action', id: 'rename', repo: active.repo, ref: refs[0].fullName }); return true; }
+    const refs = nodes.map(n => n.data).filter((d): d is Extract<BranchNode, { kind: 'ref' }> => d.kind === 'ref');
+    if (e.key === 'Delete' && refs.length === 1) { post({ type: 'action', id: 'delete', repo: refs[0].repo, ref: refs[0].ref.fullName }); return true; }
+    if (e.key === 'F2' && refs.length === 1 && refs[0].ref.type === 'local') { post({ type: 'action', id: 'rename', repo: refs[0].repo, ref: refs[0].ref.fullName }); return true; }
     return false;
   },
   defaultExpanded: n => n.data.kind !== 'group' || n.data.type !== 'tags',
 });
 
-function selectedRefs(): Ref[] {
-  const info = active && repoInfo(active.repo);
-  const out: Ref[] = [];
+function selectedRefs(): RepoRef[] {
+  const out: RepoRef[] = [];
   for (const n of branchTree.selectedNodes()) {
-    if (n.data.kind === 'ref') out.push(n.data.ref);
-    else if (n.data.kind === 'head' && info?.head.branch) {
+    const info = repoInfo(n.data.repo);
+    if (!info) continue;
+    if (n.data.kind === 'ref') out.push({ info, ref: n.data.ref });
+    else if (n.data.kind === 'head' && info.head.branch) {
       const r = info.refs.find(x => x.type === 'local' && x.name === info.head.branch);
-      if (r) out.push(r);
+      if (r) out.push({ info, ref: r });
     }
   }
   return out;
 }
 
+/** The repositories a toolbar button of the panel acts on: those of the selected nodes, else all shown ones. */
+function panelRepos(): string[] {
+  const sel = [...new Set(branchTree.selectedNodes().map(n => n.data.repo))];
+  return sel.length ? sel : active ? shownRoots(active) : [];
+}
+
 function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
-  const info = active && repoInfo(active.repo);
-  if (!info) return [];
   const refs = selectedRefs();
   if (refs.length === 1) {
-    const r = refs[0];
+    const { info, ref: r } = refs[0];
     return [
       ...refMenu(info, r),
       { separator: true },
       r.type !== 'tag' ? { label: info.favorites.includes(r.name) ? 'Unmark as Favorite' : 'Mark as Favorite', icon: 'star-empty', run: () => post({ type: 'favorite', repo: info.root, name: r.name }) } : undefined,
       { label: 'Update Branch Filter in Log', run: () => setFilter({ branches: [r.name] }) },
-      { label: 'Navigate Log to Selected Branch Head', run: () => reveal(r.hash) },
+      { label: 'Navigate Log to Selected Branch Head', run: () => reveal(info.root, r.hash) },
     ].filter(Boolean) as MenuItem[];
   }
-  if (refs.length === 2) {
-    const [x, y] = refs;
+  if (refs.length === 2 && refs[0].info === refs[1].info) {
+    const [{ info, ref: x }, { ref: y }] = refs;
     return [
       { label: 'Compare Branches', run: () => post({ type: 'action', id: 'compareBranches', repo: info.root, a: x.name, b: y.name }) },
       { label: 'Show Files Diff', run: () => post({ type: 'action', id: 'showFilesDiff', repo: info.root, a: x.name, b: y.name }) },
     ];
   }
-  if (nodes.length === 1 && nodes[0].data.kind === 'group' && nodes[0].data.type === 'remote') {
-    return [{ label: 'Fetch', run: () => post({ type: 'action', id: 'fetch', repo: info.root }) }];
+  const d = nodes.length === 1 ? nodes[0].data : undefined;
+  if (d && (d.kind === 'repo' || (d.kind === 'group' && d.type === 'remote'))) {
+    return [{ label: 'Fetch', run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) }];
   }
   return [];
 }
 
 function renderBranchNode(node: TreeNode<BranchNode>, el: HTMLElement): void {
   const d = node.data;
-  const info = active && repoInfo(active.repo);
+  const info = repoInfo(d.repo);
+  if (d.kind === 'repo') {
+    el.append(h('span.repo-mark', { style: `background:${repoColor(d.repo)}` }), icon('repo'), h('span.name', d.label));
+    el.title = d.repo;
+    return;
+  }
   if (d.kind === 'head') { el.append(icon('target'), h('span.name', 'HEAD (Current Branch)')); return; }
   if (d.kind === 'group') { el.append(h('span.name', d.label)); return; }
   if (d.kind === 'folder') { el.append(icon('folder'), h('span.name', d.label)); return; }
@@ -747,11 +829,12 @@ function renderBranchNode(node: TreeNode<BranchNode>, el: HTMLElement): void {
 }
 
 function refTree(refs: Ref[], prefix: string, strip: number, info: LogRepoInfo): TreeNode<BranchNode>[] {
+  const repo = info.root;
   const items = refs.map(r => ({ path: r.name.slice(strip), ref: r }));
   const nodes = buildPathTree<{ path: string; ref: Ref }, BranchNode>(items, prefix,
-    name => ({ kind: 'folder', label: name }),
-    it => ({ kind: 'ref', ref: it.ref, label: it.path.split('/').pop()! }),
-    it => `ref:${it.ref.fullName}`);
+    name => ({ repo, kind: 'folder', label: name }),
+    it => ({ repo, kind: 'ref', ref: it.ref, label: it.path.split('/').pop()! }),
+    it => `${prefix}ref:${it.ref.fullName}`);
   // current branch first, then favorites
   const rank = (n: TreeNode<BranchNode>) => (n.data.kind !== 'ref' ? 2 : n.data.ref.name === info.head.branch && n.data.ref.type === 'local' ? 0 : info.favorites.includes(n.data.ref.name) ? 1 : 3);
   const sortRec = (list: TreeNode<BranchNode>[]) => {
@@ -762,55 +845,64 @@ function refTree(refs: Ref[], prefix: string, strip: number, info: LogRepoInfo):
   return nodes;
 }
 
+/** HEAD, Local, Remote and Tags of one repository. `pre` keeps the node ids of several repositories apart. */
+function repoBranchNodes(info: LogRepoInfo, pre: string): TreeNode<BranchNode>[] {
+  const repo = info.root;
+  const match = (r: Ref) => !branchSearch || r.name.toLowerCase().includes(branchSearch);
+  const locals = info.refs.filter(r => r.type === 'local' && match(r));
+  const remotes = info.refs.filter(r => r.type === 'remote' && match(r));
+  const tags = info.refs.filter(r => r.type === 'tag' && match(r));
+  const roots: TreeNode<BranchNode>[] = [];
+  if (!branchSearch) roots.push({ id: `${pre}head`, data: { repo, kind: 'head' } });
+  roots.push({ id: `${pre}g:local`, data: { repo, kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, `${pre}l:`, 0, info) });
+  if (remotes.length) {
+    roots.push({
+      id: `${pre}g:remote`, data: { repo, kind: 'group', label: 'Remote', type: 'remote' },
+      children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
+        id: `${pre}g:remote:${name}`, data: { repo, kind: 'group' as const, label: name, type: 'remoteName' as const },
+        children: refTree(remotes.filter(r => r.remote === name), `${pre}r:${name}:`, name.length + 1, info),
+      })),
+    });
+  }
+  if (tags.length) roots.push({ id: `${pre}g:tags`, data: { repo, kind: 'group', label: 'Tags', type: 'tags' }, children: refTree(tags.slice().reverse(), `${pre}t:`, 0, info) });
+  return roots;
+}
+
 function renderBranches(): void {
   const t = active;
-  const info = t && repoInfo(t.repo);
-  if (!t || !info || t.tab.kind !== 'log') return;
+  if (!t || t.tab.kind !== 'log') return;
   if (!branchesPane.firstChild) {
     const search = h('input.search', { type: 'text', placeholder: 'Branch or tag' }) as HTMLInputElement;
     search.addEventListener('input', () => { branchSearch = search.value.trim().toLowerCase(); renderBranches(); });
     search.addEventListener('keydown', e => e.stopPropagation());
-    const one = (fn: (r: Ref) => void) => () => { const r = selectedRefs()[0]; if (r) fn(r); };
-    const act = (id: string) => one(r => post({ type: 'action', id, repo: active!.repo, ref: r.fullName }));
+    const one = (fn: (r: RepoRef) => void) => () => { const r = selectedRefs()[0]; if (r) fn(r); };
+    const act = (id: string) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
     branchesPane.append(
       h('div.toolbar',
         iconButton('chevron-left', 'Hide Git Branches', () => { ui.showBranches = false; saveUi(); activate(active); }),
-        iconButton('add', 'New Branch', () => { const r = selectedRefs()[0]; post({ type: 'action', id: 'newBranch', repo: active!.repo, ref: r?.fullName }); }),
+        iconButton('add', 'New Branch', () => { const r = selectedRefs()[0]; const repo = r?.info.root ?? panelRepos()[0]; if (repo) post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName }); }),
         iconButton('arrow-down', 'Update Selected', act('update')),
         iconButton('trash', 'Delete Branch', act('delete')),
         iconButton('git-compare', 'Compare with Current', act('compare')),
-        iconButton('repo-fetch', 'Fetch', () => post({ type: 'action', id: 'fetch', repo: active!.repo })),
-        iconButton('star-empty', 'Mark/Unmark As Favorite', one(r => post({ type: 'favorite', repo: active!.repo, name: r.name }))),
-        iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.hash))),
+        iconButton('repo-fetch', 'Fetch', () => { for (const repo of panelRepos()) post({ type: 'action', id: 'fetch', repo }); }),
+        iconButton('star-empty', 'Mark/Unmark As Favorite', one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name }))),
+        iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
         h('span.spacer'),
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),
         iconButton('collapse-all', 'Collapse All', () => branchTree.collapseAll()),
       ),
       search, branchTree.el);
   }
-  const match = (r: Ref) => !branchSearch || r.name.toLowerCase().includes(branchSearch);
-  const locals = info.refs.filter(r => r.type === 'local' && match(r));
-  const remotes = info.refs.filter(r => r.type === 'remote' && match(r));
-  const tags = info.refs.filter(r => r.type === 'tag' && match(r));
-  const roots: TreeNode<BranchNode>[] = [];
-  if (!branchSearch) roots.push({ id: 'head', data: { kind: 'head' } });
-  roots.push({ id: 'g:local', data: { kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, 'l:', 0, info) });
-  if (remotes.length) {
-    roots.push({
-      id: 'g:remote', data: { kind: 'group', label: 'Remote', type: 'remote' },
-      children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
-        id: `g:remote:${name}`, data: { kind: 'group' as const, label: name, type: 'remoteName' as const },
-        children: refTree(remotes.filter(r => r.remote === name), `r:${name}:`, name.length + 1, info),
-      })),
-    });
-  }
-  if (tags.length) roots.push({ id: 'g:tags', data: { kind: 'group', label: 'Tags', type: 'tags' }, children: refTree(tags.slice().reverse(), 't:', 0, info) });
-  branchTree.setRoots(roots);
+  const shown = shownRepos(t);
+  // one repository: its branches directly; several: a node per repository
+  branchTree.setRoots(shown.length === 1 ? repoBranchNodes(shown[0], '') : shown.map(info => ({
+    id: `repo:${info.root}`, data: { repo: info.root, kind: 'repo' as const, label: info.name }, children: repoBranchNodes(info, `${info.root}|`),
+  })));
 }
 
 // =================================================================== details pane
 
-type FileNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; commit: Commit };
+type FileNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; commit: LogCommit };
 let detailsTimer: number | undefined;
 
 function scheduleDetails(): void {
@@ -835,12 +927,12 @@ function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement, expanded: boo
 
 function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): void {
   if (!active) return;
-  post({ type: 'diff', repo: active.repo, change: d.change, from: d.commit.parents[0], to: d.commit.hash, preview });
+  post({ type: 'diff', repo: d.commit.repo, change: d.change, from: d.commit.parents[0], to: d.commit.hash, preview });
 }
 
 function fileAction(id: string, datas: Extract<FileNode, { kind: 'file' }>[]): void {
   if (!active || !datas.length) return;
-  post({ type: 'action', id, repo: active.repo, commits: [datas[0].commit], changes: datas.filter(d => d.commit === datas[0].commit).map(d => d.change) });
+  post({ type: 'action', id, repo: datas[0].commit.repo, commits: [datas[0].commit], changes: datas.filter(d => d.commit === datas[0].commit).map(d => d.change) });
 }
 
 function fileMenu(nodes: TreeNode<FileNode>[]): MenuItem[] {
@@ -885,31 +977,35 @@ function renderDetails(): void {
     return;
   }
   const shown = commits.slice(0, 50);
-  const missing = shown.filter(c => !detailsCache.has(key(t.repo, c.hash))).map(c => c.hash);
-  if (missing.length) post({ type: 'details', repo: t.repo, hashes: missing });
+  const missing = new Map<string, string[]>();
+  for (const c of shown) if (!detailsCache.has(idOf(c))) missing.set(c.repo, [...(missing.get(c.repo) ?? []), c.hash]);
+  for (const [repo, hashes] of missing) post({ type: 'details', repo, hashes });
 
   // ---- files: union of the selected commits' changes (newest commit wins per path)
-  const byPath = new Map<string, { change: Change; commit: Commit }>();
+  const byPath = new Map<string, { change: Change; commit: LogCommit }>();
   let loaded = true;
   for (const c of shown) {
-    const d = detailsCache.get(key(t.repo, c.hash));
+    const d = detailsCache.get(idOf(c));
     if (!d) { loaded = false; continue; }
-    for (const ch of d.changes) if (!byPath.has(ch.path)) byPath.set(ch.path, { change: ch, commit: c });
+    for (const ch of d.changes) if (!byPath.has(key(c.repo, ch.path))) byPath.set(key(c.repo, ch.path), { change: ch, commit: c });
   }
-  const items = [...byPath.values()].map(v => ({ path: v.change.path, ...v }));
+  // commits of several repositories: a folder per repository
+  const mixed = shown.some(c => c.repo !== shown[0].repo);
+  const items = [...byPath.values()].map(v => ({ path: mixed ? `${repoInfo(v.commit.repo)?.name ?? v.commit.repo}/${v.change.path}` : v.change.path, ...v }));
   const nodes = buildPathTree<(typeof items)[number], FileNode>(items, 'd:',
     name => ({ kind: 'dir', name }),
     it => ({ kind: 'file', change: it.change, commit: it.commit }),
-    it => `f:${it.commit.hash}:${it.path}`);
+    it => `f:${idOf(it.commit)}:${it.path}`);
   filesTree.setRoots(nodes);
   filesEmpty.classList.toggle('hidden', items.length > 0);
   filesEmpty.textContent = loaded ? 'No changes' : 'Loading…';
 
   // ---- commit info
   if (commits.length > shown.length) info.append(h('div.muted', `(showing ${shown.length} of ${commits.length} selected commits)`));
-  const rinfo = repoInfo(t.repo);
+  const showRepo = multiRepo(t);
   for (const c of shown) {
-    const d = detailsCache.get(key(t.repo, c.hash));
+    const rinfo = repoInfo(c.repo);
+    const d = detailsCache.get(idOf(c));
     const block = h('div.commit-block');
     block.append(h('div.subject', c.subject));
     const body = d ? d.body.slice(d.body.indexOf('\n') + 1).trim() : '';
@@ -919,7 +1015,8 @@ function renderDetails(): void {
     block.append(h('div.meta', h('span.hash', shortHash(c.hash)), ' ', h('b', c.author), ` <${c.email}> on ${dateStr}`));
     if (c.committer !== c.author) block.append(h('div.meta', `committed by ${c.committer}${c.commitDate !== c.authorDate ? ` on ${fullDate(c.commitDate)}` : ''}`));
     else if (Math.abs(c.commitDate - c.authorDate) > 60) block.append(h('div.meta', `committed on ${fullDate(c.commitDate)}`));
-    const refs = refMap.get(c.hash) ?? [];
+    if (showRepo && rinfo) block.append(h('div.meta', h('span.repo-mark', { style: `background:${repoColor(c.repo)}` }), `in ${rinfo.name}`));
+    const refs = refMap.get(idOf(c)) ?? [];
     if (refs.length || rinfo?.head.hash === c.hash) {
       const chips = h('div.ref-chips');
       if (rinfo?.head.hash === c.hash) chips.append(refChip({ name: 'HEAD', type: 'head' }));
@@ -944,31 +1041,30 @@ function renderDetails(): void {
   }
 }
 
-const key = (repo: string, hash: string) => `${repo}\n${hash}`;
-
 // =================================================================== reveal
 
-function reveal(hash: string): void {
+function reveal(repo: string, hash: string): void {
   const t = active;
-  if (!t) return;
-  const row = t.rowOf.get(hash);
+  if (!t || !repoInfo(repo)) return;
+  const row = t.rowOf.get(key(repo, hash));
   if (row !== undefined) {
+    t.pendingReveal = undefined;
     selectRow(t, row, undefined, true);
     table.el.focus();
     return;
   }
-  const f = t.filter;
-  const filtered = !!(f.text || f.users.length || f.branches.length || f.after || f.before || f.paths.length);
-  if (filtered && t.tab.kind === 'log' && !t.pendingReveal) {
+  // the commit may be hidden by a filter (the repository filter included)
+  if (isFiltered(t.filter) && t.tab.kind === 'log' && !t.pendingReveal) {
     t.filter = emptyFilter();
     renderToolbar();
-    t.pendingReveal = { hash, tries: 0 };
+    renderBranches();
+    t.pendingReveal = { repo, hash, tries: 0 };
     load(t, true);
     return;
   }
   const tries = t.pendingReveal?.tries ?? 0;
   if (t.hasMore && tries < 15) {
-    t.pendingReveal = { hash, tries: tries + 1 };
+    t.pendingReveal = { repo, hash, tries: tries + 1 };
     if (!t.loading) load(t, false);
   } else {
     t.pendingReveal = undefined;
@@ -977,8 +1073,9 @@ function reveal(hash: string): void {
 
 // =================================================================== messages
 
-function refsSignature(r: LogRepoInfo): string {
-  return JSON.stringify([r.head.hash, r.head.branch, r.refs.map(x => [x.fullName, x.hash])]);
+/** Changes when the commits a tab shows may have changed: its repositories, their heads or refs. */
+function refsSignature(t: TabState): string {
+  return JSON.stringify(shownRepos(t).map(r => [r.root, r.head.hash, r.head.branch, r.refs.map(x => [x.fullName, x.hash])]));
 }
 
 window.addEventListener('message', e => {
@@ -987,29 +1084,32 @@ window.addEventListener('message', e => {
     case 'init': {
       repos = m.repos;
       pageSize = m.config.pageSize;
-      const mainRepo = m.active ?? repos[0]?.root ?? '';
-      tabs = [makeTab({ id: 'main', title: 'Log', repo: mainRepo, filter: {}, kind: 'log', closable: false }), ...(m.tabs as LogTab[]).map(makeTab)];
-      for (const t of tabs) { const r = repoInfo(t.repo); if (r) t.refsSig = refsSignature(r); load(t, true); }
+      refMap = refsByCommit();
+      tabs = [makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }), ...(m.tabs as LogTab[]).map(makeTab)];
+      for (const t of tabs) { t.refsSig = refsSignature(t); load(t, true); }
       activate(tabs[0]);
       break;
     }
     case 'repos': {
       repos = m.repos;
+      refMap = refsByCommit();
       for (const t of tabs) {
-        if (!repoInfo(t.repo) && t.tab.kind === 'log') t.repo = repos[0]?.root ?? '';
-        const r = repoInfo(t.repo);
-        const sig = r ? refsSignature(r) : '';
-        if (sig !== t.refsSig) {
-          t.refsSig = sig;
-          for (const [k, d] of detailsCache) if (k.startsWith(t.repo + '\n')) d.containedIn = undefined;
-          load(t, true);
-        }
+        // repositories that are gone leave the filter
+        t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
+        if (t.filter.pathsRepo && !repoInfo(t.filter.pathsRepo)) { t.filter.paths = []; t.filter.pathsRepo = undefined; }
+        const sig = refsSignature(t);
+        if (sig === t.refsSig) continue;
+        t.refsSig = sig;
+        for (const d of detailsCache.values()) d.containedIn = undefined;
+        if (shownRepos(t).length) load(t, true);
+        else { t.commits = []; t.hasMore = false; t.selected.clear(); rebuild(t); }
       }
       if (active) {
-        refMap = repoInfo(active.repo) ? refsByHash(repoInfo(active.repo)!) : new Map();
         renderBranches();
-        if (repos.length > 1) renderToolbar();
+        renderToolbar();
+        table.setCount(rowCount(active));
         table.invalidate();
+        renderEmpty();
       } else if (tabs.length) activate(tabs[0]);
       break;
     }
@@ -1018,14 +1118,14 @@ window.addEventListener('message', e => {
       if (!t || m.req !== t.req) break;
       t.loading = false;
       t.error = m.error;
-      t.commits = m.skip === 0 ? m.commits : [...t.commits, ...m.commits];
+      t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
       t.hasMore = m.hasMore;
       rebuild(t);
       for (const hsh of [...t.selected]) if (!t.rowOf.has(hsh)) t.selected.delete(hsh);
       if (t === active) {
         table.setCount(rowCount(t));
         renderEmpty();
-        if (t.pendingReveal) reveal(t.pendingReveal.hash);
+        if (t.pendingReveal) reveal(t.pendingReveal.repo, t.pendingReveal.hash);
         else if (!t.selected.size && t.commits.length && t.tab.kind !== 'log') selectRow(t, 0);
         scheduleDetails();
       }
@@ -1035,12 +1135,12 @@ window.addEventListener('message', e => {
       const d = m.details as CommitDetails;
       const prev = detailsCache.get(key(m.repo, d.hash));
       detailsCache.set(key(m.repo, d.hash), { ...d, containedIn: prev?.containedIn });
-      if (active?.selected.has(d.hash)) scheduleDetails();
+      if (active?.selected.has(key(m.repo, d.hash))) scheduleDetails();
       break;
     }
     case 'contained': {
       const d = detailsCache.get(key(m.repo, m.hash));
-      if (d) { d.containedIn = m.containedIn; if (active?.selected.has(m.hash)) scheduleDetails(); }
+      if (d) { d.containedIn = m.containedIn; if (active?.selected.has(key(m.repo, m.hash))) scheduleDetails(); }
       break;
     }
     case 'rangeChanges':
@@ -1058,16 +1158,16 @@ window.addEventListener('message', e => {
     case 'reveal': {
       const t = tabs[0];
       if (!t) break;
-      if (t.repo !== m.repo && repoInfo(m.repo)) { t.repo = m.repo; t.filter = emptyFilter(); t.commits = []; activate(t); t.pendingReveal = { hash: m.hash, tries: 0 }; load(t, true); break; }
       if (active !== t) activate(t);
-      reveal(m.hash);
+      t.pendingReveal = undefined;
+      reveal(m.repo, m.hash);
       break;
     }
     case 'filterValue': {
       const t = tabs.find(x => x.tab.id === m.tab);
       if (!t || t !== active) break;
       if (m.key === 'users') setFilter({ users: m.value });
-      else if (m.key === 'paths') setFilter({ paths: m.value });
+      else if (m.key === 'paths') setFilter({ paths: m.value, pathsRepo: m.repo });
       else if (m.key === 'branches') setFilter({ branches: m.value });
       else if (m.key === 'date') {
         const { after, before } = m.value;
