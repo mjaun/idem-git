@@ -454,6 +454,12 @@ export class Repository {
     return r.stdout.split('\n').map(l => l.replace(/^\s*\d+\s+/, '')).filter(Boolean);
   }
 
+  /** Repo-relative paths of all files in the index. */
+  async trackedFiles(): Promise<string[]> {
+    const r = await this.run(['ls-files', '-z'], { silent: true });
+    return r.stdout.split('\0').filter(Boolean);
+  }
+
   async config(key: string): Promise<string | undefined> {
     const r = await this.run(['config', '--get', key], { okCodes: [1], silent: true });
     return r.code === 0 ? r.stdout.trim() : undefined;

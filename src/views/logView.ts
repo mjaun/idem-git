@@ -194,12 +194,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       if (until === undefined) return;
       reply({ after: since ? Math.floor(new Date(since + 'T00:00:00').getTime() / 1000) : undefined, before: until ? Math.floor(new Date(until + 'T23:59:59').getTime() / 1000) : undefined });
     } else if (m.key === 'paths') {
-      const uris = await vscode.window.showOpenDialog({ title: 'Select Paths to Filter by', defaultUri: vscode.Uri.file(repo.root), canSelectFiles: true, canSelectFolders: true, canSelectMany: true, openLabel: 'Select' });
-      if (!uris) return;
-      // paths are relative to one repository: the innermost one that contains the first selected path
-      const owner = shown.filter(r => r.rel(uris[0].fsPath) !== undefined).sort((a, b) => b.root.length - a.root.length)[0] ?? repo;
-      const rel = uris.map(u => owner.rel(u.fsPath)).filter((p): p is string => p !== undefined);
-      reply(rel.map(p => p || '.'), { repo: owner.root });
+      // the webview shows the tree itself: the host's open dialog cannot expand folders on remote and web hosts
+      const trees = await Promise.all(shown.map(async r => ({ root: r.root, files: await r.trackedFiles() })));
+      this.postMessage({ type: 'pathTree', tab: m.tab, repos: trees });
     } else if (m.key === 'branches') {
       const v = await vscode.window.showInputBox({ title: 'Select Branch', prompt: 'Branch names or ranges (a..b), separated by commas', value: (m.current ?? []).join(', ') });
       if (v !== undefined) reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));

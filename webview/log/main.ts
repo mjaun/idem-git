@@ -7,6 +7,7 @@ import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/form
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
+import { showPathPicker } from './pathPicker';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
 const api = vscode();
@@ -77,6 +78,10 @@ function shownRepos(t: TabState): LogRepoInfo[] {
   if (owner) return [owner];
   const sel = repos.filter(r => t.filter.repos.includes(r.root));
   return sel.length ? sel : repos;
+}
+/** The repositories a path filter can be chosen from: those shown when no path filter is set. */
+function pathRoots(t: TabState): string[] {
+  return shownRepos({ ...t, filter: { ...t.filter, paths: [] } }).map(r => r.root);
 }
 const shownRoots = (t: TabState) => shownRepos(t).map(r => r.root);
 const multiRepo = (t: TabState) => shownRepos(t).length > 1;
@@ -386,7 +391,8 @@ function renderToolbar(): void {
         { label: 'Last 7 days', run: () => setFilter({ after: Math.floor(Date.now() / 1000) - 7 * 86400, before: undefined, dateLabel: 'Last 7 days' }) },
       ], () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.map(p => p.split('/').pop() || p)) : undefined, () => [
-        { label: 'Select in Tree…', run: () => pick(t, 'paths') },
+        // every repository the log could show: a path filter narrows the log to its own repository
+        { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots }); } },
       ], () => setFilter({ paths: [], pathsRepo: undefined })),
     );
   }
@@ -1163,11 +1169,20 @@ window.addEventListener('message', e => {
       reveal(m.repo, m.hash);
       break;
     }
+    case 'pathTree': {
+      const t = tabs.find(x => x.tab.id === m.tab);
+      if (!t || t !== active) break;
+      showPathPicker({
+        repos: (m.repos as { root: string; files: string[] }[]).map(r => ({ ...r, name: repoInfo(r.root)?.name ?? r.root })),
+        selected: { repo: t.filter.pathsRepo ?? m.repos[0]?.root, paths: t.filter.paths },
+        onSelect: (repo, paths) => { if (t === active) setFilter({ paths, pathsRepo: repo }); },
+      });
+      break;
+    }
     case 'filterValue': {
       const t = tabs.find(x => x.tab.id === m.tab);
       if (!t || t !== active) break;
       if (m.key === 'users') setFilter({ users: m.value });
-      else if (m.key === 'paths') setFilter({ paths: m.value, pathsRepo: m.repo });
       else if (m.key === 'branches') setFilter({ branches: m.value });
       else if (m.key === 'date') {
         const { after, before } = m.value;

@@ -120,6 +120,19 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .menu-arrow { margin-left: 12px; margin-right: -4px; font-size: 14px; }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--border)); }
 
+/* ---- modal dialog ---- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0,0,0,.3); }
+.modal {
+  display: flex; flex-direction: column; min-height: 0; max-width: 100%; max-height: 100%;
+  background: var(--vscode-editorWidget-background, var(--vscode-menu-background)); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--border))); border-radius: 6px;
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow);
+}
+.modal-title { flex: none; padding: 8px 12px; font-weight: 600; }
+.modal-buttons { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; }
+.path-picker { width: 460px; height: 520px; }
+.path-picker .tree { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
 /* ---- splitters ---- */
 .split-h { flex: none; width: 5px; margin: 0 -2px; cursor: col-resize; z-index: 5; position: relative; }
 .split-v { flex: none; height: 5px; margin: -2px 0; cursor: row-resize; z-index: 5; position: relative; }

@@ -167,14 +167,15 @@ test('Date filter › Select… asks for the period', () => withHarness(async h 
   assert.equal(h.log.last('filterValue'), undefined);
 }));
 
-test('Path filter › Select in Tree… takes files and folders of the repository', () => withHarness(async h => {
-  ui.answer(h.uri('src'));
+test('Path filter › Select in Tree… sends the tracked files for the tree', () => withHarness(async h => {
   await pick(h, 'paths');
-  assert.equal(ui.last('openDialog')!.title, 'Select Paths to Filter by');
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: ['src'], repo: h.root });
-  ui.answer(h.root); // the repository root itself
-  await pick(h, 'paths');
-  assert.deepEqual(h.log.last('filterValue').value, ['.']);
+  const m = h.log.last('pathTree');
+  assert.equal(m.tab, 'main');
+  assert.deepEqual(m.repos.map((r: any) => r.root), [h.root]);
+  const files: string[] = m.repos[0].files;
+  assert.deepEqual([...files].sort(), h.git('ls-files').split('\n').filter(Boolean).sort());
+  assert.ok(files.some(f => f.includes('/')), 'files in subdirectories are listed with their path');
+  assert.equal(ui.last('openDialog'), undefined);
   assert.deepEqual(subjectsOf(await loadPage(h, { paths: ['.'], branches: ['main'] })), ['change a', 'add c', 'initial']);
 }));
 
@@ -1202,10 +1203,12 @@ test('With several repositories the filter popups and Go To look in all of them'
   await pick(h, 'users', { repos });
   assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester']);
 
-  // a path belongs to the innermost repository that contains it
-  ui.answer(stub.Uri.file(path.join(libOf(h), 'two.txt')));
+  // the path tree has one root per repository
   await pick(h, 'paths', { repos });
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: ['two.txt'], repo: libOf(h) });
+  const trees = h.log.last('pathTree').repos;
+  assert.deepEqual(trees.map((r: any) => r.root), repos);
+  assert.ok(trees[1].files.includes('two.txt'));
+  assert.ok(!trees[0].files.some((f: string) => f.endsWith('two.txt')), 'a nested repository keeps its files to itself');
 
   const libHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: libOf(h), encoding: 'utf8' }).trim();
   ui.answer(libHead.slice(0, 10));
