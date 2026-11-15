@@ -40,6 +40,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
 - Reference labels grouped like IDEA (`origin & main`), with a compact mode and optional tag names.
 - Filters: text or hash (regex / match case), Branch, User (incl. *me*), Date, Paths; Go To Hash/Branch/Tag.
   The Branch, User and Repository menus stay open to tick several entries.
+  *Paths → Select in Tree…* opens a window of its own with the tracked files as a tree; tick the files and
+  folders to filter by.
 - **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,

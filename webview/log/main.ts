@@ -7,7 +7,6 @@ import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/form
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
-import { showPathPicker } from './pathPicker';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
 const api = vscode();
@@ -397,7 +396,7 @@ function renderToolbar(): void {
       ], () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.map(p => p.split('/').pop() || p)) : undefined, () => [
         // every repository the log could show: a path filter narrows the log to its own repository
-        { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots }); } },
+        { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots, current: { repo: f.pathsRepo, paths: f.paths } }); } },
       ], () => setFilter({ paths: [], pathsRepo: undefined })),
     );
   }
@@ -1180,21 +1179,12 @@ window.addEventListener('message', e => {
       reveal(m.repo, m.hash);
       break;
     }
-    case 'pathTree': {
-      const t = tabs.find(x => x.tab.id === m.tab);
-      if (!t || t !== active) break;
-      showPathPicker({
-        repos: (m.repos as { root: string; files: string[] }[]).map(r => ({ ...r, name: repoInfo(r.root)?.name ?? r.root })),
-        selected: { repo: t.filter.pathsRepo ?? m.repos[0]?.root, paths: t.filter.paths },
-        onSelect: (repo, paths) => { if (t === active) setFilter({ paths, pathsRepo: repo }); },
-      });
-      break;
-    }
     case 'filterValue': {
       const t = tabs.find(x => x.tab.id === m.tab);
       if (!t || t !== active) break;
       if (m.key === 'users') setFilter({ users: m.value });
       else if (m.key === 'branches') setFilter({ branches: m.value });
+      else if (m.key === 'paths') setFilter({ paths: m.value.paths, pathsRepo: m.value.repo });
       else if (m.key === 'date') {
         const { after, before } = m.value;
         const label = after && before ? `${isoDate(after)}-${isoDate(before)}` : after ? `Since ${isoDate(after)}` : before ? `Until ${isoDate(before)}` : undefined;
