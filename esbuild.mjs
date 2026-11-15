@@ -21,7 +21,7 @@ const configs = test
         outdir: 'dist' },
       { ...common, platform: 'browser', format: 'iife', target: 'es2022',
         entryPoints: { commit: 'webview/commit/main.ts', log: 'webview/log/main.ts', push: 'webview/push/main.ts',
-                       rebase: 'webview/rebase/main.ts', conflicts: 'webview/conflicts/main.ts', paths: 'webview/paths/main.ts' },
+                       rebase: 'webview/rebase/main.ts', conflicts: 'webview/conflicts/main.ts' },
         outdir: 'media/dist' },
     ];
 

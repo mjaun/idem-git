@@ -6,8 +6,8 @@
   selects any number of repositories and can be cleared; the Branches panel has a node per repository.
 - The *Branch*, *User* and *Repository* filters of the Git Log take several values: their menus stay open and
   tick each entry that is clicked. *Update Branch Filter in Log* works with several branches selected.
-- *Select in Tree…* of the *Paths* filter opens in a window of its own instead of inside the Git Log, and the
-  files and folders to filter by are ticked with checkboxes.
+- *Select in Tree…* of the *Paths* filter has checkboxes to tick the files and folders to filter by, and
+  takes paths of several repositories at once.
 - Experimental three-pane merge editor (`ideaGit.merge.editor: threePane`): Yours | Result | Theirs made of
   regular editors, so Vim and other editor extensions keep working while merging.
 

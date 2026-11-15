@@ -10,70 +10,14 @@ import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
 import { continueOperation } from '../actions/remote';
 
-function createPanel(ctx: Ctx, id: string, title: string, script: string, viewColumn: vscode.ViewColumn = vscode.ViewColumn.Active): vscode.WebviewPanel {
-  const panel = vscode.window.createWebviewPanel(id, title, { viewColumn }, {
+function createPanel(ctx: Ctx, id: string, title: string, script: string): vscode.WebviewPanel {
+  const panel = vscode.window.createWebviewPanel(id, title, { viewColumn: vscode.ViewColumn.Active }, {
     enableScripts: true, retainContextWhenHidden: true,
   });
   panel.iconPath = new vscode.ThemeIcon('git-commit') as any;
   const setup = setupWebview(panel.webview, ctx.context.extensionUri, script, title);
   panel.onDidDispose(() => setup.dispose());
   return panel;
-}
-
-/**
- * Opens an empty editor window and returns the column of its editor group: a panel created there is a
- * window of its own, which closes with the panel. Undefined when no window opened.
- */
-async function newWindowColumn(): Promise<vscode.ViewColumn | undefined> {
-  const groups = vscode.window.tabGroups;
-  const before = new Set(groups.all);
-  try {
-    await vscode.commands.executeCommand('workbench.action.newEmptyEditorWindow');
-  } catch {
-    return undefined;
-  }
-  // the extension host learns about the new group a moment later
-  for (let i = 0; i < 40; i++) {
-    const added = groups.all.filter(g => !before.has(g));
-    if (added.length === 1) return added[0].viewColumn;
-    await new Promise(r => setTimeout(r, 50));
-  }
-  return undefined;
-}
-
-// ================================================================== Paths filter of the Git Log
-
-let pathsPanel: vscode.WebviewPanel | undefined;
-
-/**
- * "Select in Tree…": the tracked files of the repositories as a tree with checkboxes, in a window of its own
- * (the Git Log is often too low for a tree). Returns once the dialog is open; `onSelect` gets the ticked paths.
- */
-export async function showPathsDialog(
-  ctx: Ctx, repos: Repository[], selected: { repo?: string; paths: string[] },
-  onSelect: (repo: string, paths: string[]) => void,
-): Promise<void> {
-  pathsPanel?.dispose();
-  const trees = Promise.all(repos.map(async r => ({ root: r.root, name: r.name, files: await r.trackedFiles() })));
-  trees.catch(() => undefined); // reported when the page asks for them
-  const column = await newWindowColumn();
-  pathsPanel?.dispose();
-  const panel = pathsPanel = createPanel(ctx, 'ideaGit.paths', 'Select Paths to Filter by', 'paths', column);
-  panel.onDidDispose(() => { if (pathsPanel === panel) pathsPanel = undefined; });
-  panel.webview.onDidReceiveMessage(async m => {
-    try {
-      if (m.type === 'ready') {
-        void panel.webview.postMessage({ type: 'state', repos: await trees, selected });
-      } else if (m.type === 'select') {
-        panel.dispose();
-        onSelect(m.repo, m.paths);
-      } else if (m.type === 'cancel') {
-        panel.dispose();
-      }
-    } catch (e) {
-      void showError(ctx, 'Failed to list the files', e);
-    }
-  });
 }
 
 // ================================================================== Push
