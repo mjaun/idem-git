@@ -28,6 +28,7 @@ interface Loaded { root: vscode.Uri; dir: vscode.Uri; doc: ThemeDoc; }
 
 let loaded: Loaded | undefined;
 let extensionUri: vscode.Uri;
+let globalStorageUri: vscode.Uri | undefined;
 let languages: { byExt: Record<string, string>; byName: Record<string, string> } | undefined;
 const attached = new Set<() => void>();
 
@@ -48,24 +49,41 @@ async function read(root: vscode.Uri, themePath: string): Promise<Loaded> {
 type ThemeContribution = { id: string; path: string };
 
 /**
- * Extensions installed next to this one. An icon theme extension that is installed here but runs on
+ * The folders that may hold installed extensions. Usually that is the folder this extension is in,
+ * but not when it runs from its source folder (extension development host, F5). The server's
+ * extensions folder is then found through the global storage folder
+ * (`<server data>/data/User/globalStorage/<id>`) and through the other installed extensions.
+ */
+function extensionDirs(): vscode.Uri[] {
+  const dirs = [vscode.Uri.joinPath(extensionUri, '..')];
+  if (globalStorageUri) dirs.push(vscode.Uri.joinPath(globalStorageUri, '../../../../extensions'));
+  for (const e of vscode.extensions.all) {
+    if (!e.id.startsWith('vscode.')) dirs.push(vscode.Uri.joinPath(e.extensionUri, '..'));
+  }
+  const seen = new Set<string>();
+  return dirs.filter(d => !seen.has(d.toString()) && !!seen.add(d.toString()));
+}
+
+/**
+ * Extensions installed on this machine. An icon theme extension that is installed here but runs on
  * the local side of a remote window (extensionKind "ui") is not in `vscode.extensions.all`, yet its
  * files are on this machine.
  */
 async function installedOnDisk(): Promise<{ root: vscode.Uri; themes: ThemeContribution[] }[]> {
   const out: { root: vscode.Uri; themes: ThemeContribution[] }[] = [];
-  const dir = vscode.Uri.joinPath(extensionUri, '..');
-  try {
-    for (const [name, type] of await vscode.workspace.fs.readDirectory(dir)) {
-      if (!(type & vscode.FileType.Directory)) continue;
-      const root = vscode.Uri.joinPath(dir, name);
-      try {
-        const pkg = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'package.json'))));
-        const themes = pkg?.contributes?.iconThemes;
-        if (Array.isArray(themes) && themes.length) out.push({ root, themes });
-      } catch { /* not an extension */ }
-    }
-  } catch { /* directory not readable */ }
+  for (const dir of extensionDirs()) {
+    try {
+      for (const [name, type] of await vscode.workspace.fs.readDirectory(dir)) {
+        if (!(type & vscode.FileType.Directory)) continue;
+        const root = vscode.Uri.joinPath(dir, name);
+        try {
+          const pkg = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'package.json'))));
+          const themes = pkg?.contributes?.iconThemes;
+          if (Array.isArray(themes) && themes.length) out.push({ root, themes });
+        } catch { /* not an extension */ }
+      }
+    } catch { /* directory missing or not readable */ }
+  }
   return out;
 }
 
@@ -145,8 +163,9 @@ function dataFor(webview: vscode.Webview): IconThemeData | undefined {
   };
 }
 
-export async function initIconTheme(extUri: vscode.Uri): Promise<vscode.Disposable[]> {
+export async function initIconTheme(extUri: vscode.Uri, storageUri?: vscode.Uri): Promise<vscode.Disposable[]> {
   extensionUri = extUri;
+  globalStorageUri = storageUri;
   loaded = await load();
   const reload = async () => {
     languages = undefined;
