@@ -1,11 +1,14 @@
 // Partial commits: individual changed blocks (hunks) of a file can be left out of the next commit.
 // The state is "hunks excluded per file"; everything else of a checked file is committed.
+// The checkboxes, the hover and the toolbar button are offered only where the file is compared with HEAD
+// (Show Diff): the blocks of that diff are exactly the ones that can be left out.
 import * as vscode from 'vscode';
 import { Hunk } from './git/types';
 import { Repository } from './git/repository';
 import { RepoManager } from './repoManager';
 import { FileRef, PartialInfo } from './protocol';
 import { debounce } from './util';
+import { SCHEME } from './content';
 
 const key = (root: string, path: string) => `${root}\n${path}`;
 
@@ -30,6 +33,29 @@ function span(h: Hunk): [number, number] {
   return [h.newStart - 1, h.newStart + h.newLines - 2];
 }
 
+/** Whether a diff tab compares the working tree file `uri` (right) with its HEAD revision (left). */
+function isHeadDiff(tab: vscode.Tab | undefined, uri: string): boolean {
+  const input = tab?.input;
+  if (!(input instanceof vscode.TabInputTextDiff) || input.modified.toString() !== uri) return false;
+  const left = input.original;
+  try {
+    // our own Show Diff, or the built-in Git extension's diff against HEAD
+    if (left.scheme === SCHEME) return (JSON.parse(left.query) as { rev?: string }).rev === 'HEAD';
+    if (left.scheme === 'git') return (JSON.parse(left.query) as { ref?: string }).ref === 'HEAD';
+  } catch { /* not a revision URI */ }
+  return false;
+}
+
+/** Whether the editor is the right-hand side of a diff of its file against HEAD. */
+function inHeadDiff(e: vscode.TextEditor): boolean {
+  if (e.document.uri.scheme !== 'file') return false;
+  const uri = e.document.uri.toString();
+  const groups = vscode.window.tabGroups.all.filter(g => isHeadDiff(g.activeTab, uri));
+  if (!groups.length) return false;
+  // an editor without a column is not a group's own editor but one embedded in it: the side of a diff
+  return e.viewColumn === undefined || groups.some(g => g.viewColumn === e.viewColumn);
+}
+
 export class PartialCommit implements vscode.Disposable {
   private readonly excluded = new Map<string, Set<string>>();
   private readonly hunks = new Map<string, Hunk[]>();
@@ -51,6 +77,7 @@ export class PartialCommit implements vscode.Disposable {
       repos.onDidChange(e => { if (e.change.status) refresh(); }),
       vscode.window.onDidChangeVisibleTextEditors(refresh),
       vscode.window.onDidChangeActiveTextEditor(refresh),
+      vscode.window.tabGroups.onDidChangeTabs(refresh),
       vscode.workspace.onDidSaveTextDocument(refresh),
       vscode.languages.registerHoverProvider({ scheme: 'file' }, { provideHover: (doc, pos) => this.hover(doc, pos) }),
     );
@@ -116,7 +143,7 @@ export class PartialCommit implements vscode.Disposable {
       if (repo?.changes.some(c => c.path === path && c.status === 'modified')) wanted.set(k, { repo, path });
     }
     for (const e of vscode.window.visibleTextEditors) {
-      const t = this.target(e.document.uri);
+      const t = inHeadDiff(e) ? this.target(e.document.uri) : undefined;
       if (t) wanted.set(t.k, t);
     }
     let changed = false;
@@ -149,7 +176,7 @@ export class PartialCommit implements vscode.Disposable {
   private decorate(): void {
     let any = false;
     for (const e of vscode.window.visibleTextEditors) {
-      const t = this.target(e.document.uri);
+      const t = inHeadDiff(e) ? this.target(e.document.uri) : undefined;
       const hunks = t ? this.hunks.get(t.k) ?? [] : [];
       const on: vscode.Range[] = [];
       const off: vscode.Range[] = [];
@@ -169,6 +196,7 @@ export class PartialCommit implements vscode.Disposable {
   }
 
   private hover(doc: vscode.TextDocument, pos: vscode.Position): vscode.Hover | undefined {
+    if (!vscode.window.visibleTextEditors.some(e => e.document === doc && inHeadDiff(e))) return undefined;
     const t = this.target(doc.uri);
     if (!t) return undefined;
     const h = this.hunksAt(t.k, pos.line, pos.line)[0];
@@ -200,9 +228,10 @@ export class PartialCommit implements vscode.Disposable {
       uri = e?.document.uri;
       if (e) lines = [e.selection.start.line, e.selection.end.line];
     }
-    const t = this.target(uri);
+    const shown = !!uri && vscode.window.visibleTextEditors.some(e => e.document.uri.toString() === uri!.toString() && inHeadDiff(e));
+    const t = shown ? this.target(uri) : undefined;
     if (!t) {
-      void vscode.window.showInformationMessage('Changes can be included or excluded in a modified file of a Git repository (the right-hand side of a diff).');
+      void vscode.window.showInformationMessage('Changes can be included or excluded in the diff of a modified file against HEAD (Git → Show Diff).');
       return;
     }
     const all = await t.repo.hunks(t.path);

@@ -30,7 +30,7 @@ function hover(h: Harness, rel: string, line: number): { text: string; args: [st
 }
 /** Opens a modified file and waits until the editor shows its changed blocks (they are read shortly after opening). */
 async function openChanged(h: Harness, rel: string, line: number, changedLine = line): Promise<stub.StubEditor> {
-  const editor = await h.open(rel, line);
+  const editor = await h.openDiff(rel, line);
   for (let i = 0; i < 100 && !hover(h, rel, changedLine); i++) await settle(20);
   assert.ok(hover(h, rel, changedLine), `no changed block shown at line ${changedLine + 1} of ${rel}`);
   return editor;
@@ -233,7 +233,7 @@ test('Refresh (ideaGit.refresh) picks up changes made outside the editor', () =>
 
 test('Include/Exclude Changes (ideaGit.toggleHunk) at the caret excludes the block; the commit leaves it out', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
-  const editor = await h.open('a.txt', 0);
+  const editor = await h.openDiff('a.txt', 0);
   await h.run('ideaGit.toggleHunk');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 1]);
@@ -248,7 +248,7 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) at the caret excludes the blo
 
 test('Include/Exclude Changes (ideaGit.toggleHunk) twice includes the block again', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
-  const editor = await h.open('a.txt', 7);
+  const editor = await h.openDiff('a.txt', 7);
   await h.run('ideaGit.toggleHunk');
   assert.equal(state(h).partial[0].included, 1);
   await h.run('ideaGit.toggleHunk');
@@ -260,7 +260,7 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) twice includes the block agai
 
 test('Include/Exclude Changes from the gutter menu (ideaGit.toggleHunk {uri, lineNumber}) toggles the block of that line', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
-  await h.open('a.txt', 0);
+  await h.openDiff('a.txt', 0);
   await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 8 });
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   await commit(h, 'top and b', ['a.txt', 'b.txt']);
@@ -289,7 +289,7 @@ test('Hover over a changed block offers Exclude/Include (ideaGit.toggleHunk uri,
 
 test('Excluding every block of a file unchecks the file in the Commit view', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
-  await h.open('a.txt', 0);
+  await h.openDiff('a.txt', 0);
   await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 1 });
   await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 8 });
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
@@ -313,7 +313,7 @@ test('Unchecking a file in the Commit view (inclusion) shows its blocks as not i
 
 test('Checking a partially included file in the Commit view (clearPartial) includes all of it again', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
-  await h.open('a.txt', 0);
+  await h.openDiff('a.txt', 0);
   await h.run('ideaGit.toggleHunk');
   assert.equal(state(h).partial.length, 1);
   await h.commit.send({ type: 'clearPartial', files: [ref(h, 'a.txt')] });
@@ -324,13 +324,36 @@ test('Checking a partially included file in the Commit view (clearPartial) inclu
 
 test('Include/Exclude Changes (ideaGit.toggleHunk) explains itself where there is nothing to toggle', () => withHarness(async h => {
   await h.run('ideaGit.toggleHunk');
-  assert.match(ui.messages()[0], /^Changes can be included or excluded in a modified file/);
+  assert.match(ui.messages()[0], /^Changes can be included or excluded in the diff of a modified file against HEAD/);
   await edit(h, { 'a.txt': A_TWO, 'new.txt': 'n\n' });
-  await h.open('a.txt', 3);
+  await h.openDiff('a.txt', 3);
   await h.run('ideaGit.toggleHunk');
   assert.equal(ui.messages()[1], 'No changes at the caret.');
   await h.open('new.txt');
   await h.run('ideaGit.toggleHunk');
   assert.match(ui.messages()[2], /^Changes can be included or excluded/);
   assert.deepEqual(state(h).partial, []);
+}));
+
+test('The gutter checkboxes, the hover and Include/Exclude Changes are offered only in the diff against HEAD', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_TWO });
+  const plain = await h.open('a.txt', 0);
+  await settle(400);
+  assert.deepEqual(gutter(plain), [0, 0], 'no checkboxes in the plain editor');
+  assert.equal(hover(h, 'a.txt', 0), undefined, 'no hover in the plain editor');
+  assert.notEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.editorHasChanges').pop()?.[1], true);
+  await h.run('ideaGit.toggleHunk');
+  assert.match(ui.messages()[0], /^Changes can be included or excluded in the diff of a modified file against HEAD/);
+  assert.deepEqual(state(h).partial, []);
+
+  // a diff against another revision does not offer them either
+  const other = stub.Uri.from({ scheme: 'idea-git', path: '/a.txt', query: JSON.stringify({ repo: h.root, rev: 'HEAD~1', path: 'a.txt' }) });
+  const branchDiff = await stub.window.showTextDocument(h.uri('a.txt'), { diffOriginal: other });
+  await settle(400);
+  assert.deepEqual(gutter(branchDiff), [0, 0]);
+  assert.equal(hover(h, 'a.txt', 0), undefined);
+
+  const diff = await openChanged(h, 'a.txt', 0);
+  assert.deepEqual(gutter(diff), [2, 0]);
+  assert.equal(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.editorHasChanges').pop()?.[1], true);
 }));

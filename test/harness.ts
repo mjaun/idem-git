@@ -182,6 +182,14 @@ export class Harness {
   }
 
   /** Nodes of a tree view (Stash, Shelf) of the extension. */
+  /** Opens the diff of a file against HEAD (Git → Show Diff); the editor is its right-hand side. */
+  async openDiff(rel: string, line = 0): Promise<stub.StubEditor> {
+    const left = stub.Uri.from({ scheme: 'idea-git', path: '/' + rel, query: JSON.stringify({ repo: this.root, rev: 'HEAD', path: rel }) });
+    const editor = await stub.window.showTextDocument(this.uri(rel), { selection: new stub.Range(line, 0, line, 0), diffOriginal: left });
+    await settle();
+    return editor;
+  }
+
   async tree(id: string, parent?: unknown): Promise<any[]> {
     const provider = stub.state.treeProviders.get(id);
     assert.ok(provider, `no tree ${id}`);

@@ -810,7 +810,7 @@
         {
           "command": "ideaGit.toggleHunk",
           "group": "navigation",
-          "when": "ideaGit.editorHasChanges"
+          "when": "ideaGit.editorHasChanges && isInDiffEditor"
         },
         {
           "command": "ideaGit.mergeEditor.previous",

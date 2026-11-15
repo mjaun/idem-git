@@ -90,6 +90,7 @@ export class TreeItem {
 }
 export class RelativePattern { constructor(readonly base: unknown, readonly pattern: string) {} }
 export class TabInputText { constructor(readonly uri: Uri) {} }
+export class TabInputTextDiff { constructor(readonly original: Uri, readonly modified: Uri) {} }
 export class CodeLens { constructor(readonly range: Range, readonly command?: { title: string; command: string; arguments?: unknown[] }) {} }
 export class WorkspaceEdit {
   readonly edits: { uri: Uri; range: Range; text: string }[] = [];
@@ -300,6 +301,8 @@ function makeDocument(uri: Uri, text: string, languageId = 'plaintext'): StubDoc
 
 export interface StubEditor {
   document: StubDocument; selection: Selection; selections: Selection[]; visibleRanges: Range[]; viewColumn: number; options: Record<string, unknown>;
+  /** Left-hand side, when the editor is the right-hand side of a diff editor. */
+  diffOriginal?: Uri;
   /** Decorations per decoration type key, as set by the extension. */
   decorations: Map<string, unknown[]>;
   setDecorations(type: { key: string }, ranges: unknown[]): void; revealRange(r: Range, type?: TextEditorRevealType): void;
@@ -406,6 +409,11 @@ function editDocument(doc: StubDocument, changes: { range: Range; text: string }
   doc.isDirty = true;
   events.change.fire({ document: doc, contentChanges: ordered, reason });
 }
+
+const tabOf = (e: StubEditor) => ({
+  label: nodePath.basename(e.document.uri.path),
+  input: e.diffOriginal ? new TabInputTextDiff(e.diffOriginal, e.document.uri) : new TabInputText(e.document.uri),
+});
 
 function closeEditors(uris: string[]): void {
   const closed = window.visibleTextEditors.filter(e => uris.includes(e.document.uri.toString()));
@@ -587,11 +595,14 @@ export const window = {
   tabGroups: {
     get all() { return [window.tabGroups.activeTabGroup]; },
     get activeTabGroup() {
-      return { viewColumn: 1, isActive: true, tabs: window.visibleTextEditors.map(e => ({ label: nodePath.basename(e.document.uri.path), input: new TabInputText(e.document.uri) })) };
+      return {
+        viewColumn: 1, isActive: true, tabs: window.visibleTextEditors.map(tabOf),
+        activeTab: window.activeTextEditor && tabOf(window.activeTextEditor),
+      };
     },
     onDidChangeTabs: events.tabs.event,
     close: async (tabs: { input: unknown } | { input: unknown }[]) => {
-      closeEditors((Array.isArray(tabs) ? tabs : [tabs]).map(t => (t.input instanceof TabInputText ? t.input.uri.toString() : '')));
+      closeEditors((Array.isArray(tabs) ? tabs : [tabs]).map(t => (t.input instanceof TabInputText ? t.input.uri.toString() : t.input instanceof TabInputTextDiff ? t.input.modified.toString() : '')));
       return true;
     },
   },
@@ -668,9 +679,10 @@ export const window = {
     return a instanceof Uri ? a : typeof a === 'string' ? Uri.file(a) : undefined;
   },
 
-  async showTextDocument(docOrUri: StubDocument | Uri, options: { selection?: Range; viewColumn?: number; preserveFocus?: boolean } = {}): Promise<StubEditor> {
+  async showTextDocument(docOrUri: StubDocument | Uri, options: { selection?: Range; viewColumn?: number; preserveFocus?: boolean; diffOriginal?: Uri } = {}): Promise<StubEditor> {
     const doc = docOrUri instanceof Uri ? await openDocument(docOrUri) : docOrUri;
     const editor = makeEditor(doc);
+    editor.diffOriginal = options.diffOriginal;
     if (options.viewColumn && options.viewColumn > 0) editor.viewColumn = options.viewColumn;
     if (options.selection) { editor.selection = new Selection(options.selection.start, options.selection.end); editor.selections = [editor.selection]; }
     window.visibleTextEditors = window.visibleTextEditors.filter(e => e.document.uri.toString() !== doc.uri.toString()).concat(editor);
