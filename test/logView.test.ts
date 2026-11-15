@@ -39,7 +39,6 @@ async function fileAct(h: Harness, id: string, subject: string, ...changes: Reco
 const pick = (h: Harness, key: string, extra: Record<string, unknown> = {}) => h.log.send({ type: 'pick', key, tab: 'main', repo: h.root, ...extra });
 const short = (hash: string) => hash.slice(0, 8);
 const query = (u: stub.Uri) => JSON.parse(u.query) as { repo: string; rev: string; path: string };
-const changesShown = () => stub.control.executed('vscode.changes').map(a => ({ title: a[0] as string, files: (a[1] as stub.Uri[][]).map(r => path.basename(r[0].fsPath)).sort() }));
 const messageBody = (h: Harness, r = 'HEAD') => h.git('log', '-1', '--format=%B', r).trim();
 const A1 = 'a1\na2\na3\na4\na5\na6\na7\na8\n';
 const A2 = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
@@ -393,34 +392,42 @@ test('Create Patch… › Save Patch to File… writes the selected commits, old
   assert.equal(h.exists('initial.patch'), false);
 }));
 
-test('Compare Versions shows the changes between two selected commits, older on the left', () => withHarness(async h => {
+test('Compare Versions lists the files that differ between two selected commits, older on the left', () => withHarness(async h => {
   const [newer, older] = await act(h, 'compareVersions', ['change a', 'initial']);
-  assert.deepEqual(changesShown(), [{ title: `${short(older.hash)} ↔ ${short(newer.hash)}`, files: ['a.txt', 'c.ts'] }]);
-  const [resources] = stub.control.executed('vscode.changes').map(a => a[1] as (stub.Uri | undefined)[][]);
-  const a = resources.find(r => r[0]!.fsPath === h.abs('a.txt'))!;
-  assert.equal(query(a[1]!).rev, older.hash);
-  assert.equal(query(a[2]!).rev, newer.hash);
-  const c = resources.find(r => r[0]!.fsPath === h.abs('src/c.ts'))!;
-  assert.equal(c[1], undefined); // added: nothing on the left
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], [`${short(older.hash)} ↔ ${short(newer.hash)}`, ['a.txt', 'src/c.ts']]);
+  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 1);
+  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
+  await h.run('ideaGit.changes.showDiff', shown.node('src/c.ts'));
+  const [a, c] = h.diffs();
+  assert.equal(query(a.left).rev, older.hash);
+  assert.equal(query(a.right).rev, newer.hash);
+  assert.equal(query(c.left).rev, 'empty'); // added: nothing on the left
+  assert.equal(query(c.right).rev, newer.hash);
   // the order of the selection does not matter
   await act(h, 'compareVersions', ['initial', 'change a']);
-  assert.equal(changesShown()[1].title, `${short(older.hash)} ↔ ${short(newer.hash)}`);
+  assert.equal((await h.compared()).title, `${short(older.hash)} ↔ ${short(newer.hash)}`);
 }));
 
-test('Compare with Local shows the changes between the commit and the working tree', () => withHarness(async h => {
+test('Compare with Local lists the files that differ between the commit and the working tree', () => withHarness(async h => {
   h.write('b.txt', 'b1\nlocal\n');
   const [c] = await act(h, 'compareWithLocal', ['add c']);
-  assert.deepEqual(changesShown(), [{ title: `${short(c.hash)} ↔ Local`, files: ['a.txt', 'b.txt'] }]);
-  const [resources] = stub.control.executed('vscode.changes').map(a => a[1] as stub.Uri[][]);
-  const b = resources.find(r => r[0].fsPath === h.abs('b.txt'))!;
-  assert.equal(query(b[1]).rev, c.hash);
-  assert.equal(b[2].scheme, 'file');
-  assert.equal(b[2].fsPath, h.abs('b.txt'));
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], [`${short(c.hash)} ↔ Local`, ['a.txt', 'b.txt']]);
+  // the files are listed; a diff opens only for the one that is clicked
+  assert.deepEqual([h.diffs(), stub.control.executed('vscode.changes')], [[], []]);
+  await h.run('ideaGit.changes.showDiff', shown.node('b.txt'));
+  const [b] = h.diffs();
+  assert.equal(b.title, `b.txt (${short(c.hash)} ↔ Local)`);
+  assert.equal(query(b.left).rev, c.hash);
+  assert.equal(b.right.scheme, 'file');
+  assert.equal(b.right.fsPath, h.abs('b.txt'));
 }));
 
 test('Compare with Local says so when there are no differences', () => withHarness(async h => {
   await act(h, 'compareWithLocal', ['change a']);
-  assert.deepEqual(changesShown(), []);
+  assert.deepEqual((await h.compared()).files, []);
+  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 0);
   assert.deepEqual(ui.messages(), ['There are no differences.']);
 }));
 

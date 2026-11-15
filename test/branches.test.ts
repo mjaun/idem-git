@@ -201,11 +201,15 @@ test("Local branch → Compare with 'feature' opens a Log tab with the commits m
 
 test('Local branch → Show Diff with Working Tree', () => withHarness(async h => {
   await popup(h, 'feature', 'Show Diff with Working Tree');
-  const [[title, resources]] = stub.control.executed('vscode.changes');
-  assert.equal(title, 'feature ↔ Working Tree');
-  assert.deepEqual(resources.map((r: any[]) => [r[0].fsPath, !!r[1], !!r[2]]), [[h.abs('a.txt'), true, true], [h.abs('f.txt'), true, false]]);
-  assert.equal(JSON.parse(resources[0][1].query).rev, 'feature');
-  assert.equal(resources[0][2].fsPath, h.abs('a.txt'));
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['feature ↔ Working Tree', ['a.txt', 'f.txt']]);
+  assert.deepEqual(shown.files.map(f => shown.node(f).change.status), ['modified', 'deleted']);
+  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
+  await h.run('ideaGit.changes.showDiff', shown.node('f.txt'));
+  const [a, f] = h.diffs();
+  assert.equal(JSON.parse(a.left.query).rev, 'feature');
+  assert.equal(a.right.fsPath, h.abs('a.txt'));
+  assert.deepEqual([JSON.parse(f.left.query).rev, JSON.parse(f.right.query).rev], ['feature', 'empty']); // not in the working tree
 }));
 
 test("Local branch → Rebase 'main' onto 'feature'", () => withHarness(async h => {
@@ -323,9 +327,8 @@ test('Current branch → Show Diff with Working Tree', () => withHarness(async h
   assert.deepEqual(ui.messages(), ['There are no differences.']);
   h.write('b.txt', 'edited\n');
   await popup(h, 'main', 'Show Diff with Working Tree');
-  const [[title, resources]] = stub.control.executed('vscode.changes');
-  assert.equal(title, 'main ↔ Working Tree');
-  assert.deepEqual(resources.map((r: any[]) => r[0].fsPath), [h.abs('b.txt')]);
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['main ↔ Working Tree', ['b.txt']]);
 }));
 
 test('Current branch → Update pulls the tracked branch', () => withHarness(async h => {
@@ -407,7 +410,7 @@ test("Remote branch → Compare with 'origin/feature'", () => withHarness(async 
 
 test('Remote branch → Show Diff with Working Tree', () => withHarness(async h => {
   await popup(h, 'origin/feature', 'Show Diff with Working Tree');
-  assert.equal(stub.control.executed('vscode.changes')[0][0], 'origin/feature ↔ Working Tree');
+  assert.equal((await h.compared()).title, 'origin/feature ↔ Working Tree');
 }));
 
 test("Remote branch → Rebase 'main' onto 'origin/feature'", () => withHarness(async h => {
@@ -473,9 +476,8 @@ test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
 
 test('Tag → Show Diff with Working Tree', () => withHarness(async h => {
   await popup(h, 'v1', 'Show Diff with Working Tree');
-  const [[title, resources]] = stub.control.executed('vscode.changes');
-  assert.equal(title, 'v1 ↔ Working Tree');
-  assert.deepEqual(resources.map((r: any[]) => r[0].fsPath), [h.abs('a.txt')]);
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Working Tree', ['a.txt']]);
 }));
 
 test("Tag → Merge 'v2' into 'main'", () => withHarness(async h => {

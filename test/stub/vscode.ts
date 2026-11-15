@@ -372,6 +372,9 @@ interface State {
   executed: { command: string; args: any[] }[];
   viewProviders: Map<string, { resolveWebviewView(view: StubView, context: unknown, token: unknown): unknown }>;
   treeProviders: Map<string, any>;
+  /** Views made with createTreeView, with the description and message the extension set. */
+  treeViews: Map<string, any>;
+  decorationProviders: { provideFileDecoration(uri: Uri): unknown }[];
   contentProviders: Map<string, { provideTextDocumentContent(uri: Uri): unknown }>;
   hoverProviders: { provideHover(doc: StubDocument, pos: Position): unknown }[];
   codeLensProviders: { provideCodeLenses(doc: StubDocument): unknown }[];
@@ -385,7 +388,7 @@ interface State {
 
 function freshState(): State {
   return {
-    config: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), contentProviders: new Map(),
+    config: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
     hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], folders: [],
   };
 }
@@ -708,7 +711,13 @@ export const window = {
   },
   createTreeView(id: string, o: { treeDataProvider: unknown }) {
     state.treeProviders.set(id, o.treeDataProvider);
-    return { dispose: () => undefined, reveal: async () => undefined, onDidChangeSelection: new EventEmitter().event, selection: [], visible: true };
+    const view = { dispose: () => undefined, reveal: async () => undefined, onDidChangeSelection: new EventEmitter().event, selection: [], visible: true };
+    state.treeViews.set(id, view);
+    return view;
+  },
+  registerFileDecorationProvider(provider: { provideFileDecoration(uri: Uri): unknown }) {
+    state.decorationProviders.push(provider);
+    return new Disposable(() => { state.decorationProviders = state.decorationProviders.filter(p => p !== provider); });
   },
   createWebviewPanel(viewType: string, title: string): StubPanel {
     const panel = new StubPanel(viewType, title);

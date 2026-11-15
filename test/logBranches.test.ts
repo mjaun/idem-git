@@ -15,7 +15,6 @@ const refNames = (h: Harness, type?: string): string[] => refs(h).filter(r => !t
 const branches = (h: Harness) => h.git('branch', '--format=%(refname:short)').split('\n').sort();
 const onOrigin = (h: Harness, ...args: string[]) => h.git({ cwd: h.origin }, ...args);
 const originHas = (h: Harness, ref: string) => onOrigin(h, 'for-each-ref', '--format=%(refname)', ref) !== '';
-const changesShown = () => stub.control.executed('vscode.changes').map(a => ({ title: a[0] as string, files: (a[1] as stub.Uri[][]).map(r => path.basename(r[0].fsPath)).sort() }));
 const A1 = 'a1\na2\na3\na4\na5\na6\na7\na8\n';
 const A2 = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 
@@ -349,7 +348,8 @@ test('Compare Branches (two selected) opens a tab with the commits one has and t
 
 test('Show Files Diff (two selected) shows the files that differ between the branches', () => withHarness(async h => {
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'feature' });
-  assert.deepEqual(changesShown(), [{ title: 'main ↔ feature', files: ['a.txt', 'f.txt'] }]);
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['main ↔ feature', ['a.txt', 'f.txt']]);
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'origin/main' });
   assert.deepEqual(ui.messages(), ['There are no differences.']);
 }));
@@ -357,15 +357,15 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
 test('Show Diff with Working Tree shows the files that differ from the branch or tag', () => withHarness(async h => {
   h.write('b.txt', 'b1\nlocal\n');
   await act(h, 'diffWithWorkingTree', local('feature'));
+  let shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['feature ↔ Working Tree', ['a.txt', 'b.txt', 'f.txt']]);
   await act(h, 'diffWithWorkingTree', tag('v1'));
-  assert.deepEqual(changesShown(), [
-    { title: 'feature ↔ Working Tree', files: ['a.txt', 'b.txt', 'f.txt'] },
-    { title: 'v1 ↔ Working Tree', files: ['a.txt', 'b.txt'] },
-  ]);
-  const resources = stub.control.executed('vscode.changes')[1][1] as stub.Uri[][];
-  const b = resources.find(r => r[0].fsPath === h.abs('b.txt'))!;
-  assert.equal(JSON.parse(b[1].query).rev, 'v1');
-  assert.equal(b[2].fsPath, h.abs('b.txt'));
+  shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Working Tree', ['a.txt', 'b.txt']]);
+  await h.run('ideaGit.changes.showDiff', shown.node('b.txt'));
+  const [b] = h.diffs();
+  assert.equal(JSON.parse(b.left.query).rev, 'v1');
+  assert.equal(b.right.fsPath, h.abs('b.txt'));
 }));
 
 // =================================================================== rebase, merge

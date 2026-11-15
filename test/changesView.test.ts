@@ -1,0 +1,110 @@
+// The Changes view: the file list of a comparison (Compare with Local, Compare Versions, Show Diff with Working Tree).
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import { withHarness, stub, Harness } from './harness';
+import { buildTree, ChangesNode } from '../src/views/changesView';
+
+const VIEW = 'ideaGit.changes';
+const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
+const item = (node: unknown) => stub.state.treeProviders.get(VIEW).getTreeItem(node);
+/** Compares the commit with the subject with the working tree, as the Log's context menu does. */
+async function compareWithLocal(h: Harness, subject: string): Promise<string> {
+  const hash = h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${subject}`).split('\n')[0];
+  await h.log.send({ type: 'action', id: 'compareWithLocal', repo: h.root, commits: [{ hash, parents: [], subject }] });
+  return hash;
+}
+/** The tree as indented labels. */
+function outline(nodes: ChangesNode[], indent = ''): string[] {
+  return nodes.flatMap(n => n.kind === 'dir'
+    ? [`${indent}${n.label}/ (${n.files})`, ...outline(n.children, indent + '  ')]
+    : [`${indent}${n.change.path.split('/').pop()}`]);
+}
+
+test('Changes view › the files are grouped by directory, single-child directories are merged', () => {
+  const paths = ['z.txt', 'src/main/java/app/A.java', 'src/main/java/app/util/B.java', 'src/main/resources/x.xml', 'docs/guide/intro.md', 'a.txt'];
+  assert.deepEqual(outline(buildTree(paths.map(path => ({ path, status: 'modified' })))), [
+    'docs/guide/ (1)',
+    '  intro.md',
+    'src/main/ (3)',
+    '  java/app/ (2)',
+    '    util/ (1)',
+    '      B.java',
+    '    A.java',
+    '  resources/ (1)',
+    '    x.xml',
+    'a.txt',
+    'z.txt',
+  ]);
+});
+
+test('Changes view › appears with the comparison and goes away with Close', () => withHarness(async h => {
+  assert.equal(context('ideaGit.changes.active'), undefined);
+  await compareWithLocal(h, 'initial');
+  assert.equal(context('ideaGit.changes.active'), true);
+  assert.equal(stub.control.executed(`${VIEW}.focus`).length, 1);
+  const top = await h.tree(VIEW);
+  assert.deepEqual(outline(top), ['src/ (1)', '  c.ts', 'a.txt']);
+  const dir = item(top[0]);
+  assert.deepEqual([dir.label, dir.description, dir.collapsibleState], ['src', '1 file', stub.TreeItemCollapsibleState.Expanded]);
+
+  await h.run('ideaGit.changes.close');
+  assert.equal(context('ideaGit.changes.active'), false);
+  assert.deepEqual(await h.tree(VIEW), []);
+  assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
+}));
+
+test('Changes view › a file shows its status and opens its diff when clicked', () => withHarness(async h => {
+  h.git('mv', 'b.txt', 'renamed.txt');
+  h.git('rm', '-q', 'src/c.ts');
+  const hash = await compareWithLocal(h, 'add c');
+  const shown = await h.compared();
+  assert.deepEqual(shown.files, ['a.txt', 'renamed.txt', 'src/c.ts']);
+  const decoration = (rel: string) => {
+    const d = stub.state.decorationProviders[0].provideFileDecoration(item(shown.node(rel)).resourceUri) as any;
+    return [d.badge, d.color.id];
+  };
+  assert.deepEqual(decoration('a.txt'), ['M', 'gitDecoration.modifiedResourceForeground']);
+  assert.deepEqual(decoration('renamed.txt'), ['R', 'gitDecoration.renamedResourceForeground']);
+  assert.deepEqual(decoration('src/c.ts'), ['D', 'gitDecoration.deletedResourceForeground']);
+  const renamed = item(shown.node('renamed.txt'));
+  assert.deepEqual([renamed.label, renamed.description, renamed.contextValue], ['renamed.txt', '← b.txt', 'change']);
+
+  // clicking runs the item's command
+  await h.run(renamed.command.command, ...renamed.command.arguments);
+  const [d] = h.diffs();
+  assert.equal(d.title, `renamed.txt (${hash.slice(0, 8)} ↔ Local)`);
+  assert.deepEqual(JSON.parse(d.left.query), { repo: h.root, rev: hash, path: 'b.txt' });
+  assert.equal(d.right.fsPath, h.abs('renamed.txt'));
+}));
+
+test('Changes view › View as List shows the files without directories, Group by Directory brings them back', () => withHarness(async h => {
+  await compareWithLocal(h, 'initial');
+  assert.equal(context('ideaGit.changes.grouped'), true);
+  await h.run('ideaGit.changes.viewAsList');
+  assert.equal(context('ideaGit.changes.grouped'), false);
+  const flat = await h.tree(VIEW);
+  assert.deepEqual(flat.map(n => [item(n).label, item(n).description]), [['a.txt', undefined], ['c.ts', 'src']]);
+  await h.run('ideaGit.changes.groupByDirectory');
+  assert.deepEqual(outline(await h.tree(VIEW)), ['src/ (1)', '  c.ts', 'a.txt']);
+}));
+
+test('Changes view › a comparison with the working tree follows the local changes', () => withHarness(async h => {
+  await compareWithLocal(h, 'add c');
+  assert.deepEqual((await h.compared()).files, ['a.txt']);
+  h.write('b.txt', 'edited\n');
+  await h.refresh();
+  assert.deepEqual((await h.compared()).files, ['a.txt', 'b.txt']);
+  // nothing differs any more: the view says so
+  h.git('checkout', '-q', 'v1', '--', '.');
+  await h.refresh();
+  assert.deepEqual((await h.compared()).files, []);
+  assert.equal(stub.state.treeViews.get(VIEW).message, 'There are no differences.');
+}));
+
+test('Changes view › Jump to Source opens the file of the working tree', () => withHarness(async h => {
+  h.git('rm', '-q', 'src/c.ts');
+  await compareWithLocal(h, 'add c');
+  const shown = await h.compared();
+  await h.run('ideaGit.changes.jumpToSource', shown.node('a.txt'));
+  assert.equal(stub.window.activeTextEditor!.document.uri.fsPath, h.abs('a.txt'));
+}));

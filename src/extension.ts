@@ -7,6 +7,7 @@ import { Ctx, conflictCount, showError } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
+import { ChangesViewProvider } from './views/changesView';
 import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
@@ -42,6 +43,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const logView = new LogViewProvider(ctx);
   ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
   ctx.revealInLog = (repo, hash) => logView.reveal(repo, hash);
+  const changesView = new ChangesViewProvider(ctx);
+  context.subscriptions.push(changesView);
+  ctx.showChanges = (repo, title, from, to) => changesView.show(repo, title, from, to);
   ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);

@@ -181,7 +181,6 @@ export class Harness {
     return Object.assign(new Page(p.webview), { panel: p });
   }
 
-  /** Nodes of a tree view (Stash, Shelf) of the extension. */
   /** Opens the diff of a file against HEAD (Git → Show Diff); the editor is its right-hand side. */
   async openDiff(rel: string, line = 0): Promise<stub.StubEditor> {
     const left = stub.Uri.from({ scheme: 'idea-git', path: '/' + rel, query: JSON.stringify({ repo: this.root, rev: 'HEAD', path: rel }) });
@@ -190,10 +189,27 @@ export class Harness {
     return editor;
   }
 
+  /** Nodes of a tree view (Stash, Shelf, Changes) of the extension. */
   async tree(id: string, parent?: unknown): Promise<any[]> {
     const provider = stub.state.treeProviders.get(id);
     assert.ok(provider, `no tree ${id}`);
     return (await provider.getChildren(parent)) ?? [];
+  }
+
+  /** The comparison the Changes view lists: its title, the paths of its files and their nodes by path. */
+  async compared(): Promise<{ title: string | undefined; files: string[]; node: (rel: string) => any }> {
+    const files: any[] = [];
+    const walk = async (parent?: unknown): Promise<void> => {
+      for (const n of await this.tree('ideaGit.changes', parent)) {
+        if (n.kind === 'file') files.push(n); else await walk(n);
+      }
+    };
+    await walk();
+    return {
+      title: stub.state.treeViews.get('ideaGit.changes').title,
+      files: files.map(n => n.change.path).sort(),
+      node: rel => { const n = files.find(x => x.change.path === rel); assert.ok(n, `${rel} is not listed`); return n; },
+    };
   }
 
   /** Diff editors the extension opened: [title, left, right]. */

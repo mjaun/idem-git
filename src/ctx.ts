@@ -21,6 +21,8 @@ export interface Ctx {
   output: vscode.OutputChannel;
   openLogTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void;
   revealInLog(repo: Repository, hash: string): void;
+  /** Lists the files that differ between two revisions (`to` omitted: the working tree) in the Changes view. */
+  showChanges(repo: Repository, title: string, from: string, to?: string): Promise<void>;
   showConflicts(repo: Repository): void;
   /** Opens the three-pane merge editor for a conflicting file. */
   openMerge(req: MergeRequest): Promise<void>;

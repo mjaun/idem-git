@@ -284,6 +284,42 @@
         "category": "Git"
       },
       {
+        "command": "ideaGit.changes.showDiff",
+        "title": "Show Diff",
+        "category": "Git",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "ideaGit.changes.jumpToSource",
+        "title": "Jump to Source",
+        "category": "Git",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "ideaGit.changes.groupByDirectory",
+        "title": "Group by Directory",
+        "category": "Git",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "ideaGit.changes.viewAsList",
+        "title": "View as List",
+        "category": "Git",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "ideaGit.changes.refresh",
+        "title": "Refresh",
+        "category": "Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ideaGit.changes.close",
+        "title": "Close",
+        "category": "Git",
+        "icon": "$(close)"
+      },
+      {
         "command": "ideaGit.shelf.unshelve",
         "title": "Unshelve…",
         "category": "Git"
@@ -403,6 +439,11 @@
           "id": "ideaGitCommit",
           "title": "Commit",
           "icon": "media/commit.svg"
+        },
+        {
+          "id": "ideaGitChanges",
+          "title": "Changes",
+          "icon": "media/changes.svg"
         }
       ],
       "panel": [
@@ -438,6 +479,14 @@
           "name": "Log",
           "type": "webview",
           "contextualTitle": "Git"
+        }
+      ],
+      "ideaGitChanges": [
+        {
+          "id": "ideaGit.changes",
+          "name": "Changes",
+          "contextualTitle": "Changes",
+          "when": "ideaGit.changes.active"
         }
       ]
     },
@@ -501,6 +550,30 @@
         },
         {
           "command": "ideaGit.stash.showFileDiff",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.showDiff",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.jumpToSource",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.groupByDirectory",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.viewAsList",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.refresh",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.changes.close",
           "when": "false"
         },
         {
@@ -819,6 +892,26 @@
           "command": "ideaGit.fetch",
           "when": "view == ideaGit.log",
           "group": "1_git@1"
+        },
+        {
+          "command": "ideaGit.changes.groupByDirectory",
+          "when": "view == ideaGit.changes && !ideaGit.changes.grouped",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.changes.viewAsList",
+          "when": "view == ideaGit.changes && ideaGit.changes.grouped",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.changes.refresh",
+          "when": "view == ideaGit.changes",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ideaGit.changes.close",
+          "when": "view == ideaGit.changes",
+          "group": "navigation@9"
         }
       ],
       "view/item/context": [
@@ -856,6 +949,21 @@
           "command": "ideaGit.shelf.delete",
           "when": "view == ideaGit.shelf && viewItem == shelf",
           "group": "2@2"
+        },
+        {
+          "command": "ideaGit.changes.jumpToSource",
+          "when": "view == ideaGit.changes && viewItem == change",
+          "group": "inline"
+        },
+        {
+          "command": "ideaGit.changes.showDiff",
+          "when": "view == ideaGit.changes && viewItem == change",
+          "group": "1_diff@1"
+        },
+        {
+          "command": "ideaGit.changes.jumpToSource",
+          "when": "view == ideaGit.changes && viewItem == change",
+          "group": "1_diff@2"
         }
       ],
       "editor/title": [

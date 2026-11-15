@@ -53,6 +53,14 @@ the platform's layout algorithm, so the log looks the way you are used to.
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**.
 
+### Changes (activity bar, while a comparison is open)
+
+*Compare with Local* and *Compare Versions* of the log, *Show Diff with Working Tree* of a branch and *Show Files
+Diff* of two branches list the files that differ in the **Changes** view, as IDEA does, instead of opening the
+diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local file. The files are
+grouped by directory or shown as a list, a comparison with the working tree follows the local changes, and
+*Close* removes the view from the activity bar again.
+
 ### Branches popup (status bar branch widget)
 
 Update Project…, Commit…, Push…, New Branch…, Checkout Tag or Revision…, then Recent / Local / Remote / Tags.

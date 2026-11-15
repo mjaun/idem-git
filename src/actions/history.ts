@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import { Repository, RebaseTodoEntry, ResetMode } from '../git/repository';
 import { Commit } from '../git/types';
 import { Ctx, cfg, run, status } from '../ctx';
-import { openChangesDiff } from '../content';
 import { plural, shortHash } from '../util';
 
 /**
@@ -283,14 +282,12 @@ export async function savePatch(repo: Repository, patch: string, nameHint: strin
   if (open) await vscode.window.showTextDocument(uri);
 }
 
-export async function compareWithLocal(_ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
-  const changes = await repo.diffNameStatus(commit.hash);
-  await openChangesDiff(repo, `${shortHash(commit.hash)} ↔ Local`, changes, commit.hash, undefined);
+export async function compareWithLocal(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
+  await ctx.showChanges(repo, `${shortHash(commit.hash)} ↔ Local`, commit.hash);
 }
 
-export async function compareVersions(_ctx: Ctx, repo: Repository, a: Commit, b: Commit): Promise<void> {
+export async function compareVersions(ctx: Ctx, repo: Repository, a: Commit, b: Commit): Promise<void> {
   // older on the left
   const [from, to] = a.commitDate <= b.commitDate ? [a, b] : [b, a];
-  const changes = await repo.diffNameStatus(from.hash, to.hash);
-  await openChangesDiff(repo, `${shortHash(from.hash)} ↔ ${shortHash(to.hash)}`, changes, from.hash, to.hash);
+  await ctx.showChanges(repo, `${shortHash(from.hash)} ↔ ${shortHash(to.hash)}`, from.hash, to.hash);
 }

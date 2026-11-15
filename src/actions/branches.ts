@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
-import { openChangesDiff } from '../content';
 import { q, sanitizeBranchName, shortHash, validateRefName } from '../util';
 
 // ------------------------------------------------------------------ checkout
@@ -300,14 +299,12 @@ export function compareWithCurrent(ctx: Ctx, repo: Repository, refName: string):
   ctx.openLogTab(repo, `${refName} ↔ ${cur}`, { range: `${cur}..${refName}` }, 'compare');
 }
 
-export async function showDiffWithWorkingTree(_ctx: Ctx, repo: Repository, refName: string): Promise<void> {
-  const changes = await repo.diffNameStatus(refName);
-  await openChangesDiff(repo, `${refName} ↔ Working Tree`, changes, refName, undefined);
+export async function showDiffWithWorkingTree(ctx: Ctx, repo: Repository, refName: string): Promise<void> {
+  await ctx.showChanges(repo, `${refName} ↔ Working Tree`, refName);
 }
 
-export async function showFilesDiff(_ctx: Ctx, repo: Repository, a: string, b: string): Promise<void> {
-  const changes = await repo.diffNameStatus(a, b);
-  await openChangesDiff(repo, `${a} ↔ ${b}`, changes, a, b);
+export async function showFilesDiff(ctx: Ctx, repo: Repository, a: string, b: string): Promise<void> {
+  await ctx.showChanges(repo, `${a} ↔ ${b}`, a, b);
 }
 
 // ------------------------------------------------------------------ update / pull
