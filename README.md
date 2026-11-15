@@ -60,9 +60,28 @@ Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notificatio
   Push tags, Run Git hooks, Force Push (with lease), and Merge / Rebase / Force Push when a push is rejected.
 - **Interactive rebase**: reorder, Pick, Reword (inline), Squash, Fixup, Drop, Stop to Edit, then *Start Rebasing*.
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
-  three-way merge editor); offers to continue the operation when everything is resolved.
+  three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
+  everything is resolved.
 - Update Project (merge or rebase), Pull, Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
+
+### Three-pane merge editor (experimental)
+
+With `"ideaGit.merge.editor": "threePane"`, *Merge…* opens IDEA's layout: **Yours | Result | Theirs**. The panes
+are regular text editors and the result is the file itself, so Vim keybindings, language features and other
+editor extensions work while merging.
+
+- The result starts as the common ancestor. Changes are highlighted in IDEA's colours (blue: modified,
+  green: added, grey: deleted, red: conflict) in the panes and the overview ruler.
+- Every change has **Accept** / **Ignore** actions (CodeLens) in the pane of its side and in the result. In a
+  conflict the first accepted side replaces the lines, a second one is appended below it.
+- Title bar: Previous / Next Change (`Shift+F7` / `F7`), Apply All Non-Conflicting Changes (and from one side
+  only, in the side panes), Apply (save and mark as resolved), Cancel. The same commands are in the Command
+  Palette under *Git Merge* (`ideaGit.mergeEditor.*`, e.g. `acceptLeft`, `acceptRight`, `ignore` for the change
+  at the caret) to bind to keys.
+- The panes scroll together; undo and redo in the result bring changes back to pending or resolved.
+- `ideaGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
+  get the focus, or the setting is off, they temporarily replace the editor layout of the current window.
 
 ### Editor
 
@@ -103,7 +122,10 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 - Several repositories are supported: workspace folders, repositories nested up to
   `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
   The log shows one repository at a time (*Repository* filter in the log toolbar).
-- Diffs and three-way merges use VS Code's own editors.
+- Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built
+  from regular editors, which sets its limits: no connecting ribbons between the panes, actions are CodeLens
+  links rather than gutter arrows, scrolling is synchronised line by line, and the panes are not padded to
+  keep long changes aligned.
 - File icons come from the active file icon theme when the extension can read it. In a remote window (dev container,
   SSH, WSL) VS Code's built-in themes exist only on the local side, so generic icons are shown unless an icon
   theme is installed in the remote as well.

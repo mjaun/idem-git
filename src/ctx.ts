@@ -4,6 +4,7 @@ import { ChangelistManager } from './changelists';
 import { Repository } from './git/repository';
 import { GitError } from './git/exec';
 import { LogFilter } from './git/types';
+import { MergeRequest } from './merge/mergeEditor';
 
 export interface PushRequest {
   /** Local branch to push (defaults to the current one). */
@@ -21,6 +22,8 @@ export interface Ctx {
   openLogTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void;
   revealInLog(repo: Repository, hash: string): void;
   showConflicts(repo: Repository): void;
+  /** Opens the three-pane merge editor for a conflicting file. */
+  openMerge(req: MergeRequest): Promise<void>;
   showPushDialog(repo: Repository, req?: PushRequest): void;
   showRebaseDialog(repo: Repository, baseHash: string | undefined): void;
   setCommitMessage(message: string, amend?: boolean): void;

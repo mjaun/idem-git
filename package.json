@@ -314,6 +314,63 @@
         "title": "Include/Exclude Changes in Commit",
         "category": "Git",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.acceptLeft",
+        "title": "Accept Yours (Left) at Caret",
+        "category": "Git Merge"
+      },
+      {
+        "command": "ideaGit.mergeEditor.acceptRight",
+        "title": "Accept Theirs (Right) at Caret",
+        "category": "Git Merge"
+      },
+      {
+        "command": "ideaGit.mergeEditor.ignore",
+        "title": "Ignore Change at Caret",
+        "category": "Git Merge"
+      },
+      {
+        "command": "ideaGit.mergeEditor.previous",
+        "title": "Previous Change",
+        "category": "Git Merge",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.next",
+        "title": "Next Change",
+        "category": "Git Merge",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.applyNonConflicting",
+        "title": "Apply All Non-Conflicting Changes",
+        "category": "Git Merge",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
+        "title": "Apply Non-Conflicting Changes from Yours (Left)",
+        "category": "Git Merge",
+        "icon": "$(chevron-right)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.applyNonConflictingRight",
+        "title": "Apply Non-Conflicting Changes from Theirs (Right)",
+        "category": "Git Merge",
+        "icon": "$(chevron-left)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.apply",
+        "title": "Apply (Save and Mark as Resolved)",
+        "category": "Git Merge",
+        "icon": "$(check)"
+      },
+      {
+        "command": "ideaGit.mergeEditor.cancel",
+        "title": "Cancel Merge of This File",
+        "category": "Git Merge",
+        "icon": "$(discard)"
       }
     ],
     "viewsContainers": {
@@ -433,6 +490,46 @@
         {
           "command": "ideaGit.closeAnnotations",
           "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.mergeEditor.acceptLeft",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.acceptRight",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.ignore",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.previous",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.next",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflicting",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflictingRight",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.apply",
+          "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.mergeEditor.cancel",
+          "when": "ideaGit.inMergeEditor"
         }
       ],
       "editor/context": [
@@ -714,6 +811,41 @@
           "command": "ideaGit.toggleHunk",
           "group": "navigation",
           "when": "ideaGit.editorHasChanges"
+        },
+        {
+          "command": "ideaGit.mergeEditor.previous",
+          "group": "navigation@1",
+          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.mergeEditor.next",
+          "group": "navigation@2",
+          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflicting",
+          "group": "navigation@4",
+          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.mergeEditor.apply",
+          "group": "navigation@6",
+          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.mergeEditor.cancel",
+          "group": "navigation@7",
+          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
+          "group": "navigation@3",
+          "when": "resourceScheme == 'idea-git-merge-left'"
+        },
+        {
+          "command": "ideaGit.mergeEditor.applyNonConflictingRight",
+          "group": "navigation@5",
+          "when": "resourceScheme == 'idea-git-merge-right'"
         }
       ]
     },
@@ -769,6 +901,16 @@
         "key": "ctrl+alt+u",
         "mac": "cmd+alt+u",
         "when": "config.ideaGit.ideaKeymap"
+      },
+      {
+        "command": "ideaGit.mergeEditor.next",
+        "key": "f7",
+        "when": "ideaGit.inMergeEditor && editorTextFocus"
+      },
+      {
+        "command": "ideaGit.mergeEditor.previous",
+        "key": "shift+f7",
+        "when": "ideaGit.inMergeEditor && editorTextFocus"
       }
     ],
     "configuration": {
@@ -900,6 +1042,24 @@
             "Detect Movements Across Files"
           ],
           "description": "Annotate: detection of moved lines."
+        },
+        "ideaGit.merge.editor": {
+          "type": "string",
+          "enum": [
+            "builtin",
+            "threePane"
+          ],
+          "default": "builtin",
+          "enumDescriptions": [
+            "VS Code's merge editor",
+            "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)"
+          ],
+          "description": "The editor Merge… in the Conflicts dialog opens."
+        },
+        "ideaGit.merge.newWindow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the three-pane merge editor in a window of its own. When off, it temporarily replaces the editor layout of the current window."
         }
       }
     }

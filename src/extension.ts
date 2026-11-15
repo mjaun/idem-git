@@ -11,6 +11,7 @@ import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/d
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { PartialCommit } from './partial';
+import { MergeEditor } from './merge/mergeEditor';
 import { setupAskpass } from './askpass';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
@@ -59,6 +60,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ...registerStashViews(ctx, shelf),
     br.createBranchStatusBar(ctx),
   );
+
+  const mergeEditor = new MergeEditor();
+  context.subscriptions.push(mergeEditor);
+  ctx.openMerge = req => mergeEditor.open(req);
 
   // -------------------------------------------------------------- commands
 

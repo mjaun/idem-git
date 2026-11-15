@@ -90,12 +90,19 @@ export class TreeItem {
 }
 export class RelativePattern { constructor(readonly base: unknown, readonly pattern: string) {} }
 export class TabInputText { constructor(readonly uri: Uri) {} }
+export class CodeLens { constructor(readonly range: Range, readonly command?: { title: string; command: string; arguments?: unknown[] }) {} }
+export class WorkspaceEdit {
+  readonly edits: { uri: Uri; range: Range; text: string }[] = [];
+  replace(uri: Uri, range: Range, text: string): void { this.edits.push({ uri, range, text }); }
+}
 
 export enum TreeItemCollapsibleState { None = 0, Collapsed = 1, Expanded = 2 }
 export enum QuickPickItemKind { Separator = -1, Default = 0 }
 export enum ProgressLocation { SourceControl = 1, Window = 10, Notification = 15 }
 export enum ConfigurationTarget { Global = 1, Workspace = 2, WorkspaceFolder = 3 }
-export enum ViewColumn { Active = -1, Beside = -2, One = 1, Two = 2 }
+export enum ViewColumn { Active = -1, Beside = -2, One = 1, Two = 2, Three = 3 }
+export enum EndOfLine { LF = 1, CRLF = 2 }
+export enum TextDocumentChangeReason { Undo = 1, Redo = 2 }
 export enum StatusBarAlignment { Left = 1, Right = 2 }
 export enum InputBoxValidationSeverity { Info = 1, Warning = 2, Error = 3 }
 export enum FileType { Unknown = 0, File = 1, Directory = 2, SymbolicLink = 64 }
@@ -263,6 +270,9 @@ export interface StubDocument {
   uri: Uri; fileName: string; languageId: string; version: number; isDirty: boolean; isUntitled: boolean; isClosed: boolean; lineCount: number;
   getText(range?: Range): string; lineAt(line: number | Position): { text: string; range: Range; lineNumber: number }; save(): Promise<boolean>;
   positionAt(offset: number): Position; offsetAt(p: Position): number;
+  eol: EndOfLine;
+  /** Replaces the content (stub only). */
+  setText(text: string): void;
 }
 
 function makeDocument(uri: Uri, text: string, languageId = 'plaintext'): StubDocument {
@@ -271,12 +281,17 @@ function makeDocument(uri: Uri, text: string, languageId = 'plaintext'): StubDoc
     uri, fileName: uri.fsPath, languageId, version: 1, isDirty: false, isUntitled: uri.scheme === 'untitled', isClosed: false,
     get lineCount() { return lines().length; },
     getText: () => text,
+    eol: EndOfLine.LF,
+    setText: (t: string) => { text = t; doc.version++; },
     lineAt: (l: number | Position) => {
       const n = typeof l === 'number' ? l : l.line;
       const t = lines()[n] ?? '';
       return { text: t, range: new Range(n, 0, n, t.length), lineNumber: n };
     },
-    save: async () => true,
+    save: async () => {
+      if (doc.isDirty && uri.scheme === 'file') { fs.writeFileSync(uri.fsPath, text); doc.isDirty = false; events.save.fire(doc); }
+      return true;
+    },
     positionAt: (offset: number) => { const before = text.slice(0, offset).split('\n'); return new Position(before.length - 1, before[before.length - 1].length); },
     offsetAt: (p: Position) => lines().slice(0, p.line).reduce((n, l) => n + l.length + 1, 0) + p.character,
   };
@@ -287,7 +302,7 @@ export interface StubEditor {
   document: StubDocument; selection: Selection; selections: Selection[]; visibleRanges: Range[]; viewColumn: number; options: Record<string, unknown>;
   /** Decorations per decoration type key, as set by the extension. */
   decorations: Map<string, unknown[]>;
-  setDecorations(type: { key: string }, ranges: unknown[]): void; revealRange(r: Range): void;
+  setDecorations(type: { key: string }, ranges: unknown[]): void; revealRange(r: Range, type?: TextEditorRevealType): void;
 }
 
 function makeEditor(document: StubDocument): StubEditor {
@@ -296,7 +311,12 @@ function makeEditor(document: StubDocument): StubEditor {
     document, selection: sel, selections: [sel], visibleRanges: [new Range(0, 0, Math.max(0, document.lineCount - 1), 0)], viewColumn: 1, options: {},
     decorations: new Map(),
     setDecorations(type, ranges) { e.decorations.set(type.key, ranges); },
-    revealRange() { /* nothing to scroll */ },
+    revealRange(r, type) {
+      // only "at top" says where the editor scrolls to
+      if (type !== TextEditorRevealType.AtTop || e.visibleRanges[0]?.start.line === r.start.line) return;
+      e.visibleRanges = [new Range(r.start.line, 0, r.start.line + 30, 0)];
+      events.visibleRanges.fire({ textEditor: e, visibleRanges: e.visibleRanges });
+    },
   };
   return e;
 }
@@ -351,6 +371,7 @@ interface State {
   treeProviders: Map<string, any>;
   contentProviders: Map<string, { provideTextDocumentContent(uri: Uri): unknown }>;
   hoverProviders: { provideHover(doc: StubDocument, pos: Position): unknown }[];
+  codeLensProviders: { provideCodeLenses(doc: StubDocument): unknown }[];
   panels: StubPanel[];
   statusBarItems: any[];
   statusMessages: string[];
@@ -362,7 +383,7 @@ interface State {
 function freshState(): State {
   return {
     config: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), contentProviders: new Map(),
-    hoverProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], folders: [],
+    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], folders: [],
   };
 }
 
@@ -373,8 +394,28 @@ const events = {
   save: new EventEmitter<StubDocument>(), open: new EventEmitter<StubDocument>(), close: new EventEmitter<StubDocument>(), change: new EventEmitter<unknown>(),
   activeEditor: new EventEmitter<StubEditor | undefined>(), visibleEditors: new EventEmitter<StubEditor[]>(), windowState: new EventEmitter<{ focused: boolean }>(),
   tabs: new EventEmitter<{ opened: unknown[]; closed: { input: unknown }[]; changed: unknown[] }>(), extensions: new EventEmitter<void>(),
-  selection: new EventEmitter<unknown>(),
+  selection: new EventEmitter<unknown>(), visibleRanges: new EventEmitter<{ textEditor: StubEditor; visibleRanges: Range[] }>(),
 };
+
+/** Replaces ranges of a document and tells the listeners, as an edit in an editor does. */
+function editDocument(doc: StubDocument, changes: { range: Range; text: string }[], reason?: TextDocumentChangeReason): void {
+  let text = doc.getText();
+  const ordered = [...changes].sort((a, b) => doc.offsetAt(b.range.start) - doc.offsetAt(a.range.start));
+  for (const c of ordered) text = text.slice(0, doc.offsetAt(c.range.start)) + c.text + text.slice(doc.offsetAt(c.range.end));
+  doc.setText(text);
+  doc.isDirty = true;
+  events.change.fire({ document: doc, contentChanges: ordered, reason });
+}
+
+function closeEditors(uris: string[]): void {
+  const closed = window.visibleTextEditors.filter(e => uris.includes(e.document.uri.toString()));
+  if (!closed.length) return;
+  window.visibleTextEditors = window.visibleTextEditors.filter(e => !closed.includes(e));
+  if (window.activeTextEditor && closed.includes(window.activeTextEditor)) window.activeTextEditor = window.visibleTextEditors[0];
+  events.tabs.fire({ opened: [], closed: closed.map(e => ({ input: new TabInputText(e.document.uri) })), changed: [] });
+  events.visibleEditors.fire(window.visibleTextEditors);
+  events.activeEditor.fire(window.activeTextEditor);
+}
 
 /** Forgets everything between tests. */
 export function reset(): void {
@@ -407,11 +448,34 @@ export const control = {
   },
   /** Closes the tab of a document, as the user would. */
   closeTab(uri: Uri): void {
-    window.visibleTextEditors = window.visibleTextEditors.filter(e => e.document.uri.toString() !== uri.toString());
-    if (window.activeTextEditor?.document.uri.toString() === uri.toString()) window.activeTextEditor = window.visibleTextEditors[0];
+    if (window.visibleTextEditors.some(e => e.document.uri.toString() === uri.toString())) { closeEditors([uri.toString()]); return; }
+    // a tab that is not a text editor of the stub (a diff or merge editor)
     events.tabs.fire({ opened: [], closed: [{ input: new TabInputText(uri) }], changed: [] });
     events.visibleEditors.fire(window.visibleTextEditors);
     events.activeEditor.fire(window.activeTextEditor);
+  },
+  /** Types into a document: replaces `range` by `text`. Pass a reason for undo / redo. */
+  edit(doc: StubDocument, range: Range, text: string, reason?: TextDocumentChangeReason): void { editDocument(doc, [{ range, text }], reason); },
+  /** Makes an editor the active one, as a click into it does. */
+  focus(editor: StubEditor, line?: number): void {
+    if (line !== undefined) { editor.selection = new Selection(new Position(line, 0), new Position(line, 0)); editor.selections = [editor.selection]; }
+    window.activeTextEditor = editor;
+    events.activeEditor.fire(editor);
+  },
+  /** Scrolls an editor so that `line` is the first visible one. */
+  scroll(editor: StubEditor, line: number): void {
+    editor.visibleRanges = [new Range(line, 0, line + 30, 0)];
+    events.visibleRanges.fire({ textEditor: editor, visibleRanges: editor.visibleRanges });
+  },
+  /** The CodeLens actions shown in a document: [line, title, run]. */
+  async codeLenses(doc: StubDocument): Promise<{ line: number; title: string; run(): Promise<unknown> }[]> {
+    const out: { line: number; title: string; run(): Promise<unknown> }[] = [];
+    for (const p of state.codeLensProviders) {
+      for (const l of (await p.provideCodeLenses(doc) ?? []) as CodeLens[]) {
+        out.push({ line: l.range.start.line, title: l.command!.title, run: () => commands.executeCommand(l.command!.command, ...l.command!.arguments ?? []) });
+      }
+    }
+    return out;
   },
   saved(doc: StubDocument): void { events.save.fire(doc); },
   /** Built-in commands the extension ran, filtered by id. */
@@ -445,7 +509,8 @@ async function openDocument(arg: unknown): Promise<StubDocument> {
   if (typeof arg === 'string') arg = Uri.file(arg);
   if (arg instanceof Uri) {
     const existing = workspace.textDocuments.find(d => d.uri.toString() === (arg as Uri).toString());
-    if (existing && arg.scheme !== 'file') return existing;
+    // a file is read again (tests change files behind the editor's back) unless it has unsaved changes
+    if (existing && (arg.scheme !== 'file' || existing.isDirty)) return existing;
     let text: string;
     if (arg.scheme === 'file') text = fs.readFileSync(arg.fsPath, 'utf8');
     else {
@@ -502,6 +567,14 @@ export const workspace = {
   onDidOpenTextDocument: events.open.event,
   onDidCloseTextDocument: events.close.event,
   onDidChangeTextDocument: events.change.event,
+  async applyEdit(edit: WorkspaceEdit): Promise<boolean> {
+    for (const uri of new Set(edit.edits.map(e => e.uri.toString()))) {
+      const doc = workspace.textDocuments.find(d => d.uri.toString() === uri);
+      if (!doc) return false;
+      editDocument(doc, edit.edits.filter(e => e.uri.toString() === uri));
+    }
+    return true;
+  },
 };
 
 let decorationKey = 0;
@@ -510,7 +583,19 @@ export const window = {
   activeTextEditor: undefined as StubEditor | undefined,
   visibleTextEditors: [] as StubEditor[],
   state: { focused: true },
-  tabGroups: { all: [] as unknown[], onDidChangeTabs: events.tabs.event, close: async () => true },
+  // one editor group; every shown document has a tab
+  tabGroups: {
+    get all() { return [window.tabGroups.activeTabGroup]; },
+    get activeTabGroup() {
+      return { viewColumn: 1, isActive: true, tabs: window.visibleTextEditors.map(e => ({ label: nodePath.basename(e.document.uri.path), input: new TabInputText(e.document.uri) })) };
+    },
+    onDidChangeTabs: events.tabs.event,
+    close: async (tabs: { input: unknown } | { input: unknown }[]) => {
+      closeEditors((Array.isArray(tabs) ? tabs : [tabs]).map(t => (t.input instanceof TabInputText ? t.input.uri.toString() : '')));
+      return true;
+    },
+  },
+  onDidChangeTextEditorVisibleRanges: events.visibleRanges.event,
   onDidChangeActiveTextEditor: events.activeEditor.event,
   onDidChangeVisibleTextEditors: events.visibleEditors.event,
   onDidChangeWindowState: events.windowState.event,
@@ -583,14 +668,15 @@ export const window = {
     return a instanceof Uri ? a : typeof a === 'string' ? Uri.file(a) : undefined;
   },
 
-  async showTextDocument(docOrUri: StubDocument | Uri, options: { selection?: Range } = {}): Promise<StubEditor> {
+  async showTextDocument(docOrUri: StubDocument | Uri, options: { selection?: Range; viewColumn?: number; preserveFocus?: boolean } = {}): Promise<StubEditor> {
     const doc = docOrUri instanceof Uri ? await openDocument(docOrUri) : docOrUri;
     const editor = makeEditor(doc);
+    if (options.viewColumn && options.viewColumn > 0) editor.viewColumn = options.viewColumn;
     if (options.selection) { editor.selection = new Selection(options.selection.start, options.selection.end); editor.selections = [editor.selection]; }
     window.visibleTextEditors = window.visibleTextEditors.filter(e => e.document.uri.toString() !== doc.uri.toString()).concat(editor);
-    window.activeTextEditor = editor;
+    if (!options.preserveFocus || !window.activeTextEditor) window.activeTextEditor = editor;
     events.visibleEditors.fire(window.visibleTextEditors);
-    events.activeEditor.fire(editor);
+    events.activeEditor.fire(window.activeTextEditor);
     return editor;
   },
 
@@ -622,6 +708,15 @@ export const commands = {
     const fn = state.commands.get(id);
     if (fn) return fn(...args);
     state.executed.push({ command: id, args });
+    if (id === 'workbench.action.files.revert') {
+      // the active document is read from disk again
+      const doc = window.activeTextEditor?.document;
+      if (doc?.uri.scheme === 'file') {
+        const last = doc.lineCount - 1;
+        editDocument(doc, [{ range: new Range(0, 0, last, doc.lineAt(last).text.length), text: fs.readFileSync(doc.uri.fsPath, 'utf8') }]);
+        doc.isDirty = false;
+      }
+    }
     return undefined;
   },
   getCommands: async () => [...state.commands.keys()],
@@ -640,6 +735,11 @@ export const languages = {
     state.hoverProviders.push(provider);
     return new Disposable(() => { state.hoverProviders = state.hoverProviders.filter(p => p !== provider); });
   },
+  registerCodeLensProvider(_selector: unknown, provider: State['codeLensProviders'][number]) {
+    state.codeLensProviders.push(provider);
+    return new Disposable(() => { state.codeLensProviders = state.codeLensProviders.filter(p => p !== provider); });
+  },
+  setTextDocumentLanguage: async (doc: StubDocument, languageId: string) => { doc.languageId = languageId; return doc; },
   getLanguages: async () => [] as string[],
 };
 

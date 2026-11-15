@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Ctx, PushRequest, conflictCount, isGitError, run, showError, status } from '../ctx';
+import { Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { plural, shortHash } from '../util';
@@ -258,6 +258,22 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
   // During a rebase stage 2 is the new base and stage 3 holds your commit, so swap the panes.
   const yoursStage = rebase ? ':3' : ':2';
   const theirsStage = rebase ? ':2' : ':3';
+  if (cfg<string>('merge.editor', 'builtin') === 'threePane') {
+    const text = async (stage: string) => { try { return (await repo.show(stage, relPath)).toString('utf8'); } catch { return ''; } };
+    const [base, left, right] = await Promise.all([text(':1'), text(yoursStage), text(theirsStage)]);
+    await ctx.openMerge({
+      result: output, base, left, right,
+      leftTitle: labels.yours ? `Yours (${labels.yours})` : 'Yours',
+      rightTitle: labels.theirs ? `Theirs (${labels.theirs})` : 'Theirs',
+      newWindow: cfg('merge.newWindow', true),
+      onApply: async () => {
+        await repo.add([relPath]);
+        await repo.refresh();
+        await afterResolved(ctx, repo);
+      },
+    });
+    return;
+  }
   const input = (stage: string, title: string, detail: string) => ({ uri: revUri(repo, stage, relPath), title, description: detail, detail: undefined });
   try {
     await vscode.commands.executeCommand('_open.mergeEditor', {
