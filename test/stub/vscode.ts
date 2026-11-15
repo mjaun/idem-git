@@ -437,6 +437,12 @@ export function reset(): void {
 
 /** Test-side controls that have no counterpart in the real API. */
 export const control = {
+  /** Moves the caret of an editor to a line and tells the listeners, as a click does. */
+  caret(editor: StubEditor, line: number): void {
+    editor.selection = new Selection(new Position(line, 0), new Position(line, 0));
+    editor.selections = [editor.selection];
+    events.selection.fire({ textEditor: editor, selections: editor.selections });
+  },
   /** Sets a configuration value (full key, e.g. "ideaGit.updateMethod") and notifies listeners. */
   setConfig(key: string, value: unknown): void {
     state.config.set(key, value);

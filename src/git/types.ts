@@ -111,6 +111,8 @@ export interface Hunk {
   /** First changed line (1-based) in the working tree file; for a pure deletion the line before it. */
   newStart: number;
   newLines: number;
+  /** Whether single lines of the block can be committed without the rest (it has several new lines). */
+  splittable: boolean;
 }
 
 export interface BlameLine {

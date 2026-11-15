@@ -357,3 +357,115 @@ test('The gutter checkboxes, the hover and Include/Exclude Changes are offered o
   assert.deepEqual(gutter(diff), [2, 0]);
   assert.equal(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.editorHasChanges').pop()?.[1], true);
 }));
+
+// ------------------------------------------------------------------ partial commits: single lines of a block
+
+const A_BLOCK = 'a1 changed\na2\nb1\nb2\nb3\na5\na6\na7\na8\n'; // a3, a4 → b1, b2, b3
+const lineLink = (h: Harness, rel: string, line: number) => {
+  const doc = stub.workspace.textDocuments.find(d => d.uri.fsPath === h.abs(rel))!;
+  const found = stub.state.hoverProviders.map(p => p.provideHover(doc, new stub.Position(line, 0)) as any).find(Boolean);
+  const m = /\[(Exclude Line|Include Line)\]\(command:(ideaGit\.\w+)\?(\S+)/.exec(found?.contents.value ?? '');
+  return m ? { label: m[1], command: m[2], args: JSON.parse(decodeURIComponent(m[3])) } : undefined;
+};
+
+test('Split Chunk and Exclude Current Line from Commit (ideaGit.excludeLines) leaves the line at the caret out of the commit', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_BLOCK });
+  const editor = await openChanged(h, 'a.txt', 3, 2);
+  await h.run('ideaGit.includeLines');
+  assert.deepEqual(state(h).partial, [], 'including an included line changes nothing');
+  await h.run('ideaGit.excludeLines');
+  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 2, total: 3 }]);
+  assert.deepEqual(gutter(editor), [2, 1], 'the split block has a checkbox on every line');
+  assert.match(hover(h, 'a.txt', 2)!.text, /Partially included in commit — \[Include\]/);
+
+  await commit(h, 'without b2', ['a.txt']);
+  // b2 stood for a4: a4 stays, a3 → b1 and the added b3 are committed
+  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', 'a1 changed\na2\nb1\na4\nb3\na5\na6\na7\na8\n');
+  assert.equal(h.read('a.txt'), A_BLOCK);
+  assert.equal(h.status(), ' M a.txt');
+}));
+
+test('Split Chunk and Exclude / Include Current Line (ideaGit.excludeLines, ideaGit.includeLines) act on the selected lines', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_BLOCK });
+  const editor = await openChanged(h, 'a.txt', 2);
+  editor.selection = new stub.Selection(new stub.Position(3, 1), new stub.Position(4, 2));
+  await h.run('ideaGit.excludeLines');
+  await h.run('ideaGit.excludeLines');
+  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  assert.deepEqual(gutter(editor), [1, 2]);
+  await h.run('ideaGit.includeLines');
+  assert.deepEqual(state(h).partial, []);
+  assert.deepEqual(gutter(editor), [1, 0]);
+
+  // excluding every line of the only block unchecks the file
+  editor.selection = new stub.Selection(new stub.Position(2, 0), new stub.Position(4, 2));
+  await h.run('ideaGit.excludeLines');
+  assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
+  assert.deepEqual(state(h).partial, []);
+}));
+
+test('Hover over a line of a block offers Exclude Line / Include Line; the gutter menu toggles its line', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_BLOCK });
+  const editor = await openChanged(h, 'a.txt', 2);
+  const link = lineLink(h, 'a.txt', 4)!;
+  assert.deepEqual([link.label, link.command], ['Exclude Line', 'ideaGit.excludeLines']);
+  await h.run(link.command, ...link.args);
+  assert.deepEqual([lineLink(h, 'a.txt', 4)!.label, lineLink(h, 'a.txt', 4)!.command], ['Include Line', 'ideaGit.includeLines']);
+  assert.equal(lineLink(h, 'a.txt', 3)!.label, 'Exclude Line');
+  await h.run('ideaGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
+  assert.deepEqual(gutter(editor), [1, 2]);
+  await commit(h, 'b2 only', ['a.txt']);
+  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', 'a1 changed\na2\na3\nb2\na5\na6\na7\na8\n');
+
+  // the whole-block toggle includes everything of a split block again
+  await h.refresh();
+  await openChanged(h, 'a.txt', 2);
+  await h.run('ideaGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
+  assert.equal(state(h).partial.length, 1);
+  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 3 });
+  assert.deepEqual(state(h).partial, []);
+}));
+
+test('Split Chunk and Exclude Current Line from Commit (ideaGit.excludeLines) excludes a one-line block as a whole', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_TWO });
+  await openChanged(h, 'a.txt', 0);
+  assert.equal(lineLink(h, 'a.txt', 0), undefined);
+  await h.run('ideaGit.excludeLines');
+  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  await commit(h, 'bottom only', ['a.txt']);
+  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);
+}));
+
+test('Include / Exclude Current Line are enabled only where they change something (context keys)', () => withHarness(async h => {
+  const ctx = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).pop()?.[1];
+  const caret = (editor: stub.StubEditor, line: number) => stub.control.caret(editor, line);
+  await edit(h, { 'a.txt': A_BLOCK });
+  const editor = await openChanged(h, 'a.txt', 3, 2);
+  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
+  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[], [3, 4, 5]]);
+
+  await h.run('ideaGit.excludeLines');
+  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [true, false]);
+  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[4], [3, 5]]);
+
+  caret(editor, 4);
+  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
+  caret(editor, 6);
+  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, false], 'not on a change');
+
+  // the gutter menu's commands act on the line the menu was opened on
+  await h.run('ideaGit.includeLines.atLine', { uri: h.uri('a.txt'), lineNumber: 4 });
+  assert.deepEqual(state(h).partial, []);
+  await h.run('ideaGit.excludeLines.atLine', { uri: h.uri('a.txt'), lineNumber: 5 });
+  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[5], [3, 4]]);
+}));
+
+test('Excluding the middle of three added lines puts a checkbox on each of the three lines', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'a1 changed\na2\na3\nn1\nn2\nn3\na4\na5\na6\na7\na8\n' });
+  const editor = await openChanged(h, 'a.txt', 4, 3);
+  await h.run('ideaGit.excludeLines');
+  const at = [...editor.decorations.values()].map(rs => (rs as stub.Range[]).map(r => r.start.line));
+  assert.deepEqual(at, [[3, 5], [4]]);
+  await commit(h, 'n1 and n3', ['a.txt']);
+  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', 'a1 changed\na2\na3\nn1\nn3\na4\na5\na6\na7\na8\n');
+}));

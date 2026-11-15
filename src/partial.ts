@@ -1,5 +1,6 @@
 // Partial commits: individual changed blocks (hunks) of a file can be left out of the next commit.
 // The state is "hunks excluded per file"; everything else of a checked file is committed.
+// A block can be split: single new lines of it are left out ("<hunk key>#<line>" instead of the hunk key).
 // The checkboxes, the hover and the toolbar button are offered only where the file is compared with HEAD
 // (Show Diff): the blocks of that diff are exactly the ones that can be left out.
 import * as vscode from 'vscode';
@@ -56,6 +57,33 @@ function inHeadDiff(e: vscode.TextEditor): boolean {
   return e.viewColumn === undefined || groups.some(g => g.viewColumn === e.viewColumn);
 }
 
+const lineKey = (h: Hunk, i: number) => `${h.key}#${i}`;
+
+/** Per new line of a hunk (one entry for a pure deletion): whether it is committed, given the file's exclusions. */
+function linesOf(ex: Set<string> | undefined, h: Hunk): boolean[] {
+  const n = Math.max(1, h.newLines);
+  if (ex?.has(h.key)) return new Array<boolean>(n).fill(false);
+  return Array.from({ length: n }, (_, i) => !ex?.has(lineKey(h, i)));
+}
+
+function store(ex: Set<string>, h: Hunk, lines: boolean[]): void {
+  ex.delete(h.key);
+  lines.forEach((_, i) => ex.delete(lineKey(h, i)));
+  if (lines.every(on => !on)) ex.add(h.key);
+  else lines.forEach((on, i) => { if (!on) ex.add(lineKey(h, i)); });
+}
+
+/** The pieces a hunk falls into: runs of new lines that are all committed or all left out. */
+function pieces(lines: boolean[]): boolean[] {
+  return lines.filter((on, i) => i === 0 || on !== lines[i - 1]);
+}
+
+/** Editor lines (0-based, inclusive) of the selection; a selection ending at the start of a line does not reach into it. */
+function selectedLines(e: vscode.TextEditor): [number, number] {
+  const sel = e.selection;
+  return [sel.start.line, sel.end.line > sel.start.line && sel.end.character === 0 ? sel.end.line - 1 : sel.end.line];
+}
+
 export class PartialCommit implements vscode.Disposable {
   private readonly excluded = new Map<string, Set<string>>();
   private readonly hunks = new Map<string, Hunk[]>();
@@ -69,6 +97,9 @@ export class PartialCommit implements vscode.Disposable {
   /** Asks the Commit view to check or uncheck files. */
   setFilesChecked: (files: FileRef[], value: boolean) => void = () => undefined;
   private readonly disposables: vscode.Disposable[] = [];
+  /** Lines (1-based) of the active editor where the Include / Exclude Current Line commands would change something. */
+  private includable: number[] = [];
+  private excludable: number[] = [];
 
   constructor(private readonly repos: RepoManager) {
     const refresh = debounce(() => void this.refresh(), 250);
@@ -78,6 +109,7 @@ export class PartialCommit implements vscode.Disposable {
       vscode.window.onDidChangeVisibleTextEditors(refresh),
       vscode.window.onDidChangeActiveTextEditor(refresh),
       vscode.window.tabGroups.onDidChangeTabs(refresh),
+      vscode.window.onDidChangeTextEditorSelection(e => { if (e.textEditor === vscode.window.activeTextEditor) this.caretContext(); }),
       vscode.workspace.onDidSaveTextDocument(refresh),
       vscode.languages.registerHoverProvider({ scheme: 'file' }, { provideHover: (doc, pos) => this.hover(doc, pos) }),
     );
@@ -100,11 +132,12 @@ export class PartialCommit implements vscode.Disposable {
     return this.checked ? this.checked.has(k) : true;
   }
 
-  private isIncluded(k: string, h: Hunk): boolean {
-    return this.isChecked(k) && !this.excluded.get(k)?.has(h.key);
+  /** Per new line of a hunk whether it is committed. */
+  private lines(k: string, h: Hunk): boolean[] {
+    return this.isChecked(k) ? linesOf(this.excluded.get(k), h) : linesOf(new Set([h.key]), h);
   }
 
-  /** Hunk keys to leave out when committing the file. */
+  /** Hunk keys and "<hunk key>#<line>" entries to leave out when committing the file. */
   excludedFor(repo: Repository, path: string): string[] {
     return [...this.excluded.get(key(repo.root, path)) ?? []];
   }
@@ -113,10 +146,10 @@ export class PartialCommit implements vscode.Disposable {
   summary(): PartialInfo[] {
     const out: PartialInfo[] = [];
     for (const [k, ex] of this.excluded) {
-      const total = this.hunks.get(k)?.length ?? 0;
-      if (!total || !ex.size) continue;
+      const parts = (this.hunks.get(k) ?? []).flatMap(h => pieces(linesOf(ex, h)));
+      if (!parts.length || !ex.size) continue;
       const [repo, path] = k.split('\n');
-      out.push({ repo, path, included: total - ex.size, total });
+      out.push({ repo, path, included: parts.filter(Boolean).length, total: parts.length });
     }
     return out;
   }
@@ -156,9 +189,9 @@ export class PartialCommit implements vscode.Disposable {
       const ex = this.excluded.get(k);
       if (!ex) return;
       const present = new Set(hunks.map(h => h.key));
-      for (const x of [...ex]) if (!present.has(x)) { ex.delete(x); changed = true; }
+      for (const x of [...ex]) if (!present.has(x.split('#')[0])) { ex.delete(x); changed = true; }
       if (ex.size === 0) { this.excluded.delete(k); changed = true; }
-      else if (ex.size === hunks.length) {
+      else if (hunks.every(h => ex.has(h.key))) {
         // nothing of the file is included any more: it is simply unchecked
         this.excluded.delete(k);
         uncheck.push({ repo: t.repo.root, path: t.path });
@@ -175,20 +208,52 @@ export class PartialCommit implements vscode.Disposable {
 
   private decorate(): void {
     let any = false;
+    this.includable = [];
+    this.excludable = [];
     for (const e of vscode.window.visibleTextEditors) {
       const t = inHeadDiff(e) ? this.target(e.document.uri) : undefined;
       const hunks = t ? this.hunks.get(t.k) ?? [] : [];
       const on: vscode.Range[] = [];
       const off: vscode.Range[] = [];
       for (const h of hunks) {
-        const line = Math.min(span(h)[0], e.document.lineCount - 1);
-        (this.isIncluded(t!.k, h) ? on : off).push(new vscode.Range(line, 0, line, 0));
+        const lines = this.lines(t!.k, h);
+        // a split block shows a checkbox on each of its lines
+        const shown = lines.every(x => x === lines[0]) ? lines.slice(0, 1) : lines;
+        shown.forEach((included, i) => {
+          const line = Math.min(span(h)[0] + i, e.document.lineCount - 1);
+          (included ? on : off).push(new vscode.Range(line, 0, line, 0));
+        });
       }
       e.setDecorations(this.included, on);
       e.setDecorations(this.excludedDeco, off);
-      if (hunks.length && e === vscode.window.activeTextEditor) any = true;
+      if (!hunks.length || e !== vscode.window.activeTextEditor) continue;
+      any = true;
+      for (const h of hunks) {
+        const lines = this.lines(t!.k, h);
+        const [from, to] = span(h);
+        for (let l = from; l <= to; l++) {
+          // what the line commands act on: the line itself in a block that can be split, else the whole block
+          const mine = h.splittable ? [lines[l - from]] : lines;
+          if (mine.some(x => !x)) this.includable.push(l + 1);
+          if (mine.some(Boolean)) this.excludable.push(l + 1);
+        }
+      }
     }
-    void vscode.commands.executeCommand('setContext', 'ideaGit.editorHasChanges', any);
+    const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
+    set('ideaGit.editorHasChanges', any);
+    // for the gutter menu, which knows the line it was opened on
+    set('ideaGit.includableLines', this.includable);
+    set('ideaGit.excludableLines', this.excludable);
+    this.caretContext();
+  }
+
+  /** Tells the menus whether the lines at the caret / in the selection can be included or excluded. */
+  private caretContext(): void {
+    const e = vscode.window.activeTextEditor;
+    const [from, to] = e ? selectedLines(e) : [0, -1];
+    const hit = (lines: number[]) => lines.some(l => l - 1 >= from && l - 1 <= to);
+    void vscode.commands.executeCommand('setContext', 'ideaGit.canIncludeLines', hit(this.includable));
+    void vscode.commands.executeCommand('setContext', 'ideaGit.canExcludeLines', hit(this.excludable));
   }
 
   private hunksAt(k: string, from: number, to: number): Hunk[] {
@@ -201,20 +266,31 @@ export class PartialCommit implements vscode.Disposable {
     if (!t) return undefined;
     const h = this.hunksAt(t.k, pos.line, pos.line)[0];
     if (!h) return undefined;
-    const on = this.isIncluded(t.k, h);
-    const args = encodeURIComponent(JSON.stringify([doc.uri.toString(), h.key]));
-    const md = new vscode.MarkdownString(
-      `$(${on ? 'pass-filled' : 'circle-large-outline'}) ${on ? 'Included in commit' : 'Not included in commit'} — ` +
-      `[${on ? 'Exclude' : 'Include'}](command:ideaGit.toggleHunk?${args} "${on ? 'Exclude these changes from the commit' : 'Include these changes into the commit'}")`, true);
-    md.isTrusted = { enabledCommands: ['ideaGit.toggleHunk'] };
+    const lines = this.lines(t.k, h);
+    const on = lines.every(Boolean);
+    const state = on ? 'Included in commit' : lines.some(Boolean) ? 'Partially included in commit' : 'Not included in commit';
+    const link = (command: string, args: unknown[], label: string, title: string) =>
+      `[${label}](command:${command}?${encodeURIComponent(JSON.stringify(args))} "${title}")`;
+    let text = `$(${on ? 'pass-filled' : 'circle-large-outline'}) ${state} — ` +
+      link('ideaGit.toggleHunk', [doc.uri.toString(), h.key], on ? 'Exclude' : 'Include', on ? 'Exclude these changes from the commit' : 'Include these changes into the commit');
+    const n = pos.line - (h.newStart - 1);
+    if (h.splittable && n >= 0 && n < h.newLines) {
+      text += ' · ' + link(lines[n] ? 'ideaGit.excludeLines' : 'ideaGit.includeLines', [doc.uri.toString(), h.key, n], lines[n] ? 'Exclude Line' : 'Include Line',
+        lines[n] ? 'Split chunk and exclude the current line from the commit' : 'Split chunk and include the current line into the commit');
+    }
+    const md = new vscode.MarkdownString(text, true);
+    md.isTrusted = { enabledCommands: ['ideaGit.toggleHunk', 'ideaGit.includeLines', 'ideaGit.excludeLines'] };
     return new vscode.Hover(md);
   }
 
   /**
    * Includes or excludes the changes at the caret / selection (or the given hunk or line).
-   * Accepts: nothing (active editor), (uriString, hunkKey) from the hover, or {uri, lineNumber} from the gutter menu.
+   * Accepts: nothing (active editor), (uriString, hunkKey[, line of the hunk]) from the hover, or {uri, lineNumber}
+   * from the gutter menu. 'toggle' switches whole blocks; 'include' and 'exclude' set only the lines at the
+   * caret / in the selection, which splits their block (a block that cannot be split is set as a whole).
    */
-  async toggle(a?: unknown, b?: unknown): Promise<void> {
+  async toggle(how: 'toggle' | 'include' | 'exclude', a?: unknown, b?: unknown, c?: unknown): Promise<void> {
+    const byLine = how !== 'toggle';
     let uri: vscode.Uri | undefined;
     let hunkKey: string | undefined;
     let lines: [number, number] | undefined;
@@ -226,7 +302,7 @@ export class PartialCommit implements vscode.Disposable {
     } else {
       const e = vscode.window.activeTextEditor;
       uri = e?.document.uri;
-      if (e) lines = [e.selection.start.line, e.selection.end.line];
+      if (e) lines = selectedLines(e);
     }
     const shown = !!uri && vscode.window.visibleTextEditors.some(e => e.document.uri.toString() === uri!.toString() && inHeadDiff(e));
     const t = shown ? this.target(uri) : undefined;
@@ -236,17 +312,31 @@ export class PartialCommit implements vscode.Disposable {
     }
     const all = await t.repo.hunks(t.path);
     this.hunks.set(t.k, all);
-    const picked = hunkKey ? all.filter(h => h.key === hunkKey) : lines ? this.hunksAt(t.k, lines[0], lines[1]) : [];
+    const hunks = hunkKey ? all.filter(h => h.key === hunkKey) : lines ? this.hunksAt(t.k, lines[0], lines[1]) : [];
+    // per hunk the new lines to toggle
+    const picked = hunks.map(h => {
+      const n = Math.max(1, h.newLines);
+      let from = 0, to = n - 1;
+      if (byLine && h.splittable) {
+        if (hunkKey && typeof c === 'number') from = to = c;
+        else if (lines) { from = Math.max(0, lines[0] - (h.newStart - 1)); to = Math.min(n - 1, lines[1] - (h.newStart - 1)); }
+      }
+      return { h, from, to };
+    }).filter(p => p.from <= p.to && p.to < Math.max(1, p.h.newLines));
     if (!picked.length) {
       void vscode.window.showInformationMessage('No changes at the caret.');
       return;
     }
     const ref: FileRef = { repo: t.repo.root, path: t.path };
-    const include = !picked.every(h => this.isIncluded(t.k, h));
     // an unchecked file has nothing included: start from "everything excluded"
-    let ex = this.excluded.get(t.k) ?? new Set(this.isChecked(t.k) ? [] : all.map(h => h.key));
-    for (const h of picked) { if (include) ex.delete(h.key); else ex.add(h.key); }
-    if (ex.size === all.length) {
+    const ex = this.isChecked(t.k) ? this.excluded.get(t.k) ?? new Set<string>() : new Set(all.map(h => h.key));
+    const include = byLine ? how === 'include' : !picked.every(p => linesOf(ex, p.h).slice(p.from, p.to + 1).every(Boolean));
+    for (const p of picked) {
+      const state = linesOf(ex, p.h);
+      for (let i = p.from; i <= p.to; i++) state[i] = include;
+      store(ex, p.h, state);
+    }
+    if (all.every(h => ex.has(h.key))) {
       this.excluded.delete(t.k);
       this.checked?.delete(t.k);
       this.setFilesChecked([ref], false);

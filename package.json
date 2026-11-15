@@ -316,6 +316,30 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "ideaGit.includeLines",
+        "title": "Split Chunk and Include Current Line into Commit",
+        "category": "Git",
+        "enablement": "ideaGit.canIncludeLines"
+      },
+      {
+        "command": "ideaGit.excludeLines",
+        "title": "Split Chunk and Exclude Current Line from Commit",
+        "category": "Git",
+        "enablement": "ideaGit.canExcludeLines"
+      },
+      {
+        "command": "ideaGit.includeLines.atLine",
+        "title": "Split Chunk and Include Current Line into Commit",
+        "category": "Git",
+        "enablement": "editorLineNumber in ideaGit.includableLines"
+      },
+      {
+        "command": "ideaGit.excludeLines.atLine",
+        "title": "Split Chunk and Exclude Current Line from Commit",
+        "category": "Git",
+        "enablement": "editorLineNumber in ideaGit.excludableLines"
+      },
+      {
         "command": "ideaGit.mergeEditor.acceptLeft",
         "title": "Accept Yours (Left) at Caret",
         "category": "Git Merge"
@@ -436,6 +460,14 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "ideaGit.includeLines.atLine",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.excludeLines.atLine",
+          "when": "false"
+        },
+        {
           "command": "ideaGit.annotate.showDiff",
           "when": "false"
         },
@@ -541,6 +573,16 @@
         {
           "command": "ideaGit.toggleHunk",
           "group": "z_git@0",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+        },
+        {
+          "command": "ideaGit.includeLines",
+          "group": "z_git@1",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+        },
+        {
+          "command": "ideaGit.excludeLines",
+          "group": "z_git@2",
           "when": "ideaGit.editorHasChanges && resourceScheme == file"
         }
       ],
@@ -693,7 +735,17 @@
         },
         {
           "command": "ideaGit.toggleHunk",
-          "group": "ideaGit",
+          "group": "ideaGit@8",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+        },
+        {
+          "command": "ideaGit.includeLines.atLine",
+          "group": "ideaGit@9",
+          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+        },
+        {
+          "command": "ideaGit.excludeLines.atLine",
+          "group": "ideaGit@91",
           "when": "ideaGit.editorHasChanges && resourceScheme == file"
         }
       ],

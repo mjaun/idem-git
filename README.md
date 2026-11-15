@@ -20,6 +20,10 @@ the platform's layout algorithm, so the log looks the way you are used to.
   checkbox in the gutter of the right-hand side. Include or exclude a block with the toolbar button, the *Include/Exclude Changes in Commit*
   command, the gutter or editor context menu, or the link in the hover. The file then shows "1 of 2 changes" and
   only the included blocks are committed; the rest stays in the working tree.
+  *Split Chunk and Include Current Line into Commit* and *Split Chunk and Exclude Current Line from Commit*
+  (same menus, *Include Line* / *Exclude Line* in the hover) do
+  the same for the line at the caret or the selected lines of a block; the split block then has a checkbox on
+  every line.
 - Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
 - Context menu: Commit File…, Rollback…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
@@ -114,7 +118,8 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 ## Differences from IDEA
 
 - Changelists work on whole files (no partial, per-hunk changelists).
-- Partial commits select whole changed blocks, not single lines, and the gutter checkboxes are toggled through
+- Partial commits split a block by its new lines: a line that replaces an old one takes that old line with it,
+  deleted lines cannot be picked on their own. The gutter checkboxes are toggled through
   a command or the hover rather than by clicking them (VS Code does not let extensions handle gutter clicks).
 - Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
   button in the input box.

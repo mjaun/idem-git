@@ -202,3 +202,72 @@ test('partial commit: only the selected hunks', async () => {
   assert.deepEqual(rest.map(h => h.key), [hunks[1].key]);
   assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
 });
+
+test('partial commit: single lines of a hunk', async () => {
+  const repo = await makeRepo();
+  const write = (rows: string[]) => fs.writeFileSync(repo.abs('big.txt'), rows.join('\n') + '\n');
+  const base = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+  write(base);
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 'big');
+  await repo.refresh();
+  const edited = base.slice();
+  edited.splice(1, 3, 'two', 'three');             // 3 old lines → 2 new ones
+  edited.splice(5, 1, 'seven', 'seven b', 'seven c'); // 1 old line → 3 new ones
+  edited.push('end a', 'end b', 'end c');          // insertion
+  write(edited);
+  await repo.refresh();
+  const hunks = await repo.hunks('big.txt');
+  assert.deepEqual(hunks.map(h => [h.oldLines, h.newLines, h.splittable]), [[3, 2, true], [1, 3, true], [0, 3, true]]);
+  const [a, b, c] = hunks.map(h => h.key);
+  // leave out: "three" (with the old lines 3 and 4), "seven" (with the old line 7), "end b"
+  await repo.commit({ message: 'lines', changes: repo.changes, excludedHunks: new Map([['big.txt', [`${a}#1`, `${b}#0`, `${c}#1`]]]) });
+  assert.deepEqual(sh(repo.root, 'show', 'HEAD:big.txt').trimEnd().split('\n'), [
+    'line 1', 'two', 'line 3', 'line 4', 'line 5', 'line 6', 'line 7', 'seven b', 'seven c',
+    'line 8', 'line 9', 'line 10', 'line 11', 'line 12', 'end a', 'end c',
+  ]);
+  assert.equal(fs.readFileSync(repo.abs('big.txt'), 'utf8'), edited.join('\n') + '\n');
+  assert.equal(sh(repo.root, 'diff', '--cached', '--name-only'), '');
+
+  // a file without a newline at its end: the hunk touching the end stays whole
+  fs.writeFileSync(repo.abs('big.txt'), edited.join('\n') + '\nlast a\nlast b');
+  await repo.refresh();
+  const tail = (await repo.hunks('big.txt')).pop()!;
+  assert.equal(tail.splittable, false);
+});
+
+test('hunks: an insertion or deletion that can sit at several places sits where the diff editor shows it', async () => {
+  const repo = await makeRepo();
+  const write = (rows: string[]) => fs.writeFileSync(repo.abs('s.js'), rows.join('\n') + '\n');
+  const base = ['const T = {', "  a: 'x',", '};', '', 'serve(() => {', '  run();', '});', '', 'last();'];
+  write(base);
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 's');
+  await repo.refresh();
+  // typed after "};": an empty line, two lines. Git reports "blabla, tetsste, (empty)" one line further down
+  const edited = [...base.slice(0, 3), '', 'blabla', 'tetsste', ...base.slice(3)];
+  write(edited);
+  await repo.refresh();
+  let hunks = await repo.hunks('s.js');
+  assert.deepEqual(hunks.map(h => [h.oldStart, h.oldLines, h.newStart, h.newLines]), [[3, 0, 4, 3]]);
+  // without the middle line
+  await repo.commit({ message: 'two of three', changes: repo.changes, excludedHunks: new Map([['s.js', [`${hunks[0].key}#1`]]]) });
+  assert.deepEqual(sh(repo.root, 'show', 'HEAD:s.js').trimEnd().split('\n'), [...base.slice(0, 3), '', 'tetsste', ...base.slice(3)]);
+  await repo.refresh();
+  // the whole moved block
+  await repo.commit({ message: 'rest', changes: repo.changes, excludedHunks: new Map([['other.txt', ['x']]]) });
+  assert.equal(sh(repo.root, 'show', 'HEAD:s.js'), edited.join('\n') + '\n');
+
+  // a deletion moves the same way; committing something else of the file leaves it out
+  const deleted = [...edited.slice(0, 6), ...edited.slice(10), 'more();'];  // drops "", "serve(() => {", "  run();", "});"
+  write(deleted);
+  await repo.refresh();
+  hunks = await repo.hunks('s.js');
+  assert.deepEqual(hunks.map(h => [h.oldStart, h.oldLines, h.newStart, h.newLines]), [[7, 4, 6, 0], [12, 0, 9, 1]]);
+  await repo.commit({ message: 'more', changes: repo.changes, excludedHunks: new Map([['s.js', [hunks[0].key]]]) });
+  assert.equal(sh(repo.root, 'show', 'HEAD:s.js'), [...edited, 'more();'].join('\n') + '\n');
+  await repo.refresh();
+  hunks = await repo.hunks('s.js');
+  await repo.commit({ message: 'deletion', changes: repo.changes, excludedHunks: new Map([['s.js', ['none#0']]]) });
+  assert.equal(sh(repo.root, 'show', 'HEAD:s.js'), deleted.join('\n') + '\n');
+});
