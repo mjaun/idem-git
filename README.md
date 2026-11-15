@@ -35,6 +35,7 @@ the platform's layout algorithm, so the log looks the way you are used to.
   clickable arrows, the HEAD commit drawn as a ring.
 - Reference labels grouped like IDEA (`origin & main`), with a compact mode and optional tag names.
 - Filters: text or hash (regex / match case), Branch, User (incl. *me*), Date, Paths; Go To Hash/Branch/Tag.
+  The Branch, User and Repository menus stay open to tick several entries.
 - **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,

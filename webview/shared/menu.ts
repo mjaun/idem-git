@@ -6,10 +6,13 @@ export interface MenuItem {
   hint?: string;
   icon?: string;
   enabled?: boolean;
-  checked?: boolean;
+  /** Check mark. A function is evaluated again whenever an item of the open menu is toggled. */
+  checked?: boolean | (() => boolean);
   separator?: boolean;
   submenu?: MenuItem[];
   run?: () => void;
+  /** Runs instead of `run` and leaves the menu open, for menus that allow multiple selections. */
+  toggle?: () => void;
 }
 
 let openMenus: HTMLElement[] = [];
@@ -49,8 +52,14 @@ function build(items: MenuItem[], level: number): HTMLElement {
   for (const item of items) {
     if (item.separator) { menu.append(h('div.menu-separator')); continue; }
     const enabled = item.enabled !== false;
-    const row = h('div.menu-item', { role: 'menuitem', className: enabled ? '' : 'disabled' },
-      hasChecks ? h('span.menu-check', item.checked ? icon('check') : item.icon ? icon(item.icon) : null) : null,
+    const check = hasChecks ? h('span.menu-check') : null;
+    const updateCheck = () => {
+      const on = typeof item.checked === 'function' ? item.checked() : item.checked;
+      check?.replaceChildren(...(on ? [icon('check')] : item.icon ? [icon(item.icon)] : []));
+    };
+    updateCheck();
+    const row = h('div.menu-item', { role: item.toggle ? 'menuitemcheckbox' : 'menuitem', className: enabled ? '' : 'disabled' },
+      check,
       h('span.menu-label', item.label ?? ''),
       item.hint ? h('span.menu-hint', item.hint) : null,
       item.submenu ? icon('chevron-right', 'menu-arrow') : null,
@@ -75,11 +84,17 @@ function build(items: MenuItem[], level: number): HTMLElement {
       e.stopPropagation();
       if (!enabled) return;
       if (item.submenu) { showSub(); return; }
+      if (item.toggle) {
+        item.toggle();
+        for (const m of openMenus) for (const r of m.querySelectorAll('.menu-item')) (r as any)._updateCheck();
+        return;
+      }
       closeMenu();
       item.run?.();
     });
     (row as any)._item = item;
     (row as any)._showSub = showSub;
+    (row as any)._updateCheck = updateCheck;
     menu.append(row);
   }
   menu.addEventListener('keydown', e => {

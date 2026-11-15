@@ -317,6 +317,9 @@ function filterButton(label: string, value: string | undefined, menu: () => Menu
   return el;
 }
 
+/** The list with the value added, or removed when it is in the list. */
+const toggled = <T>(list: T[], v: T): T[] => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+
 const joinValues = (v: string[]) => { const s = v.join('|'); return s.length > 20 ? s.slice(0, 19) + '…' : s; };
 
 function pick(t: TabState, pickKey: string, extra: Record<string, unknown> = {}): void {
@@ -327,18 +330,22 @@ function pick(t: TabState, pickKey: string, extra: Record<string, unknown> = {})
 function branchFilterMenu(t: TabState): MenuItem[] {
   const shown = shownRepos(t);
   if (!shown.length) return [];
-  const item = (name: string): MenuItem => ({ label: name, checked: t.filter.branches.includes(name) || undefined, run: () => setFilter({ branches: [name] }) });
+  const item = (name: string): MenuItem => ({ label: name, checked: () => t.filter.branches.includes(name), toggle: () => setFilter({ branches: toggled(t.filter.branches, name) }) });
   // branches of the shown repositories, one entry per name
   const names = (test: (r: Ref, info: LogRepoInfo) => boolean) => [...new Set(shown.flatMap(info => info.refs.filter(r => test(r, info)).map(r => r.name)))];
   const remotes = [...new Set(shown.flatMap(info => info.remotes))].map(remote => ({
     label: `${remote}/…`, submenu: names(r => r.type === 'remote' && r.remote === remote).map(item),
   }));
+  const locals = names(r => r.type === 'local');
+  const listed = new Set(['HEAD', ...locals, ...remotes.flatMap(r => r.submenu.map(i => i.label))]);
   return [
     { label: 'Select…', run: () => pick(t, 'branches', { current: t.filter.branches }) },
     item('HEAD'),
     ...names((r, info) => r.type !== 'tag' && info.favorites.includes(r.name)).map(item),
+    // what the filter has besides the branches below: tags, hashes, ranges
+    ...t.filter.branches.filter(b => !listed.has(b)).map(item),
     { separator: true },
-    { label: 'Local', submenu: names(r => r.type === 'local').map(item) },
+    { label: 'Local', submenu: locals.map(item) },
     ...remotes,
   ];
 }
@@ -369,11 +376,9 @@ function renderToolbar(): void {
     // no value = all repositories
     const picked = repos.filter(r => f.repos.includes(r.root));
     toolbar.append(filterButton('Repository', picked.length ? joinValues(picked.map(r => r.name)) : undefined, () => repos.map(r => ({
-      label: r.name, checked: f.repos.includes(r.root),
-      run: () => {
-        const next = repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root);
-        setFilter({ repos: next.length === repos.length ? [] : next });
-      },
+      label: r.name, checked: () => f.repos.includes(r.root),
+      // ticking every repository keeps them ticked: the filter is cleared with its ✕ only
+      toggle: () => setFilter({ repos: repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root) }),
     })), () => setFilter({ repos: [] })));
   }
   if (!t.tab.filter.range) {
@@ -383,7 +388,7 @@ function renderToolbar(): void {
     toolbar.append(
       filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
         { label: 'Select…', run: () => pick(t, 'users', { current: f.users }) },
-        { label: 'me', checked: f.users.includes('me') || undefined, run: () => setFilter({ users: ['me'] }) },
+        ...['me', ...f.users.filter(u => u !== 'me')].map(u => ({ label: u, checked: () => f.users.includes(u), toggle: () => setFilter({ users: toggled(f.users, u) }) })),
       ], () => setFilter({ users: [] })),
       filterButton('Date', f.dateLabel, () => [
         { label: 'Select…', run: () => pick(t, 'date') },
@@ -783,6 +788,9 @@ function panelRepos(): string[] {
   return sel.length ? sel : active ? shownRoots(active) : [];
 }
 
+const filterBySelected = (refs: RepoRef[]): MenuItem =>
+  ({ label: 'Update Branch Filter in Log', run: () => setFilter({ branches: [...new Set(refs.map(x => x.ref.name))] }) });
+
 function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
   const refs = selectedRefs();
   if (refs.length === 1) {
@@ -800,8 +808,11 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
     return [
       { label: 'Compare Branches', run: () => post({ type: 'action', id: 'compareBranches', repo: info.root, a: x.name, b: y.name }) },
       { label: 'Show Files Diff', run: () => post({ type: 'action', id: 'showFilesDiff', repo: info.root, a: x.name, b: y.name }) },
+      { separator: true },
+      filterBySelected(refs),
     ];
   }
+  if (refs.length > 1) return [filterBySelected(refs)];
   const d = nodes.length === 1 ? nodes[0].data : undefined;
   if (d && (d.kind === 'repo' || (d.kind === 'group' && d.type === 'remote'))) {
     return [{ label: 'Fetch', run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) }];
