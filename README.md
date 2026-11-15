@@ -88,7 +88,7 @@ editor extensions work while merging.
 - **Annotate with Git Blame** in the gutter (date and author, recency colouring) with hover actions:
   Show Diff, Copy Revision Number, Annotate Revision, Annotate Previous Revision, show commit in the log.
 - **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Annotate,
-  Compare with Same Repository Version / Revision… / Branch or Tag…, Show History, Rollback…, and the
+  Show Diff, Compare with Revision… / Branch or Tag…, Show History, Rollback…, and the
   repository actions.
 
 ## Keyboard shortcuts

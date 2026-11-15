@@ -202,7 +202,7 @@
       },
       {
         "command": "ideaGit.compareWithSame",
-        "title": "Compare with Same Repository Version",
+        "title": "Show Diff",
         "category": "Git"
       },
       {

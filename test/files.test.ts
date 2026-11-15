@@ -205,7 +205,7 @@ test('Shelve Silently (ideaGit.shelveSilently) without changes does nothing', ()
   assert.deepEqual(ui.log, []);
 }));
 
-test('Compare with the Same Repository Version (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
+test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
   await h.run('ideaGit.compareWithSame', h.uri('a.txt'));
   await h.open('b.txt');
