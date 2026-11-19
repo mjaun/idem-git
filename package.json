@@ -680,17 +680,17 @@
         {
           "command": "ideaGit.toggleHunk",
           "group": "z_git@0",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         },
         {
           "command": "ideaGit.includeLines",
           "group": "z_git@1",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         },
         {
           "command": "ideaGit.excludeLines",
           "group": "z_git@2",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         }
       ],
       "explorer/context": [
@@ -843,17 +843,17 @@
         {
           "command": "ideaGit.toggleHunk",
           "group": "ideaGit@8",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         },
         {
           "command": "ideaGit.includeLines.atLine",
           "group": "ideaGit@9",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         },
         {
           "command": "ideaGit.excludeLines.atLine",
           "group": "ideaGit@91",
-          "when": "ideaGit.editorHasChanges && resourceScheme == file"
+          "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
         }
       ],
       "view/title": [
@@ -1014,27 +1014,27 @@
         {
           "command": "ideaGit.mergeEditor.previous",
           "group": "navigation@1",
-          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
         },
         {
           "command": "ideaGit.mergeEditor.next",
           "group": "navigation@2",
-          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
         },
         {
           "command": "ideaGit.mergeEditor.applyNonConflicting",
           "group": "navigation@4",
-          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
         },
         {
           "command": "ideaGit.mergeEditor.apply",
           "group": "navigation@6",
-          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
         },
         {
           "command": "ideaGit.mergeEditor.cancel",
           "group": "navigation@7",
-          "when": "(resourceScheme == file && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
         },
         {
           "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
