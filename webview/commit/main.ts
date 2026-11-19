@@ -489,7 +489,13 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { separator: true },
     { label: 'Refresh', run: () => post({ type: 'refresh' }) },
     { separator: true },
-    single ? { label: 'Git', submenu: [{ label: 'Show History', run: () => action('history', refs) }, { label: 'Reveal in Explorer', run: () => action('reveal', refs) }] } : undefined,
+    single ? {
+      label: 'Git', submenu: [
+        // a file Git does not know yet has no history, and a deleted one is not in the Explorer
+        { label: 'Show History', enabled: !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) },
+        { label: 'Reveal in Explorer', enabled: files[0].change.status !== 'deleted', run: () => action('reveal', refs) },
+      ],
+    } : undefined,
   ].filter(Boolean) as MenuItem[];
 }
 

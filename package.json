@@ -57,28 +57,33 @@
         "command": "ideaGit.updateProject",
         "title": "Update Project…",
         "category": "Git",
-        "icon": "$(arrow-down)"
+        "icon": "$(arrow-down)",
+        "enablement": "ideaGit.canUpdate"
       },
       {
         "command": "ideaGit.pull",
         "title": "Pull…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.hasRemotes"
       },
       {
         "command": "ideaGit.fetch",
         "title": "Fetch",
         "category": "Git",
-        "icon": "$(repo-fetch)"
+        "icon": "$(repo-fetch)",
+        "enablement": "ideaGit.hasRemotes"
       },
       {
         "command": "ideaGit.merge",
         "title": "Merge…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.canMerge"
       },
       {
         "command": "ideaGit.rebase",
         "title": "Rebase…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.canRebase"
       },
       {
         "command": "ideaGit.branches",
@@ -127,12 +132,14 @@
       {
         "command": "ideaGit.stash",
         "title": "Stash Changes…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.hasChanges"
       },
       {
         "command": "ideaGit.unstash",
         "title": "Unstash Changes…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.hasStashes"
       },
       {
         "command": "ideaGit.shelveSilently",
@@ -143,7 +150,8 @@
         "command": "ideaGit.rollback",
         "title": "Rollback…",
         "category": "Git",
-        "icon": "$(discard)"
+        "icon": "$(discard)",
+        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.rollbackPaths || !resourcePath && ideaGit.hasTrackedChanges"
       },
       {
         "command": "ideaGit.createPatch",
@@ -163,7 +171,8 @@
       {
         "command": "ideaGit.resolveConflicts",
         "title": "Resolve Conflicts…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.hasConflicts"
       },
       {
         "command": "ideaGit.continueOperation",
@@ -183,17 +192,20 @@
       {
         "command": "ideaGit.commitFile",
         "title": "Commit File…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.changedPaths"
       },
       {
         "command": "ideaGit.add",
         "title": "Add",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.addablePaths"
       },
       {
         "command": "ideaGit.annotate",
         "title": "Annotate with Git Blame",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.closeAnnotations",
@@ -203,53 +215,63 @@
       {
         "command": "ideaGit.compareWithSame",
         "title": "Show Diff",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder)"
       },
       {
         "command": "ideaGit.compareWithRevision",
         "title": "Compare with Revision…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.compareWithBranch",
         "title": "Compare with Branch or Tag…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.showHistory",
         "title": "Show History",
         "category": "Git",
-        "icon": "$(history)"
+        "icon": "$(history)",
+        "enablement": "resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.showHistoryForSelection",
         "title": "Show History for Selection…",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.annotate.showDiff",
         "title": "Annotate: Show Diff",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.copyRevision",
         "title": "Annotate: Copy Revision Number",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotateRevision",
         "title": "Annotate: Annotate Revision",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotatePrevious",
         "title": "Annotate: Annotate Previous Revision",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "editorLineNumber not in ideaGit.annotate.firstRevisionLines"
       },
       {
         "command": "ideaGit.annotate.showInLog",
         "title": "Annotate: Show in Git Log",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.stash.refresh",
@@ -276,7 +298,8 @@
         "command": "ideaGit.stash.clear",
         "title": "Clear",
         "category": "Git",
-        "icon": "$(clear-all)"
+        "icon": "$(clear-all)",
+        "enablement": "ideaGit.hasStashes"
       },
       {
         "command": "ideaGit.stash.showFileDiff",
@@ -293,7 +316,8 @@
         "command": "ideaGit.changes.jumpToSource",
         "title": "Jump to Source",
         "category": "Git",
-        "icon": "$(go-to-file)"
+        "icon": "$(go-to-file)",
+        "enablement": "viewItem != changeMissing"
       },
       {
         "command": "ideaGit.changes.getFromRevision",
@@ -962,17 +986,17 @@
         },
         {
           "command": "ideaGit.changes.jumpToSource",
-          "when": "view == ideaGit.changes && viewItem == change",
+          "when": "view == ideaGit.changes && viewItem =~ /^change/",
           "group": "inline"
         },
         {
           "command": "ideaGit.changes.showDiff",
-          "when": "view == ideaGit.changes && viewItem == change",
+          "when": "view == ideaGit.changes && viewItem =~ /^change/",
           "group": "1_diff@1"
         },
         {
           "command": "ideaGit.changes.jumpToSource",
-          "when": "view == ideaGit.changes && viewItem == change",
+          "when": "view == ideaGit.changes && viewItem =~ /^change/",
           "group": "1_diff@2"
         },
         {

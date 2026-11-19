@@ -58,7 +58,13 @@ export class Annotator implements vscode.Disposable {
 
   private updateContext(): void {
     const ed = vscode.window.activeTextEditor;
-    void vscode.commands.executeCommand('setContext', 'ideaGit.annotated', !!ed && this.annotations.has(ed.document.uri.toString()));
+    const lines = (ed && this.annotations.get(ed.document.uri.toString()))?.lines;
+    const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
+    set('ideaGit.annotated', !!lines);
+    // for the gutter menu, which knows the line (1-based) it was opened on: lines without a commit, or without an earlier one
+    const numbers = (test: (l: BlameLine) => boolean) => (lines ?? []).flatMap((l, i) => (test(l) ? [i + 1] : []));
+    set('ideaGit.annotate.uncommittedLines', numbers(l => ZERO.test(l.hash)));
+    set('ideaGit.annotate.firstRevisionLines', numbers(l => ZERO.test(l.hash) || !l.previous));
   }
 
   isAnnotated(doc: vscode.TextDocument): boolean { return this.annotations.has(doc.uri.toString()); }
@@ -111,6 +117,7 @@ export class Annotator implements vscode.Disposable {
     if (!a) return;
     try { await this.load(doc, a); } catch { return; }
     for (const ed of vscode.window.visibleTextEditors) this.apply(ed);
+    this.updateContext();
   }
 
   close(editor = vscode.window.activeTextEditor): void {
@@ -222,7 +229,12 @@ export class Annotator implements vscode.Disposable {
     };
     const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
     return [
-      reg('ideaGit.annotate', () => this.toggle()),
+      reg('ideaGit.annotate', async (arg?: unknown) => {
+        // from the Explorer: the file the menu was opened on, which need not be the one in the editor
+        const active = vscode.window.activeTextEditor;
+        const other = arg instanceof vscode.Uri && arg.toString() !== active?.document.uri.toString();
+        await this.toggle(other ? await vscode.window.showTextDocument(arg, { preview: false }) : active);
+      }),
       reg('ideaGit.closeAnnotations', () => this.close()),
       reg('ideaGit.annotate.copyRevision', async (arg?: Arg) => {
         const r = resolve(arg);

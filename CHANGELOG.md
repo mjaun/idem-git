@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Context menu entries that cannot be used in the current state are disabled. In the Git Log: rewriting
+  commits behind a merge commit, *Fixup…* without local changes, merge, rebase, pull and *Undo Commit…* while
+  an operation is in progress, *Edit Source* of a file that is not in the working tree. In the *Git* submenu
+  of the editor and the Explorer: *Commit File…*, *Rollback…* and *Add* follow the changes of the file or
+  folder, *Resolve Conflicts…* needs conflicts, *Unstash Changes…* a stash, *Pull…* and *Fetch* a remote.
+  *Annotate* from the Explorer annotates the file the menu was opened on.
 - *Compare with Local*, *Compare Versions*, *Show Diff with Working Tree*, *Show Files Diff* and *View* of a
   stash list the files that differ in a new **Changes** view of the activity bar instead of opening the diffs
   of all files at once; clicking a file opens its diff, *Get from Revision* takes the files of the revision.

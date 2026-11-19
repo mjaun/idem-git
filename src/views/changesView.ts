@@ -97,7 +97,12 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       this.view, this.treeEmitter, this.decorationEmitter,
       vscode.window.registerFileDecorationProvider(this),
       // a comparison with the working tree follows the local changes
-      ctx.repos.onDidChange(e => { const c = this.comparison; if (c && e.repo === c.repo && c.to === undefined) void this.refresh(); }),
+      ctx.repos.onDidChange(e => {
+        const c = this.comparison;
+        if (!c || e.repo !== c.repo) return;
+        if (c.to === undefined) void this.refresh();
+        else this.treeEmitter.fire(); // which of the files exist in the working tree may have changed
+      }),
       reg('ideaGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
       reg('ideaGit.changes.jumpToSource', (n?: ChangesNode) => this.jumpToSource(n)),
       reg('ideaGit.changes.getFromRevision', (n?: ChangesNode, all?: ChangesNode[]) => this.getFromRevision(n, all)),
@@ -241,7 +246,8 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     ].filter(Boolean);
     item.description = details.join('  ') || undefined;
     item.tooltip = `${change.path}${change.oldPath ? ` ← ${change.oldPath}` : ''}`;
-    item.contextValue = 'change';
+    // Jump to Source needs the file in the working tree
+    item.contextValue = fs.existsSync(repo.abs(change.path)) ? 'change' : 'changeMissing';
     item.command = { command: 'ideaGit.changes.showDiff', title: 'Show Diff', arguments: [node] };
     return item;
   }

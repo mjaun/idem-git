@@ -46,6 +46,8 @@ export interface LogRepoInfo {
   userName?: string;
   userEmail?: string;
   favorites: string[];
+  /** There are local changes of tracked files (something to commit as a fixup). */
+  hasChanges: boolean;
 }
 
 /** A commit in the log, with the root of the repository it belongs to. */

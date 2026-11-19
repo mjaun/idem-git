@@ -7,6 +7,7 @@ import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/form
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import { PathSel, ROOT, showPathPicker } from './pathPicker';
+import { commitMenuState, fileMenuState, refMenuState } from './menuState';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
@@ -47,6 +48,8 @@ interface TabState {
   focus: string | undefined;
   scrollTop: number;
   inHead: Set<string>;
+  /** Commits on a HEAD's line of history before its first merge commit: a rebase can rewrite them. */
+  rewritable: Set<string>;
   error?: string;
   pendingReveal?: { repo: string; hash: string; tries: number };
   refsSig: string;
@@ -115,7 +118,7 @@ const filesTree = new Tree<FileNode>({
     if (nodes.length === 1 && nodes[0].data.kind === 'file') openDiff(nodes[0].data, true);
   },
   onActivate: n => { if (n.data.kind === 'file') openDiff(n.data, false); },
-  onContextMenu: (nodes, x, y) => showMenu(fileMenu(nodes), x, y),
+  onContextMenu: (nodes, x, y) => showFileMenu(nodes, x, y),
   onKey: (e, nodes) => {
     if (e.key === 'F4') { const f = fileDatas(nodes); if (f.length) fileAction('openFile', f); return true; }
     return false;
@@ -217,10 +220,17 @@ function rebuild(t: TabState): void {
   t.graph = new Graph(input, t.linear ? new Map() : graphRefs);
   // commits reachable from a HEAD (for bold current-branch rows and action enablement)
   t.inHead = new Set();
+  t.rewritable = new Set();
   if (t.linear) return;
   for (const info of shown) {
     const headId = info.head.hash && key(info.root, info.head.hash);
     if (!headId || !t.rowOf.has(headId)) continue;
+    for (let id: string | undefined = headId; id && t.rowOf.has(id);) {
+      const c: LogCommit = t.commits[t.rowOf.get(id)!];
+      if (c.parents.length > 1) break;
+      t.rewritable.add(id);
+      id = c.parents.length ? key(c.repo, c.parents[0]) : undefined;
+    }
     const stack = [headId];
     while (stack.length) {
       const id = stack.pop()!;
@@ -246,7 +256,7 @@ function childRowOf(t: TabState, row: number, limit = Infinity): number | undefi
 function makeTab(tab: LogTab): TabState {
   return {
     tab, filter: emptyFilter(), commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
-    graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), refsSig: '',
+    graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), rewritable: new Set(), refsSig: '',
   };
 }
 
@@ -635,13 +645,14 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   const act = (id: string, extra: Record<string, unknown> = {}) => () => post({ type: 'action', id, repo: repo.root, ref: ref.fullName, ...extra });
+  const can = refMenuState(repo, ref);
   if (ref.type === 'tag') {
     return [
-      { label: 'Checkout', run: act('checkout') },
+      { label: 'Checkout', enabled: can.checkout, run: act('checkout') },
       { separator: true },
       { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
       { separator: true },
-      { label: `Merge ${x} into ${curQ}`, run: act('merge') },
+      { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
       { separator: true },
       ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
       { separator: true },
@@ -649,23 +660,22 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     ];
   }
   const local = ref.type === 'local';
-  const tracked = local && !!ref.upstream && !ref.upstreamGone;
   return [
     !isCurrent && { label: 'Checkout', run: act('checkout') },
     { label: `New Branch from ${x}…`, run: act('newBranch') },
-    !isCurrent && !!cur && { label: `Checkout and Rebase onto ${curQ}`, run: act('checkoutAndRebase') },
-    local && !isCurrent && { label: 'Checkout and Update', enabled: tracked, run: act('checkoutAndUpdate') },
+    !isCurrent && { label: `Checkout and Rebase onto ${curQ}`, enabled: can.checkoutAndRebase, run: act('checkoutAndRebase') },
+    local && !isCurrent && { label: 'Checkout and Update', enabled: can.checkoutAndUpdate, run: act('checkoutAndUpdate') },
     { separator: true },
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
     { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
     { separator: true },
-    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, enabled: !!cur, run: act('rebaseOnto') },
-    !isCurrent && { label: `Merge ${x} into ${curQ}`, run: act('merge') },
+    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, enabled: can.rebaseOnto, run: act('rebaseOnto') },
+    !isCurrent && { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
     { separator: true },
-    local && repo.remotes.length > 0 && { label: 'Update', enabled: tracked, run: act('update') },
+    local && repo.remotes.length > 0 && { label: 'Update', enabled: can.update, run: act('update') },
     local && { label: 'Push…', run: act('push') },
-    !local && !!cur && { label: `Pull into ${curQ} Using Rebase`, run: act('pullRebase') },
-    !local && !!cur && { label: `Pull into ${curQ} Using Merge`, run: act('pullMerge') },
+    !local && { label: `Pull into ${curQ} Using Rebase`, enabled: can.pull, run: act('pullRebase') },
+    !local && { label: `Pull into ${curQ} Using Merge`, enabled: can.pull, run: act('pullMerge') },
     { separator: true },
     local && { label: 'Rename…', run: act('rename') },
     !isCurrent && { label: 'Delete', run: act('delete') },
@@ -685,15 +695,16 @@ function commitMenu(t: TabState): MenuItem[] {
   const otherLocals = refs.filter(r => r.type === 'local' && r.name !== cur);
   const branchRefs = refs.filter(r => r.type !== 'tag' && !(r.type === 'local' && r.name === cur));
   const tagRefs = refs.filter(r => r.type === 'tag');
-  const allInHead = commits.every(x => t.inHead.has(idOf(x)));
-  const anyMerge = commits.some(x => x.parents.length > 1);
-  const isHeadCommit = single && c.hash === info.head.hash;
-  const editable = allInHead && !anyMerge && info.head.operation === 'none';
-  const hasChanges = true;
+  const can = commitMenuState(info, {
+    commits,
+    allInHead: commits.every(x => t.inHead.has(idOf(x))),
+    rewritable: commits.every(x => t.rewritable.has(idOf(x))),
+  });
+  const revision: MenuItem = { label: `Revision '${shortHash(c.hash)}'`, enabled: can.checkoutRevision, run: a('checkoutRevision') };
 
   const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
-    ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), { label: `Revision '${shortHash(c.hash)}'`, run: a('checkoutRevision') }] }
-    : { label: `Checkout Revision '${shortHash(c.hash)}'`, run: a('checkoutRevision') };
+    ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
+    : { ...revision, label: `Checkout ${revision.label}` };
 
   const branchOps: MenuItem[] = [];
   if (single) {
@@ -701,7 +712,7 @@ function commitMenu(t: TabState): MenuItem[] {
       const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r) }));
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
     } else if (!t.inHead.has(idOf(c))) {
-      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, enabled: !!cur, run: a('rebaseOntoCommit') });
+      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, enabled: can.rebaseOnto, run: a('rebaseOntoCommit') });
     }
     if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
     else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });
@@ -713,27 +724,27 @@ function commitMenu(t: TabState): MenuItem[] {
   return [
     { label: 'Copy Revision Number', hint: 'Ctrl+C', run: a('copyRevision') },
     { label: 'Create Patch…', run: a('createPatch') },
-    { label: 'Cherry-Pick', icon: 'debug-step-into', run: a('cherryPick') },
+    { label: 'Cherry-Pick', icon: 'debug-step-into', enabled: can.cherryPick, run: a('cherryPick') },
     { separator: true },
     checkout,
     commits.length === 2 ? { label: 'Compare Versions', run: a('compareVersions') } : undefined,
     single ? { label: 'Compare with Local', run: a('compareWithLocal') } : undefined,
     { separator: true },
-    { label: 'Reset Current Branch to Here…', icon: 'discard', enabled: single, run: a('reset') },
-    { label: single ? 'Revert Commit' : 'Revert Commits', enabled: !anyMerge, run: a('revert') },
-    single ? { label: 'Undo Commit…', enabled: isHeadCommit && c.parents.length === 1, run: a('undoCommit') } : undefined,
+    { label: 'Reset Current Branch to Here…', icon: 'discard', enabled: can.reset, run: a('reset') },
+    { label: single ? 'Revert Commit' : 'Revert Commits', enabled: can.revert, run: a('revert') },
+    single ? { label: 'Undo Commit…', enabled: can.undoCommit, run: a('undoCommit') } : undefined,
     { separator: true },
-    single ? { label: 'Edit Commit Message…', hint: 'F2', enabled: (editable || (isHeadCommit && info.head.operation === 'none')), run: a('reword') } : undefined,
-    single ? { label: 'Fixup…', enabled: editable && hasChanges, run: a('fixup') } : undefined,
-    single ? { label: 'Squash Into…', enabled: editable && hasChanges, run: a('squashInto') } : undefined,
-    { label: single ? 'Drop Commit' : 'Drop Commits', enabled: editable, run: a('drop') },
-    commits.length >= 2 ? { label: 'Squash Commits…', enabled: editable, run: a('squash') } : undefined,
-    single ? { label: 'Interactively Rebase from Here…', enabled: editable, run: a('interactiveRebase') } : undefined,
-    single ? { label: 'Push All up to Here…', enabled: allInHead && info.remotes.length > 0, run: a('pushUpTo') } : undefined,
+    single ? { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') } : undefined,
+    single ? { label: 'Fixup…', enabled: can.fixup, run: a('fixup') } : undefined,
+    single ? { label: 'Squash Into…', enabled: can.fixup, run: a('squashInto') } : undefined,
+    { label: single ? 'Drop Commit' : 'Drop Commits', enabled: can.drop, run: a('drop') },
+    commits.length >= 2 ? { label: 'Squash Commits…', enabled: can.squash, run: a('squash') } : undefined,
+    single ? { label: 'Interactively Rebase from Here…', enabled: can.interactiveRebase, run: a('interactiveRebase') } : undefined,
+    single ? { label: 'Push All up to Here…', enabled: can.pushUpTo, run: a('pushUpTo') } : undefined,
     { separator: true },
     ...branchOps,
-    { label: 'New Branch…', enabled: single, run: a('newBranch') },
-    { label: 'New Tag…', enabled: single, run: a('newTag') },
+    { label: 'New Branch…', enabled: can.newBranch, run: a('newBranch') },
+    { label: 'New Tag…', enabled: can.newTag, run: a('newTag') },
     { separator: true },
     single ? { label: 'Go to Child Commit', hint: 'Left', enabled: childRow !== undefined, run: () => selectRow(t, childRow!) } : undefined,
     single ? { label: 'Go to Parent Commit', hint: 'Right', enabled: parentRow !== undefined, run: () => selectRow(t, parentRow!) } : undefined,
@@ -815,7 +826,7 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
   if (refs.length > 1) return [filterBySelected(refs)];
   const d = nodes.length === 1 ? nodes[0].data : undefined;
   if (d && (d.kind === 'repo' || (d.kind === 'group' && d.type === 'remote'))) {
-    return [{ label: 'Fetch', run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) }];
+    return [{ label: 'Fetch', enabled: !!repoInfo(d.repo)?.remotes.length, run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) }];
   }
   return [];
 }
@@ -949,25 +960,38 @@ function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): voi
 
 function fileAction(id: string, datas: Extract<FileNode, { kind: 'file' }>[]): void {
   if (!active || !datas.length) return;
-  post({ type: 'action', id, repo: datas[0].commit.repo, commits: [datas[0].commit], changes: datas.filter(d => d.commit === datas[0].commit).map(d => d.change) });
+  post({ type: 'action', id, repo: datas[0].commit.repo, commits: [datas[0].commit], changes: actedOn(datas).map(d => d.change) });
 }
 
-function fileMenu(nodes: TreeNode<FileNode>[]): MenuItem[] {
+/** The files of the selection an action acts on: those of one commit. */
+const actedOn = (f: Extract<FileNode, { kind: 'file' }>[]) => f.filter(d => d.commit === f[0].commit);
+
+let localRequest: { req: number; show(existing: string[]): void } | undefined;
+
+/** The menu depends on which of the files exist in the working tree, which the extension knows. */
+function showFileMenu(nodes: TreeNode<FileNode>[], x: number, y: number): void {
   const f = fileDatas(nodes);
-  if (!f.length) return [];
+  if (!f.length) return;
+  const req = (localRequest?.req ?? 0) + 1;
+  localRequest = { req, show: existing => showMenu(fileMenu(f, new Set(existing)), x, y) };
+  post({ type: 'localFiles', req, repo: f[0].commit.repo, paths: actedOn(f).map(d => d.change.path) });
+}
+
+function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<string>): MenuItem[] {
   const a = (id: string) => () => fileAction(id, f);
+  const can = fileMenuState(f[0].commit, actedOn(f).map(d => d.change), local);
   return [
     { label: 'Show Diff', hint: 'Enter', icon: 'diff', run: () => openDiff(f[0], false) },
     { label: 'Compare with Local', run: a('compareFileWithLocal') },
-    { label: 'Compare Before with Local', enabled: f[0].commit.parents.length > 0, run: a('compareBeforeWithLocal') },
-    { label: 'Edit Source', hint: 'F4', run: a('openFile') },
+    { label: 'Compare Before with Local', enabled: can.compareBeforeWithLocal, run: a('compareBeforeWithLocal') },
+    { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
     { label: 'Open Repository Version', run: a('openRepositoryVersion') },
     { separator: true },
     { label: 'Revert Selected Changes', icon: 'discard', run: a('revertChanges') },
     { label: 'Cherry-Pick Selected Changes', run: a('cherryPickChanges') },
     { label: 'Get from Revision', run: a('getFromRevision') },
-    { label: 'History Up to Here', icon: 'history', enabled: f.length === 1, run: a('fileHistory') },
-    { label: 'Annotate', enabled: f.length === 1 && f[0].change.status !== 'deleted', run: a('annotate') },
+    { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
+    { label: 'Annotate', enabled: can.annotate, run: a('annotate') },
   ];
 }
 
@@ -1162,6 +1186,9 @@ window.addEventListener('message', e => {
     }
     case 'rangeChanges':
       rangeCache.set(m.key, m.changes);
+      break;
+    case 'localFiles':
+      if (localRequest && localRequest.req === m.req) { const pending = localRequest; localRequest = undefined; pending.show(m.existing); }
       break;
     case 'openTab': {
       const tab = m.tab as LogTab;

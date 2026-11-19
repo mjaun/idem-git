@@ -189,6 +189,8 @@ export class Repository {
   changes: Change[] = [];
   refs: Ref[] = [];
   remotes: string[] = [];
+  /** Commit of the latest stash, undefined when nothing is stashed. */
+  stashTip: string | undefined;
 
   private readonly changeEmitter = new Emitter<RepositoryChange>();
   readonly onDidChange = this.changeEmitter.event;
@@ -279,7 +281,7 @@ export class Repository {
       }
       if (want.refs) {
         const [refs, remotes] = await Promise.all([this.loadRefs(), this.loadRemotes()]);
-        const sig = JSON.stringify([refs, remotes]);
+        const sig = JSON.stringify([refs, remotes, this.stashTip]);
         if (sig !== this.refsSignature) {
           this.refsSignature = sig;
           this.refs = refs;
@@ -310,13 +312,15 @@ export class Repository {
   private async loadRefs(): Promise<Ref[]> {
     const fmt = ['%(refname)', '%(objectname)', '%(*objectname)', '%(upstream:short)', '%(upstream:track)', '%(HEAD)'].join('%1f');
     const r = await this.run(
-      ['for-each-ref', `--format=${fmt}`, 'refs/heads', 'refs/remotes', 'refs/tags'],
+      ['for-each-ref', `--format=${fmt}`, 'refs/heads', 'refs/remotes', 'refs/tags', 'refs/stash'],
       { silent: true },
     );
     const refs: Ref[] = [];
+    this.stashTip = undefined;
     for (const line of r.stdout.split('\n')) {
       if (!line) continue;
       const [full, obj, peeled, upstream, track, headMark] = line.split('\x1f');
+      if (full === 'refs/stash') { this.stashTip = obj; continue; }
       if (full.startsWith('refs/heads/')) {
         const ref: Ref = { name: full.slice(11), fullName: full, type: 'local', hash: obj };
         if (upstream) {

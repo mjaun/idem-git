@@ -14,6 +14,7 @@ import { initIconTheme } from './iconTheme';
 import { PartialCommit } from './partial';
 import { MergeEditor } from './merge/mergeEditor';
 import { setupAskpass } from './askpass';
+import { trackMenuContext } from './menuContext';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
 import * as remote from './actions/remote';
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, shelf),
     br.createBranchStatusBar(ctx),
+    trackMenuContext(ctx),
   );
 
   const mergeEditor = new MergeEditor();

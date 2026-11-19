@@ -68,10 +68,12 @@ function reset(): void {
   render();
 }
 
+/** The first (oldest) entry cannot be squashed into anything. */
+const canSquash = (i: number) => entries.slice(0, i).some(e => e.action !== 'drop');
+
 function setAction(a: Action): void {
   for (const i of selected) {
-    // the first (oldest) entry cannot be squashed into anything
-    if ((a === 'squash' || a === 'fixup') && !entries.slice(0, i).some(e => e.action !== 'drop')) continue;
+    if ((a === 'squash' || a === 'fixup') && !canSquash(i)) continue;
     entries[i].action = a;
     if (a !== 'reword') entries[i].message = undefined;
   }
@@ -140,12 +142,13 @@ function render(): void {
     tr.addEventListener('dblclick', () => startReword());
     tr.addEventListener('contextmenu', ev => {
       ev.preventDefault();
+      const squashable = [...selected].some(canSquash);
       const items: MenuItem[] = [
         { label: 'Pick', hint: 'Alt+P', run: () => setAction('pick') },
         { label: 'Stop to Edit', hint: 'Alt+E', run: () => setAction('edit') },
         { label: 'Reword', hint: 'Alt+R', run: () => startReword() },
-        { label: 'Squash', hint: 'Alt+S', run: () => setAction('squash') },
-        { label: 'Fixup', hint: 'Alt+F', run: () => setAction('fixup') },
+        { label: 'Squash', hint: 'Alt+S', enabled: squashable, run: () => setAction('squash') },
+        { label: 'Fixup', hint: 'Alt+F', enabled: squashable, run: () => setAction('fixup') },
         { label: 'Drop', hint: 'Alt+D', run: () => setAction('drop') },
       ];
       showMenu(items, ev.clientX, ev.clientY);

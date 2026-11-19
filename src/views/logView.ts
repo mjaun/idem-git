@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as fs from 'node:fs';
 import { Ctx, cfg, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
@@ -59,6 +60,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     return {
       root: repo.root, name: repo.name, head: repo.head, refs: repo.refs, remotes: repo.remotes,
       userName: user.name, userEmail: user.email, favorites: this.favorites(repo),
+      hasChanges: repo.changes.some(c => c.status !== 'untracked'),
     };
   }
 
@@ -147,6 +149,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         if (!repo) break;
         const changes = await repo.diffNameStatus(m.from, m.to);
         this.postMessage({ type: 'rangeChanges', key: m.key, changes });
+        break;
+      }
+      case 'localFiles': {
+        // which of the files exist in the working tree: the files' context menu depends on it
+        const paths: string[] = repo ? m.paths : [];
+        const found = await Promise.all(paths.map(p => fs.promises.access(repo!.abs(p)).then(() => true, () => false)));
+        this.postMessage({ type: 'localFiles', req: m.req, existing: paths.filter((_, i) => found[i]) });
         break;
       }
       case 'closeTab':
