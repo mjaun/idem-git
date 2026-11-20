@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The badge of the Commit view in the activity bar counts unversioned files as well as changed ones
+  (ignored files are not counted); its tooltip gives both numbers.
 - Context menu entries that cannot be used in the current state are disabled. In the Git Log: rewriting
   commits behind a merge commit, *Fixup…* without local changes, merge, rebase, pull and *Undo Commit…* while
   an operation is in progress, *Edit Source* of a file that is not in the working tree. In the *Git* submenu

@@ -56,6 +56,16 @@ test('Commit view shows the local changes with their changelist', () => withHarn
   assert.equal(state(h).repos[0].head.branch, 'main');
 }));
 
+test('The badge counts the changed and the unversioned files, not the ignored ones', () => withHarness(async h => {
+  assert.equal(h.commitView.badge, undefined);
+  await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n', 'other.txt': 'n\n', 'b.txt': null, '.git/info/exclude': 'ignored.txt\n', 'ignored.txt': 'i\n' });
+  assert.deepEqual(h.commitView.badge, { value: 4, tooltip: '2 changed files, 2 unversioned files' });
+  await edit(h, { 'a.txt': A.replace(' changed', ''), 'other.txt': null });
+  h.git('checkout', '--', 'a.txt', 'b.txt');
+  await h.refresh();
+  assert.deepEqual(h.commitView.badge, { value: 1, tooltip: '1 unversioned file' });
+}));
+
 test('Refresh re-reads the changes', () => withHarness(async h => {
   h.write('a.txt', 'x\n');
   assert.deepEqual(h.changes(), []);

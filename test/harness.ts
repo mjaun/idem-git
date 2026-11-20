@@ -69,6 +69,8 @@ export class Harness {
   readonly origin: string;
   context: any;
   commit!: Page;
+  /** The Commit view itself, for its badge in the activity bar. */
+  commitView!: stub.StubView;
   log!: Page;
 
   constructor() {
@@ -141,7 +143,8 @@ export class Harness {
     stub.control.setFolders([this.root]);
     this.context = stub.createContext(path.resolve(__dirname, '..'), path.join(this.base, 'storage'));
     await activate(this.context);
-    this.commit = new Page(stub.control.resolveView('ideaGit.commit').webview);
+    this.commitView = stub.control.resolveView('ideaGit.commit');
+    this.commit = new Page(this.commitView.webview);
     this.log = new Page(stub.control.resolveView('ideaGit.log').webview);
     await this.commit.send({ type: 'ready' });
     await this.log.send({ type: 'ready' });

@@ -60,8 +60,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       return { root: r.root, name: r.name, head: r.head, changes };
     });
     cl.persist();
-    const total = repos.reduce((n, r) => n + r.changes.filter(c => c.status !== 'untracked').length, 0);
-    if (this.view) this.view.badge = total ? { value: total, tooltip: `${plural(total, 'changed file')}` } : undefined;
+    // unversioned files count too; ignored ones are never part of the changes
+    const all = repos.flatMap(r => r.changes);
+    const unversioned = all.filter(c => c.status === 'untracked').length;
+    const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'unversioned file']] as const;
+    if (this.view) this.view.badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
     return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary() };
   }
 
