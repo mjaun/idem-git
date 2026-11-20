@@ -88,6 +88,27 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     return { commits: commits.map(c => ({ ...c, repo: repo.root })), hasMore };
   }
 
+  /**
+   * Makes the parts of a page reach a commit the log navigates to: its repository's part up to the commit,
+   * the others up to its time, so that the merged list gets there as well. One request then, instead of
+   * a page after the other, each of which has git walk the history again. False when the log lacks the commit.
+   */
+  private async extendTo(parts: LogLoadPart[], root: string, hash: string): Promise<boolean> {
+    const target = parts.find(p => p.repo === root);
+    const repo = this.ctx.repos.byRoot(root);
+    if (!target || !repo) return false;
+    const extend = (p: LogLoadPart, rows: number) => { if (rows > p.skip) p.count += rows - p.skip; };
+    const [index, [commit]] = await Promise.all([repo.logIndexOf(target.filter, hash), repo.log({ range: hash }, 0, 1).catch(() => [])]);
+    if (index < 0) return false;
+    extend(target, index + 1);
+    await Promise.all(parts.map(async p => {
+      const other = p === target ? undefined : this.ctx.repos.byRoot(p.repo);
+      // a repository that lacks a branch of the filter has nothing to show
+      if (other && commit) extend(p, await other.logCountSince(p.filter, commit.commitDate).catch(() => 0));
+    }));
+    return true;
+  }
+
   openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare', swap?: LogTab['swap']): void {
     // a swapped comparison is the tab of its two branches still
     const existing = this.tabs.find(t => t.repo === repo.root && t.kind === kind && (t.title === title || (!!swap && t.swap?.title === title)));
@@ -128,6 +149,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         try {
           // A branch or revision of the filter may exist in some of the repositories only: the others have
           // no commits to show. When no repository knows it, the error is reported.
+          const missing = m.reveal ? !(await this.extendTo(m.parts as LogLoadPart[], m.reveal.repo, m.reveal.hash)) : undefined;
           const results = await Promise.all((m.parts as LogLoadPart[]).map(p => this.loadPart(p).catch((e: unknown) => {
             if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) return e as GitError;
             throw e;
@@ -135,7 +157,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
           const logs = results.filter((r): r is { commits: LogCommit[]; hasMore: boolean } => !(r instanceof GitError));
           if (!logs.length && results.length) throw results[0];
           const { commits, hasMore } = mergeLogs(logs);
-          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits, hasMore });
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits, hasMore, revealMissing: missing });
         } catch (e) {
           this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: false, error: e instanceof Error ? e.message : String(e) });
         }

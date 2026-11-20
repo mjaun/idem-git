@@ -161,7 +161,8 @@ function isLinear(t: TabState): boolean {
   return t.tab.kind === 'history' || !!f.text || f.users.length > 0 || !!f.after || !!f.before || f.paths.length > 0;
 }
 
-function load(t: TabState, reset: boolean): void {
+/** Loads a page of a tab; with `to`, all the commits up to that one in a single request. */
+function load(t: TabState, reset: boolean, to?: { repo: string; hash: string }): void {
   const shown = shownRepos(t);
   if (!shown.length) return;
   t.req++;
@@ -174,7 +175,7 @@ function load(t: TabState, reset: boolean): void {
     const n = have.get(info.root) ?? 0;
     if (filter) parts.push({ repo: info.root, filter, skip: reset ? 0 : n, count: reset ? Math.max(pageSize, Math.min(n, 20000)) : pageSize });
   }
-  post({ type: 'load', tab: t.tab.id, req: t.req, append: !reset, parts });
+  post({ type: 'load', tab: t.tab.id, req: t.req, append: !reset, parts, reveal: to });
   if (t === active) renderEmpty();
 }
 
@@ -1108,13 +1109,16 @@ function reveal(repo: string, hash: string): void {
     renderToolbar();
     renderBranches();
     t.pendingReveal = { repo, hash, tries: 0 };
-    load(t, true);
+    load(t, true, { repo, hash });
     return;
   }
+  // The extension finds out how far down the commit is and answers with all the commits up to it. Only with
+  // several repositories a further page may be needed, as their list ends where one of them runs out.
   const tries = t.pendingReveal?.tries ?? 0;
   if (t.hasMore && tries < 15) {
+    if (t.loading && t.pendingReveal) return;
     t.pendingReveal = { repo, hash, tries: tries + 1 };
-    if (!t.loading) load(t, false);
+    load(t, false, { repo, hash });
   } else {
     t.pendingReveal = undefined;
   }
@@ -1169,6 +1173,7 @@ window.addEventListener('message', e => {
       t.error = m.error;
       t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
       t.hasMore = m.hasMore;
+      if (m.revealMissing) t.pendingReveal = undefined;
       rebuild(t);
       for (const hsh of [...t.selected]) if (!t.rowOf.has(hsh)) t.selected.delete(hsh);
       if (t === active) {

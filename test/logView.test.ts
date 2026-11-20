@@ -86,6 +86,36 @@ test('The log lists the commits of all branches, newest first, and loads further
   assert.equal(next.hasMore, false);
 }));
 
+test('Navigating to a commit below the loaded pages loads all the commits up to it in one request', () => withHarness(async h => {
+  const load = async (reveal: unknown, filter = {}, skip = 0) => {
+    const id = ++req;
+    await h.log.send({ type: 'load', tab: 'main', req: id, append: skip > 0, reveal, parts: [{ repo: h.root, filter, skip, count: 1 }] });
+    return h.log.posted('commits').find(m => m.req === id);
+  };
+  // a page of one commit, extended by the rows down to "add c"
+  const down = await load({ repo: h.root, hash: h.rev('HEAD~1') });
+  assert.deepEqual(subjectsOf(down), ['change a', 'feature work', 'add c', 'initial']);
+  assert.equal(down.revealMissing, false);
+  // the commits the page has already are not loaded again
+  assert.deepEqual(subjectsOf(await load({ repo: h.root, hash: h.rev('HEAD~2') }, {}, 2)), ['add c', 'initial']);
+  // the page that was asked for follows the commit
+  assert.deepEqual(subjectsOf(await load({ repo: h.root, hash: h.rev() })), ['change a', 'feature work']);
+  // the log of the filter lacks the commit: an ordinary page, and the page stops looking for it
+  const missing = await load({ repo: h.root, hash: h.rev('feature') }, { branches: ['main'] });
+  assert.deepEqual(subjectsOf(missing), ['change a']);
+  assert.equal(missing.revealMissing, true);
+}));
+
+test('Navigating to a commit loads the other repositories down to the time of the commit', () => withHarness(async h => {
+  const id = ++req;
+  await h.log.send({ type: 'load', tab: 'main', req: id, reveal: { repo: h.root, hash: h.rev('HEAD~2') }, parts: [
+    { repo: h.root, filter: {}, skip: 0, count: 1 },
+    { repo: libOf(h), filter: {}, skip: 0, count: 1 },
+  ] });
+  const m = h.log.posted('commits').find(x => x.req === id);
+  assert.ok(subjectsOf(m).includes('initial'), subjectsOf(m).join());
+}, twoRepos));
+
 test('Branch filter shows the commits of the chosen branches or of a range', () => withHarness(async h => {
   assert.deepEqual(subjectsOf(await loadPage(h, { branches: ['feature'] })), ['feature work', 'add c', 'initial']);
   assert.deepEqual(subjectsOf(await loadPage(h, { branches: ['origin/main'] })), ['change a', 'add c', 'initial']);

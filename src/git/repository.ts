@@ -375,9 +375,9 @@ export class Repository {
 
   // ---------------------------------------------------------------- log
 
-  async log(filter: LogFilter, skip: number, maxCount: number): Promise<Commit[]> {
-    const args = ['log', `--format=${LOG_FORMAT}`, '--date-order', `--max-count=${maxCount}`];
-    if (skip > 0) args.push(`--skip=${skip}`);
+  /** The arguments of `git log` that choose the commits of a filter, in the order the log shows them. */
+  private logArgs(filter: LogFilter, format: string): string[] {
+    const args = ['log', `--format=${format}`, '--date-order'];
     for (const u of filter.users ?? []) args.push(`--author=${u}`);
     if (filter.after) args.push(`--since=${filter.after}`);
     if (filter.before) args.push(`--until=${filter.before}`);
@@ -399,13 +399,41 @@ export class Repository {
     else args.push('HEAD', '--branches', '--remotes', '--tags');
     args.push('--');
     args.push(...paths);
-    // An empty repository has no HEAD: treat as no commits.
+    return args;
+  }
+
+  /** Runs a log; an empty repository has no HEAD and counts as having no commits. */
+  private async runLog(args: string[]): Promise<string> {
     const r = await this.run(args, { okCodes: [128, 129], silent: true });
     if (r.code !== 0) {
-      if (/does not have any commits yet|bad revision 'HEAD'|unknown revision/.test(r.stderr)) return [];
+      if (/does not have any commits yet|bad revision 'HEAD'|unknown revision/.test(r.stderr)) return '';
       throw new GitError(args, r.code, r.stdout, r.stderr);
     }
-    return parseLog(r.stdout);
+    return r.stdout;
+  }
+
+  async log(filter: LogFilter, skip: number, maxCount: number): Promise<Commit[]> {
+    const args = this.logArgs(filter, LOG_FORMAT);
+    args.splice(3, 0, `--max-count=${maxCount}`, ...(skip > 0 ? [`--skip=${skip}`] : []));
+    return parseLog(await this.runLog(args));
+  }
+
+  /**
+   * The row of a commit (a full hash) in the log of a filter, -1 when the log does not have it. One walk
+   * of the history, where paging towards the commit walks it once per page.
+   */
+  async logIndexOf(filter: LogFilter, hash: string): Promise<number> {
+    const out = await this.runLog(this.logArgs(filter, '%H'));
+    const at = out.indexOf(hash);
+    return at < 0 ? -1 : at / (hash.length + 1);
+  }
+
+  /** How many commits of the log of a filter are committed at `time` (seconds) or later. */
+  async logCountSince(filter: LogFilter, time: number): Promise<number> {
+    const out = await this.runLog(this.logArgs(filter, '%ct'));
+    let n = 0;
+    for (const l of out.split('\n')) if (l && Number(l) >= time) n++;
+    return n;
   }
 
   async commitDetails(hash: string): Promise<CommitDetails> {

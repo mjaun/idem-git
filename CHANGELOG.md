@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- *Navigate Log to Selected Branch Head*, *Show in Git Log* and the other jumps to a commit that is not loaded
+  yet find out how far down the commit is and load the log up to it in one request, instead of one page after
+  the other. In a large repository that takes seconds where it took most of a minute, and commits further
+  down than 15 pages are reached as well.
 - *Rollback…* asks for confirmation once, also when the files are in several repositories. From the Explorer
   it reverts all selected files and folders, including the changes of repositories nested in a folder.
 - The annotation entries (*Show Diff*, *Copy Revision Number*, *Annotate Revision*, *Annotate Previous
