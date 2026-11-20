@@ -123,15 +123,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const r = (typeof arg === 'string' && repos.byRoot(arg)) || repos.repositories.find(x => conflictCount(x)) || await repoOf(arg);
     if (r) await showConflictsDialog(ctx, r);
   });
-  reg('ideaGit.rollback', async (arg?: unknown) => {
-    const t = files.targetOf(ctx, arg instanceof vscode.Uri ? arg : undefined);
-    if (t) {
-      const prefix = t.path ? t.path + '/' : '';
-      const changes = t.repo.changes.filter(c => c.path === t.path || c.path.startsWith(prefix));
-      await files.rollback(ctx, t.repo, changes);
+  reg('ideaGit.rollback', async (arg?: unknown, selected?: unknown) => {
+    // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
+    const uris: vscode.Uri[] = Array.isArray(selected) && selected.some(u => u instanceof vscode.Uri)
+      ? selected.filter(u => u instanceof vscode.Uri) : arg instanceof vscode.Uri ? [arg] : [];
+    const editor = vscode.window.activeTextEditor?.document.uri;
+    if (!uris.length && editor && files.targetOf(ctx, editor)) uris.push(editor);
+    if (uris.length) {
+      await files.rollback(ctx, files.changesUnder(ctx, uris));
     } else {
       const r = await repoOf(arg);
-      if (r) await files.rollback(ctx, r, r.changes);
+      if (r) await files.rollback(ctx, [[r, r.changes]]);
     }
   });
   reg('ideaGit.createPatch', withRepo(r => files.createPatchFromChanges(ctx, r, r.changes)));

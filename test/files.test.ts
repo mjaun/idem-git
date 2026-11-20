@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, ui, stub, Harness, settle } from './harness';
+import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
 
 const A = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 /** a.txt with two separate changed blocks: line 1 and line 8. */
@@ -72,6 +72,55 @@ test('Rollback (ideaGit.rollback) from the palette reverts all changes of the re
   assert.equal(h.status(), '?? new.txt');
   assert.deepEqual(h.changes(), ['untracked new.txt']);
 }));
+
+/** A second repository `lib` nested in the working copy, with a committed file.txt. */
+const withLib: Fixture = {
+  setup: ({ git, root, write }) => {
+    const dir = path.join(root, 'lib');
+    fs.mkdirSync(dir);
+    git('-C', dir, 'init', '-q', '-b', 'dev');
+    write('lib/file.txt', 'one\n');
+    git('-C', dir, 'add', '.');
+    git('-C', dir, 'commit', '-q', '-m', 'first');
+  },
+};
+const prompts = () => ui.messages().filter(t => t === 'Rollback Changes').length;
+
+test('Rollback… of files of several repositories asks once', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'lib/file.txt': 'two\n' });
+  ui.answer('Rollback');
+  await h.commit.send({ type: 'action', id: 'rollback', files: [ref(h, 'a.txt'), { repo: h.abs('lib'), path: 'file.txt' }] });
+  assert.equal(prompts(), 1);
+  assert.match(ui.last('message')!.detail!, /^2 files in 2 repositories will be reverted/);
+  assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt'), h.read('b.txt')], [A, 'one\n', 'y\n']);
+  assert.deepEqual(stub.state.statusMessages, ['Rolled back 2 files']);
+}, withLib));
+
+test('Rollback… of files of several repositories reverts nothing when cancelled', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'lib/file.txt': 'two\n' });
+  await h.commit.send({ type: 'action', id: 'rollback', files: [ref(h, 'a.txt'), { repo: h.abs('lib'), path: 'file.txt' }] });
+  assert.equal(prompts(), 1);
+  assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], ['x\n', 'two\n']);
+}, withLib));
+
+test('Rollback (ideaGit.rollback) on several files selected in the Explorer reverts them all and asks once', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'changed\n', 'lib/file.txt': 'two\n' });
+  ui.answer('Rollback');
+  await h.run('ideaGit.rollback', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src'), h.uri('lib/file.txt')]);
+  assert.equal(prompts(), 1);
+  assert.match(ui.last('message')!.detail!, /^3 files in 2 repositories will be reverted/);
+  // the outer repository sees the nested one as an unversioned folder
+  assert.equal(h.status(), ' M b.txt\n?? lib/');
+  assert.equal(h.read('lib/file.txt'), 'one\n');
+}, withLib));
+
+test('Rollback (ideaGit.rollback) on a folder reverts the changes of the repositories nested in it', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'lib/file.txt': 'two\n' });
+  ui.answer('Rollback');
+  await h.run('ideaGit.rollback', stub.Uri.file(h.root));
+  assert.equal(prompts(), 1);
+  assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], [A, 'one\n']);
+}, withLib));
 
 test('Rollback (ideaGit.rollback) without changes says there is nothing to roll back', () => withHarness(async h => {
   await h.run('ideaGit.rollback', h.uri('a.txt'));

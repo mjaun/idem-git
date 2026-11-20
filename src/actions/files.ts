@@ -19,16 +19,30 @@ export function targetOf(ctx: Ctx, uri?: vscode.Uri): FileTarget | undefined {
   return { repo, path: rel };
 }
 
-export async function rollback(ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {
-  const tracked = changes.filter(c => c.status !== 'untracked');
-  if (!tracked.length) { void vscode.window.showInformationMessage('Nothing to rollback'); return; }
-  const hasAdded = tracked.some(c => c.status === 'added');
-  const detail = `${tracked.length === 1 ? tracked[0].path : plural(tracked.length, 'file')} will be reverted to the last committed state. This cannot be undone.`;
+/** The changes of all repositories that are in or below one of the files and folders. */
+export function changesUnder(ctx: Ctx, uris: vscode.Uri[]): [Repository, Change[]][] {
+  const bases = uris.map(u => u.fsPath);
+  const under = (file: string) => bases.some(b => file === b || file.startsWith(b.endsWith(path.sep) ? b : b + path.sep));
+  return ctx.repos.repositories.map((r): [Repository, Change[]] => [r, r.changes.filter(c => under(r.abs(c.path)))]);
+}
+
+/** Rolls the changes back after one confirmation, whichever number of repositories they are in. */
+export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]>): Promise<void> {
+  const tracked = [...groups].map(([repo, changes]): [Repository, Change[]] => [repo, changes.filter(c => c.status !== 'untracked')]).filter(g => g[1].length);
+  const all = tracked.flatMap(g => g[1]);
+  if (!all.length) { void vscode.window.showInformationMessage('Nothing to rollback'); return; }
+  const hasAdded = all.some(c => c.status === 'added');
+  const what = all.length === 1 ? all[0].path : plural(all.length, 'file') + (tracked.length > 1 ? ` in ${tracked.length} repositories` : '');
+  const detail = `${what} will be reverted to the last committed state. This cannot be undone.`;
   const buttons = hasAdded ? ['Rollback', 'Rollback and Delete Added Files'] : ['Rollback'];
   const choice = await vscode.window.showWarningMessage('Rollback Changes', { modal: true, detail }, ...buttons);
   if (!choice) return;
-  const r = await run(ctx, repo, 'Rolling back changes…', () => repo.rollback(tracked, choice !== 'Rollback'), { failTitle: 'Rollback failed' });
-  if (r.ok) status(`Rolled back ${plural(tracked.length, 'file')}`);
+  let done = 0;
+  for (const [repo, changes] of tracked) {
+    const r = await run(ctx, repo, 'Rolling back changes…', () => repo.rollback(changes, choice !== 'Rollback'), { failTitle: 'Rollback failed' });
+    if (r.ok) done += changes.length;
+  }
+  if (done) status(`Rolled back ${plural(done, 'file')}`);
 }
 
 export async function addToVcs(ctx: Ctx, repo: Repository, paths: string[]): Promise<void> {

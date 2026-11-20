@@ -204,7 +204,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const first = [...byRepo][0];
     switch (id) {
       case 'rollback':
-        for (const [repo, changes] of byRepo) await files.rollback(ctx, repo, changes);
+        await files.rollback(ctx, byRepo);
         break;
       case 'addToVcs':
         for (const [repo, changes] of byRepo) await files.addToVcs(ctx, repo, changes.map(c => c.path));

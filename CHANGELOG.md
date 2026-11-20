@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- *Rollback…* asks for confirmation once, also when the files are in several repositories. From the Explorer
+  it reverts all selected files and folders, including the changes of repositories nested in a folder.
 - The annotation entries (*Show Diff*, *Copy Revision Number*, *Annotate Revision*, *Annotate Previous
   Revision*, *Show in Git Log*, *Close Annotations*) are also in the context menu of an annotated editor, so
   they open on the annotations themselves and not only on the line numbers.
