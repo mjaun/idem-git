@@ -691,6 +691,36 @@
           "command": "ideaGit.excludeLines",
           "group": "z_git@2",
           "when": "ideaGit.editorHasChanges && resourceScheme =~ /^(file|vscode-remote)$/"
+        },
+        {
+          "command": "ideaGit.closeAnnotations",
+          "group": "z_git_annotate@1",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.showDiff",
+          "group": "z_git_annotate@2",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.copyRevision",
+          "group": "z_git_annotate@3",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.annotateRevision",
+          "group": "z_git_annotate@4",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.annotatePrevious",
+          "group": "z_git_annotate@5",
+          "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.annotate.showInLog",
+          "group": "z_git_annotate@6",
+          "when": "ideaGit.annotated"
         }
       ],
       "explorer/context": [

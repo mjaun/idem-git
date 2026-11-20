@@ -225,7 +225,10 @@ export class Annotator implements vscode.Disposable {
       if (!ed) return undefined;
       const line = typeof (arg as any)?.lineNumber === 'number' ? (arg as any).lineNumber - 1 : ed.selection.active.line;
       const info = this.lineInfo(ed.document, line);
-      return info && !ZERO.test(info.l.hash) ? { repo: info.a.repo, l: info.l, line } : undefined;
+      if (!info) return undefined;
+      // the editor's own context menu does not know the line when it opens, so its entries cannot be disabled
+      if (ZERO.test(info.l.hash)) { status('This line is not committed yet'); return undefined; }
+      return { repo: info.a.repo, l: info.l, line };
     };
     const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
     return [

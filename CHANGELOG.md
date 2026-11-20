@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The annotation entries (*Show Diff*, *Copy Revision Number*, *Annotate Revision*, *Annotate Previous
+  Revision*, *Show in Git Log*, *Close Annotations*) are also in the context menu of an annotated editor, so
+  they open on the annotations themselves and not only on the line numbers.
 - A branch comparison in the Git Log (*Compare with…*, *Compare Branches*) has a *Swap Branches* button in
   its toolbar: it shows the commits of the other branch, those the first one lacks.
 - The badge of the Commit view in the activity bar counts unversioned files as well as changed ones
