@@ -168,9 +168,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
-  // the same from the gutter menu: enabled by the line the menu was opened on instead of the caret
-  reg('ideaGit.includeLines.atLine', (a?: unknown) => partial.toggle('include', a));
-  reg('ideaGit.excludeLines.atLine', (a?: unknown) => partial.toggle('exclude', a));
   reg('ideaGit.commitFile', withFile(() => commitView.focus()));
 
   await repos.scan();

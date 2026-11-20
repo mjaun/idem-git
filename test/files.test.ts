@@ -491,22 +491,14 @@ test('Include / Exclude Current Line are enabled only where they change somethin
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 3, 2);
   assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
-  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[], [3, 4, 5]]);
 
   await h.run('ideaGit.excludeLines');
   assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [true, false]);
-  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[4], [3, 5]]);
 
   caret(editor, 4);
   assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
   caret(editor, 6);
   assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, false], 'not on a change');
-
-  // the gutter menu's commands act on the line the menu was opened on
-  await h.run('ideaGit.includeLines.atLine', { uri: h.uri('a.txt'), lineNumber: 4 });
-  assert.deepEqual(state(h).partial, []);
-  await h.run('ideaGit.excludeLines.atLine', { uri: h.uri('a.txt'), lineNumber: 5 });
-  assert.deepEqual([ctx('ideaGit.includableLines'), ctx('ideaGit.excludableLines')], [[5], [3, 4]]);
 }));
 
 test('Excluding the middle of three added lines puts a checkbox on each of the three lines', () => withHarness(async h => {

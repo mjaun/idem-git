@@ -241,9 +241,6 @@ export class PartialCommit implements vscode.Disposable {
     }
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
     set('ideaGit.editorHasChanges', any);
-    // for the gutter menu, which knows the line it was opened on
-    set('ideaGit.includableLines', this.includable);
-    set('ideaGit.excludableLines', this.excludable);
     this.caretContext();
   }
 

@@ -18,10 +18,10 @@ the platform's layout algorithm, so the log looks the way you are used to.
   (`git commit --only`), regardless of what is staged. Unversioned files are added when checked.
 - **Partial commits**: in the diff of a modified file against HEAD (*Show Diff*) every changed block has a
   checkbox in the gutter of the right-hand side. Include or exclude a block with the toolbar button, the *Include/Exclude Changes in Commit*
-  command, the gutter or editor context menu, or the link in the hover. The file then shows "1 of 2 changes" and
+  command or the link in the hover. The file then shows "1 of 2 changes" and
   only the included blocks are committed; the rest stays in the working tree.
   *Split Chunk and Include Current Line into Commit* and *Split Chunk and Exclude Current Line from Commit*
-  (same menus, *Include Line* / *Exclude Line* in the hover) do
+  (commands; *Include Line* / *Exclude Line* in the hover) do
   the same for the line at the caret or the selected lines of a block; the split block then has a checkbox on
   every line.
 - Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,

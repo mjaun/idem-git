@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- *Include/Exclude Changes in Commit* and the two *Split Chunk and …* entries are no longer in the context
+  menu of the editor and of the line numbers. The toolbar button of the diff, the checkboxes in the gutter,
+  the links in the hover and the commands remain.
 - *Navigate Log to Selected Branch Head*, *Show in Git Log* and the other jumps to a commit that is not loaded
   yet find out how far down the commit is and load the log up to it in one request, instead of one page after
   the other. In a large repository that takes seconds where it took most of a minute, and commits further
@@ -21,9 +24,7 @@
   of the editor and the Explorer: *Commit File…*, *Rollback…* and *Add* follow the changes of the file or
   folder, *Resolve Conflicts…* needs conflicts, *Unstash Changes…* a stash, *Pull…* and *Fetch* a remote.
   *Annotate* from the Explorer annotates the file the menu was opened on.
-- Fixed: in a remote window (dev container, SSH, WSL) *Include/Exclude Changes in Commit* and the two
-  *Split Chunk and …* entries were missing from the context menu of the editor and of the line numbers,
-  as were the buttons of the merge editor's result.
+- Fixed: in a remote window (dev container, SSH, WSL) the buttons of the merge editor's result were missing.
 - *Compare with Local*, *Compare Versions*, *Show Diff with Working Tree*, *Show Files Diff* and *View* of a
   stash list the files that differ in a new **Changes** view of the activity bar instead of opening the diffs
   of all files at once; clicking a file opens its diff, *Get from Revision* takes the files of the revision.
