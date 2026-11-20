@@ -37,18 +37,33 @@ const filesTree = new Tree<FNode>({
   onSelectionChange: nodes => { const d = nodes[0]?.data; if (nodes.length === 1 && d.kind === 'file') post({ type: 'diff', hash: d.hash, change: d.change }); },
 });
 
+const textButton = (label: string, title: string, onclick: () => void) => h('button.button', { title, onclick }, label) as HTMLButtonElement;
+const buttons = {
+  up: iconButton('arrow-up', 'Move Up (Alt+Up)', () => move(-1)),
+  down: iconButton('arrow-down', 'Move Down (Alt+Down)', () => move(1)),
+  pick: textButton('Pick', 'Alt+P', () => setAction('pick')),
+  edit: textButton('Stop to Edit', 'Alt+E', () => setAction('edit')),
+  reword: textButton('Reword', 'Alt+R / F2', () => startReword()),
+  squash: textButton('Squash', 'Alt+S', () => setAction('squash')),
+  fixup: textButton('Fixup', 'Alt+F', () => setAction('fixup')),
+  drop: textButton('Drop', 'Alt+D / Delete', () => setAction('drop')),
+};
 const toolbar = h('div.toolbar',
-  iconButton('arrow-up', 'Move Up (Alt+Up)', () => move(-1)),
-  iconButton('arrow-down', 'Move Down (Alt+Down)', () => move(1)),
+  buttons.up, buttons.down,
   h('span.sep'),
-  h('button.button', { title: 'Alt+P', onclick: () => setAction('pick') }, 'Pick'),
-  h('button.button', { title: 'Alt+E', onclick: () => setAction('edit') }, 'Stop to Edit'),
+  buttons.pick, buttons.edit,
   h('span.sep'),
-  h('button.button', { title: 'Alt+R / F2', onclick: () => startReword() }, 'Reword'),
-  h('button.button', { title: 'Alt+S', onclick: () => setAction('squash') }, 'Squash'),
-  h('button.button', { title: 'Alt+F', onclick: () => setAction('fixup') }, 'Fixup'),
-  h('button.button', { title: 'Alt+D / Delete', onclick: () => setAction('drop') }, 'Drop'),
+  buttons.reword, buttons.squash, buttons.fixup, buttons.drop,
   h('span.spacer'), resetLink);
+
+function updateToolbar(): void {
+  const none = selected.size === 0;
+  const squashable = [...selected].some(canSquash);
+  buttons.up.disabled = none || selected.has(0);
+  buttons.down.disabled = none || selected.has(entries.length - 1);
+  buttons.pick.disabled = buttons.edit.disabled = buttons.reword.disabled = buttons.drop.disabled = none;
+  buttons.squash.disabled = buttons.fixup.disabled = !squashable;
+}
 
 document.getElementById('root')!.append(h('div.dialog', title, toolbar,
   h('div.panes',
@@ -165,6 +180,7 @@ function syncSelection(): void {
 }
 
 function renderDetails(): void {
+  updateToolbar();
   clear(infoBox);
   const i = [...selected][0];
   const e = selected.size === 1 ? entries[i] : undefined;

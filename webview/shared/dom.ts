@@ -36,8 +36,8 @@ export function clear(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
-export function iconButton(name: string, title: string, onclick: (e: MouseEvent) => void, extraClass = ''): HTMLElement {
-  return h('button.icon-button', { title, 'aria-label': title, onclick, className: extraClass }, icon(name));
+export function iconButton(name: string, title: string, onclick: (e: MouseEvent) => void, extraClass = ''): HTMLButtonElement {
+  return h('button.icon-button', { title, 'aria-label': title, onclick, className: extraClass }, icon(name)) as HTMLButtonElement;
 }
 
 export interface VsCodeApi {

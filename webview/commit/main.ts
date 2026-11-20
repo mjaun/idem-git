@@ -46,6 +46,7 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   checkboxes: true,
   render: renderNode,
   onSelectionChange: nodes => {
+    updateToolbar();
     if (nodes.length === 1 && nodes[0].data.kind === 'file') {
       const d = nodes[0].data;
       scheduleDiff({ repo: d.repo.root, path: d.change.path });
@@ -83,12 +84,15 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
+const rollbackBtn = iconButton('discard', 'Rollback…', () => action('rollback', selectedOrChecked()));
+const diffBtn = iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
+const shelveBtn = iconButton('inbox', 'Shelve Silently', () => action('shelveSilently', activeListFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
-  iconButton('discard', 'Rollback…', () => action('rollback', selectedOrChecked())),
-  iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); }),
+  rollbackBtn,
+  diffBtn,
   iconButton('list-tree', 'Changelists', e => showDropdown(e.currentTarget as HTMLElement, changelistMenu(selectedChangelist(), selectedFiles()))),
-  iconButton('inbox', 'Shelve Silently', () => action('shelveSilently', activeListFiles())),
+  shelveBtn,
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
     { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
@@ -219,7 +223,16 @@ function renderAuthor(): void {
   if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
 }
 
+/** Rollback acts on the selected files, else on the checked ones; untracked files have nothing to roll back. */
+function updateToolbar(): void {
+  const selected = fileNodesOf(tree.selectedNodes());
+  rollbackBtn.disabled = !(selected.length ? selected : checkedFiles()).some(f => f.change.status !== 'untracked');
+  diffBtn.disabled = !selected.length;
+  shelveBtn.disabled = !activeListFiles().length;
+}
+
 function updateButtons(): void {
+  updateToolbar();
   const files = checkedFiles();
   const hasMsg = !!message.value.trim();
   const amend = saved.amend;

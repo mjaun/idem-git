@@ -115,6 +115,7 @@ const filesToolbar = h('div.toolbar');
 const filesTree = new Tree<FileNode>({
   render: renderFileNode,
   onSelectionChange: nodes => {
+    updateFilesToolbar();
     if (nodes.length === 1 && nodes[0].data.kind === 'file') openDiff(nodes[0].data, true);
   },
   onActivate: n => { if (n.data.kind === 'file') openDiff(n.data, false); },
@@ -422,7 +423,7 @@ function renderToolbar(): void {
   }
   toolbar.append(h('span.spacer'),
     iconButton('refresh', 'Refresh', () => { for (const repo of shownRoots(t)) post({ type: 'action', id: 'refresh', repo }); load(t, true); }),
-    iconButton('debug-step-into', 'Cherry-Pick', () => commitAction('cherryPick')),
+    cherryPickButton,
     iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
       { label: 'Show', enabled: false },
       { label: 'Compact References View', checked: ui.compactRefs, run: () => { ui.compactRefs = !ui.compactRefs; saveUi(); table.invalidate(); } },
@@ -436,6 +437,17 @@ function renderToolbar(): void {
     ])),
     iconButton('search', 'Go To Hash/Branch/Tag (Ctrl+F)', () => pick(t, 'goto')),
   );
+  updateCherryPickButton();
+}
+
+const cherryPickButton = iconButton('debug-step-into', 'Cherry-Pick', () => commitAction('cherryPick'));
+
+/** Commits of one repository can be cherry-picked, unless an operation that has to be finished first is going on. */
+function updateCherryPickButton(): void {
+  const commits = active ? selectedCommits(active) : [];
+  const info = commits.length ? repoInfo(commits[0].repo) : undefined;
+  cherryPickButton.disabled = !info || commits.some(c => c.repo !== info.root)
+    || !commitMenuState(info, { commits, allInHead: false, rewritable: false }).cherryPick;
 }
 
 function renderHead(): void {
@@ -778,6 +790,7 @@ const branchTree = new Tree<BranchNode>({
     if (n.data.kind === 'ref') setFilter({ branches: [n.data.ref.name] });
     else if (n.data.kind === 'head') setFilter({ branches: ['HEAD'] });
   },
+  onSelectionChange: () => updateBranchToolbar(),
   onContextMenu: (nodes, x, y) => showMenu(branchMenu(nodes), x, y),
   onKey: (e, nodes) => {
     const refs = nodes.map(n => n.data).filter((d): d is Extract<BranchNode, { kind: 'ref' }> => d.kind === 'ref');
@@ -918,12 +931,12 @@ function renderBranches(): void {
       h('div.toolbar',
         iconButton('chevron-left', 'Hide Git Branches', () => { ui.showBranches = false; saveUi(); activate(active); }),
         iconButton('add', 'New Branch', () => { const r = selectedRefs()[0]; const repo = r?.info.root ?? panelRepos()[0]; if (repo) post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName }); }),
-        iconButton('arrow-down', 'Update Selected', act('update')),
-        iconButton('trash', 'Delete Branch', act('delete')),
-        iconButton('git-compare', 'Compare with Current', act('compare')),
-        iconButton('repo-fetch', 'Fetch', () => { for (const repo of panelRepos()) post({ type: 'action', id: 'fetch', repo }); }),
-        iconButton('star-empty', 'Mark/Unmark As Favorite', one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name }))),
-        iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
+        branchButtons.update = iconButton('arrow-down', 'Update Selected', act('update')),
+        branchButtons.delete = iconButton('trash', 'Delete Branch', act('delete')),
+        branchButtons.compare = iconButton('git-compare', 'Compare with Current', act('compare')),
+        branchButtons.fetch = iconButton('repo-fetch', 'Fetch', () => { for (const repo of panelRepos()) post({ type: 'action', id: 'fetch', repo }); }),
+        branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark As Favorite', one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name }))),
+        branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
         h('span.spacer'),
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),
         iconButton('collapse-all', 'Collapse All', () => branchTree.collapseAll()),
@@ -935,6 +948,23 @@ function renderBranches(): void {
   branchTree.setRoots(shown.length === 1 ? repoBranchNodes(shown[0], '') : shown.map(info => ({
     id: `repo:${info.root}`, data: { repo: info.root, kind: 'repo' as const, label: info.name }, children: repoBranchNodes(info, `${info.root}|`),
   })));
+  updateBranchToolbar();
+}
+
+const branchButtons: Partial<Record<'update' | 'delete' | 'compare' | 'fetch' | 'favorite' | 'navigate', HTMLButtonElement>> = {};
+
+/** The buttons act on the first selected branch or tag, by the rules of its context menu. */
+function updateBranchToolbar(): void {
+  const b = branchButtons;
+  if (!b.update || !b.delete || !b.compare || !b.fetch || !b.favorite || !b.navigate) return;
+  const r = selectedRefs()[0];
+  const isCurrent = !!r && r.ref.type === 'local' && r.ref.name === r.info.head.branch;
+  b.update.disabled = !r || r.ref.type !== 'local' || !r.info.remotes.length || !refMenuState(r.info, r.ref).update;
+  b.delete.disabled = !r || isCurrent;
+  b.compare.disabled = !r || isCurrent;
+  b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);
+  b.favorite.disabled = !r || r.ref.type === 'tag';
+  b.navigate.disabled = !r;
 }
 
 // =================================================================== details pane
@@ -1004,16 +1034,29 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
   ];
 }
 
+const fileButtons = {
+  diff: iconButton('diff', 'Show Diff', () => { const f = fileDatas(filesTree.selectedNodes())[0]; if (f) openDiff(f, false); }),
+  revert: iconButton('discard', 'Revert Selected Changes', () => fileAction('revertChanges', fileDatas(filesTree.selectedNodes()))),
+  history: iconButton('history', 'History Up to Here', () => fileAction('fileHistory', fileDatas(filesTree.selectedNodes()))),
+};
+
+/** The buttons act on the selected files; the tree drops its selection silently when its files change. */
+function updateFilesToolbar(): void {
+  const f = fileDatas(filesTree.selectedNodes());
+  fileButtons.diff.disabled = !f.length;
+  fileButtons.revert.disabled = !f.length;
+  fileButtons.history.disabled = !f.length || !fileMenuState(f[0].commit, actedOn(f).map(d => d.change), new Set()).fileHistory;
+}
+
 function renderDetails(): void {
   const t = active;
   clear(info);
   if (!t) return;
   const commits = selectedCommits(t);
+  updateCherryPickButton();
   if (!filesToolbar.firstChild) {
     filesToolbar.append(
-      iconButton('diff', 'Show Diff', () => { const f = fileDatas(filesTree.selectedNodes())[0]; if (f) openDiff(f, false); }),
-      iconButton('discard', 'Revert Selected Changes', () => fileAction('revertChanges', fileDatas(filesTree.selectedNodes()))),
-      iconButton('history', 'History Up to Here', () => fileAction('fileHistory', fileDatas(filesTree.selectedNodes()))),
+      fileButtons.diff, fileButtons.revert, fileButtons.history,
       h('span.spacer'),
       iconButton('expand-all', 'Expand All', () => filesTree.expandAll()),
       iconButton('collapse-all', 'Collapse All', () => filesTree.collapseAll()),
@@ -1021,6 +1064,7 @@ function renderDetails(): void {
   }
   if (!commits.length) {
     filesTree.setRoots([]);
+    updateFilesToolbar();
     filesEmpty.textContent = 'Select commit to view changes';
     filesEmpty.classList.remove('hidden');
     info.append(h('div.muted', 'No commits selected'));
@@ -1047,6 +1091,7 @@ function renderDetails(): void {
     it => ({ kind: 'file', change: it.change, commit: it.commit }),
     it => `f:${idOf(it.commit)}:${it.path}`);
   filesTree.setRoots(nodes);
+  updateFilesToolbar();
   filesEmpty.classList.toggle('hidden', items.length > 0);
   filesEmpty.textContent = loaded ? 'No changes' : 'Loading…';
 
