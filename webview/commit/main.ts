@@ -470,8 +470,6 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
     { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
-    // a deleted file is not in the Explorer
-    single ? { label: 'Reveal in Explorer', enabled: files[0].change.status !== 'deleted', run: () => action('reveal', refs) } : undefined,
     { separator: true },
     { label: 'Delete', hint: 'Delete', enabled: files.length > 0 && files.every(f => f.change.status !== 'deleted'), run: () => action('delete', refs) },
     { label: 'Add to VCS', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
@@ -491,6 +489,8 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { separator: true },
     { label: 'Refresh', run: () => post({ type: 'refresh' }) },
     { separator: true },
+    // a deleted file is not in the Explorer
+    single ? { label: 'Reveal in Explorer', enabled: files[0].change.status !== 'deleted', run: () => action('reveal', refs) } : undefined,
     // a file Git does not know yet has no history
     single ? { label: 'Show History', enabled: !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) } : undefined,
   ].filter(Boolean) as MenuItem[];
