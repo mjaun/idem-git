@@ -56,14 +56,14 @@ test('Commit view shows the local changes with their changelist', () => withHarn
   assert.equal(state(h).repos[0].head.branch, 'main');
 }));
 
-test('The badge counts the changed and the unversioned files, not the ignored ones', () => withHarness(async h => {
+test('The badge counts the changed and the untracked files, not the ignored ones', () => withHarness(async h => {
   assert.equal(h.commitView.badge, undefined);
   await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n', 'other.txt': 'n\n', 'b.txt': null, '.git/info/exclude': 'ignored.txt\n', 'ignored.txt': 'i\n' });
-  assert.deepEqual(h.commitView.badge, { value: 4, tooltip: '2 changed files, 2 unversioned files' });
+  assert.deepEqual(h.commitView.badge, { value: 4, tooltip: '2 changed files, 2 untracked files' });
   await edit(h, { 'a.txt': A.replace(' changed', ''), 'other.txt': null });
   h.git('checkout', '--', 'a.txt', 'b.txt');
   await h.refresh();
-  assert.deepEqual(h.commitView.badge, { value: 1, tooltip: '1 unversioned file' });
+  assert.deepEqual(h.commitView.badge, { value: 1, tooltip: '1 untracked file' });
 }));
 
 test('Refresh re-reads the changes', () => withHarness(async h => {
@@ -151,7 +151,7 @@ test('Commit ignores what is staged for files that are not checked', () => withH
   assert.equal(h.status(), 'M  b.txt');
 }));
 
-test('Commit with a checked unversioned file adds it', () => withHarness(async h => {
+test('Commit with a checked untracked file adds it', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n', 'other.txt': 'o\n' });
   await commit(h, 'add new', ['new.txt']);
   assert.equal(h.git('show', '--format=', '--name-status', 'HEAD'), 'A\tnew.txt');
@@ -262,50 +262,50 @@ test('Commit while there are conflicts is refused and opens the Conflicts dialog
 
 // ------------------------------------------------------------------ file actions
 
-test('Rollback… reverts the file after confirmation', () => withHarness(async h => {
+test('Discard Changes… reverts the file after confirmation', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await act(h, 'rollback', ['a.txt']);
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), ' M b.txt');
   assert.deepEqual(h.changes(), ['modified b.txt']);
   const prompt = ui.last('message')!;
-  assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Rollback Changes', true, ['Rollback']]);
+  assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Discard Changes', true, ['Discard']]);
   assert.match(prompt.detail!, /^a\.txt will be reverted/);
-  assert.deepEqual(stub.state.statusMessages, ['Rolled back 1 file']);
+  assert.deepEqual(stub.state.statusMessages, ['Discarded the changes of 1 file']);
 }));
 
-test('Rollback… cancelled keeps the changes', () => withHarness(async h => {
+test('Discard Changes… cancelled keeps the changes', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
   await act(h, 'rollback', ['a.txt']);
   assert.equal(h.read('a.txt'), 'x\n');
-  assert.equal(ui.last('message')!.title, 'Rollback Changes');
+  assert.equal(ui.last('message')!.title, 'Discard Changes');
 }));
 
-test('Rollback… of a deleted file restores it', () => withHarness(async h => {
+test('Discard Changes… of a deleted file restores it', () => withHarness(async h => {
   await edit(h, { 'b.txt': null });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await act(h, 'rollback', ['b.txt']);
   assert.equal(h.read('b.txt'), 'b1\n');
   assert.equal(h.status(), '');
 }));
 
-test('Rollback… of an added file keeps it on disk, or deletes it on request', () => withHarness(async h => {
+test('Discard Changes… of an added file keeps it on disk, or deletes it on request', () => withHarness(async h => {
   h.write('one.txt', '1\n'); h.write('two.txt', '2\n');
   h.git('add', 'one.txt', 'two.txt');
   await h.refresh();
   assert.deepEqual(h.changes(), ['added one.txt', 'added two.txt']);
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await act(h, 'rollback', ['one.txt']);
-  assert.deepEqual(ui.last('message')!.items, ['Rollback', 'Rollback and Delete Added Files']);
+  assert.deepEqual(ui.last('message')!.items, ['Discard', 'Discard and Delete Added Files']);
   assert.equal(h.status(), 'A  two.txt\n?? one.txt');
-  ui.answer('Rollback and Delete Added Files');
+  ui.answer('Discard and Delete Added Files');
   await act(h, 'rollback', ['two.txt']);
   assert.equal(h.exists('two.txt'), false);
   assert.equal(h.status(), '?? one.txt');
 }));
 
-test('Add to VCS stages an unversioned file', () => withHarness(async h => {
+test('Add stages an untracked file', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n' });
   await act(h, 'addToVcs', ['new.txt']);
   assert.equal(h.status(), 'A  new.txt');
@@ -349,7 +349,7 @@ test('Create Patch from Local Changes… copies the patch of the selected files 
   assert.match(patch, /diff --git a\/a\.txt b\/a\.txt[\s\S]*\n\+a9\n/);
   assert.match(patch, /diff --git a\/new\.txt b\/new\.txt[\s\S]*\n\+n\n/);
   assert.doesNotMatch(patch, /b\.txt/);
-  assert.equal(h.status(), ' M a.txt\n M b.txt\n?? new.txt', 'the unversioned file stays unversioned');
+  assert.equal(h.status(), ' M a.txt\n M b.txt\n?? new.txt', 'the untracked file stays unversioned');
   assert.deepEqual(stub.state.statusMessages, ['Patch copied to clipboard']);
 }));
 

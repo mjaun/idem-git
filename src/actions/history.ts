@@ -183,14 +183,14 @@ export async function undoCommit(ctx: Ctx, repo: Repository, commit: Commit): Pr
     return;
   }
   if (commit.parents.length !== 1) {
-    void vscode.window.showWarningMessage(commit.parents.length ? `Selected commit has ${commit.parents.length} parents` : 'Cannot undo the initial commit');
+    void vscode.window.showWarningMessage(commit.parents.length ? `Selected commit has ${commit.parents.length} parents` : 'The initial commit has no parent to reset to');
     return;
   }
   const message = await repo.commitMessage(commit.hash);
-  const r = await run(ctx, repo, 'Undoing Last Commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Undo commit failed' });
+  const r = await run(ctx, repo, 'Resetting to Parent Commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Soft reset failed' });
   if (r.ok) {
     ctx.setCommitMessage(message);
-    status('Undo commit successful');
+    status('Soft reset successful');
   }
 }
 

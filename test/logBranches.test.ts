@@ -129,7 +129,7 @@ test('Checkout and Rebase (remote branch) creates the local branch and rebases i
   assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
 }, { setup: ({ git }) => { git('push', '-q', 'origin', 'feature:topic'); } }));
 
-test('Checkout and Update checks the branch out and pulls its tracked branch', () => withHarness(async h => {
+test('Checkout and Pull checks the branch out and pulls its tracked branch', () => withHarness(async h => {
   ui.answer('View Commits');
   await act(h, 'checkoutAndUpdate', local('feature'));
   assert.equal(h.branch(), 'feature');
@@ -140,7 +140,7 @@ test('Checkout and Update checks the branch out and pulls its tracked branch', (
   assert.deepEqual(done.items, ['View Commits']);
   // View Commits: a tab with what came in
   const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'Update Info');
+  assert.equal(tab.title, 'Pull Info');
   assert.equal(tab.kind, 'compare');
   assert.equal(tab.filter.range, `${h.rev('HEAD~1')}..${h.rev()}`);
 }, featureBehind));
@@ -458,7 +458,7 @@ test('Merge that conflicts stops and opens the conflicts dialog', () => withHarn
 
 // =================================================================== update, pull, push, fetch
 
-test('Update (branch that is not checked out) fast-forwards it to its tracked branch', () => withHarness(async h => {
+test('Pull (branch that is not checked out) fast-forwards it to its tracked branch', () => withHarness(async h => {
   await act(h, 'update', local('feature'));
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('feature'), h.rev('origin/feature'));
@@ -467,7 +467,7 @@ test('Update (branch that is not checked out) fast-forwards it to its tracked br
   assert.deepEqual(ui.log, []);
 }, featureBehind));
 
-test('Update (current branch) pulls the tracked branch', () => withHarness(async h => {
+test('Pull (current branch) pulls the tracked branch', () => withHarness(async h => {
   await act(h, 'update', local('main'));
   assert.equal(h.rev(), h.rev('origin/main'));
   assert.equal(h.read('r1.txt'), 'r1\n');
@@ -476,7 +476,7 @@ test('Update (current branch) pulls the tracked branch', () => withHarness(async
   assert.equal(ui.last('message')!.title, 'All files are up to date');
 }, mainBehind));
 
-test('Update of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
+test('Pull of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
   await act(h, 'update', local('plain'));
   assert.deepEqual(ui.messages(), ["Tracked branch is not configured for 'plain'"]);
   const before = h.rev('feature');

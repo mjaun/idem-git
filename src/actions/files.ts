@@ -30,19 +30,19 @@ export function changesUnder(ctx: Ctx, uris: vscode.Uri[]): [Repository, Change[
 export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]>): Promise<void> {
   const tracked = [...groups].map(([repo, changes]): [Repository, Change[]] => [repo, changes.filter(c => c.status !== 'untracked')]).filter(g => g[1].length);
   const all = tracked.flatMap(g => g[1]);
-  if (!all.length) { void vscode.window.showInformationMessage('Nothing to rollback'); return; }
+  if (!all.length) { void vscode.window.showInformationMessage('Nothing to discard'); return; }
   const hasAdded = all.some(c => c.status === 'added');
   const what = all.length === 1 ? all[0].path : plural(all.length, 'file') + (tracked.length > 1 ? ` in ${tracked.length} repositories` : '');
   const detail = `${what} will be reverted to the last committed state. This cannot be undone.`;
-  const buttons = hasAdded ? ['Rollback', 'Rollback and Delete Added Files'] : ['Rollback'];
-  const choice = await vscode.window.showWarningMessage('Rollback Changes', { modal: true, detail }, ...buttons);
+  const buttons = hasAdded ? ['Discard', 'Discard and Delete Added Files'] : ['Discard'];
+  const choice = await vscode.window.showWarningMessage('Discard Changes', { modal: true, detail }, ...buttons);
   if (!choice) return;
   let done = 0;
   for (const [repo, changes] of tracked) {
-    const r = await run(ctx, repo, 'Rolling back changes…', () => repo.rollback(changes, choice !== 'Rollback'), { failTitle: 'Rollback failed' });
+    const r = await run(ctx, repo, 'Discarding changes…', () => repo.rollback(changes, choice !== 'Discard'), { failTitle: 'Discard failed' });
     if (r.ok) done += changes.length;
   }
-  if (done) status(`Rolled back ${plural(done, 'file')}`);
+  if (done) status(`Discarded the changes of ${plural(done, 'file')}`);
 }
 
 export async function addToVcs(ctx: Ctx, repo: Repository, paths: string[]): Promise<void> {
@@ -116,15 +116,15 @@ export async function compareWithRevision(_ctx: Ctx, t: FileTarget): Promise<voi
   const items = commits.map((c: Commit) => ({
     label: c.subject, description: `${shortHash(c.hash)}  ${c.author}`, detail: new Date(c.authorDate * 1000).toLocaleString(), commit: c,
   }));
-  const sel = await vscode.window.showQuickPick(items, { title: `File Revisions: ${path.posix.basename(t.path)}`, matchOnDescription: true, placeHolder: 'Select revision to compare with' });
+  const sel = await vscode.window.showQuickPick(items, { title: `File History: ${path.posix.basename(t.path)}`, matchOnDescription: true, placeHolder: 'Select commit to compare with' });
   if (!sel) return;
   await vscode.commands.executeCommand('vscode.diff', revUri(repo, sel.commit.hash, t.path), vscode.Uri.file(repo.abs(t.path)),
     `${path.posix.basename(t.path)} (${shortHash(sel.commit.hash)} ↔ Local)`, { preview: false });
 }
 
-/** "Get from Revision": overwrite the working tree file with its content at a revision. */
+/** "Restore from Commit": overwrite the working tree file with its content at a revision. */
 export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, change: Change): Promise<void> {
-  await run(ctx, repo, 'Getting revision…', async () => {
+  await run(ctx, repo, 'Restoring from commit…', async () => {
     if (change.status === 'deleted') {
       await fs.promises.rm(repo.abs(change.path), { force: true });
     } else {
@@ -132,7 +132,7 @@ export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, c
       await fs.promises.mkdir(path.dirname(repo.abs(change.path)), { recursive: true });
       await fs.promises.writeFile(repo.abs(change.path), buf);
     }
-  }, { failTitle: 'Get from revision failed' });
+  }, { failTitle: 'Restore from commit failed' });
 }
 
 /** "Revert Selected Changes" of a commit: apply the reverse patch of those files to the working tree. */

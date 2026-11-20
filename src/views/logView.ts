@@ -268,7 +268,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       // ---- commit context menu
       case 'copyRevision':
         await vscode.env.clipboard.writeText(commits.map(x => x.hash).join(' '));
-        status(commits.length === 1 ? `Copied ${c.hash.slice(0, 8)}` : `Copied ${commits.length} revision numbers`);
+        status(commits.length === 1 ? `Copied ${c.hash.slice(0, 8)}` : `Copied ${commits.length} commit hashes`);
         break;
       case 'createPatch': await hist.createPatch(ctx, repo, commits); break;
       case 'cherryPick': await hist.cherryPick(ctx, repo, commits); break;

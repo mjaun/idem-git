@@ -184,7 +184,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
   }
 
   /**
-   * "Get from Revision": makes the working tree files what they are in the revision the working tree is
+   * "Restore from Commit": makes the working tree files what they are in the revision the working tree is
    * compared with, or in the newer one of two compared revisions.
    */
   private async getFromRevision(n?: ChangesNode, all?: ChangesNode[]): Promise<void> {
@@ -202,7 +202,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       else if (ch.status === 'renamed' && ch.oldPath) { take.push(ch.oldPath); remove.push(ch.path); }
       else take.push(ch.path);
     }
-    const r = await run(this.ctx, c.repo, 'Getting revision…', async () => {
+    const r = await run(this.ctx, c.repo, 'Restoring from commit…', async () => {
       for (const p of remove) await fs.promises.rm(c.repo.abs(p), { force: true });
       for (const p of take) {
         const buf = await c.repo.show(rev, p);
@@ -211,8 +211,8 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       }
       // a file whose removal was staged is known to Git again (without staging its content)
       if (take.length) await c.repo.run(['add', '--intent-to-add', '--', ...take], { okCodes: [1], silent: true });
-    }, { failTitle: 'Get from revision failed' });
-    if (r.ok) status(`Got ${plural(changes.length, 'file')} from ${/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev}`);
+    }, { failTitle: 'Restore from commit failed' });
+    if (r.ok) status(`Restored ${plural(changes.length, 'file')} from ${/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev}`);
   }
 
   // ---------------------------------------------------------------- tree

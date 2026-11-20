@@ -84,7 +84,7 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
-const rollbackBtn = iconButton('discard', 'Rollback…', () => action('rollback', selectedOrChecked()));
+const rollbackBtn = iconButton('discard', 'Discard Changes…', () => action('rollback', selectedOrChecked()));
 const diffBtn = iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
 const shelveBtn = iconButton('inbox', 'Shelve Silently', () => action('shelveSilently', activeListFiles()));
 const toolbar = h('div.toolbar',
@@ -130,7 +130,7 @@ document.addEventListener('mouseup', () => document.body.classList.remove('v'));
 
 // ------------------------------------------------------------------ helpers
 
-/** Changelist id of the tracked files below a node ('' for unversioned files / conflicts). */
+/** Changelist id of the tracked files below a node ('' for untracked files / conflicts). */
 function listOfNode(node: TreeNode<NodeData>): string | undefined {
   for (const l of tree.leaves(node)) {
     if (l.data.kind === 'file' && l.data.change.changelist) return l.data.change.changelist;
@@ -223,7 +223,7 @@ function renderAuthor(): void {
   if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
 }
 
-/** Rollback acts on the selected files, else on the checked ones; untracked files have nothing to roll back. */
+/** Rollback acts on the selected files, else on the checked ones; untracked files have nothing to discard. */
 function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !(selected.length ? selected : checkedFiles()).some(f => f.change.status !== 'untracked');
@@ -297,7 +297,7 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
         d.list.comment ? h('span.count', '(i)') : '', count(d.count));
       break;
     case 'unversioned':
-      el.append(h('span.name', 'Unversioned Files'), count(d.count));
+      el.append(h('span.name', 'Untracked Files'), count(d.count));
       break;
     case 'conflicts':
       el.append(h('span.name', 'Merge Conflicts'), count(d.count),
@@ -478,14 +478,14 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
       label: files.length > 1 || !single ? 'Commit Files…' : 'Commit File…', enabled: tracked.length + untracked.length > 0,
       run: () => { tree.checked.clear(); for (const f of files) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
     },
-    { label: 'Rollback…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
+    { label: 'Discard Changes…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
     { label: 'Move to Another Changelist…', enabled: tracked.length > 0, run: () => action('moveToChangelist', tracked.map(ref)) },
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
     { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
     { separator: true },
     { label: 'Delete', hint: 'Delete', enabled: files.length > 0 && files.every(f => f.change.status !== 'deleted'), run: () => action('delete', refs) },
-    { label: 'Add to VCS', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
+    { label: 'Add', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
     untracked.length ? {
       label: 'Add to .gitignore', submenu: [
         { label: '.gitignore', run: () => action('ignore', untracked.map(ref)) },

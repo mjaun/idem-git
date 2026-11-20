@@ -109,7 +109,7 @@ test('Changes view › Jump to Source opens the file of the working tree', () =>
   assert.equal(stub.window.activeTextEditor!.document.uri.fsPath, h.abs('a.txt'));
 }));
 
-test('Changes view › Get from Revision makes the local files what they are in the compared revision', () => withHarness(async h => {
+test('Changes view › Restore from Commit makes the local files what they are in the compared revision', () => withHarness(async h => {
   h.write('b.txt', 'edited\n');
   h.git('mv', 'a.txt', 'moved.txt');
   h.write('new.txt', 'new\n'); h.git('add', 'new.txt');
@@ -121,7 +121,7 @@ test('Changes view › Get from Revision makes the local files what they are in 
   // one file: the modified one gets the content of the revision
   await h.run('ideaGit.changes.getFromRevision', shown.node('b.txt'));
   assert.equal(h.read('b.txt'), 'b1\n');
-  assert.deepEqual(stub.state.statusMessages.slice(-1), [`Got 1 file from ${h.rev('v1').slice(0, 8)}`]);
+  assert.deepEqual(stub.state.statusMessages.slice(-1), [`Restored 1 file from ${h.rev('v1').slice(0, 8)}`]);
   shown = await h.compared();
   assert.deepEqual(shown.files, ['moved.txt', 'new.txt', 'src/c.ts']); // the view followed
 
@@ -133,7 +133,7 @@ test('Changes view › Get from Revision makes the local files what they are in 
   assert.equal(h.git('diff', '--stat', 'v1'), '');
 }));
 
-test('Changes view › Get from Revision on a directory takes all its files', () => withHarness(async h => {
+test('Changes view › Restore from Commit on a directory takes all its files', () => withHarness(async h => {
   h.write('src/c.ts', 'changed\n');
   h.write('src/d.ts', 'd\n'); h.git('add', 'src/d.ts');
   await compareWithLocal(h, 'change a');
@@ -144,7 +144,7 @@ test('Changes view › Get from Revision on a directory takes all its files', ()
   assert.equal(h.exists('src/d.ts'), false);
 }));
 
-test('Changes view › Get from Revision between two revisions takes the newer version', () => withHarness(async h => {
+test('Changes view › Restore from Commit between two revisions takes the newer version', () => withHarness(async h => {
   h.git('checkout', '-q', 'feature');
   await h.refresh();
   const hashOf = (s: string) => h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${s}`).split('\n')[0];

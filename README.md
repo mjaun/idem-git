@@ -12,22 +12,22 @@ the platform's layout algorithm, so the log looks the way you are used to.
 
 ### Commit tool window (activity bar → Commit, `Alt+0`)
 
-- Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Unversioned Files*
+- Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Untracked Files*
   and *Merge Conflicts* nodes, directory grouping and file-status colours.
 - **Checkbox inclusion instead of a staging area**: exactly the checked files are committed
-  (`git commit --only`), regardless of what is staged. Unversioned files are added when checked.
+  (`git commit --only`), regardless of what is staged. Untracked files are added when checked.
 - **Partial commits**: in the diff of a modified file against HEAD (*Show Diff*) every changed block has a
   checkbox in the gutter of the right-hand side. Include or exclude a block with the toolbar button, the *Include/Exclude Changes in Commit*
   command or the link in the hover. The file then shows "1 of 2 changes" and
   only the included blocks are committed; the rest stays in the working tree.
-  *Split Chunk and Include Current Line into Commit* and *Split Chunk and Exclude Current Line from Commit*
+  *Split Hunk and Include Current Line into Commit* and *Split Hunk and Exclude Current Line from Commit*
   (commands; *Include Line* / *Exclude Line* in the hover) do
   the same for the line at the caret or the selected lines of a block; the split block then has a checkbox on
   every line.
 - Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
-- Context menu: Commit File…, Rollback…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
-  Add to VCS, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
+- Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
+  Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
@@ -45,10 +45,10 @@ the platform's layout algorithm, so the log looks the way you are used to.
 - **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,
-  Cherry-Pick Selected Changes, Get from Revision, History Up to Here, Annotate) and commit details with
+  Cherry-Pick Selected Changes, Restore from Commit, History Up to Here, Blame) and commit details with
   the "In N branches" line.
-- Commit context menu: Copy Revision Number, Create Patch…, Cherry-Pick, Checkout Revision, Compare with Local,
-  Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Undo Commit…,
+- Commit context menu: Copy Commit Hash, Create Patch…, Cherry-Pick, Checkout Commit, Compare with Local,
+  Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to Parent Commit,
   Edit Commit Message…, Fixup…, Squash Into…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
@@ -59,14 +59,14 @@ the platform's layout algorithm, so the log looks the way you are used to.
 *Compare with Local* and *Compare Versions* of the log, *Show Diff with Working Tree* of a branch, *Show Files
 Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
 instead of opening the diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local
-file. *Get from Revision* (files or directories, several at once) makes the local files what they are in the
+file. *Restore from Commit* (files or directories, several at once) makes the local files what they are in the
 compared revision: it overwrites them, restores missing ones and removes those the revision does not have. The files are
 grouped by directory or shown as a list, a comparison with the working tree follows the local changes, and
 *Close* removes the view from the activity bar again.
 
 ### Branches popup (status bar branch widget)
 
-Update Project…, Commit…, Push…, New Branch…, Checkout Tag or Revision…, then Recent / Local / Remote / Tags.
+Pull from Tracked Branch…, Commit…, Push…, New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags.
 Each branch offers IDEA's actions: Checkout, New Branch from…, Checkout and Rebase onto…, Compare with…,
 Show Diff with Working Tree, Rebase … onto …, Merge … into …, Update, Push…, Pull into … Using Rebase/Merge,
 Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notification). Checkout offers
@@ -80,7 +80,7 @@ Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notificatio
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
-- Update Project (merge or rebase), Pull, Merge and Rebase with IDEA's option lists, Stash / Unstash,
+- Pull from Tracked Branch (merge or rebase), Pull, Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
 
 ### Three-pane merge editor (experimental)
@@ -103,10 +103,10 @@ editor extensions work while merging.
 
 ### Editor
 
-- **Annotate with Git Blame** in the gutter (date and author, recency colouring) with hover actions:
-  Show Diff, Copy Revision Number, Annotate Revision, Annotate Previous Revision, show commit in the log.
+- **Blame** in the gutter (date and author, recency colouring) with hover actions:
+  Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, show commit in the log.
 - **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Annotate,
-  Show Diff, Compare with Revision… / Branch or Tag…, Show History, Rollback…, and the
+  Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…, and the
   repository actions.
 
 ## Keyboard shortcuts
@@ -115,9 +115,9 @@ editor extensions work while merging.
 | --- | --- | --- |
 | Commit tool window | `Alt+0` | `Ctrl+K` |
 | Git Log | `Alt+9` | |
-| Rollback | `Ctrl+Alt+Z` | |
+| Discard Changes | `Ctrl+Alt+Z` | |
 | Push | | `Ctrl+Shift+K` |
-| Update Project | | `Ctrl+T` |
+| Pull from Tracked Branch | | `Ctrl+T` |
 | Branches | | ``Ctrl+Shift+` `` |
 | Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
 
@@ -125,7 +125,7 @@ The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord 
 
 ## Settings
 
-All settings live under `ideaGit.*`: update method, annotate columns and colours, log page size,
+All settings live under `ideaGit.*`: update method, blame columns and colours, log page size,
 commit view grouping, fetch on startup. Every git command is logged to the **Git (IDEA Git Console)** output channel.
 
 ## Differences from IDEA

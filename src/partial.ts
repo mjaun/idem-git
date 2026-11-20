@@ -273,7 +273,7 @@ export class PartialCommit implements vscode.Disposable {
     const n = pos.line - (h.newStart - 1);
     if (h.splittable && n >= 0 && n < h.newLines) {
       text += ' · ' + link(lines[n] ? 'ideaGit.excludeLines' : 'ideaGit.includeLines', [doc.uri.toString(), h.key, n], lines[n] ? 'Exclude Line' : 'Include Line',
-        lines[n] ? 'Split chunk and exclude the current line from the commit' : 'Split chunk and include the current line into the commit');
+        lines[n] ? 'Split hunk and exclude the current line from the commit' : 'Split hunk and include the current line into the commit');
     }
     const md = new vscode.MarkdownString(text, true);
     md.isTrusted = { enabledCommands: ['ideaGit.toggleHunk', 'ideaGit.includeLines', 'ideaGit.excludeLines'] };

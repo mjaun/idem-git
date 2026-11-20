@@ -1,7 +1,7 @@
 {
   "name": "idea-git",
   "displayName": "IDEA Git",
-  "description": "JetBrains IDEA-style Git integration: Commit tool window with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, annotate, shelf and more.",
+  "description": "JetBrains IDEA-style Git integration: Commit tool window with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, shelf and more.",
   "version": "0.1.0",
   "publisher": "idea-git",
   "license": "Apache-2.0",
@@ -55,7 +55,7 @@
       },
       {
         "command": "ideaGit.updateProject",
-        "title": "Update Project…",
+        "title": "Pull from Tracked Branch…",
         "category": "Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
@@ -104,7 +104,7 @@
       },
       {
         "command": "ideaGit.checkoutRevision",
-        "title": "Checkout Tag or Revision…",
+        "title": "Checkout Tag or Commit…",
         "category": "Git"
       },
       {
@@ -125,7 +125,7 @@
       },
       {
         "command": "ideaGit.refresh",
-        "title": "Refresh VCS Changes",
+        "title": "Refresh Changes",
         "category": "Git",
         "icon": "$(refresh)"
       },
@@ -148,7 +148,7 @@
       },
       {
         "command": "ideaGit.rollback",
-        "title": "Rollback…",
+        "title": "Discard Changes…",
         "category": "Git",
         "icon": "$(discard)",
         "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.rollbackPaths || !resourcePath && ideaGit.hasTrackedChanges"
@@ -203,13 +203,13 @@
       },
       {
         "command": "ideaGit.annotate",
-        "title": "Annotate with Git Blame",
+        "title": "Blame",
         "category": "Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.closeAnnotations",
-        "title": "Close Annotations",
+        "title": "Close Blame",
         "category": "Git"
       },
       {
@@ -220,7 +220,7 @@
       },
       {
         "command": "ideaGit.compareWithRevision",
-        "title": "Compare with Revision…",
+        "title": "Compare with Commit…",
         "category": "Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
@@ -245,31 +245,31 @@
       },
       {
         "command": "ideaGit.annotate.showDiff",
-        "title": "Annotate: Show Diff",
+        "title": "Blame: Show Diff",
         "category": "Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.copyRevision",
-        "title": "Annotate: Copy Revision Number",
+        "title": "Blame: Copy Commit Hash",
         "category": "Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotateRevision",
-        "title": "Annotate: Annotate Revision",
+        "title": "Blame: Blame Commit",
         "category": "Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotatePrevious",
-        "title": "Annotate: Annotate Previous Revision",
+        "title": "Blame: Blame Previous Commit",
         "category": "Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.firstRevisionLines"
       },
       {
         "command": "ideaGit.annotate.showInLog",
-        "title": "Annotate: Show in Git Log",
+        "title": "Blame: Show in Git Log",
         "category": "Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
@@ -321,7 +321,7 @@
       },
       {
         "command": "ideaGit.changes.getFromRevision",
-        "title": "Get from Revision",
+        "title": "Restore from Commit",
         "category": "Git",
         "icon": "$(cloud-download)"
       },
@@ -383,13 +383,13 @@
       },
       {
         "command": "ideaGit.includeLines",
-        "title": "Split Chunk and Include Current Line into Commit",
+        "title": "Split Hunk and Include Current Line into Commit",
         "category": "Git",
         "enablement": "ideaGit.canIncludeLines"
       },
       {
         "command": "ideaGit.excludeLines",
-        "title": "Split Chunk and Exclude Current Line from Commit",
+        "title": "Split Hunk and Exclude Current Line from Commit",
         "category": "Git",
         "enablement": "ideaGit.canExcludeLines"
       },
@@ -1098,7 +1098,7 @@
         "ideaGit.ideaKeymap": {
           "type": "boolean",
           "default": false,
-          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Update Project), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
+          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull from Tracked Branch), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
         },
         "ideaGit.updateMethod": {
           "type": "string",
@@ -1113,7 +1113,7 @@
             "Merge incoming changes into the current branch",
             "Rebase the current branch on top of incoming changes"
           ],
-          "description": "How Update Project integrates incoming changes."
+          "description": "How Pull from Tracked Branch integrates incoming changes."
         },
         "ideaGit.repositoryScanMaxDepth": {
           "type": "number",
@@ -1169,17 +1169,17 @@
         "ideaGit.annotate.showDate": {
           "type": "boolean",
           "default": true,
-          "description": "Annotate: show the commit date."
+          "description": "Blame: show the commit date."
         },
         "ideaGit.annotate.showAuthor": {
           "type": "boolean",
           "default": true,
-          "description": "Annotate: show the author."
+          "description": "Blame: show the author."
         },
         "ideaGit.annotate.showRevision": {
           "type": "boolean",
           "default": false,
-          "description": "Annotate: show the revision number."
+          "description": "Blame: show the commit hash."
         },
         "ideaGit.annotate.names": {
           "type": "string",
@@ -1190,7 +1190,7 @@
             "fullName"
           ],
           "default": "lastName",
-          "description": "Annotate: how author names are displayed."
+          "description": "Blame: how author names are displayed."
         },
         "ideaGit.annotate.colors": {
           "type": "string",
@@ -1200,12 +1200,12 @@
             "hide"
           ],
           "default": "order",
-          "description": "Annotate: colour mode of the gutter."
+          "description": "Blame: colour mode of the gutter."
         },
         "ideaGit.annotate.ignoreWhitespaces": {
           "type": "boolean",
           "default": true,
-          "description": "Annotate: ignore whitespace changes."
+          "description": "Blame: ignore whitespace changes."
         },
         "ideaGit.annotate.detectMovements": {
           "type": "string",
@@ -1220,7 +1220,7 @@
             "Detect Movements Within File",
             "Detect Movements Across Files"
           ],
-          "description": "Annotate: detection of moved lines."
+          "description": "Blame: detection of moved lines."
         },
         "ideaGit.merge.editor": {
           "type": "string",

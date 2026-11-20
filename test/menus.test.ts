@@ -28,7 +28,7 @@ test('Log menu › a commit of the current branch offers everything', () => {
   const state = commitMenuState(info({}), { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true });
   assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'drop', 'fixup', 'interactiveRebase', 'newBranch', 'newTag',
     'pushUpTo', 'rebaseOnto', 'reset', 'revert', 'reword', 'squash']);
-  // Undo Commit is for the last commit only
+  // Soft Reset to Parent Commit is for the last commit only
   assert.equal(commitMenuState(info({}), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true }).undoCommit, true);
 });
 
@@ -153,7 +153,7 @@ test('Menus › a clean repository: nothing to commit, roll back, add, stash, un
   for (const key of ['hasRemotes', 'canMerge', 'canRebase', 'canUpdate']) assert.equal(context(`ideaGit.${key}`), true, key);
 }));
 
-test('Menus › the entries of a file follow its changes: Commit File, Rollback, Add', () => withHarness(async h => {
+test('Menus › the entries of a file follow its changes: Commit File, Discard Changes, Add', () => withHarness(async h => {
   h.write('src/c.ts', 'export const c = 2;\n');
   h.write('docs/new.md', 'new\n');
   await h.refresh();
@@ -184,11 +184,11 @@ test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   assert.equal(context('ideaGit.hasStashes'), false);
 }));
 
-test('Menus › Pull, Fetch and Update Project need a remote', () => withHarness(async () => {
+test('Menus › Pull, Fetch and Pull from Tracked Branch need a remote', () => withHarness(async () => {
   assert.deepEqual([context('ideaGit.hasRemotes'), context('ideaGit.canUpdate'), context('ideaGit.canMerge')], [false, false, true]);
 }, { noRemote: true }));
 
-test('Menus › while a merge is stopped on conflicts: Resolve Conflicts, but no Merge, Rebase or Update Project', () => withHarness(async h => {
+test('Menus › while a merge is stopped on conflicts: Resolve Conflicts, but no Merge, Rebase or Pull from Tracked Branch', () => withHarness(async h => {
   await pause(h, 'merge');
   assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [true, false, false, false]);
   h.git('merge', '--abort');
@@ -213,7 +213,7 @@ test('Menus › the gutter menu of annotations knows the lines without a commit 
   assert.deepEqual(context('ideaGit.annotate.uncommittedLines'), []);
 }));
 
-test('Menus › Annotate from the Explorer annotates the file the menu was opened on', () => withHarness(async h => {
+test('Menus › Blame from the Explorer annotates the file the menu was opened on', () => withHarness(async h => {
   await h.open('a.txt');
   await h.run('ideaGit.annotate', h.uri('b.txt'));
   assert.equal(stub.window.activeTextEditor?.document.uri.fsPath, h.abs('b.txt'));

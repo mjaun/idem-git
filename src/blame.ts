@@ -90,11 +90,11 @@ export class Annotator implements vscode.Disposable {
   async annotate(editor = vscode.window.activeTextEditor): Promise<void> {
     if (!editor) return;
     const loc = this.locate(editor.document);
-    if (!loc) { void vscode.window.showWarningMessage('Annotations are not available: the file is not under Git version control'); return; }
+    if (!loc) { void vscode.window.showWarningMessage('Blame is not available: the file is not under Git version control'); return; }
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Loading annotations…' }, () => this.load(editor.document, loc));
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Loading blame…' }, () => this.load(editor.document, loc));
     } catch (e) {
-      void showError(this.ctx, 'Cannot annotate', e);
+      void showError(this.ctx, 'Cannot blame', e);
       return;
     }
     for (const ed of vscode.window.visibleTextEditors) this.apply(ed);
@@ -197,9 +197,9 @@ export class Annotator implements vscode.Disposable {
     md.appendMarkdown(`${escapeMd(l.subject)}\n\n---\n\n`);
     md.appendMarkdown([
       `[Show Diff](command:ideaGit.annotate.showDiff?${arg})`,
-      `[Copy Revision Number](command:ideaGit.annotate.copyRevision?${arg})`,
-      `[Annotate Revision](command:ideaGit.annotate.annotateRevision?${arg})`,
-      l.previous ? `[Annotate Previous Revision](command:ideaGit.annotate.annotatePrevious?${arg})` : '',
+      `[Copy Commit Hash](command:ideaGit.annotate.copyRevision?${arg})`,
+      `[Blame Commit](command:ideaGit.annotate.annotateRevision?${arg})`,
+      l.previous ? `[Blame Previous Commit](command:ideaGit.annotate.annotatePrevious?${arg})` : '',
     ].filter(Boolean).join(' &nbsp;|&nbsp; '));
     return new vscode.Hover(md);
   }
@@ -256,7 +256,7 @@ export class Annotator implements vscode.Disposable {
       reg('ideaGit.annotate.annotatePrevious', async (arg?: Arg) => {
         const r = resolve(arg);
         if (r?.l.previous) await this.openRevision(r.repo, r.l.previous.hash, r.l.previous.path, r.l.origLine - 1);
-        else if (r) void vscode.window.showInformationMessage('This line was added in the first revision of the file');
+        else if (r) void vscode.window.showInformationMessage('This line was added in the first commit of the file');
       }),
     ];
   }

@@ -380,13 +380,13 @@ test('A tab opened before the page is ready is delivered when it is', () => with
 
 // =================================================================== commit menu: read-only actions
 
-test('Copy Revision Number puts the hashes on the clipboard', () => withHarness(async h => {
+test('Copy Commit Hash puts the hashes on the clipboard', () => withHarness(async h => {
   const [c] = await act(h, 'copyRevision', ['add c']);
   assert.equal(stub.state.clipboard, c.hash);
   assert.equal(stub.state.statusMessages.at(-1), `Copied ${short(c.hash)}`);
   const two = await act(h, 'copyRevision', ['change a', 'initial']);
   assert.equal(stub.state.clipboard, `${two[0].hash} ${two[1].hash}`);
-  assert.equal(stub.state.statusMessages.at(-1), 'Copied 2 revision numbers');
+  assert.equal(stub.state.statusMessages.at(-1), 'Copied 2 commit hashes');
 }));
 
 test('Create Patch… › Copy as Patch to Clipboard', () => withHarness(async h => {
@@ -478,7 +478,7 @@ test('Annotations › Show in Git Log selects the commit of the line in the log'
 
 // =================================================================== commit menu: checkout, branch, tag
 
-test('Checkout Revision detaches HEAD at the commit', () => withHarness(async h => {
+test('Checkout Commit detaches HEAD at the commit', () => withHarness(async h => {
   const [c] = await act(h, 'checkoutRevision', ['add c']);
   assert.equal(h.branch(), 'HEAD');
   assert.equal(h.rev(), c.hash);
@@ -486,7 +486,7 @@ test('Checkout Revision detaches HEAD at the commit', () => withHarness(async h 
   assert.equal(h.log.last('repos').repos[0].head.branch, undefined);
 }));
 
-test('Checkout Revision with conflicting local changes offers Smart Checkout and Force Checkout', () => withHarness(async h => {
+test('Checkout Commit with conflicting local changes offers Smart Checkout and Force Checkout', () => withHarness(async h => {
   h.write('a.txt', A2 + 'local\n');
   await h.refresh();
   // cancel: nothing happens
@@ -669,22 +669,22 @@ test('Reset Current Branch to Here… preselects the mode used last and does not
   assert.equal(h.status(), 'M  a.txt');
 }));
 
-test('Undo Commit… takes the last commit back and keeps its changes and message', () => withHarness(async h => {
+test('Soft Reset to Parent Commit takes the last commit back and keeps its changes and message', () => withHarness(async h => {
   await act(h, 'undoCommit', ['change a']);
   assert.deepEqual(h.subjects(), ['add c', 'initial']);
   assert.equal(h.status(), 'M  a.txt');
   assert.equal(h.read('a.txt'), A2);
   assert.equal(h.commit.last('setMessage').message, 'change a');
-  assert.equal(stub.state.statusMessages.at(-1), 'Undo commit successful');
+  assert.equal(stub.state.statusMessages.at(-1), 'Soft reset successful');
 }));
 
-test('Undo Commit… is refused for a commit that is not the last one, and for the initial commit', () => withHarness(async h => {
+test('Soft Reset to Parent Commit is refused for a commit that is not the last one, and for the initial commit', () => withHarness(async h => {
   await act(h, 'undoCommit', ['add c']);
   assert.deepEqual(ui.messages(), ['The selected commit is not the last in the current branch']);
   h.git('checkout', '-q', '--detach', h.rev('HEAD~2'));
   await h.refresh();
   await act(h, 'undoCommit', ['initial']);
-  assert.equal(ui.messages().at(-1), 'Cannot undo the initial commit');
+  assert.equal(ui.messages().at(-1), 'The initial commit has no parent to reset to');
   assert.deepEqual(h.subjects(), ['initial']);
 }));
 
@@ -791,7 +791,7 @@ test('Squash Into… prepares a squash commit for the selected commit', () => wi
 }));
 
 test('Fixup… and Squash Into… need local changes', () => withHarness(async h => {
-  h.write('untracked.txt', 'new\n'); // unversioned files do not count
+  h.write('untracked.txt', 'new\n'); // untracked files do not count
   await h.refresh();
   await act(h, 'fixup', ['add c']);
   await act(h, 'squashInto', ['add c']);
@@ -1041,7 +1041,7 @@ test('Changed file › Open File (F4) opens the working tree file', () => withHa
   assert.equal(doc.uri.fsPath, h.abs('src/c.ts'));
 }));
 
-test('Changed file › Open Repository Version shows the file as of the commit', () => withHarness(async h => {
+test('Changed file › Open File at Commit shows the file as of the commit', () => withHarness(async h => {
   const c = await fileAct(h, 'openRepositoryVersion', 'initial', { path: 'a.txt', status: 'added' }, { path: 'b.txt', status: 'added' });
   assert.deepEqual(stub.window.visibleTextEditors.map(e => query(e.document.uri)), [
     { repo: h.root, rev: c.hash, path: 'a.txt' }, { repo: h.root, rev: c.hash, path: 'b.txt' },
@@ -1049,7 +1049,7 @@ test('Changed file › Open Repository Version shows the file as of the commit',
   assert.equal(stub.window.visibleTextEditors[0].document.getText(), A1);
 }));
 
-test('Changed file › Open Repository Version of a deleted file shows it as of the parent commit', () => withHarness(async h => {
+test('Changed file › Open File at Commit of a deleted file shows it as of the parent commit', () => withHarness(async h => {
   const c = await fileAct(h, 'openRepositoryVersion', 'remove b', { path: 'b.txt', status: 'deleted' });
   const doc = stub.window.activeTextEditor!.document;
   assert.equal(query(doc.uri).rev, c.parents[0]);
@@ -1128,7 +1128,7 @@ test('Changed file › Cherry-Pick and Revert Selected Changes report a failure 
   assert.equal(h.status(), ' M a.txt');
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8 feature\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
-test('Changed file › Get from Revision overwrites the working tree file with the version of the commit', () => withHarness(async h => {
+test('Changed file › Restore from Commit overwrites the working tree file with the version of the commit', () => withHarness(async h => {
   await fileAct(h, 'getFromRevision', 'initial', { path: 'a.txt', status: 'added' });
   assert.equal(h.read('a.txt'), A1);
   assert.equal(h.status(), ' M a.txt');
@@ -1139,7 +1139,7 @@ test('Changed file › Get from Revision overwrites the working tree file with t
   assert.deepEqual(h.changes(), ['modified a.txt', 'untracked f.txt']);
 }));
 
-test('Changed file › Get from Revision of a file the commit deleted removes it', () => withHarness(async h => {
+test('Changed file › Restore from Commit of a file the commit deleted removes it', () => withHarness(async h => {
   h.git('checkout', '-q', 'HEAD~1', '--', 'b.txt'); // the file is back in the working tree
   assert.equal(h.exists('b.txt'), true);
   await fileAct(h, 'getFromRevision', 'remove b', { path: 'b.txt', status: 'deleted' });

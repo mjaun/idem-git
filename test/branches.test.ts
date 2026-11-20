@@ -20,7 +20,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Update Project…', 'Commit…', 'Push…', 'New Branch…', 'Checkout Tag or Revision…',
+  assert.deepEqual(items('Git Branches'), ['Pull from Tracked Branch…', 'Commit…', 'Push…', 'New Branch…', 'Checkout Tag or Commit…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
@@ -53,9 +53,9 @@ test('Branches popup: the arrow button of a branch opens its actions and Back re
   assert.equal(h.branch(), 'main');
 }));
 
-test('Branches popup → Update Project…', () => withHarness(async h => {
+test('Branches popup → Pull from Tracked Branch…', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  await popup(h, 'Update Project…', 'Merge incoming changes into the current branch');
+  await popup(h, 'Pull from Tracked Branch…', 'Merge incoming changes into the current branch');
   assert.equal(h.rev(), incoming);
 }));
 
@@ -76,8 +76,8 @@ test('Branches popup → New Branch…', () => withHarness(async h => {
   assert.equal(h.rev('topic'), h.rev('main'));
 }));
 
-test('Branches popup → Checkout Tag or Revision…', () => withHarness(async h => {
-  await popup(h, 'Checkout Tag or Revision…', 'v1');
+test('Branches popup → Checkout Tag or Commit…', () => withHarness(async h => {
+  await popup(h, 'Checkout Tag or Commit…', 'v1');
   assert.equal(h.branch(), 'HEAD');
   assert.equal(h.rev(), h.rev('v1'));
 }));
@@ -135,7 +135,7 @@ test('Branches popup during a revert → Abort Revert', () => withHarness(async 
 test('Local branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Checkout and Rebase onto 'main'", "Compare with 'feature'",
-    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Update', 'Push…', 'Rename…', 'Delete']);
+    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Pull', 'Push…', 'Rename…', 'Delete']);
 }));
 
 test('Local branch → Checkout', () => withHarness(async h => {
@@ -183,10 +183,10 @@ test("Local branch → Checkout and Rebase onto 'main'", () => withHarness(async
   assert.ok(ui.messages().includes('Rebase successful: checked out feature and rebased it on main'));
 }));
 
-test('Local branch → Checkout and Update (branch with a tracked branch)', () => withHarness(async h => {
+test('Local branch → Checkout and Pull (branch with a tracked branch)', () => withHarness(async h => {
   const incoming = remoteCommit(h, 'feature');
-  await popup(h, 'feature', 'Checkout and Update');
-  assert.ok(items("Branch 'feature'").includes('Checkout and Update'));
+  await popup(h, 'feature', 'Checkout and Pull');
+  assert.ok(items("Branch 'feature'").includes('Checkout and Pull'));
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev(), incoming);
   assert.ok(ui.messages().includes('1 file updated in 1 commit'));
@@ -236,23 +236,23 @@ test("Local branch → Merge 'feature' into 'main', then Delete feature from the
   assert.deepEqual(buttons('Deleted Branch: feature'), ['Restore']);
 }));
 
-test('Local branch → Update fast-forwards the branch without checking it out', () => withHarness(async h => {
+test('Local branch → Pull fast-forwards the branch without checking it out', () => withHarness(async h => {
   const incoming = remoteCommit(h, 'feature');
-  await popup(h, 'feature', 'Update');
+  await popup(h, 'feature', 'Pull');
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('feature'), incoming);
   assert.deepEqual(stub.state.statusMessages, ['Updated feature']);
 }, tracking));
 
-test('Local branch → Update of a branch without tracked branch warns', () => withHarness(async h => {
-  await popup(h, 'feature', 'Update');
+test('Local branch → Pull of a branch without tracked branch warns', () => withHarness(async h => {
+  await popup(h, 'feature', 'Pull');
   assert.deepEqual(ui.messages(), ["Tracked branch is not configured for 'feature'"]);
 }));
 
-test('Local branch → Update of a diverged branch asks to check it out', () => withHarness(async h => {
+test('Local branch → Pull of a diverged branch asks to check it out', () => withHarness(async h => {
   remoteCommit(h, 'feature');
   const before = h.rev('feature');
-  await popup(h, 'feature', 'Update');
+  await popup(h, 'feature', 'Pull');
   assert.equal(h.rev('feature'), before);
   assert.deepEqual(ui.messages(), ["Couldn't update feature: it has diverged from origin/feature. Check out the branch and update it."]);
 }, { setup: f => { tracking.setup!(f); f.git('checkout', '-q', 'feature'); f.write('x.txt', 'x\n'); f.git('add', '.'); f.git('commit', '-qm', 'local feature'); f.git('checkout', '-q', 'main'); } }));
@@ -313,7 +313,7 @@ test('Local branch → Delete, then Delete Tracked Branch', () => withHarness(as
 
 test('Current branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'main', undefined);
-  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Show Diff with Working Tree', 'Update', 'Push…', 'Rename…']);
+  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Show Diff with Working Tree', 'Pull', 'Push…', 'Rename…']);
 }));
 
 test("Current branch → New Branch from 'main'… with the checkout toggle off", () => withHarness(async h => {
@@ -331,9 +331,9 @@ test('Current branch → Show Diff with Working Tree', () => withHarness(async h
   assert.deepEqual([shown.title, shown.files], ['main ↔ Working Tree', ['b.txt']]);
 }));
 
-test('Current branch → Update pulls the tracked branch', () => withHarness(async h => {
+test('Current branch → Pull pulls the tracked branch', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  await popup(h, 'main', 'Update');
+  await popup(h, 'main', 'Pull');
   assert.equal(h.rev(), incoming);
   assert.ok(h.exists('remote.txt'));
 }));

@@ -333,8 +333,8 @@ export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
 
 export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<boolean> {
   const before = repo.head.hash;
-  const r = await run(ctx, repo, `Updating ${repo.name}…`, () => repo.pull(remote, branch, mode, options),
-    { failTitle: 'Update failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge' });
+  const r = await run(ctx, repo, `Pulling ${repo.name}…`, () => repo.pull(remote, branch, mode, options),
+    { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge' });
   if (!r.ok) return false;
   const after = repo.head.hash;
   if (before === after || !before || !after) {
@@ -351,7 +351,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
     summary = `${files} ${files === 1 ? 'file' : 'files'} updated in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
   } catch { /* keep generic summary */ }
   const choice = await vscode.window.showInformationMessage(summary, 'View Commits');
-  if (choice) ctx.openLogTab(repo, 'Update Info', { range: `${before}..${after}` }, 'compare');
+  if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${after}` }, 'compare');
   return true;
 }
 
@@ -400,7 +400,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
   add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
   add(`Checkout and Rebase onto ${curQ}`, () => checkoutAndRebase(ctx, repo, ref), !isCurrent && !!cur);
-  add('Checkout and Update', () => checkoutAndUpdate(ctx, repo, ref), ref.type === 'local' && !isCurrent && !!ref.upstream && !ref.upstreamGone);
+  add('Checkout and Pull', () => checkoutAndUpdate(ctx, repo, ref), ref.type === 'local' && !isCurrent && !!ref.upstream && !ref.upstreamGone);
   items.push(sep());
   add(`Compare with ${x}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
   add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
@@ -409,7 +409,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent);
   items.push(sep());
   if (ref.type === 'local') {
-    add('Update', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0, ref.upstream && !ref.upstreamGone ? undefined : 'no tracked branch');
+    add('Pull', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0, ref.upstream && !ref.upstreamGone ? undefined : 'no tracked branch');
     add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
   } else {
     const i = ref.name.indexOf('/');
@@ -463,7 +463,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const cmd = (label: string, command: string, description?: string): Item =>
     ({ label, description, alwaysShow: false, run: () => vscode.commands.executeCommand(command, repo.root) });
   const items: Item[] = [
-    cmd('$(arrow-down) Update Project…', 'ideaGit.updateProject'),
+    cmd('$(arrow-down) Pull from Tracked Branch…', 'ideaGit.updateProject'),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(arrow-up) Push…', 'ideaGit.push'),
     sep(),
@@ -472,7 +472,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   if (op === 'merge') items.push(cmd('Abort Merge', 'ideaGit.abortOperation'));
   if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'ideaGit.continueOperation'), cmd('Abort Cherry-Pick', 'ideaGit.abortOperation'));
   if (op === 'revert') items.push(cmd('Abort Revert', 'ideaGit.abortOperation'));
-  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Revision…', 'ideaGit.checkoutRevision'));
+  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'));
 
   const branchItem = (b: Ref): Item => {
     const isCur = b.type === 'local' && b.name === cur;

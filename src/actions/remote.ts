@@ -13,15 +13,15 @@ export async function fetch(ctx: Ctx, repo: Repository): Promise<void> {
 export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
   const h = repo.head;
   if (h.operation !== 'none') {
-    void vscode.window.showErrorMessage(`Cannot update: you have unfinished ${h.operation}. ${conflictCount(repo) ? 'These conflicts must be resolved before update.' : ''}`);
+    void vscode.window.showErrorMessage(`Cannot pull: you have unfinished ${h.operation}. ${conflictCount(repo) ? 'These conflicts must be resolved before pull.' : ''}`);
     return;
   }
-  if (!h.branch) { void vscode.window.showWarningMessage('Cannot update: detached HEAD'); return; }
-  if (!repo.remotes.length) { void vscode.window.showWarningMessage('Cannot update: no remotes are configured'); return; }
+  if (!h.branch) { void vscode.window.showWarningMessage('Cannot pull: detached HEAD'); return; }
+  if (!repo.remotes.length) { void vscode.window.showWarningMessage('Cannot pull: no remotes are configured'); return; }
   let upstream = h.upstream;
   if (!upstream) {
     const candidates = repo.remoteBranches.map(b => b.name);
-    const pickd = await vscode.window.showQuickPick(candidates, { title: 'Update', placeHolder: `No tracked branch configured for branch ${h.branch}. Specify branch to set as tracked branch` });
+    const pickd = await vscode.window.showQuickPick(candidates, { title: 'Pull', placeHolder: `No tracked branch configured for branch ${h.branch}. Specify branch to set as tracked branch` });
     if (!pickd) return;
     await repo.setUpstream(h.branch, pickd);
     upstream = pickd;
@@ -32,10 +32,10 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
       { label: 'Merge incoming changes into the current branch', id: 'merge' as const },
       { label: 'Rebase the current branch on top of incoming changes', id: 'rebase' as const },
     ];
-    const sel = await vscode.window.showQuickPick(items, { title: 'Update Project', placeHolder: `Update ${q(h.branch)} from ${upstream}` });
+    const sel = await vscode.window.showQuickPick(items, { title: 'Pull from Tracked Branch', placeHolder: `Pull into ${q(h.branch)} from ${upstream}` });
     if (!sel) return;
     method = sel.id;
-    void vscode.window.showInformationMessage(`Update method: ${sel.id}.`, "Don't Show Again").then(c => {
+    void vscode.window.showInformationMessage(`Pull method: ${sel.id}.`, "Don't Show Again").then(c => {
       if (c) void vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
     });
   }

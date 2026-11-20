@@ -685,7 +685,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: 'Checkout', run: act('checkout') },
     { label: `New Branch from ${x}…`, run: act('newBranch') },
     !isCurrent && { label: `Checkout and Rebase onto ${curQ}`, enabled: can.checkoutAndRebase, run: act('checkoutAndRebase') },
-    local && !isCurrent && { label: 'Checkout and Update', enabled: can.checkoutAndUpdate, run: act('checkoutAndUpdate') },
+    local && !isCurrent && { label: 'Checkout and Pull', enabled: can.checkoutAndUpdate, run: act('checkoutAndUpdate') },
     { separator: true },
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
     { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
@@ -693,7 +693,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: `Rebase ${curQ} onto ${x}`, enabled: can.rebaseOnto, run: act('rebaseOnto') },
     !isCurrent && { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
     { separator: true },
-    local && repo.remotes.length > 0 && { label: 'Update', enabled: can.update, run: act('update') },
+    local && repo.remotes.length > 0 && { label: 'Pull', enabled: can.update, run: act('update') },
     local && { label: 'Push…', run: act('push') },
     !local && { label: `Pull into ${curQ} Using Rebase`, enabled: can.pull, run: act('pullRebase') },
     !local && { label: `Pull into ${curQ} Using Merge`, enabled: can.pull, run: act('pullMerge') },
@@ -708,7 +708,7 @@ function commitMenu(t: TabState): MenuItem[] {
   const info = commits.length ? repoInfo(commits[0].repo) : undefined;
   if (!info) return [];
   const a = (id: string, extra?: Record<string, unknown>) => () => commitAction(id, extra);
-  if (commits.some(x => x.repo !== info.root)) return [{ label: 'Copy Revision Number', hint: 'Ctrl+C', run: a('copyRevision') }];
+  if (commits.some(x => x.repo !== info.root)) return [{ label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') }];
   const single = commits.length === 1;
   const c = commits[0];
   const cur = info.head.branch;
@@ -721,7 +721,7 @@ function commitMenu(t: TabState): MenuItem[] {
     allInHead: commits.every(x => t.inHead.has(idOf(x))),
     rewritable: commits.every(x => t.rewritable.has(idOf(x))),
   });
-  const revision: MenuItem = { label: `Revision '${shortHash(c.hash)}'`, enabled: can.checkoutRevision, run: a('checkoutRevision') };
+  const revision: MenuItem = { label: `Commit '${shortHash(c.hash)}'`, enabled: can.checkoutRevision, run: a('checkoutRevision') };
 
   const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
     ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
@@ -743,7 +743,7 @@ function commitMenu(t: TabState): MenuItem[] {
   const childRow = childRowOf(t, t.rowOf.get(idOf(c)) ?? 0, 2000);
 
   return [
-    { label: 'Copy Revision Number', hint: 'Ctrl+C', run: a('copyRevision') },
+    { label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') },
     { label: 'Create Patch…', run: a('createPatch') },
     { label: 'Cherry-Pick', icon: 'debug-step-into', enabled: can.cherryPick, run: a('cherryPick') },
     { separator: true },
@@ -753,7 +753,7 @@ function commitMenu(t: TabState): MenuItem[] {
     { separator: true },
     { label: 'Reset Current Branch to Here…', icon: 'discard', enabled: can.reset, run: a('reset') },
     { label: single ? 'Revert Commit' : 'Revert Commits', enabled: can.revert, run: a('revert') },
-    single ? { label: 'Undo Commit…', enabled: can.undoCommit, run: a('undoCommit') } : undefined,
+    single ? { label: 'Soft Reset to Parent Commit', enabled: can.undoCommit, run: a('undoCommit') } : undefined,
     { separator: true },
     single ? { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') } : undefined,
     single ? { label: 'Fixup…', enabled: can.fixup, run: a('fixup') } : undefined,
@@ -1024,13 +1024,13 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
     { label: 'Compare with Local', run: a('compareFileWithLocal') },
     { label: 'Compare Before with Local', enabled: can.compareBeforeWithLocal, run: a('compareBeforeWithLocal') },
     { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
-    { label: 'Open Repository Version', run: a('openRepositoryVersion') },
+    { label: 'Open File at Commit', run: a('openRepositoryVersion') },
     { separator: true },
     { label: 'Revert Selected Changes', icon: 'discard', run: a('revertChanges') },
     { label: 'Cherry-Pick Selected Changes', run: a('cherryPickChanges') },
-    { label: 'Get from Revision', run: a('getFromRevision') },
+    { label: 'Restore from Commit', run: a('getFromRevision') },
     { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
-    { label: 'Annotate', enabled: can.annotate, run: a('annotate') },
+    { label: 'Blame', enabled: can.annotate, run: a('annotate') },
   ];
 }
 

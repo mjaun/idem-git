@@ -2,32 +2,41 @@
 
 ## Unreleased
 
-- *Include/Exclude Changes in Commit* and the two *Split Chunk and …* entries are no longer in the context
+- Menu entries, dialogs and messages use Git's terms instead of the IntelliJ Platform's generic VCS ones:
+  *Rollback…* is *Discard Changes…*, *Add to VCS* is *Add*, *Unversioned Files* are *Untracked Files*,
+  *Update Project…* is *Pull from Tracked Branch…*, *Update* and *Checkout and Update* of a branch are *Pull*
+  and *Checkout and Pull*, *Annotate with Git Blame* is *Blame* (*Close Blame*, *Blame Commit*, *Blame Previous
+  Commit*), *Copy Revision Number* is *Copy Commit Hash*, *Checkout Tag or Revision…* and *Checkout Revision*
+  are *Checkout Tag or Commit…* and *Checkout Commit*, *Compare with Revision…* is *Compare with Commit…*,
+  *Get from Revision* is *Restore from Commit*, *Open Repository Version* is *Open File at Commit*, *Split
+  Chunk and …* is *Split Hunk and …*, *Refresh VCS Changes* is *Refresh Changes* and *Undo Commit…* is *Soft
+  Reset to Parent Commit*. Command IDs, settings and keyboard shortcuts are unchanged.
+- *Include/Exclude Changes in Commit* and the two *Split Hunk and …* entries are no longer in the context
   menu of the editor and of the line numbers. The toolbar button of the diff, the checkboxes in the gutter,
   the links in the hover and the commands remain.
 - *Navigate Log to Selected Branch Head*, *Show in Git Log* and the other jumps to a commit that is not loaded
   yet find out how far down the commit is and load the log up to it in one request, instead of one page after
   the other. In a large repository that takes seconds where it took most of a minute, and commits further
   down than 15 pages are reached as well.
-- *Rollback…* asks for confirmation once, also when the files are in several repositories. From the Explorer
+- *Discard Changes…* asks for confirmation once, also when the files are in several repositories. From the Explorer
   it reverts all selected files and folders, including the changes of repositories nested in a folder.
-- The annotation entries (*Show Diff*, *Copy Revision Number*, *Annotate Revision*, *Annotate Previous
-  Revision*, *Show in Git Log*, *Close Annotations*) are also in the context menu of an annotated editor, so
+- The annotation entries (*Show Diff*, *Copy Commit Hash*, *Blame Commit*, *Blame Previous
+  Commit*, *Show in Git Log*, *Close Blame*) are also in the context menu of an annotated editor, so
   they open on the annotations themselves and not only on the line numbers.
 - A branch comparison in the Git Log (*Compare with…*, *Compare Branches*) has a *Swap Branches* button in
   its toolbar: it shows the commits of the other branch, those the first one lacks.
-- The badge of the Commit view in the activity bar counts unversioned files as well as changed ones
+- The badge of the Commit view in the activity bar counts untracked files as well as changed ones
   (ignored files are not counted); its tooltip gives both numbers.
 - Context menu entries that cannot be used in the current state are disabled. In the Git Log: rewriting
-  commits behind a merge commit, *Fixup…* without local changes, merge, rebase, pull and *Undo Commit…* while
+  commits behind a merge commit, *Fixup…* without local changes, merge, rebase, pull and *Soft Reset to Parent Commit* while
   an operation is in progress, *Edit Source* of a file that is not in the working tree. In the *Git* submenu
-  of the editor and the Explorer: *Commit File…*, *Rollback…* and *Add* follow the changes of the file or
+  of the editor and the Explorer: *Commit File…*, *Discard Changes…* and *Add* follow the changes of the file or
   folder, *Resolve Conflicts…* needs conflicts, *Unstash Changes…* a stash, *Pull…* and *Fetch* a remote.
-  *Annotate* from the Explorer annotates the file the menu was opened on.
+  *Blame* from the Explorer annotates the file the menu was opened on.
 - Fixed: in a remote window (dev container, SSH, WSL) the buttons of the merge editor's result were missing.
 - *Compare with Local*, *Compare Versions*, *Show Diff with Working Tree*, *Show Files Diff* and *View* of a
   stash list the files that differ in a new **Changes** view of the activity bar instead of opening the diffs
-  of all files at once; clicking a file opens its diff, *Get from Revision* takes the files of the revision.
+  of all files at once; clicking a file opens its diff, *Restore from Commit* takes the files of the revision.
 - With several repositories the Git Log shows the commits of all of them together. The *Repository* filter
   selects any number of repositories and can be cleared; the Branches panel has a node per repository.
 - The *Branch*, *User* and *Repository* filters of the Git Log take several values: their menus stay open and

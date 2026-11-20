@@ -40,33 +40,33 @@ const gutter = (e: stub.StubEditor) => [...e.decorations.values()].map(r => r.le
 
 // ------------------------------------------------------------------ rollback, add, commit
 
-test('Rollback (ideaGit.rollback) on a file reverts that file', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) on a file reverts that file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback', h.uri('a.txt'));
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), ' M b.txt');
   assert.match(ui.last('message')!.detail!, /^a\.txt will be reverted/);
 }));
 
-test('Rollback (ideaGit.rollback) on the active editor reverts its file', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) on the active editor reverts its file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   await h.open('b.txt');
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback');
   assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Rollback (ideaGit.rollback) on a folder reverts the changes below it', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) on a folder reverts the changes below it', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'src/c.ts': 'changed\n', 'src/new.ts': 'new\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback', h.uri('src'));
   assert.equal(h.status(), ' M a.txt\n?? src/new.ts');
 }));
 
-test('Rollback (ideaGit.rollback) from the palette reverts all changes of the repository', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) from the palette reverts all changes of the repository', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback');
   assert.match(ui.last('message')!.detail!, /^2 files will be reverted/);
   assert.equal(h.status(), '?? new.txt');
@@ -84,28 +84,28 @@ const withLib: Fixture = {
     git('-C', dir, 'commit', '-q', '-m', 'first');
   },
 };
-const prompts = () => ui.messages().filter(t => t === 'Rollback Changes').length;
+const prompts = () => ui.messages().filter(t => t === 'Discard Changes').length;
 
-test('Rollback… of files of several repositories asks once', () => withHarness(async h => {
+test('Discard Changes… of files of several repositories asks once', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'lib/file.txt': 'two\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.commit.send({ type: 'action', id: 'rollback', files: [ref(h, 'a.txt'), { repo: h.abs('lib'), path: 'file.txt' }] });
   assert.equal(prompts(), 1);
   assert.match(ui.last('message')!.detail!, /^2 files in 2 repositories will be reverted/);
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt'), h.read('b.txt')], [A, 'one\n', 'y\n']);
-  assert.deepEqual(stub.state.statusMessages, ['Rolled back 2 files']);
+  assert.deepEqual(stub.state.statusMessages, ['Discarded the changes of 2 files']);
 }, withLib));
 
-test('Rollback… of files of several repositories reverts nothing when cancelled', () => withHarness(async h => {
+test('Discard Changes… of files of several repositories reverts nothing when cancelled', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'lib/file.txt': 'two\n' });
   await h.commit.send({ type: 'action', id: 'rollback', files: [ref(h, 'a.txt'), { repo: h.abs('lib'), path: 'file.txt' }] });
   assert.equal(prompts(), 1);
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], ['x\n', 'two\n']);
 }, withLib));
 
-test('Rollback (ideaGit.rollback) on several files selected in the Explorer reverts them all and asks once', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) on several files selected in the Explorer reverts them all and asks once', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'changed\n', 'lib/file.txt': 'two\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src'), h.uri('lib/file.txt')]);
   assert.equal(prompts(), 1);
   assert.match(ui.last('message')!.detail!, /^3 files in 2 repositories will be reverted/);
@@ -114,17 +114,17 @@ test('Rollback (ideaGit.rollback) on several files selected in the Explorer reve
   assert.equal(h.read('lib/file.txt'), 'one\n');
 }, withLib));
 
-test('Rollback (ideaGit.rollback) on a folder reverts the changes of the repositories nested in it', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) on a folder reverts the changes of the repositories nested in it', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'lib/file.txt': 'two\n' });
-  ui.answer('Rollback');
+  ui.answer('Discard');
   await h.run('ideaGit.rollback', stub.Uri.file(h.root));
   assert.equal(prompts(), 1);
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], [A, 'one\n']);
 }, withLib));
 
-test('Rollback (ideaGit.rollback) without changes says there is nothing to roll back', () => withHarness(async h => {
+test('Discard Changes (ideaGit.rollback) without changes says there is nothing to discard', () => withHarness(async h => {
   await h.run('ideaGit.rollback', h.uri('a.txt'));
-  assert.deepEqual(ui.messages(), ['Nothing to rollback']);
+  assert.deepEqual(ui.messages(), ['Nothing to discard']);
 }));
 
 test('Add (ideaGit.add) stages the file', () => withHarness(async h => {
@@ -239,7 +239,7 @@ test('Shelve Silently (ideaGit.shelveSilently) shelves the changes of the active
   ui.answer('Other', []);
   await h.commit.send({ type: 'action', id: 'newChangelist', files: [ref(h, 'b.txt')] });
   await h.run('ideaGit.shelveSilently');
-  assert.equal(h.status(), ' M b.txt\n?? new.txt', 'other changelists and unversioned files stay');
+  assert.equal(h.status(), ' M b.txt\n?? new.txt', 'other changelists and untracked files stay');
   const [node, ...rest] = await h.tree('ideaGit.shelf');
   assert.deepEqual(rest, []);
   assert.equal(node.entry.name, 'Changes');
@@ -417,7 +417,7 @@ const lineLink = (h: Harness, rel: string, line: number) => {
   return m ? { label: m[1], command: m[2], args: JSON.parse(decodeURIComponent(m[3])) } : undefined;
 };
 
-test('Split Chunk and Exclude Current Line from Commit (ideaGit.excludeLines) leaves the line at the caret out of the commit', () => withHarness(async h => {
+test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) leaves the line at the caret out of the commit', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 3, 2);
   await h.run('ideaGit.includeLines');
@@ -434,7 +434,7 @@ test('Split Chunk and Exclude Current Line from Commit (ideaGit.excludeLines) le
   assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Split Chunk and Exclude / Include Current Line (ideaGit.excludeLines, ideaGit.includeLines) act on the selected lines', () => withHarness(async h => {
+test('Split Hunk and Exclude / Include Current Line (ideaGit.excludeLines, ideaGit.includeLines) act on the selected lines', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 2);
   editor.selection = new stub.Selection(new stub.Position(3, 1), new stub.Position(4, 2));
@@ -475,7 +475,7 @@ test('Hover over a line of a block offers Exclude Line / Include Line; the gutte
   assert.deepEqual(state(h).partial, []);
 }));
 
-test('Split Chunk and Exclude Current Line from Commit (ideaGit.excludeLines) excludes a one-line block as a whole', () => withHarness(async h => {
+test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) excludes a one-line block as a whole', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await openChanged(h, 'a.txt', 0);
   assert.equal(lineLink(h, 'a.txt', 0), undefined);
