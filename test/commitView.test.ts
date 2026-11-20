@@ -363,7 +363,7 @@ test('Create Patch from Local Changes… saves the patch to a file', () => withH
   assert.deepEqual(ui.messages(), ['Patch successfully created: my.patch']);
 }));
 
-test('Git > Show History opens a history tab for the file in the Log', () => withHarness(async h => {
+test('Show History opens a history tab for the file in the Log', () => withHarness(async h => {
   await edit(h, { 'src/c.ts': 'export const c = 2;\n' });
   await act(h, 'history', ['src/c.ts']);
   const { tab } = h.log.last('openTab');
@@ -377,7 +377,7 @@ test('Copy Path puts the absolute paths on the clipboard', () => withHarness(asy
   assert.equal(stub.state.clipboard, `${h.abs('a.txt')}\n${h.abs('src/c.ts')}`);
 }));
 
-test('Git > Reveal in Explorer reveals the file', () => withHarness(async h => {
+test('Reveal in Explorer reveals the file', () => withHarness(async h => {
   await edit(h, { 'src/c.ts': 'export const c = 2;\n' });
   await act(h, 'reveal', ['src/c.ts']);
   assert.deepEqual(stub.control.executed('revealInExplorer').map(a => a[0].fsPath), [h.abs('src/c.ts')]);
