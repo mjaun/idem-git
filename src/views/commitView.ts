@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { Ctx, cfg, conflictCount, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
-import { Change } from '../git/types';
+import { Change, Commit } from '../git/types';
 import { CommitViewState, FileRef, RepoState } from '../protocol';
 import { debounce, plural } from '../util';
 import { setupWebview } from '../iconTheme';
@@ -11,6 +11,7 @@ import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
 import { Shelf } from '../actions/stash';
 import { abortOperation, continueOperation } from '../actions/remote';
+import { fixupCommit } from '../actions/history';
 
 const HISTORY_KEY = 'ideaGit.messageHistory';
 
@@ -18,6 +19,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'ideaGit.commit';
   private view: vscode.WebviewView | undefined;
   private pendingMessage: { message: string; amend?: boolean } | undefined;
+  private fixup: { repo: Repository; commit: Commit } | undefined;
   private readonly post = debounce(() => this.sendState(), 50);
 
   constructor(private readonly ctx: Ctx, private readonly shelf: Shelf, private readonly partial: PartialCommit) {
@@ -40,6 +42,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     else this.pendingMessage = { message, amend };
   }
 
+  startFixup(repo: Repository, commit: Commit): void {
+    this.fixup = { repo, commit };
+    this.sendState();
+  }
+
   focus(): void {
     void vscode.commands.executeCommand('ideaGit.commit.focus').then(() => this.view?.webview.postMessage({ type: 'focusMessage' }));
   }
@@ -60,12 +67,15 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       return { root: r.root, name: r.name, head: r.head, changes };
     });
     cl.persist();
+    // the repository of a pending fixup may have been closed
+    if (this.fixup && !this.ctx.repos.repositories.includes(this.fixup.repo)) this.fixup = undefined;
+    const fixup = this.fixup && { repo: this.fixup.repo.root, hash: this.fixup.commit.hash, subject: this.fixup.commit.subject };
     // untracked files count too; ignored ones are never part of the changes
     const all = repos.flatMap(r => r.changes);
     const unversioned = all.filter(c => c.status === 'untracked').length;
     const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
     if (this.view) this.view.badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
-    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary() };
+    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
   }
 
   private sendState(): void {
@@ -136,6 +146,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       case 'commit':
         await this.commit(m);
         break;
+      case 'fixup':
+        await this.fixupCommit(m);
+        break;
+      case 'cancelFixup':
+        this.fixup = undefined;
+        this.sendState();
+        break;
       case 'action':
         await this.action(m.id, m.files ?? [], m.changelist, m.repo);
         break;
@@ -181,11 +198,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     history.unshift(m.message);
     await ctx.context.workspaceState.update(HISTORY_KEY, history.slice(0, 25));
     void this.view?.webview.postMessage({ type: 'committed' });
-    // remove changelists that became empty (non-active ones), like IDEA
-    for (const id of affectedLists) {
-      const stillUsed = ctx.repos.repositories.some(r => r.changes.some(c => c.status !== 'untracked' && ctx.changelists.listOf(r.root, c.path) === id));
-      ctx.changelists.removeIfEmpty(id, !stillUsed);
-    }
+    this.removeEmptyLists(affectedLists);
     this.sendState();
     const subject = m.message.split('\n')[0];
     const title = m.amend && committed === 0 ? 'Commit amended' : `${plural(committed, 'file')} committed`;
@@ -195,6 +208,37 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     } else {
       void vscode.window.showInformationMessage(`${title}: ${subject}`);
     }
+  }
+
+  /** Removes the changelists that became empty (non-active ones), like IDEA. */
+  private removeEmptyLists(ids: Iterable<string>): void {
+    const ctx = this.ctx;
+    for (const id of ids) {
+      const stillUsed = ctx.repos.repositories.some(r => r.changes.some(c => c.status !== 'untracked' && ctx.changelists.listOf(r.root, c.path) === id));
+      ctx.changelists.removeIfEmpty(id, !stillUsed);
+    }
+  }
+
+  /** "Fixup Commit": folds the checked files of the fixup's repository into its commit. */
+  private async fixupCommit(m: { files: FileRef[]; noVerify?: boolean }): Promise<void> {
+    const ctx = this.ctx;
+    const fixup = this.fixup;
+    if (!fixup) return;
+    const { repo, commit } = fixup;
+    const changes = this.resolve(m.files).get(repo) ?? [];
+    if (!changes.length) return;
+    if (conflictCount(repo)) {
+      ctx.showConflicts(repo);
+      void vscode.window.showErrorMessage('Cannot proceed due to merge conflicts', 'Resolve…').then(c => c && ctx.showConflicts(repo));
+      return;
+    }
+    const affectedLists = new Set(changes.filter(c => c.status !== 'untracked').map(c => ctx.changelists.listOf(repo.root, c.path)));
+    const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
+    if (await fixupCommit(ctx, repo, commit, changes, { excludedHunks, noVerify: m.noVerify })) {
+      this.fixup = undefined;
+      this.removeEmptyLists(affectedLists);
+    }
+    this.sendState();
   }
 
   private async action(id: string, refs: FileRef[], changelistId?: string, repoRoot?: string): Promise<void> {

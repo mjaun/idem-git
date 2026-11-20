@@ -23,6 +23,8 @@ export interface CommitViewState {
   groupByRepository: boolean;
   /** Files of which only some changes are included in the commit. */
   partial: PartialInfo[];
+  /** The commit the view folds the checked changes into (after Fixup… in the Log) instead of committing them. */
+  fixup?: { repo: string; hash: string; subject: string };
 }
 
 export interface PartialInfo {

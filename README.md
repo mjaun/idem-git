@@ -49,7 +49,7 @@ the platform's layout algorithm, so the log looks the way you are used to.
   the "In N branches" line.
 - Commit context menu: Copy Commit Hash, Create Patch…, Cherry-Pick, Checkout Commit, Compare with Local,
   Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to Parent Commit,
-  Edit Commit Message…, Fixup…, Squash Into…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
+  Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
   *Swap Branches* in the toolbar of a comparison shows the commits of the other branch.
@@ -137,7 +137,9 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 - Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
   button in the input box.
 - Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is applied on close.
-- "Fixup…" / "Squash Into…" prefill the commit message; apply them with *Interactively Rebase from Here…*.
+- *Fixup…* turns the Commit view into a fixup of the selected commit: *Fixup Commit* folds the checked changes
+  into that commit right away (the commit keeps its message), *Cancel Fixup* returns to committing. There is no
+  *Squash Into…*.
 - Several repositories are supported: workspace folders, repositories nested up to
   `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
   The log shows the commits of all repositories together, newest first, each marked with the colour of its

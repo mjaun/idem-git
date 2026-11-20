@@ -757,7 +757,6 @@ function commitMenu(t: TabState): MenuItem[] {
     { separator: true },
     single ? { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') } : undefined,
     single ? { label: 'Fixup…', enabled: can.fixup, run: a('fixup') } : undefined,
-    single ? { label: 'Squash Into…', enabled: can.fixup, run: a('squashInto') } : undefined,
     { label: single ? 'Drop Commit' : 'Drop Commits', enabled: can.drop, run: a('drop') },
     commits.length >= 2 ? { label: 'Squash Commits…', enabled: can.squash, run: a('squash') } : undefined,
     single ? { label: 'Interactively Rebase from Here…', enabled: can.interactiveRebase, run: a('interactiveRebase') } : undefined,

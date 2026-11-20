@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository, RebaseTodoEntry, ResetMode } from '../git/repository';
-import { Commit } from '../git/types';
+import { Change, Commit } from '../git/types';
 import { Ctx, cfg, run, status } from '../ctx';
 import { plural, shortHash } from '../util';
 
@@ -237,15 +237,86 @@ export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[
   if (done) void undoable(ctx, repo, 'Commits Squashed', oldHead);
 }
 
-/** "Fixup…" / "Squash Into…": prefill the commit message so the next commit can be autosquashed. */
-export async function fixupInto(ctx: Ctx, repo: Repository, commit: Commit, kind: 'fixup' | 'squash'): Promise<void> {
+/** "Fixup…": turns the Commit view into a fixup of the commit; "Fixup Commit" there folds the checked changes into it. */
+export async function startFixup(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
   if (!repo.changes.some(c => c.status !== 'untracked')) {
     void vscode.window.showWarningMessage('Nothing to commit');
     return;
   }
-  ctx.setCommitMessage(`${kind}! ${commit.subject}`);
+  if (!(await checkEditable(repo, [commit], 'fixup', commit.hash === repo.head.hash))) return;
+  ctx.startFixup(repo, commit);
   ctx.focusCommit();
-  status(`Commit the changes, then use "Interactively Rebase from Here…" on ${shortHash(commit.hash)} to ${kind} them.`);
+}
+
+/**
+ * Folds the given local changes into `commit`: the last commit is amended; for an older one the changes are
+ * committed and that commit is moved behind its target as a fixup. Returns whether the changes were taken.
+ */
+export async function fixupCommit(
+  ctx: Ctx, repo: Repository, commit: Commit, changes: Change[],
+  opts: { excludedHunks?: Map<string, string[]>; noVerify?: boolean } = {},
+): Promise<boolean> {
+  const isHead = commit.hash === repo.head.hash;
+  if (!(await checkEditable(repo, [commit], 'fixup', isHead))) return false;
+  const oldHead = repo.head.hash!;
+  const title = `Fixing up ${shortHash(commit.hash)}`;
+  const undo = async () => {
+    const r = await run(ctx, repo, 'Undoing…', () => repo.reset(oldHead, 'mixed'), { failTitle: 'Undo failed' });
+    if (r.ok) status('Undone');
+  };
+  if (isHead) {
+    const message = await repo.commitMessage('HEAD');
+    const r = await run(ctx, repo, `${title}…`, () => repo.commit({ message, changes, amend: true, noVerify: opts.noVerify, excludedHunks: opts.excludedHunks }), { failTitle: 'Fixup failed' });
+    if (!r.ok) return false;
+  } else {
+    if ((await repo.commitsSince(commit.hash)).some(c => c.parents.length > 1)) {
+      void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten.`);
+      return false;
+    }
+    const r = await run(ctx, repo, `${title}…`, () => repo.commit({ message: `fixup! ${commit.subject}`, changes, noVerify: opts.noVerify, excludedHunks: opts.excludedHunks }), { failTitle: 'Fixup failed' });
+    if (!r.ok) return false;
+    const fixHash = repo.head.hash!;
+    const stashed = repo.changes.some(c => c.status !== 'untracked');
+    const done = await rewrite(ctx, repo, commit, title, entries => {
+      const fix = entries.pop()!;
+      fix.action = 'fixup';
+      entries.splice(entries.findIndex(e => e.hash === commit.hash) + 1, 0, fix);
+    });
+    if (!done) {
+      // stopped on conflicts: the rebase goes on from there. Otherwise the changes become local ones again.
+      if (repo.head.operation === 'none') {
+        await repo.reset(oldHead, 'mixed').catch(() => undefined);
+        await repo.refresh();
+        return false;
+      }
+      restoreWhenAborted(repo, oldHead, fixHash, stashed ? `Uncommitted changes before ${title}` : undefined);
+      return true;
+    }
+  }
+  void vscode.window.showInformationMessage(`${plural(changes.length, 'file')} folded into ${shortHash(commit.hash)}: ${commit.subject}`, 'Undo').then(c => c && undo());
+  return true;
+}
+
+/**
+ * A fixup stopped on conflicts. Once the rebase is over the other local changes that were stashed for it come
+ * back, and if it was aborted (HEAD is the temporary fixup commit again) that commit becomes local changes too.
+ */
+function restoreWhenAborted(repo: Repository, oldHead: string, fixHash: string, stashMessage: string | undefined): void {
+  let busy = false;
+  const sub = repo.onDidChange(async () => {
+    if (busy || repo.head.operation !== 'none') return;
+    busy = true;
+    sub.dispose();
+    try {
+      const aborted = repo.head.hash === fixHash;
+      // the stash goes first: it applies to the tree of the fixup commit, files of both included
+      const stash = stashMessage ? (await repo.stashList())[0] : undefined;
+      if (stash?.message.endsWith(stashMessage!)) await repo.unstash('stash@{0}', { pop: true });
+      if (aborted) await repo.reset(oldHead, 'mixed');
+      if (aborted) status('Fixup aborted: the changes are local changes again');
+    } catch { /* the stash stays for the user to apply */ }
+    await repo.refresh();
+  });
 }
 
 export async function interactiveRebase(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {

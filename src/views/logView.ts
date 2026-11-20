@@ -279,8 +279,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'revert': await hist.revertCommits(ctx, repo, commits); break;
       case 'undoCommit': await hist.undoCommit(ctx, repo, c); break;
       case 'reword': await hist.reword(ctx, repo, c); break;
-      case 'fixup': await hist.fixupInto(ctx, repo, c, 'fixup'); break;
-      case 'squashInto': await hist.fixupInto(ctx, repo, c, 'squash'); break;
+      case 'fixup': await hist.startFixup(ctx, repo, c); break;
       case 'drop': await hist.dropCommits(ctx, repo, commits); break;
       case 'squash': await hist.squashCommits(ctx, repo, commits); break;
       case 'interactiveRebase': await hist.interactiveRebase(ctx, repo, c); break;

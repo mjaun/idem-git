@@ -3,7 +3,7 @@ import { RepoManager } from './repoManager';
 import { ChangelistManager } from './changelists';
 import { Repository } from './git/repository';
 import { GitError } from './git/exec';
-import { LogFilter } from './git/types';
+import { Commit, LogFilter } from './git/types';
 import { MergeRequest } from './merge/mergeEditor';
 
 export interface PushRequest {
@@ -32,6 +32,8 @@ export interface Ctx {
   showRebaseDialog(repo: Repository, baseHash: string | undefined): void;
   setCommitMessage(message: string, amend?: boolean): void;
   focusCommit(): void;
+  /** Turns the Commit view into a fixup of `commit` until it is done or cancelled. */
+  startFixup(repo: Repository, commit: Commit): void;
 }
 
 export function conflictCount(repo: Repository): number {

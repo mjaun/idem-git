@@ -44,7 +44,7 @@ test('Log menu › commits behind a merge commit or of another branch cannot be 
   assert.deepEqual([merge.reword, merge.revert, merge.undoCommit], [true, false, false]);
 });
 
-test('Log menu › Fixup and Squash Into need local changes, Push All up to Here a remote', () => {
+test('Log menu › Fixup needs local changes, Push All up to Here a remote', () => {
   const sel = { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true };
   assert.equal(commitMenuState(info({}, { hasChanges: false }), sel).fixup, false);
   assert.equal(commitMenuState(info({}, { remotes: [] }), sel).pushUpTo, false);

@@ -34,7 +34,7 @@ export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
     undoCommit: isHead && c.parents.length === 1 && idle,
     // the last commit is amended, so it may be a merge commit
     reword: single && idle && (rewritable || isHead),
-    /** Fixup… and Squash Into… prepare a commit of the local changes. */
+    /** Fixup… folds local changes into the commit. */
     fixup: editable && info.hasChanges,
     drop: editable,
     squash: editable,

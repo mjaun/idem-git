@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- *Fixup…* in the Log no longer prefills a `fixup!` message. It turns the Commit view into a fixup of the
+  selected commit: *Fixup Commit* folds the checked changes into that commit right away (the commit keeps its
+  message, the other local changes stay), *Cancel Fixup* returns to committing. When the fixup stops on conflicts and the rebase is aborted, the changes are local
+  changes again. *Squash Into…* is removed.
 - Menu entries, dialogs and messages use Git's terms instead of the IntelliJ Platform's generic VCS ones:
   *Rollback…* is *Discard Changes…*, *Add to VCS* is *Add*, *Unversioned Files* are *Untracked Files*,
   *Update Project…* is *Pull from Tracked Branch*, *Update* and *Checkout and Update* of a branch are *Pull*

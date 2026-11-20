@@ -773,30 +773,122 @@ test('Edit Commit Message… is refused for a commit outside the current branch'
   ui.answers.length = 0;
 }));
 
-test('Fixup… prepares a fixup commit for the selected commit', () => withHarness(async h => {
+/** The fixup the Commit view is in, and its "Fixup Commit" button with the given files checked. */
+const fixupState = (h: Harness) => h.commit.last('state').state.fixup;
+const fixupCommit = (h: Harness, paths: string[]) => h.commit.send({ type: 'fixup', files: paths.map(p => ({ repo: h.root, path: p })), noVerify: false });
+
+test('Fixup… turns the Commit view into a fixup of the commit; Cancel Fixup turns it back', () => withHarness(async h => {
   h.write('a.txt', A2 + 'fix\n');
   await h.refresh();
+  const old = h.rev();
   const [c] = await act(h, 'fixup', ['add c']);
-  assert.equal(h.commit.last('setMessage').message, 'fixup! add c');
+  assert.deepEqual(fixupState(h), { repo: h.root, hash: c.hash, subject: 'add c' });
   assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
-  assert.equal(h.commit.last('focusMessage').type, 'focusMessage');
-  assert.match(stub.state.statusMessages.at(-1)!, new RegExp(`on ${short(c.hash)} to fixup them`));
+  assert.equal(h.commit.last('setMessage'), undefined);
+  await h.commit.send({ type: 'cancelFixup' });
+  assert.equal(fixupState(h), undefined);
+  // nothing is folded once the fixup is cancelled
+  await fixupCommit(h, ['a.txt']);
+  assert.equal(h.rev(), old);
+  assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Squash Into… prepares a squash commit for the selected commit', () => withHarness(async h => {
-  h.write('a.txt', A2 + 'more\n');
+test('Fixup Commit folds the checked changes into the commit and keeps the others; Undo brings them back', () => withHarness(async h => {
+  h.write('src/c.ts', 'export const c = 2;\n');
+  h.write('b.txt', 'b1\nlocal\n');
+  h.write('new.txt', 'n\n');
   await h.refresh();
-  await act(h, 'squashInto', ['add c']);
-  assert.equal(h.commit.last('setMessage').message, 'squash! add c');
+  const old = h.rev();
+  await act(h, 'fixup', ['add c']);
+  await fixupCommit(h, ['src/c.ts', 'new.txt']);
+  assert.deepEqual(h.subjects(), ['change a', 'add c', 'initial']);
+  assert.equal(h.git('show', 'HEAD~1:src/c.ts'), 'export const c = 2;');
+  assert.equal(h.git('show', 'HEAD~1:new.txt'), 'n');
+  assert.equal(messageBody(h, 'HEAD~1'), 'add c');
+  assert.equal(h.status(), ' M b.txt');
+  assert.equal(fixupState(h), undefined);
+  assert.match(ui.last('message')!.title, /^2 files folded into [0-9a-f]{8}: add c$/);
+  assert.deepEqual(ui.last('message')!.items, ['Undo']);
+
+  h.write('src/c.ts', 'export const c = 3;\n');
+  await h.refresh();
+  const before = h.rev();
+  ui.answer('Undo');
+  await act(h, 'fixup', ['add c']);
+  await fixupCommit(h, ['src/c.ts']);
+  assert.equal(h.rev(), before);
+  assert.equal(h.read('src/c.ts'), 'export const c = 3;\n');
+  assert.equal(h.status(), ' M b.txt\n M src/c.ts');
+  assert.notEqual(before, old);
 }));
 
-test('Fixup… and Squash Into… need local changes', () => withHarness(async h => {
+test('Fixup Commit of the last commit amends it and keeps its message', () => withHarness(async h => {
+  h.write('a.txt', A2 + 'fix\n');
+  h.write('b.txt', 'b1\nlocal\n');
+  await h.refresh();
+  await act(h, 'fixup', ['change a']);
+  await fixupCommit(h, ['a.txt']);
+  assert.deepEqual(h.subjects(), ['change a', 'add c', 'initial']);
+  assert.equal(h.git('show', 'HEAD:a.txt'), (A2 + 'fix\n').trim());
+  assert.equal(h.status(), ' M b.txt');
+  assert.equal(fixupState(h), undefined);
+}));
+
+test('Fixup Commit without checked files does nothing', () => withHarness(async h => {
+  h.write('a.txt', A2 + 'fix\n');
+  await h.refresh();
+  const old = h.rev();
+  const [c] = await act(h, 'fixup', ['add c']);
+  await fixupCommit(h, []);
+  assert.equal(h.rev(), old);
+  assert.equal(fixupState(h).hash, c.hash);
+}));
+
+test('Fixup Commit that conflicts with a later commit stops the rebase; aborting it brings the changes back', () => withHarness(async h => {
+  const again = A2.replace('a1 changed', 'a1 again');
+  h.write('a.txt', again);
+  h.write('b.txt', 'b1\nlocal\n');
+  await h.refresh();
+  const old = h.rev();
+  await act(h, 'fixup', ['initial']);
+  await fixupCommit(h, ['a.txt']);
+  assert.equal(h.commit.last('state').state.repos[0].head.operation, 'rebase');
+  assert.equal(fixupState(h), undefined);
+  h.git('rebase', '--abort');
+  await h.refresh();
+  await h.refresh();
+  assert.equal(h.rev(), old);
+  assert.equal(h.read('a.txt'), again);
+  assert.equal(h.status(), ' M a.txt\n M b.txt');
+  assert.equal(h.git('stash', 'list'), '');
+}));
+
+test('Fixup Commit that conflicts: resolving and continuing folds the changes and restores the other ones', () => withHarness(async h => {
+  h.write('a.txt', A2.replace('a1 changed', 'a1 again'));
+  h.write('b.txt', 'b1\nlocal\n');
+  await h.refresh();
+  await act(h, 'fixup', ['initial']);
+  await fixupCommit(h, ['a.txt']);
+  // the fixup conflicts with "initial", then "change a" with the result
+  for (const text of [A1.replace('a1', 'a1 again'), A2]) {
+    h.write('a.txt', text);
+    h.git('add', 'a.txt');
+    try { h.git('-c', 'core.editor=true', 'rebase', '--continue'); } catch { /* the next conflict */ }
+  }
+  await h.refresh();
+  await h.refresh();
+  assert.deepEqual(h.subjects(), ['change a', 'add c', 'initial']);
+  assert.equal(h.git('show', 'HEAD~2:a.txt').split('\n')[0], 'a1 again');
+  assert.equal(h.status(), ' M b.txt');
+  assert.equal(h.git('stash', 'list'), '');
+}));
+
+test('Fixup… needs local changes', () => withHarness(async h => {
   h.write('untracked.txt', 'new\n'); // untracked files do not count
   await h.refresh();
   await act(h, 'fixup', ['add c']);
-  await act(h, 'squashInto', ['add c']);
-  assert.deepEqual(ui.messages(), ['Nothing to commit', 'Nothing to commit']);
-  assert.equal(h.commit.last('setMessage'), undefined);
+  assert.deepEqual(ui.messages(), ['Nothing to commit']);
+  assert.equal(fixupState(h), undefined);
 }));
 
 test('Drop Commit removes the commit after confirmation', () => withHarness(async h => {

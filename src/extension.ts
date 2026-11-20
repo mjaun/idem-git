@@ -53,6 +53,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);
   ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
   ctx.focusCommit = () => commitView.focus();
+  ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
 
   const annotator = new Annotator(ctx);
 

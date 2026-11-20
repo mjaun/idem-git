@@ -41,6 +41,10 @@ const amendLabel = h('label.check', { title: 'Amend the last commit' }, amendBox
 const authorRow = h('div.row.commit-author.hidden');
 const commitBtn = h('button.button.primary', { title: 'Commit (Ctrl+Enter)' }, 'Commit') as HTMLButtonElement;
 const commitPushBtn = h('button.button', { title: 'Commit and Push… (Ctrl+Alt+K)' }, 'Commit and Push…') as HTMLButtonElement;
+// after Fixup… in the Log the panel folds the checked changes into that commit instead of committing them
+const fixupTarget = h('div.fixup-target.hidden');
+const fixupBtn = h('button.button.primary.hidden', { title: 'Fold the checked changes into the commit (Ctrl+Enter)' }, 'Fixup Commit') as HTMLButtonElement;
+const cancelFixupBtn = h('button.button.hidden', { title: 'Back to committing' }, 'Cancel Fixup') as HTMLButtonElement;
 
 const tree: Tree<NodeData> = new Tree<NodeData>({
   checkboxes: true,
@@ -103,8 +107,7 @@ const toolbar = h('div.toolbar',
   iconButton('collapse-all', 'Collapse All', () => tree.collapseAll()),
 );
 
-const panel = h('div.commit-panel',
-  h('div.commit-options',
+const options = h('div.commit-options',
     amendLabel,
     iconButton('history', 'Commit Message History', e => showDropdown(e.currentTarget as HTMLElement,
       history.length ? history.map(m => ({ label: m.split('\n')[0].slice(0, 80), run: () => setMessage(m) })) : [{ label: 'No commit message history', enabled: false }])),
@@ -117,10 +120,13 @@ const panel = h('div.commit-panel',
       { label: 'Commit Checks', enabled: false },
       { label: 'Run Git hooks', checked: saved.runHooks, run: () => { saved.runHooks = !saved.runHooks; persist(); } },
     ])),
-  ),
+);
+const panel = h('div.commit-panel',
+  options,
   message,
   authorRow,
-  h('div.commit-buttons', commitBtn, commitPushBtn, status),
+  fixupTarget,
+  h('div.commit-buttons', commitBtn, commitPushBtn, fixupBtn, cancelFixupBtn, status),
 );
 const split = h('div.split-v');
 root.append(h('div.commit-root', toolbar, banners, tree.el, split, panel));
@@ -219,7 +225,7 @@ function editAuthor(): void {
 }
 function renderAuthor(): void {
   clear(authorRow);
-  authorRow.classList.toggle('hidden', !saved.author);
+  authorRow.classList.toggle('hidden', !saved.author || !!state.fixup);
   if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
 }
 
@@ -252,6 +258,41 @@ function reportInclusion(files: { repo: RepoState; change: Change }[]): void {
   reported = sig;
   post({ type: 'inclusion', files: refs });
 }
+
+/** Shows either the commit controls or, during a fixup, its target with the two fixup buttons. */
+function renderMode(): void {
+  const fixup = state.fixup;
+  for (const el of [options, message, commitBtn, commitPushBtn]) el.classList.toggle('hidden', !!fixup);
+  for (const el of [fixupTarget, fixupBtn, cancelFixupBtn]) el.classList.toggle('hidden', !fixup);
+  renderAuthor();
+  clear(fixupTarget);
+  if (fixup) {
+    fixupTarget.append(
+      h('div.muted', 'The checked changes are folded into the commit:'),
+      h('div.ellipsis', { title: fixup.subject }, h('span.muted', fixup.hash.slice(0, 8)), ' ', fixup.subject),
+    );
+  }
+}
+
+function fixupFiles(): FileRef[] {
+  return checkedFiles().filter(f => f.repo.root === state.fixup?.repo).map(ref);
+}
+
+function fixup(): void {
+  const files = fixupFiles();
+  if (!files.length) {
+    status.textContent = 'Select changes to fold into the commit';
+    status.classList.add('st-conflict');
+    return;
+  }
+  post({ type: 'fixup', files, noVerify: !saved.runHooks });
+}
+fixupBtn.addEventListener('click', fixup);
+cancelFixupBtn.addEventListener('click', () => post({ type: 'cancelFixup' }));
+document.addEventListener('keydown', e => {
+  if (!state.fixup) return;
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fixup(); }
+});
 
 function validate(): boolean {
   const files = checkedFiles();
@@ -528,6 +569,7 @@ window.addEventListener('message', e => {
       state = m.state;
       partial = new Map((m.state.partial ?? []).map((p: { repo: string; path: string; included: number; total: number }) => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));
       history = m.history ?? [];
+      renderMode();
       render();
       break;
     case 'setMessage':
@@ -542,7 +584,7 @@ window.addEventListener('message', e => {
       if (saved.amend) setAmend(false);
       break;
     case 'focusMessage':
-      message.focus();
+      (state.fixup ? fixupBtn : message).focus();
       break;
   }
 });
