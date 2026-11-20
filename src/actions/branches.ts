@@ -463,7 +463,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const cmd = (label: string, command: string, description?: string): Item =>
     ({ label, description, alwaysShow: false, run: () => vscode.commands.executeCommand(command, repo.root) });
   const items: Item[] = [
-    cmd('$(arrow-down) Pull from Tracked Branch…', 'ideaGit.updateProject'),
+    cmd('$(arrow-down) Pull from Tracked Branch', 'ideaGit.updateProject'),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(arrow-up) Push…', 'ideaGit.push'),
     sep(),

@@ -264,7 +264,7 @@ test('Shelve Silently moves the changes to the shelf', () => withHarness(async h
   assert.deepEqual(stub.state.statusMessages, ['Changes shelved successfully']);
 }));
 
-test('Shelf → Unshelve… restores the changes and keeps the shelf', () => withHarness(async h => {
+test('Shelf → Unshelve restores the changes and keeps the shelf', () => withHarness(async h => {
   const node = await shelve(h);
   await h.run('ideaGit.shelf.unshelve', node);
   assert.equal(h.read('a.txt'), EDITED);

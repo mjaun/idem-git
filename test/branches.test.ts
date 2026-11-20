@@ -20,7 +20,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Pull from Tracked Branch…', 'Commit…', 'Push…', 'New Branch…', 'Checkout Tag or Commit…',
+  assert.deepEqual(items('Git Branches'), ['Pull from Tracked Branch', 'Commit…', 'Push…', 'New Branch…', 'Checkout Tag or Commit…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
@@ -53,9 +53,9 @@ test('Branches popup: the arrow button of a branch opens its actions and Back re
   assert.equal(h.branch(), 'main');
 }));
 
-test('Branches popup → Pull from Tracked Branch…', () => withHarness(async h => {
+test('Branches popup → Pull from Tracked Branch', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  await popup(h, 'Pull from Tracked Branch…', 'Merge incoming changes into the current branch');
+  await popup(h, 'Pull from Tracked Branch', 'Merge incoming changes into the current branch');
   assert.equal(h.rev(), incoming);
 }));
 

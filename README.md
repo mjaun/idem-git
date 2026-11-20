@@ -66,9 +66,9 @@ grouped by directory or shown as a list, a comparison with the working tree foll
 
 ### Branches popup (status bar branch widget)
 
-Pull from Tracked Branch…, Commit…, Push…, New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags.
+Pull from Tracked Branch, Commit…, Push…, New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags.
 Each branch offers IDEA's actions: Checkout, New Branch from…, Checkout and Rebase onto…, Compare with…,
-Show Diff with Working Tree, Rebase … onto …, Merge … into …, Update, Push…, Pull into … Using Rebase/Merge,
+Show Diff with Working Tree, Rebase … onto …, Merge … into …, Pull, Push…, Pull into … Using Rebase/Merge,
 Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notification). Checkout offers
 **Smart Checkout** / **Force Checkout** when local changes are in the way.
 
@@ -105,7 +105,7 @@ editor extensions work while merging.
 
 - **Blame** in the gutter (date and author, recency colouring) with hover actions:
   Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, show commit in the log.
-- **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Annotate,
+- **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…, and the
   repository actions.
 

@@ -4,13 +4,15 @@
 
 - Menu entries, dialogs and messages use Git's terms instead of the IntelliJ Platform's generic VCS ones:
   *Rollback…* is *Discard Changes…*, *Add to VCS* is *Add*, *Unversioned Files* are *Untracked Files*,
-  *Update Project…* is *Pull from Tracked Branch…*, *Update* and *Checkout and Update* of a branch are *Pull*
+  *Update Project…* is *Pull from Tracked Branch*, *Update* and *Checkout and Update* of a branch are *Pull*
   and *Checkout and Pull*, *Annotate with Git Blame* is *Blame* (*Close Blame*, *Blame Commit*, *Blame Previous
   Commit*), *Copy Revision Number* is *Copy Commit Hash*, *Checkout Tag or Revision…* and *Checkout Revision*
   are *Checkout Tag or Commit…* and *Checkout Commit*, *Compare with Revision…* is *Compare with Commit…*,
   *Get from Revision* is *Restore from Commit*, *Open Repository Version* is *Open File at Commit*, *Split
   Chunk and …* is *Split Hunk and …*, *Refresh VCS Changes* is *Refresh Changes* and *Undo Commit…* is *Soft
   Reset to Parent Commit*. Command IDs, settings and keyboard shortcuts are unchanged.
+- *Pull from Tracked Branch*, *Show History for Selection* and *Unshelve* of a shelf no longer end in "…":
+  they normally run without asking for anything.
 - *Include/Exclude Changes in Commit* and the two *Split Hunk and …* entries are no longer in the context
   menu of the editor and of the line numbers. The toolbar button of the diff, the checkboxes in the gutter,
   the links in the hover and the commands remain.

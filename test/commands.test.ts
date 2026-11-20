@@ -75,7 +75,7 @@ test('Fetch on startup (setting)', () => withHarness(async h => {
   },
 }));
 
-test('Pull from Tracked Branch… asks for the method; Merge merges the incoming commits', () => withHarness(async h => {
+test('Pull from Tracked Branch asks for the method; Merge merges the incoming commits', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   const local = await localCommit(h);
   ui.answer('Merge incoming changes into the current branch');
@@ -87,14 +87,14 @@ test('Pull from Tracked Branch… asks for the method; Merge merges the incoming
   assert.deepEqual(buttons(/^1 file updated in/), ['View Commits']);
 }));
 
-test('Pull from Tracked Branch… reports the number of updated files and incoming commits', () => withHarness(async h => {
+test('Pull from Tracked Branch reports the number of updated files and incoming commits', () => withHarness(async h => {
   remoteCommit(h); remoteCommit(h, 'main', 'remote2.txt', 'two\n', 'second remote change');
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
   await h.run('ideaGit.updateProject', h.root);
   assert.deepEqual(ui.messages(), ['2 files updated in 2 commits']);
 }));
 
-test('Pull from Tracked Branch… by merge does not count its own merge commit as incoming', () => withHarness(async h => {
+test('Pull from Tracked Branch by merge does not count its own merge commit as incoming', () => withHarness(async h => {
     remoteCommit(h);
     await localCommit(h);
     stub.control.setConfig('ideaGit.updateMethod', 'merge');
@@ -102,7 +102,7 @@ test('Pull from Tracked Branch… by merge does not count its own merge commit a
     assert.deepEqual(ui.messages(), ['1 file updated in 1 commit']);
   }));
 
-test('Pull from Tracked Branch… → Rebase puts the local commits on top of the incoming ones', () => withHarness(async h => {
+test('Pull from Tracked Branch → Rebase puts the local commits on top of the incoming ones', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   await localCommit(h);
   ui.answer('Rebase the current branch on top of incoming changes');
@@ -111,7 +111,7 @@ test('Pull from Tracked Branch… → Rebase puts the local commits on top of th
   assert.deepEqual(parents(h), [incoming]);
 }));
 
-test("Pull from Tracked Branch… → Don't Show Again remembers the method", () => withHarness(async h => {
+test("Pull from Tracked Branch → Don't Show Again remembers the method", () => withHarness(async h => {
   remoteCommit(h);
   ui.answer('Rebase the current branch on top of incoming changes', "Don't Show Again");
   await h.run('ideaGit.updateProject', h.root);
@@ -123,7 +123,7 @@ test("Pull from Tracked Branch… → Don't Show Again remembers the method", ()
   assert.deepEqual(parents(h), [incoming]);
 }));
 
-test('Pull from Tracked Branch… with the update method setting does not ask', () => withHarness(async h => {
+test('Pull from Tracked Branch with the update method setting does not ask', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   const local = await localCommit(h);
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
@@ -132,7 +132,7 @@ test('Pull from Tracked Branch… with the update method setting does not ask', 
   assert.deepEqual(ui.log.map(l => l.kind), ['message']);
 }));
 
-test('Pull from Tracked Branch… → View Commits opens the incoming commits in the Log', () => withHarness(async h => {
+test('Pull from Tracked Branch → View Commits opens the incoming commits in the Log', () => withHarness(async h => {
   const before = h.rev();
   const incoming = remoteCommit(h);
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
@@ -142,13 +142,13 @@ test('Pull from Tracked Branch… → View Commits opens the incoming commits in
   assert.deepEqual([t.title, t.kind, t.filter], ['Pull Info', 'compare', { range: `${before}..${incoming}` }]);
 }));
 
-test('Pull from Tracked Branch… when nothing is incoming', () => withHarness(async h => {
+test('Pull from Tracked Branch when nothing is incoming', () => withHarness(async h => {
   stub.control.setConfig('ideaGit.updateMethod', 'rebase');
   await h.run('ideaGit.updateProject', h.root);
   assert.deepEqual(ui.messages(), ['All files are up to date']);
 }));
 
-test('Pull from Tracked Branch… on a branch without tracked branch asks for one and sets it', () => withHarness(async h => {
+test('Pull from Tracked Branch on a branch without tracked branch asks for one and sets it', () => withHarness(async h => {
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
   ui.answer('origin/main');
   await h.run('ideaGit.updateProject', h.root);
@@ -157,7 +157,7 @@ test('Pull from Tracked Branch… on a branch without tracked branch asks for on
   assert.equal(h.rev(), h.rev('origin/main'));
 }, behind));
 
-test('Pull from Tracked Branch… with conflicts stops and opens the Conflicts dialog', () => withHarness(async h => {
+test('Pull from Tracked Branch with conflicts stops and opens the Conflicts dialog', () => withHarness(async h => {
   remoteCommit(h, 'main', 'b.txt', 'theirs\n');
   await localCommit(h, 'b.txt', 'mine\n');
   stub.control.setConfig('ideaGit.updateMethod', 'rebase');
@@ -167,7 +167,7 @@ test('Pull from Tracked Branch… with conflicts stops and opens the Conflicts d
   assert.match(stub.state.statusBarItems[0].text, /^\$\(warning\) Rebasing [0-9a-f]{8}/);
 }));
 
-test('Pull from Tracked Branch… is refused in detached HEAD, without remotes and during an unfinished operation', () => withHarness(async h => {
+test('Pull from Tracked Branch is refused in detached HEAD, without remotes and during an unfinished operation', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');
   await h.refresh();
   await h.run('ideaGit.updateProject', h.root);
@@ -857,7 +857,7 @@ test('Show History opens a Log tab for the file', () => withHarness(async h => {
   assert.deepEqual([t.title, t.kind, t.filter], ['History: c.ts', 'history', { paths: ['src/c.ts'], follow: true }]);
 }));
 
-test('Show History for Selection… opens a Log tab for the selected lines', () => withHarness(async h => {
+test('Show History for Selection opens a Log tab for the selected lines', () => withHarness(async h => {
   const ed = await h.open('a.txt');
   ed.selection = new stub.Selection(new stub.Position(1, 0), new stub.Position(3, 0));
   await h.run('ideaGit.showHistoryForSelection');

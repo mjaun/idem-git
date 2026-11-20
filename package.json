@@ -55,7 +55,7 @@
       },
       {
         "command": "ideaGit.updateProject",
-        "title": "Pull from Tracked Branch…",
+        "title": "Pull from Tracked Branch",
         "category": "Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
@@ -239,7 +239,7 @@
       },
       {
         "command": "ideaGit.showHistoryForSelection",
-        "title": "Show History for Selection…",
+        "title": "Show History for Selection",
         "category": "Git",
         "enablement": "resourcePath not in ideaGit.untrackedFiles"
       },
@@ -351,7 +351,7 @@
       },
       {
         "command": "ideaGit.shelf.unshelve",
-        "title": "Unshelve…",
+        "title": "Unshelve",
         "category": "Git"
       },
       {
