@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A branch comparison in the Git Log (*Compare with…*, *Compare Branches*) has a *Swap Branches* button in
+  its toolbar: it shows the commits of the other branch, those the first one lacks.
 - The badge of the Commit view in the activity bar counts unversioned files as well as changed ones
   (ignored files are not counted); its tooltip gives both numbers.
 - Context menu entries that cannot be used in the current state are disabled. In the Git Log: rewriting

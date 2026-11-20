@@ -88,13 +88,21 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     return { commits: commits.map(c => ({ ...c, repo: repo.root })), hasMore };
   }
 
-  openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void {
-    const existing = this.tabs.find(t => t.repo === repo.root && t.title === title && t.kind === kind);
+  openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare', swap?: LogTab['swap']): void {
+    // a swapped comparison is the tab of its two branches still
+    const existing = this.tabs.find(t => t.repo === repo.root && t.kind === kind && (t.title === title || (!!swap && t.swap?.title === title)));
     const tab: LogTab = existing ?? { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, repo: repo.root, filter, kind, closable: true };
     if (!existing) this.tabs.push(tab);
-    else existing.filter = filter;
+    Object.assign(tab, { title, filter, swap });
     void this.show();
     this.postMessage({ type: 'openTab', tab });
+  }
+
+  /** A tab with the commits of `ref` that `base` lacks; Swap Branches turns it into the opposite. */
+  openComparison(repo: Repository, ref: string, base: string): void {
+    const side = (a: string, b: string) => ({ title: `${a} ↔ ${b}`, filter: { range: `${b}..${a}` } });
+    const shown = side(ref, base);
+    this.openTab(repo, shown.title, shown.filter, 'compare', side(base, ref));
   }
 
   reveal(repo: Repository, hash: string): void {
@@ -161,6 +169,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'closeTab':
         this.tabs = this.tabs.filter(t => t.id !== m.id);
         break;
+      case 'swapTab': {
+        const tab = this.tabs.find(t => t.id === m.id);
+        if (!tab?.swap) break;
+        const { title, filter } = tab;
+        Object.assign(tab, tab.swap, { swap: { title, filter } });
+        this.postMessage({ type: 'openTab', tab });
+        break;
+      }
       case 'diff': {
         if (!repo) break;
         const change: Change = m.change;
@@ -255,7 +271,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'checkoutAndRebase': if (ref) await br.checkoutAndRebase(ctx, repo, ref); break;
       case 'checkoutAndUpdate': if (ref) await br.checkoutAndUpdate(ctx, repo, ref); break;
       case 'compare': if (ref) br.compareWithCurrent(ctx, repo, ref.name); break;
-      case 'compareBranches': ctx.openLogTab(repo, `${m.b} ↔ ${m.a}`, { range: `${m.a}..${m.b}` }, 'compare'); break;
+      case 'compareBranches': ctx.compareInLog(repo, m.b, m.a); break;
       case 'showFilesDiff': await br.showFilesDiff(ctx, repo, m.a, m.b); break;
       case 'diffWithWorkingTree': if (ref) await br.showDiffWithWorkingTree(ctx, repo, ref.name); break;
       case 'rebaseOnto': if (ref) await br.rebaseOnto(ctx, repo, ref.name); break;

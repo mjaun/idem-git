@@ -346,6 +346,40 @@ test('Compare Branches (two selected) opens a tab with the commits one has and t
   assert.deepEqual(tab.filter, { range: 'origin/main..feature' });
 }));
 
+test('Swap Branches turns a comparison into the commits of the other branch, and back', () => withHarness(async h => {
+  const subjects = async (tab: any) => {
+    await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
+    return h.log.last('commits').commits.map((c: any) => c.subject);
+  };
+  await act(h, 'compare', local('feature'));
+  const first = h.log.last('openTab').tab;
+  assert.deepEqual(first.swap, { title: 'main ↔ feature', filter: { range: 'feature..main' } });
+  await h.log.send({ type: 'swapTab', id: first.id });
+  let { tab } = h.log.last('openTab');
+  assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'main ↔ feature', { range: 'feature..main' }]);
+  assert.deepEqual(tab.swap, { title: 'feature ↔ main', filter: { range: 'main..feature' } });
+  assert.deepEqual(await subjects(tab), h.git('log', '--format=%s', 'feature..main').split('\n').filter(Boolean));
+  // a page that loads later gets the tab as it was left
+  await h.log.send({ type: 'ready' });
+  assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['main ↔ feature']);
+  // comparing again shows the requested direction in the same tab
+  await act(h, 'compare', local('feature'));
+  tab = h.log.last('openTab').tab;
+  assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'feature ↔ main', { range: 'main..feature' }]);
+  assert.deepEqual(await subjects(tab), ['feature work']);
+  await h.log.send({ type: 'swapTab', id: first.id });
+  await h.log.send({ type: 'swapTab', id: first.id });
+  assert.equal(h.log.last('openTab').tab.title, 'feature ↔ main');
+}));
+
+test('Only a comparison of two branches can be swapped', () => withHarness(async h => {
+  await act(h, 'fileHistory', undefined, { changes: [{ path: 'a.txt', status: 'modified' }] });
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.swap, undefined);
+  await h.log.send({ type: 'swapTab', id: tab.id });
+  assert.equal(h.log.last('openTab').tab.title, 'History: a.txt');
+}));
+
 test('Show Files Diff (two selected) shows the files that differ between the branches', () => withHarness(async h => {
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'feature' });
   const shown = await h.compared();

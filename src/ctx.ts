@@ -20,6 +20,8 @@ export interface Ctx {
   changelists: ChangelistManager;
   output: vscode.OutputChannel;
   openLogTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void;
+  /** Opens a Log tab with the commits of `ref` that `base` lacks; the tab can be swapped to the opposite. */
+  compareInLog(repo: Repository, ref: string, base: string): void;
   revealInLog(repo: Repository, hash: string): void;
   /** Lists the files that differ between two revisions (`to` omitted: the working tree) in the Changes view. */
   showChanges(repo: Repository, title: string, from: string, to?: string): Promise<void>;

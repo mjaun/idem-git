@@ -296,7 +296,7 @@ export async function checkoutAndRebase(ctx: Ctx, repo: Repository, ref: Ref): P
 
 export function compareWithCurrent(ctx: Ctx, repo: Repository, refName: string): void {
   const cur = repo.head.branch ?? 'HEAD';
-  ctx.openLogTab(repo, `${refName} ↔ ${cur}`, { range: `${cur}..${refName}` }, 'compare');
+  ctx.compareInLog(repo, refName, cur);
 }
 
 export async function showDiffWithWorkingTree(ctx: Ctx, repo: Repository, refName: string): Promise<void> {

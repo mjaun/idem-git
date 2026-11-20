@@ -51,7 +51,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
   Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Undo Commit…,
   Edit Commit Message…, Fixup…, Squash Into…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
-- Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**.
+- Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
+  *Swap Branches* in the toolbar of a comparison shows the commits of the other branch.
 
 ### Changes (activity bar, while a comparison is open)
 

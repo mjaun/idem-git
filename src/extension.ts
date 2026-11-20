@@ -43,6 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const commitView = new CommitViewProvider(ctx, shelf, partial);
   const logView = new LogViewProvider(ctx);
   ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
+  ctx.compareInLog = (repo, ref, base) => logView.openComparison(repo, ref, base);
   ctx.revealInLog = (repo, hash) => logView.reveal(repo, hash);
   const changesView = new ChangesViewProvider(ctx);
   context.subscriptions.push(changesView);

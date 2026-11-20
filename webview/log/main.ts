@@ -260,11 +260,17 @@ function makeTab(tab: LogTab): TabState {
   };
 }
 
+/** What a comparison of two branches shows, from its range "base..branch". */
+function comparisonText(filter: LogFilter): string {
+  const [base, branch] = (filter.range ?? '').split('..');
+  return `Commits of ${branch} that are not in ${base}`;
+}
+
 function renderTabs(): void {
   clear(tabsBar);
   tabsBar.classList.toggle('hidden', tabs.length <= 1);
   for (const t of tabs) {
-    const el = h('div.tab', { className: t === active ? 'active' : '', title: t.tab.title, onclick: () => activate(t) },
+    const el = h('div.tab', { className: t === active ? 'active' : '', title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.title, onclick: () => activate(t) },
       icon(t.tab.kind === 'history' ? 'history' : t.tab.kind === 'compare' ? 'git-compare' : 'git-commit'), h('span', t.tab.title));
     if (t.tab.closable) {
       el.append(iconButton('close', 'Close Tab', e => { e.stopPropagation(); closeTab(t); }));
@@ -394,6 +400,8 @@ function renderToolbar(): void {
   if (!t.tab.filter.range) {
     toolbar.append(filterButton('Branch', f.branches.length ? joinValues(f.branches) : undefined, () => branchFilterMenu(t), () => setFilter({ branches: [] })));
   }
+  const swap = t.tab.swap;
+  if (swap) toolbar.append(iconButton('arrow-swap', `Swap Branches (show the ${comparisonText(swap.filter).replace('C', 'c')})`, () => post({ type: 'swapTab', id: t.tab.id })));
   if (t.tab.kind !== 'history') {
     toolbar.append(
       filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
@@ -449,7 +457,7 @@ function renderEmpty(): void {
   else if (t.error) emptyMsg.append(t.error);
   else {
     if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true); } } }, 'Reset filters'));
-    else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : 'No commits.');
+    else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}.` : 'No commits.');
   }
 }
 

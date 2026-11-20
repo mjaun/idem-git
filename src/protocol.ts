@@ -70,6 +70,8 @@ export interface LogTab {
   /** Fixed filter of the tab (file history, branch comparison). */
   filter: LogFilter;
   kind: 'log' | 'history' | 'compare';
+  /** The opposite direction of a comparison of two branches: what the tab shows after Swap Branches. */
+  swap?: { title: string; filter: LogFilter };
   closable: boolean;
 }
 
