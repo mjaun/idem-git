@@ -7,6 +7,6 @@
 !dist/extension.js
 !dist/askpass.js
 !media/main.css
-!media/commit.svg
+!media/*.svg
 !media/codicons/**
 !media/dist/*.js
