@@ -436,6 +436,30 @@ export class Repository {
     return n;
   }
 
+  /**
+   * What a commit of a file history changed in the file of the filter, under the name the file had then.
+   * Undefined when the filter is not the history of one file or the commit changed something else (a merge,
+   * a commit of a folder's history).
+   */
+  async historyChange(filter: LogFilter, hash: string): Promise<Change | undefined> {
+    const p = filter.paths?.length === 1 ? filter.paths[0].replace(/\/+$/, '') : undefined;
+    if (!p || p === '.') return undefined;
+    let changes: Change[] | undefined;
+    if (filter.follow && !filter.lines) {
+      // the log that fills the tab, with the names: only that walk knows what the file was called at a commit
+      const args = this.logArgs(filter, '%x1e%H');
+      args.splice(3, 0, '--name-status', '-z');
+      const rec = (await this.runLog(args)).split('\x1e').find(r => r.startsWith(hash));
+      if (rec) changes = parseNameStatus(rec.slice(hash.length).replace(/^\0?\n?/, ''));
+    }
+    if (!changes?.length) {
+      const [commit] = await this.log({ range: hash }, 0, 1);
+      if (!commit) return undefined;
+      changes = (await this.commitChanges(hash, commit.parents)).filter(c => c.path === p);
+    }
+    return changes.length === 1 && !changes[0].path.startsWith(p + '/') ? changes[0] : undefined;
+  }
+
   async commitDetails(hash: string): Promise<CommitDetails> {
     const fmt = LOG_FORMAT.replace('%x1e', '%x1f%B%x1e');
     const r = await this.run(['show', '-s', `--format=${fmt}`, hash], { silent: true });

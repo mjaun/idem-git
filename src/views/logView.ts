@@ -345,6 +345,18 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         await ctx.showCommitChanges(repo, title, shown.map(f => ({ change: f.change, from: f.commit.parents[0], to: f.commit.hash })));
         break;
       }
+      case 'openCommit': {
+        // double click on a commit: the diff of the file in a file history, the changed files otherwise
+        if (!c) break;
+        const tab = this.tabs.find(t => t.id === m.tab);
+        const change = tab?.kind === 'history' ? await repo.historyChange(tab.filter, c.hash) : undefined;
+        if (change) await openChangeDiff(repo, change, c.parents[0], c.hash, { preview: false });
+        else {
+          const all = await repo.commitChanges(c.hash, c.parents);
+          await ctx.showCommitChanges(repo, `Commit ${c.hash.slice(0, 8)}`, all.map(change => ({ change, from: c.parents[0], to: c.hash })));
+        }
+        break;
+      }
       case 'showInLog': if (c) this.reveal(repo, c.hash); break;
     }
   }

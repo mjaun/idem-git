@@ -300,6 +300,48 @@ test('Clicking a changed file opens its diff against the parent commit', () => w
   assert.deepEqual(stub.control.executed('vscode.diff')[1][3], { preview: false, preserveFocus: false });
 }));
 
+test('Double click on a commit lists its files in the Changes view', () => withHarness(async h => {
+  const [c] = await act(h, 'openCommit', ['add c'], { tab: 'main' });
+  const shown = await h.compared();
+  assert.equal(shown.title, `Commit ${short(c.hash)}`);
+  assert.deepEqual(shown.files, ['src/c.ts']);
+  assert.equal(h.diffs().length, 0);
+}));
+
+test('Double click on a commit of a file history opens the diff of the file, under the name it had then', () => withHarness(async h => {
+  await h.run('ideaGit.showHistory', h.uri('renamed.txt'));
+  const { tab } = h.log.last('openTab');
+  const dbl = (subject: string) => act(h, 'openCommit', [subject], { tab: tab.id });
+
+  const [change] = await dbl('change a');
+  assert.equal(h.diffs()[0].title, `a.txt (${short(change.parents[0])} ↔ ${short(change.hash)})`);
+  assert.deepEqual(query(h.diffs()[0].right), { repo: h.root, rev: change.hash, path: 'a.txt' });
+  assert.deepEqual(stub.control.executed('vscode.diff')[0][3], { preview: false, preserveFocus: false });
+
+  // the commit that renamed the file (and changed another one): the old name on the left
+  const [rename] = await dbl('rename a');
+  assert.deepEqual(query(h.diffs()[1].left), { repo: h.root, rev: rename.parents[0], path: 'a.txt' });
+  assert.deepEqual(query(h.diffs()[1].right), { repo: h.root, rev: rename.hash, path: 'renamed.txt' });
+
+  const [initial] = await dbl('initial');
+  assert.equal(h.diffs()[2].title, `a.txt (added ↔ ${short(initial.hash)})`);
+}, { setup: ({ git, write }) => { git('mv', 'a.txt', 'renamed.txt'); write('b.txt', 'b changed\n'); git('commit', '-qam', 'rename a'); } }));
+
+test('Double click on a commit of a folder history or a line history', () => withHarness(async h => {
+  // a folder: the files of the commit
+  await h.run('ideaGit.showHistory', h.uri('src'));
+  const [c] = await act(h, 'openCommit', ['add c'], { tab: h.log.last('openTab').tab.id });
+  assert.equal((await h.compared()).title, `Commit ${short(c.hash)}`);
+  assert.equal(h.diffs().length, 0);
+
+  // lines of a file: the diff of the file
+  const editor = await h.open('a.txt');
+  editor.selection = new stub.Selection(new stub.Position(0, 0), new stub.Position(0, 5));
+  await h.run('ideaGit.showHistoryForSelection');
+  const [change] = await act(h, 'openCommit', ['change a'], { tab: h.log.last('openTab').tab.id });
+  assert.deepEqual(query(h.diffs()[0].right), { repo: h.root, rev: change.hash, path: 'a.txt' });
+}));
+
 // =================================================================== tabs
 
 test('Show History opens a history tab for the file, once', () => withHarness(async h => {

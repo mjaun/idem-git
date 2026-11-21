@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A double click on a commit in the Git Log lists its files in the Changes view; in the history of a file it
+  opens the diff of that file instead.
 - With several repositories the status bar names the repository left of the branch. A click selects a
   repository that then stays, or *Auto*, which follows the file of the active editor (the default; a manually
   selected repository is marked with a pin and remembered per workspace). The branch item and the Branches

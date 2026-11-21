@@ -42,6 +42,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
   The Branch, User and Repository menus stay open to tick several entries.
   *Paths → Select in Tree…* opens an editor tab with the tracked files as a tree; tick the files and folders
   to filter by, in any number of repositories.
+- Double-click a commit to list its files in the **Changes** view; in the history of a file the double click
+  opens the diff of that file.
 - **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,

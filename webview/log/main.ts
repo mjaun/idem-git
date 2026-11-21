@@ -562,6 +562,10 @@ function renderRow(i: number): HTMLElement {
     if (e.button === 2 && t.selected.has(id)) return;
     selectRow(t, i, e);
   });
+  row.addEventListener('dblclick', e => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest?.('.graph-arrow')) return;
+    post({ type: 'action', id: 'openCommit', repo: c.repo, commits: [c], tab: t.tab.id });
+  });
   row.addEventListener('contextmenu', e => {
     e.preventDefault();
     showMenu(commitMenu(t), e.clientX, e.clientY);
