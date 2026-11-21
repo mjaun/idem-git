@@ -302,6 +302,14 @@ test('Show History opens a history tab for the file, once', () => withHarness(as
   assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['History: a.txt', 'History: c.ts']);
 }));
 
+test('Show History of the root folder shows the history of the whole repository', () => withHarness(async h => {
+  await h.run('ideaGit.showHistory', h.uri(''));
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, `History: ${path.basename(h.root)}`);
+  assert.deepEqual(tab.filter, { paths: ['.'], follow: true });
+  assert.ok(subjectsOf(await loadPage(h, tab.filter, { tab: tab.id })).includes('initial'));
+}));
+
 test('Show History follows the file across renames', () => withHarness(async h => {
   await h.run('ideaGit.showHistory', h.uri('renamed.txt'));
   const { tab } = h.log.last('openTab');

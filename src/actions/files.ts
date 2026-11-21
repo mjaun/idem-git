@@ -88,7 +88,8 @@ export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, change
 // ------------------------------------------------------------------ current file
 
 export function showHistory(ctx: Ctx, t: FileTarget): void {
-  ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path], follow: true }, 'history');
+  // the root of the repository is '.' as in the path filter of the Log: Git refuses an empty pathspec
+  ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path || '.'], follow: true }, 'history');
 }
 
 export async function compareWithSame(_ctx: Ctx, t: FileTarget): Promise<void> {
