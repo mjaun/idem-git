@@ -78,18 +78,6 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 ## 3. View title bars and tree views
 
-### Commit view – "…" menu
-
-| Entry | Hidden when | Disabled when |
-|---|---|---|
-| Pull | – | No repository is idle, on a branch and has a remote |
-| Push… | – | – |
-| Fetch | – | No repository has a remote |
-| Branches… | – | – |
-| Stash Changes… | – | No repository has local changes |
-| Unstash Changes… | – | No repository has a stash |
-| Show Git Console | – | – |
-
 ### Log view – "…" menu
 
 | Entry | Hidden when | Disabled when |

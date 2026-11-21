@@ -901,53 +901,8 @@
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.updateProject",
-          "group": "1_git@1",
-          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.keymap.updateProject",
-          "group": "1_git@1",
-          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.push",
-          "group": "1_git@2",
-          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.keymap.push",
-          "group": "1_git@2",
-          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.fetch",
-          "when": "view == ideaGit.commit",
-          "group": "1_git@3"
-        },
-        {
-          "command": "ideaGit.branches",
-          "group": "2_git@1",
-          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.keymap.branches",
-          "group": "2_git@1",
-          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.stash",
-          "when": "view == ideaGit.commit",
-          "group": "3_git@1"
-        },
-        {
-          "command": "ideaGit.unstash",
-          "when": "view == ideaGit.commit",
-          "group": "3_git@2"
-        },
-        {
           "command": "ideaGit.showConsole",
-          "when": "view == ideaGit.commit || view == ideaGit.log",
+          "when": "view == ideaGit.log",
           "group": "9_git@1"
         },
         {

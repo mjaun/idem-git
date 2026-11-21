@@ -6,6 +6,10 @@
   confirms a hard reset that discards uncommitted changes; *Restore from Commit* confirms before it overwrites
   or removes local files and moves the removed ones to the trash; *New Branch…* with the name of an existing
   branch confirms before it overwrites that branch.
+- The Commit view no longer has a "…" menu. All its entries remain in the Command Palette. *Branches…*,
+  *Stash Changes…* and *Unstash Changes…* are also in the *Git* submenu of the editor and the Explorer, pull
+  and push in the menu of a branch in the Log's Branches panel, *Fetch* and *Show Git Console* in the "…" menu
+  of the Log.
 - *Select in Tree…* of the *Paths* filter opens in an editor tab, like the interactive rebase, instead of a
   dialog inside the Git Log, so the tree has the height of the editor area.
 - Fixed: the Command Palette and the "…" menu of the Commit view showed the shortcuts of the IDEA keymap
@@ -19,8 +23,8 @@
 - The shelve button of the Commit view is now *Shelve…* and asks for the name of the shelf instead of shelving
   silently. *Unshelve Silently* is no longer a toolbar button of the Shelf view; it remains in the Command
   Palette and on its shortcut.
-- The Stash and Shelf views no longer have a "…" menu. *Stash Changes…* and *Unstash Changes…* are in the "…"
-  menu of the Commit view; *Shelve Silently* and, with a single repository, *Clear* remain in the Command Palette.
+- The Stash and Shelf views no longer have a "…" menu. *Stash Changes…* and *Unstash Changes…* are in the
+  *Git* submenu; *Shelve Silently* and, with a single repository, *Clear* remain in the Command Palette.
 - Clicking a file of a shelf opens a diff of the version it was shelved from against the shelved version,
   instead of an untitled editor with the patch. The patch is still shown when the base of the shelf is no
   longer in the repository.
@@ -32,8 +36,8 @@
   node (inline button and context menu), disabled while that repository has no stash.
 - The *Git* submenu of the editor, the editor tab and the Explorer no longer holds *Push…*, *Pull…*, *Fetch*,
   *Merge…*, *Rebase…* and *Manage Remotes…*. Push, pull, merge and rebase are in the menu of a branch in the
-  Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Push…*
-  and *Fetch* are also in the "…" menu of the Commit view. *Manage Remotes…* and the dialogs with the option
+  Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Fetch*
+  is also in the "…" menu of the Log. *Manage Remotes…* and the dialogs with the option
   lists (*Pull…*, *Merge…*, *Rebase…*) remain in the Command Palette.
 - The Branches panel of the Log always shows the *Remote* group, also while the repository has no remote
   branches, so that *Manage Remotes…* can add the first remote from there.
