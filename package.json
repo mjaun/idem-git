@@ -911,16 +911,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.showConsole",
-          "when": "view == ideaGit.log",
-          "group": "9_git@1"
-        },
-        {
-          "command": "ideaGit.fetch",
-          "when": "view == ideaGit.log",
-          "group": "1_git@1"
-        },
-        {
           "command": "ideaGit.changes.groupByDirectory",
           "when": "view == ideaGit.changes && !ideaGit.changes.grouped",
           "group": "navigation@1"

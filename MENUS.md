@@ -78,13 +78,6 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 ## 3. View title bars and tree views
 
-### Log view – "…" menu
-
-| Entry | Hidden when | Disabled when |
-|---|---|---|
-| Fetch | – | No repository has a remote |
-| Show Git Console | – | – |
-
 ### Stash view
 
 | Where | Entry | Hidden when | Disabled when |
@@ -430,13 +423,19 @@ All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git 
 | Checkout Tag or Commit… | – |
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
+| Pull | No repository is idle, on a branch and has a remote |
 | Pull… | No repository has a remote |
+| Push… | – |
+| Fetch | No repository has a remote |
 | Manage Remotes… | – |
 | Merge… | No repository is idle |
 | Rebase… | No repository is idle and on a branch (detached HEAD) |
 | Continue Rebase / Commit Merge / Continue Cherry-Pick | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Abort Rebase / Merge / Cherry-Pick / Revert | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Skip Commit (Rebase) | No rebase is in progress in any repository |
+| Shelve Silently | The active changelist has no tracked changes |
+| Unshelve Silently | Nothing is shelved |
+| Show Git Console | – |
 | Split Hunk and Include Current Line into Commit | No line at the caret or in the selection can be included |
 | Split Hunk and Exclude Current Line from Commit | No line at the caret or in the selection can be excluded |
 | Accept Yours (Left) at Caret | The three-pane merge editor is not active |
@@ -448,7 +447,6 @@ All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git 
 | Command | Hidden when |
 |---|---|
 | The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
-| Pull, Push…, Fetch, Show Git Console, Shelve Silently, Unshelve Silently | When disabled, see section 3 |
 | Stash view: Refresh, Clear | *Clear*: no repository has a stash (with several repositories it asks which one) |
 | Include/Exclude Changes in Commit | – |
 | Merge editor: Previous Change, Next Change, Apply All Non-Conflicting Changes, Apply Non-Conflicting Changes from Yours (Left) / Theirs (Right), Apply (Save and Mark as Resolved), Cancel Merge of This File | The three-pane merge editor is not active |
