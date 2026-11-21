@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: the Command Palette and the "…" menu of the Commit view showed the shortcuts of the IDEA keymap
+  (`Ctrl+T` for *Pull*, `Ctrl+Shift+K` for *Push…*, ``Ctrl+Shift+` `` for *Branches…*, those of *Shelve* /
+  *Unshelve Silently*) while `ideaGit.ideaKeymap` was off and the keys did something else. They are shown only
+  while the keymap is on.
+- `F2` in the Git Log edits the message of the selected commit, as the hint of *Edit Commit Message…* says.
 - The shelve button of the Commit view is now *Shelve…* and asks for the name of the shelf instead of shelving
   silently. *Unshelve Silently* is no longer a toolbar button of the Shelf view; it remains in the Command
   Palette and on its shortcut.

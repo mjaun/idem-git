@@ -173,6 +173,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
   reg('ideaGit.commitFile', withFile(() => commitView.focus()));
 
+  // The IDEA keymap (`ideaGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
+  // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the
+  // binding's `when` holds, so the commands themselves must not carry a shortcut that is switched off.
+  for (const id of ['push', 'updateProject', 'branches', 'shelveSilently', 'shelf.unshelveSilently']) {
+    reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
+  }
+
   await repos.scan();
   for (const e of vscode.window.visibleTextEditors) await repos.detect(e.document.uri);
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {

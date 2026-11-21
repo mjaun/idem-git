@@ -54,7 +54,20 @@
         "icon": "$(arrow-up)"
       },
       {
+        "command": "ideaGit.keymap.push",
+        "title": "Push…",
+        "category": "Git",
+        "icon": "$(arrow-up)"
+      },
+      {
         "command": "ideaGit.updateProject",
+        "title": "Pull",
+        "category": "Git",
+        "icon": "$(arrow-down)",
+        "enablement": "ideaGit.canUpdate"
+      },
+      {
+        "command": "ideaGit.keymap.updateProject",
         "title": "Pull",
         "category": "Git",
         "icon": "$(arrow-down)",
@@ -87,6 +100,12 @@
       },
       {
         "command": "ideaGit.branches",
+        "title": "Branches…",
+        "category": "Git",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "ideaGit.keymap.branches",
         "title": "Branches…",
         "category": "Git",
         "icon": "$(git-branch)"
@@ -143,6 +162,12 @@
       },
       {
         "command": "ideaGit.shelveSilently",
+        "title": "Shelve Silently",
+        "category": "Git",
+        "enablement": "ideaGit.canShelve"
+      },
+      {
+        "command": "ideaGit.keymap.shelveSilently",
         "title": "Shelve Silently",
         "category": "Git",
         "enablement": "ideaGit.canShelve"
@@ -365,6 +390,12 @@
       },
       {
         "command": "ideaGit.shelf.unshelveSilently",
+        "title": "Unshelve Silently",
+        "category": "Git",
+        "enablement": "ideaGit.hasShelves"
+      },
+      {
+        "command": "ideaGit.keymap.shelf.unshelveSilently",
         "title": "Unshelve Silently",
         "category": "Git",
         "enablement": "ideaGit.hasShelves"
@@ -654,6 +685,46 @@
         {
           "command": "ideaGit.mergeEditor.cancel",
           "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.push",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.push",
+          "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.updateProject",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.updateProject",
+          "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.branches",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.branches",
+          "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.shelveSilently",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.shelveSilently",
+          "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.shelf.unshelveSilently",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.shelf.unshelveSilently",
+          "when": "config.ideaGit.ideaKeymap"
         }
       ],
       "editor/context": [
@@ -757,7 +828,13 @@
         },
         {
           "command": "ideaGit.branches",
-          "group": "6_branches@1"
+          "group": "6_branches@1",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.branches",
+          "group": "6_branches@1",
+          "when": "config.ideaGit.ideaKeymap"
         },
         {
           "command": "ideaGit.newBranch",
@@ -825,13 +902,23 @@
         },
         {
           "command": "ideaGit.updateProject",
-          "when": "view == ideaGit.commit",
-          "group": "1_git@1"
+          "group": "1_git@1",
+          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.updateProject",
+          "group": "1_git@1",
+          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
         },
         {
           "command": "ideaGit.push",
-          "when": "view == ideaGit.commit",
-          "group": "1_git@2"
+          "group": "1_git@2",
+          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.push",
+          "group": "1_git@2",
+          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
         },
         {
           "command": "ideaGit.fetch",
@@ -840,8 +927,13 @@
         },
         {
           "command": "ideaGit.branches",
-          "when": "view == ideaGit.commit",
-          "group": "2_git@1"
+          "group": "2_git@1",
+          "when": "view == ideaGit.commit && !config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.branches",
+          "group": "2_git@1",
+          "when": "view == ideaGit.commit && config.ideaGit.ideaKeymap"
         },
         {
           "command": "ideaGit.stash",
@@ -1018,31 +1110,31 @@
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.push",
+        "command": "ideaGit.keymap.push",
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.updateProject",
+        "command": "ideaGit.keymap.updateProject",
         "key": "ctrl+t",
         "mac": "cmd+t",
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.branches",
+        "command": "ideaGit.keymap.branches",
         "key": "ctrl+shift+`",
         "mac": "ctrl+shift+`",
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.shelveSilently",
+        "command": "ideaGit.keymap.shelveSilently",
         "key": "ctrl+shift+h",
         "mac": "cmd+shift+h",
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.shelf.unshelveSilently",
+        "command": "ideaGit.keymap.shelf.unshelveSilently",
         "key": "ctrl+alt+u",
         "mac": "cmd+alt+u",
         "when": "config.ideaGit.ideaKeymap"

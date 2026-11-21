@@ -636,6 +636,14 @@ table.el.addEventListener('keydown', e => {
     }
     case 'a': if (e.ctrlKey || e.metaKey) { for (const c of t.commits) t.selected.add(idOf(c)); syncSelection(t); scheduleDetails(); e.preventDefault(); } break;
     case 'c': if (e.ctrlKey || e.metaKey) { commitAction('copyRevision'); e.preventDefault(); } break;
+    case 'F2': { // Edit Commit Message…, by the rule of its menu entry
+      const commits = selectedCommits(t);
+      const info = commits.length === 1 ? repoInfo(commits[0].repo) : undefined;
+      const can = info && commitMenuState(info, { commits, allInHead: t.inHead.has(idOf(commits[0])), rewritable: t.rewritable.has(idOf(commits[0])) });
+      if (can?.reword) commitAction('reword');
+      e.preventDefault();
+      break;
+    }
     case 'F10': if (e.shiftKey) { const r = table.el.getBoundingClientRect(); showMenu(commitMenu(t), r.left + 80, r.top + 40); e.preventDefault(); } break;
   }
 });

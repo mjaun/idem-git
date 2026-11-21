@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, stub } from './harness';
+import { withHarness, stub, ui } from './harness';
 import { conflicting, pause } from './commands.util';
 import { commitMenuState, fileMenuState, refMenuState } from '../webview/log/menuState';
 import type { LogRepoInfo } from '../src/protocol';
@@ -152,6 +152,34 @@ test('Menus › every context key an enablement refers to is one the extension s
   for (const c of pkg.contributes.commands) for (const key of String(c.enablement ?? '').match(/ideaGit\.[\w.]+/g) ?? []) used.add(key);
   assert.ok(used.size > 10);
   assert.deepEqual([...used].filter(k => !set.has(k)), []);
+}));
+
+// VS Code shows the keybinding of a command in the palette and in menus whether or not the binding's `when`
+// holds. A shortcut that a setting switches on therefore belongs to a command that is listed only with it.
+test('Menus › a shortcut that a setting switches on is shown only while it works', () => withHarness(async h => {
+  const { commands, menus, keybindings } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const optional = keybindings.filter((k: any) => /^config\.[\w.]+$/.test(k.when ?? ''));
+  assert.equal(optional.length, 6);
+  for (const k of optional) {
+    // a command with a shortcut that always works shows that one while the setting is off (Commit…: Alt+0)
+    if (keybindings.some((o: any) => o.command === k.command && !o.when)) continue;
+    const listed = Object.values(menus).flat().filter((m: any) => m.command === k.command) as any[];
+    assert.ok(menus.commandPalette.some((m: any) => m.command === k.command), `${k.command} is in the palette unconditionally`);
+    for (const m of listed) assert.ok(String(m.when).split(' && ').includes(k.when), `${k.command} is listed without ${k.when}`);
+    // its twin without the shortcut takes its place while the setting is off: same title, same rules
+    const twin = k.command.replace('ideaGit.keymap.', 'ideaGit.');
+    const { command: _a, ...shown } = commands.find((c: any) => c.command === k.command);
+    const { command: _b, ...original } = commands.find((c: any) => c.command === twin);
+    assert.deepEqual(shown, original);
+    assert.ok(!keybindings.some((o: any) => o.command === twin), `${twin} has a shortcut of its own`);
+    const twins = Object.values(menus).flat().filter((m: any) => m.command === twin) as any[];
+    assert.equal(twins.length, listed.length);
+    for (const m of twins) assert.ok(String(m.when).split(' && ').includes(`!${k.when}`), `${twin} is listed while ${k.when}`);
+    assert.ok(stub.state.commands.has(k.command), `${k.command} is not registered`);
+  }
+  // the twin runs the command itself
+  await h.run('ideaGit.keymap.branches', h.root);
+  assert.equal(ui.last('quickPick')?.title, 'Git Branches');
 }));
 
 test('Menus › a clean repository: nothing to commit, roll back, add, stash, unstash or resolve', () => withHarness(async () => {
