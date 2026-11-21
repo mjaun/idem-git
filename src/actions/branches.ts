@@ -464,7 +464,7 @@ export async function showBranchActions(ctx: Ctx, repo: Repository, ref: Ref, ba
 }
 
 export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise<void> {
-  const repo = repoArg ?? await ctx.repos.pick();
+  const repo = repoArg ?? ctx.repos.active;
   if (!repo) {
     void vscode.window.showInformationMessage('No Git repository found in the workspace.');
     return;
@@ -554,6 +554,45 @@ export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
     else if (h.ahead) tip.appendMarkdown(`\n\n${h.ahead} outgoing ${h.ahead === 1 ? 'commit' : 'commits'}`);
     item.tooltip = tip;
     item.backgroundColor = h.operation !== 'none' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    item.show();
+  };
+  const subs = [ctx.repos.onDidChange(update), vscode.window.onDidChangeActiveTextEditor(update)];
+  update();
+  return vscode.Disposable.from(item, ...subs);
+}
+
+/** Asks which repository the status bar and the Branches popup are about: a fixed one, or that of the active editor. */
+export async function selectRepository(ctx: Ctx): Promise<void> {
+  const repos = ctx.repos.repositories;
+  if (!repos.length) {
+    void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    return;
+  }
+  const selected = ctx.repos.selected;
+  const mark = (on: boolean) => (on ? '$(check) ' : '$(blank) ');
+  type RepoItem = vscode.QuickPickItem & { repo?: Repository; auto?: boolean };
+  const items: RepoItem[] = [
+    { label: `${mark(!selected)}Auto`, description: 'the repository of the active editor', auto: true },
+    { label: '', kind: vscode.QuickPickItemKind.Separator },
+    ...repos.map((r): RepoItem => ({ label: mark(r === selected) + r.name, description: r.head.branch ?? 'detached HEAD', detail: r.root, repo: r })),
+  ];
+  const sel = await vscode.window.showQuickPick(items, { title: 'Select Repository', placeHolder: 'Repository of the status bar and the Branches popup', matchOnDescription: true, matchOnDetail: true });
+  if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
+}
+
+/** Names the repository the branch item is about, left of it, while there are several. */
+export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
+  const item = vscode.window.createStatusBarItem('ideaGit.repository', vscode.StatusBarAlignment.Left, 10001);
+  item.name = 'Git Repository (IDEA Git)';
+  item.command = 'ideaGit.selectRepository';
+  const update = () => {
+    const repo = ctx.repos.active;
+    if (!repo || ctx.repos.repositories.length < 2) { item.hide(); return; }
+    const pinned = !!ctx.repos.selected;
+    item.text = `$(repo) ${repo.name}${pinned ? ' $(pinned)' : ''}`;
+    const tip = new vscode.MarkdownString();
+    tip.appendMarkdown(`Git Repository: **${repo.name}**\n\n${pinned ? 'Selected manually' : 'Auto: follows the active editor'}\n\nClick to select a repository`);
+    item.tooltip = tip;
     item.show();
   };
   const subs = [ctx.repos.onDidChange(update), vscode.window.onDidChangeActiveTextEditor(update)];

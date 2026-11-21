@@ -4,19 +4,25 @@ import * as path from 'node:path';
 import { Emitter, Repository, RepositoryChange } from './git/repository';
 import { debounce } from './util';
 
+const SELECTED_KEY = 'ideaGit.selectedRepository';
+
 export class RepoManager implements vscode.Disposable {
   readonly repositories: Repository[] = [];
   private readonly disposables: vscode.Disposable[] = [];
   private readonly repoDisposables = new Map<Repository, vscode.Disposable[]>();
-  private readonly emitter = new Emitter<{ repo?: Repository; change: RepositoryChange; listChanged?: boolean }>();
-  /** Fired when any repository changes or the set of repositories changes. */
+  private readonly emitter = new Emitter<{ repo?: Repository; change: RepositoryChange; listChanged?: boolean; selectionChanged?: boolean }>();
+  /** Fired when any repository changes, the set of repositories changes or another repository is selected. */
   readonly onDidChange = this.emitter.event;
   private lastActive: Repository | undefined;
   /** Roots of repositories discovered because a file inside them was opened. */
   private readonly detected = new Set<string>();
   private readonly checkedDirs = new Set<string>();
 
-  constructor() {
+  /** Root of the repository selected in the status bar; undefined: follow the active editor. */
+  private selectedRoot: string | undefined;
+
+  constructor(private readonly state?: vscode.Memento) {
+    this.selectedRoot = state?.get<string>(SELECTED_KEY);
     this.disposables.push(
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.scan()),
       vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan(); }),
@@ -158,8 +164,23 @@ export class RepoManager implements vscode.Disposable {
     return best;
   }
 
-  /** Repository of the active editor, else the most recently used, else the first. */
+  /** The manually selected repository; undefined while the selection follows the active editor ("auto"). */
+  get selected(): Repository | undefined {
+    return this.selectedRoot === undefined ? undefined : this.byRoot(this.selectedRoot);
+  }
+
+  /** Selects a repository, or with undefined goes back to following the active editor. The choice is kept per workspace. */
+  select(repo: Repository | undefined): void {
+    if (repo?.root === this.selectedRoot) return;
+    this.selectedRoot = repo?.root;
+    void this.state?.update(SELECTED_KEY, this.selectedRoot);
+    this.emitter.fire({ change: { status: false, refs: false }, selectionChanged: true });
+  }
+
+  /** The selected repository; in auto mode that of the active editor, else the most recently used, else the first. */
   get active(): Repository | undefined {
+    const selected = this.selected;
+    if (selected) return selected;
     const r = this.forUri(vscode.window.activeTextEditor?.document.uri);
     if (r) this.lastActive = r;
     if (this.lastActive && this.repositories.includes(this.lastActive)) return this.lastActive;

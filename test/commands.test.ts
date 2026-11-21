@@ -1014,12 +1014,77 @@ test('A file opened while the workspace is being scanned does not register its r
     assert.deepEqual(await repositories(h), ['work', 'second']);
   }));
 
-test('Branches popup with several repositories asks for the repository and names it', () => withHarness(async h => {
-  ui.answer('inner', undefined);
+test('Branches popup with several repositories opens for the repository of the status bar without asking and names it', () => withHarness(async h => {
+  ui.answer(undefined);
   await h.run('ideaGit.branches');
-  assert.deepEqual(ui.log.map(l => l.title), ['Select repository', 'Git Branches in inner']);
+  assert.deepEqual(ui.log.map(l => l.title), ['Git Branches in work']);
+  await h.open('libs/inner/file.txt');
+  ui.answer(undefined);
+  await h.run('ideaGit.branches');
+  assert.deepEqual(ui.log.map(l => l.title), ['Git Branches in work', 'Git Branches in inner']);
   assert.deepEqual(ui.log[1].items.slice(5), ['dev']);
 }, nested('libs/inner')));
+
+// ------------------------------------------------------------------ repository status bar item
+
+const repoItem = () => stub.state.statusBarItems.find(i => i.command === 'ideaGit.selectRepository');
+
+test('Repository status bar item is hidden with a single repository and appears with a second one', () => withHarness(async h => {
+  assert.equal(repoItem().visible, false);
+  await h.open('x/y/deep/file.txt');
+  assert.deepEqual([repoItem().visible, repoItem().text], [true, '$(repo) deep']);
+}, nested('x/y/deep')));
+
+test('Repository status bar item follows the active editor in auto mode', () => withHarness(async h => {
+  const item = repoItem();
+  assert.deepEqual([item.visible, item.text, item.tooltip.value], [true, '$(repo) work', 'Git Repository: **work**\n\nAuto: follows the active editor\n\nClick to select a repository']);
+  await h.open('libs/inner/file.txt');
+  assert.deepEqual([item.text, stub.state.statusBarItems[0].text], ['$(repo) inner', '$(git-branch) dev']);
+  await h.open('a.txt');
+  assert.deepEqual([item.text, stub.state.statusBarItems[0].text], ['$(repo) work', '$(git-branch) main']);
+}, nested('libs/inner')));
+
+test('Repository status bar item → a manually selected repository stays whatever file is opened, until Auto is chosen', () => withHarness(async h => {
+  const item = repoItem();
+  const [branch] = stub.state.statusBarItems;
+  ui.answer('inner');
+  await h.run(item.command);
+  assert.equal(ui.log[0].title, 'Select Repository');
+  assert.deepEqual(ui.log[0].items, ['Auto', 'work', 'inner']);
+  assert.deepEqual([item.text, branch.text], ['$(repo) inner $(pinned)', '$(git-branch) dev']);
+  assert.match(item.tooltip.value, /Selected manually/);
+  await h.open('a.txt');
+  assert.deepEqual([item.text, branch.text], ['$(repo) inner $(pinned)', '$(git-branch) dev']);
+  ui.answer(undefined);
+  await h.run('ideaGit.branches');
+  assert.equal(ui.last('quickPick')!.title, 'Git Branches in inner');
+  ui.answer('Auto');
+  await h.run(item.command);
+  assert.deepEqual([item.text, branch.text], ['$(repo) work', '$(git-branch) main']);
+}, nested('libs/inner')));
+
+test('Repository status bar item → a dismissed picker keeps the selection; the selected repository leads other repository pickers', () => withHarness(async h => {
+  ui.answer('inner');
+  await h.run('ideaGit.selectRepository');
+  ui.answer(undefined);
+  await h.run('ideaGit.selectRepository');
+  assert.equal(repoItem().text, '$(repo) inner $(pinned)');
+  ui.answer(undefined);
+  await h.run('ideaGit.fetch');
+  assert.deepEqual(ui.last('quickPick')!.items, ['inner', 'work']);
+}, nested('libs/inner')));
+
+test('Repository status bar item → the selection falls back to auto when the selected repository goes away', () => withHarness(async h => {
+  const other = makeRepo(h, path.join(h.base, 'second'));
+  stub.control.setFolders([h.root, other]);
+  await settle();
+  ui.answer('second');
+  await h.run('ideaGit.selectRepository');
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) dev');
+  stub.control.setFolders([h.root]);
+  await settle();
+  assert.deepEqual([repoItem().visible, stub.state.statusBarItems[0].text], [false, '$(git-branch) main']);
+}));
 
 test('Stash tree → Clear with several repositories asks for the repository', () => withHarness(async h => {
   h.write('a.txt', 'stashed\n'); h.git('stash', 'push', '-q');

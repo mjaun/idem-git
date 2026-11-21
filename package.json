@@ -138,6 +138,12 @@
         "icon": "$(git-commit)"
       },
       {
+        "command": "ideaGit.selectRepository",
+        "title": "Select Repository…",
+        "category": "IDEA Git",
+        "icon": "$(repo)"
+      },
+      {
         "command": "ideaGit.showConsole",
         "title": "Show Git Console",
         "category": "IDEA Git"
@@ -562,6 +568,10 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "ideaGit.selectRepository",
+          "when": "ideaGit.severalRepositories"
+        },
         {
           "command": "ideaGit.annotate.showDiff",
           "when": "false"

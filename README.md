@@ -144,6 +144,8 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
   *Squash Into…*.
 - Several repositories are supported: workspace folders, repositories nested up to
   `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
+  The status bar then names the repository that the branch widget and the Branches popup are about: click it
+  (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of the active editor.
   The log shows the commits of all repositories together, newest first, each marked with the colour of its
   repository; the *Repository* filter in the log toolbar narrows it to some of them.
 - Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built

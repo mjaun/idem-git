@@ -34,7 +34,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(...await initIconTheme(context.extensionUri, context.globalStorageUri));
 
-  const repos = new RepoManager();
+  const repos = new RepoManager(context.workspaceState);
   const changelists = new ChangelistManager(context.workspaceState);
   const ctx = { context, repos, changelists, output } as Ctx;
   const shelf = new Shelf(ctx);
@@ -67,6 +67,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, shelf),
     br.createBranchStatusBar(ctx),
+    br.createRepositoryStatusBar(ctx),
     trackMenuContext(ctx, shelf),
   );
 
@@ -105,6 +106,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.showConsole', () => output.show());
   reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
   reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, typeof arg === 'string' ? repos.byRoot(arg) : undefined));
+  reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
   reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
   reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
   reg('ideaGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- With several repositories the status bar names the repository left of the branch. A click selects a
+  repository that then stays, or *Auto*, which follows the file of the active editor (the default; a manually
+  selected repository is marked with a pin and remembered per workspace). The branch item and the Branches
+  popup are about that repository: *Branches…* no longer asks for the repository first.
 - Destructive actions ask first: *Reset Current Branch to Here…* no longer proposes *Hard* after it was used and
   confirms a hard reset that discards uncommitted changes; *Restore from Commit* confirms before it overwrites
   or removes local files and moves the removed ones to the trash; *New Branch…* with the name of an existing
