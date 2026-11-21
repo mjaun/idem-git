@@ -5,7 +5,7 @@ Every menu entry of the extension, and when it is hidden or disabled.
 - **Hidden** means the entry is not in the menu at all.
 - **Disabled** means the entry is shown greyed out.
 - "Idle" means no rebase, merge, cherry-pick or revert is in progress in the repository.
-- With several repositories open, the conditions of VS Code's own menus (sections 1–4) hold when they are true for *at least one* repository; the command then asks which repository is meant. *Branches…* does not ask: it opens for the repository named in the status bar.
+- With several repositories open, the conditions of VS Code's own menus (sections 1–4) hold when they are true for *at least one* repository. The entries of the Git submenu (section 1) act on the repository of the file or folder the menu was opened on; *Resolve Conflicts…* takes a repository that has conflicts when that one has none. Elsewhere, and for a file outside every repository, the command asks which repository is meant. *Branches…* never asks: without such a file it opens for the repository named in the status bar.
 
 Sources: `package.json` (`contributes.menus`, `enablement`), `src/menuContext.ts`, `webview/log/menuState.ts`, `webview/log/main.ts`, `webview/commit/main.ts`, `webview/rebase/main.ts`, `webview/push/main.ts`, `src/actions/branches.ts`.
 

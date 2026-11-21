@@ -1025,6 +1025,50 @@ test('Branches popup with several repositories opens for the repository of the s
   assert.deepEqual(ui.log[1].items.slice(5), ['dev']);
 }, nested('libs/inner')));
 
+test('Branches… invoked on a file or folder (Git submenu) opens the popup of its repository without asking', () => withHarness(async h => {
+  for (const [target, title] of [['libs/inner/file.txt', 'Git Branches in inner'], ['libs/inner', 'Git Branches in inner'], ['a.txt', 'Git Branches in work']]) {
+    ui.log.length = 0;
+    ui.answer(undefined);
+    await h.run('ideaGit.branches', stub.Uri.file(h.abs(target)));
+    assert.deepEqual(ui.log.map(l => l.title), [title]);
+  }
+  // the twin that takes the entry's place while the IDEA keymap is on passes the file along
+  ui.log.length = 0;
+  ui.answer(undefined);
+  await h.run('ideaGit.keymap.branches', stub.Uri.file(h.abs('libs/inner/file.txt')));
+  assert.deepEqual(ui.log.map(l => l.title), ['Git Branches in inner']);
+}, nested('libs/inner')));
+
+test('Commands invoked on a side of a diff use the repository of that revision', () => withHarness(async h => {
+  const inner = h.abs('libs/inner');
+  const uri = stub.Uri.from({ scheme: 'idea-git', path: '/file.txt', query: JSON.stringify({ repo: inner, rev: 'HEAD', path: 'file.txt' }) });
+  ui.answer('topic');
+  await h.run('ideaGit.newBranch', uri);
+  assert.equal(ui.log.some(l => l.title === 'Select repository'), false);
+  assert.equal(h.git({ cwd: inner }, 'rev-parse', '--abbrev-ref', 'HEAD'), 'topic');
+  assert.equal(h.branch(), 'main');
+}, nested('libs/inner')));
+
+test('Resolve Conflicts… invoked on a file prefers its repository when several have conflicts', () => withHarness(async h => {
+  const inner = h.abs('libs/inner');
+  const g = (...a: string[]) => h.git({ cwd: inner }, ...a);
+  g('add', '.'); g('commit', '-qm', 'file');
+  g('checkout', '-q', '-b', 'side'); fs.writeFileSync(path.join(inner, 'file.txt'), 'side\n'); g('commit', '-qam', 'side');
+  g('checkout', '-q', 'dev'); fs.writeFileSync(path.join(inner, 'file.txt'), 'dev\n'); g('commit', '-qam', 'dev');
+  assert.throws(() => g('merge', 'side'));
+  await pause(h, 'merge');
+  const files = async () => {
+    const page = h.panel('ideaGit.conflicts');
+    await page.send({ type: 'ready' });
+    return page.last('state').files.map((f: any) => f.path);
+  };
+  await h.run('ideaGit.resolveConflicts', stub.Uri.file(path.join(inner, 'file.txt')));
+  assert.deepEqual(await files(), ['file.txt']);
+  await h.run('ideaGit.resolveConflicts', stub.Uri.file(h.abs('b.txt')));
+  assert.deepEqual(await files(), ['a.txt']);
+  assert.equal(ui.log.some(l => l.title === 'Select repository'), false);
+}, { setup: f => { conflicting.setup!(f); nested('libs/inner').setup!(f); } }));
+
 // ------------------------------------------------------------------ repository status bar item
 
 const repoItem = () => stub.state.statusBarItems.find(i => i.command === 'ideaGit.selectRepository');

@@ -6,6 +6,10 @@
   repository that then stays, or *Auto*, which follows the file of the active editor (the default; a manually
   selected repository is marked with a pin and remembered per workspace). The branch item and the Branches
   popup are about that repository: *Branches…* no longer asks for the repository first.
+- With several repositories, the entries of the *Git* submenu of the editor, the editor tab and the Explorer act
+  on the repository of the file or folder the menu was opened on, whatever the status bar names: *Branches…*
+  opens the popup of that repository, and *Resolve Conflicts…* prefers it when several repositories have
+  conflicts. This also holds for the left side of a diff, which shows the file at a revision.
 - Destructive actions ask first: *Reset Current Branch to Here…* no longer proposes *Hard* after it was used and
   confirms a hard reset that discards uncommitted changes; *Restore from Commit* confirms before it overwrites
   or removes local files and moves the removed ones to the trash; *New Branch…* with the name of an existing

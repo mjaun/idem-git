@@ -164,6 +164,12 @@ export class RepoManager implements vscode.Disposable {
     return best;
   }
 
+  /** Like `forUri`, and also knows the repository of a file shown at a revision (the sides of a diff). */
+  forResource(uri: vscode.Uri | undefined): Repository | undefined {
+    if (uri?.scheme !== 'idea-git') return this.forUri(uri);
+    try { return this.byRoot((JSON.parse(uri.query) as { repo: string }).repo); } catch { return undefined; }
+  }
+
   /** The manually selected repository; undefined while the selection follows the active editor ("auto"). */
   get selected(): Repository | undefined {
     return this.selectedRoot === undefined ? undefined : this.byRoot(this.selectedRoot);

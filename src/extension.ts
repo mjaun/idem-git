@@ -77,11 +77,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // -------------------------------------------------------------- commands
 
-  /** Resolves the repository from a command argument (root path, Uri) or asks the user. */
+  /** The repository a command was invoked on: its root path, or a file or folder inside it (context menus). */
+  const givenRepo = (arg?: unknown): Repository | undefined =>
+    typeof arg === 'string' ? repos.byRoot(arg) : arg instanceof vscode.Uri ? repos.forResource(arg) : undefined;
+  /** Resolves the repository from a command argument or asks the user. */
   const repoOf = async (arg?: unknown): Promise<Repository | undefined> => {
-    if (typeof arg === 'string') { const r = repos.byRoot(arg); if (r) return r; }
-    if (arg instanceof vscode.Uri) { const r = repos.forUri(arg); if (r) return r; }
-    const r = await repos.pick();
+    const r = givenRepo(arg) ?? await repos.pick();
     // no message when the user dismissed the repository picker
     if (!r && !repos.repositories.length) void vscode.window.showInformationMessage('No Git repository found in the workspace.');
     return r;
@@ -105,7 +106,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.showLog', () => vscode.commands.executeCommand('ideaGit.log.focus'));
   reg('ideaGit.showConsole', () => output.show());
   reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
-  reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, typeof arg === 'string' ? repos.byRoot(arg) : undefined));
+  reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
   reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
   reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
   reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
@@ -124,7 +125,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
   reg('ideaGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));
   reg('ideaGit.resolveConflicts', async (arg?: unknown) => {
-    const r = (typeof arg === 'string' && repos.byRoot(arg)) || repos.repositories.find(x => conflictCount(x)) || await repoOf(arg);
+    // the repository the command was invoked on when it has conflicts, else the one that has
+    const given = givenRepo(arg);
+    const r = (typeof arg === 'string' || (given && conflictCount(given)) ? given : undefined)
+      ?? repos.repositories.find(x => conflictCount(x)) ?? await repoOf(arg);
     if (r) await showConflictsDialog(ctx, r);
   });
   reg('ideaGit.rollback', async (arg?: unknown, selected?: unknown) => {
