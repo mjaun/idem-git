@@ -67,7 +67,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, shelf),
     br.createBranchStatusBar(ctx),
-    trackMenuContext(ctx),
+    trackMenuContext(ctx, shelf),
   );
 
   const mergeEditor = new MergeEditor();
@@ -158,7 +158,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.showHistory', withFile(t => files.showHistory(ctx, t)));
   reg('ideaGit.showHistoryForSelection', withFile(t => {
     const ed = vscode.window.activeTextEditor;
-    if (!ed) return;
+    // the selection is the active editor's: it says nothing about another file the menu was opened on
+    if (!ed || ed.document.uri.fsPath !== t.repo.abs(t.path)) return;
     const s = ed.selection.start.line + 1;
     const e = ed.selection.end.line + 1 - (ed.selection.end.character === 0 && ed.selection.end.line > ed.selection.start.line ? 1 : 0);
     ctx.openLogTab(t.repo, `History: ${t.path.split('/').pop()} (${s}–${e})`, { paths: [t.path], lines: { start: s, end: e } }, 'history');

@@ -28,18 +28,19 @@ export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
   return {
     cherryPick: canApply,
     /** Checking out the commit a detached HEAD is already at does nothing. */
-    checkoutRevision: !(isHead && !info.head.branch),
+    checkoutRevision: single && !(isHead && !info.head.branch),
+    compareWithLocal: single,
     reset: single,
     revert: canApply && !commits.some(x => x.parents.length > 1),
     undoCommit: isHead && c.parents.length === 1 && idle,
     // the last commit is amended, so it may be a merge commit
     reword: single && idle && (rewritable || isHead),
     /** Fixup… folds local changes into the commit. */
-    fixup: editable && info.hasChanges,
+    fixup: single && editable && info.hasChanges,
     drop: editable,
     squash: editable,
-    interactiveRebase: editable,
-    pushUpTo: allInHead && info.remotes.length > 0,
+    interactiveRebase: single && editable,
+    pushUpTo: single && allInHead && info.remotes.length > 0,
     rebaseOnto: !!info.head.branch && idle,
     newBranch: single,
     newTag: single,
@@ -51,6 +52,7 @@ export function refMenuState(info: LogRepoInfo, ref: Ref) {
   const idle = info.head.operation === 'none';
   const isCurrent = ref.type === 'local' && ref.name === cur;
   const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
+  const hasRemotes = info.remotes.length > 0;
   return {
     /** A tag the detached HEAD is already at has nothing to check out. */
     checkout: !isCurrent && !(ref.type === 'tag' && !cur && ref.hash === info.head.hash),
@@ -59,9 +61,9 @@ export function refMenuState(info: LogRepoInfo, ref: Ref) {
     rebaseOnto: !isCurrent && !!cur && idle,
     merge: !isCurrent && idle,
     /** Another branch is updated by a fetch; the current one is pulled into. */
-    update: tracked && (!isCurrent || idle),
+    update: hasRemotes && tracked && (!isCurrent || idle),
     pull: !!cur && idle,
-    fetch: info.remotes.length > 0,
+    fetch: hasRemotes,
   };
 }
 

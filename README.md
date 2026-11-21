@@ -67,7 +67,7 @@ grouped by directory or shown as a list, a comparison with the working tree foll
 
 ### Branches popup (status bar branch widget)
 
-Pull from Tracked Branch, Commit…, Push…, New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags.
+Pull, Commit…, Push…, New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags.
 Each branch offers IDEA's actions: Checkout, New Branch from…, Checkout and Rebase onto…, Compare with…,
 Show Diff with Working Tree, Rebase … onto …, Merge … into …, Pull, Push…, Pull into … Using Rebase/Merge,
 Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notification). Checkout offers
@@ -81,7 +81,7 @@ Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notificatio
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
-- Pull from Tracked Branch (merge or rebase), Pull, Merge and Rebase with IDEA's option lists, Stash / Unstash,
+- Pull (from the tracked branch, by merge or rebase), Pull… (from any remote branch), Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
 
 ### Three-pane merge editor (experimental)
@@ -118,7 +118,7 @@ editor extensions work while merging.
 | Git Log | `Alt+9` | |
 | Discard Changes | `Ctrl+Alt+Z` | |
 | Push | | `Ctrl+Shift+K` |
-| Pull from Tracked Branch | | `Ctrl+T` |
+| Pull | | `Ctrl+T` |
 | Branches | | ``Ctrl+Shift+` `` |
 | Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
 

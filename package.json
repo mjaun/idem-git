@@ -55,7 +55,7 @@
       },
       {
         "command": "ideaGit.updateProject",
-        "title": "Pull from Tracked Branch",
+        "title": "Pull",
         "category": "Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
@@ -144,7 +144,8 @@
       {
         "command": "ideaGit.shelveSilently",
         "title": "Shelve Silently",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.canShelve"
       },
       {
         "command": "ideaGit.rollback",
@@ -177,17 +178,20 @@
       {
         "command": "ideaGit.continueOperation",
         "title": "Continue Rebase / Commit Merge / Continue Cherry-Pick",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.operationInProgress"
       },
       {
         "command": "ideaGit.abortOperation",
         "title": "Abort Rebase / Merge / Cherry-Pick / Revert",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.operationInProgress"
       },
       {
         "command": "ideaGit.skipCommit",
         "title": "Skip Commit (Rebase)",
-        "category": "Git"
+        "category": "Git",
+        "enablement": "ideaGit.rebaseInProgress"
       },
       {
         "command": "ideaGit.commitFile",
@@ -363,7 +367,8 @@
         "command": "ideaGit.shelf.unshelveSilently",
         "title": "Unshelve Silently",
         "category": "Git",
-        "icon": "$(arrow-up)"
+        "icon": "$(arrow-up)",
+        "enablement": "ideaGit.hasShelves"
       },
       {
         "command": "ideaGit.shelf.rename",
@@ -740,7 +745,7 @@
         {
           "command": "ideaGit.showHistoryForSelection",
           "group": "2_file@6",
-          "when": "editorHasSelection"
+          "when": "resourcePath in ideaGit.selectionFiles"
         },
         {
           "command": "ideaGit.rollback",
@@ -1098,7 +1103,7 @@
         "ideaGit.ideaKeymap": {
           "type": "boolean",
           "default": false,
-          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull from Tracked Branch), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
+          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
         },
         "ideaGit.updateMethod": {
           "type": "string",
@@ -1113,7 +1118,7 @@
             "Merge incoming changes into the current branch",
             "Rebase the current branch on top of incoming changes"
           ],
-          "description": "How Pull from Tracked Branch integrates incoming changes."
+          "description": "How Pull integrates incoming changes."
         },
         "ideaGit.repositoryScanMaxDepth": {
           "type": "number",

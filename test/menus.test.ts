@@ -26,7 +26,7 @@ const local = (name: string, extra: Partial<Ref> = {}): Ref => ({ name, fullName
 
 test('Log menu › a commit of the current branch offers everything', () => {
   const state = commitMenuState(info({}), { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true });
-  assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'drop', 'fixup', 'interactiveRebase', 'newBranch', 'newTag',
+  assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'compareWithLocal', 'drop', 'fixup', 'interactiveRebase', 'newBranch', 'newTag',
     'pushUpTo', 'rebaseOnto', 'reset', 'revert', 'reword', 'squash']);
   // Soft Reset to Parent Commit is for the last commit only
   assert.equal(commitMenuState(info({}), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true }).undoCommit, true);
@@ -71,6 +71,8 @@ test('Log menu › a detached HEAD has no branch to rebase and is not checked ou
 test('Log menu › several commits: no single-commit actions, no revert of a merge commit', () => {
   const state = commitMenuState(info({}), { commits: [commit('c3', 'c2'), commit('c2', 'c1')], allInHead: true, rewritable: true });
   assert.deepEqual([state.reset, state.undoCommit, state.reword, state.newBranch, state.newTag], [false, false, false, false, false]);
+  // they stay in the menu, disabled
+  assert.deepEqual([state.checkoutRevision, state.compareWithLocal, state.fixup, state.interactiveRebase, state.pushUpTo], [false, false, false, false, false]);
   assert.deepEqual([state.squash, state.drop, state.revert], [true, true, true]);
   assert.equal(commitMenuState(info({}), { commits: [commit('c3', 'c2'), commit('m', 'a', 'b')], allInHead: true, rewritable: false }).revert, false);
 });
@@ -106,6 +108,11 @@ test('Log menu › a tag the detached HEAD is at is not checked out again; Fetch
   assert.equal(refMenuState(info({}), tag).checkout, true);
   assert.equal(refMenuState(info({ branch: undefined, hash: 'c1' }), tag).checkout, true);
   assert.equal(refMenuState(info({}, { remotes: [] }), tag).fetch, false);
+});
+
+test('Log menu › Pull of a branch needs a remote', () => {
+  const tracked = local('feature', { upstream: 'origin/feature' });
+  assert.equal(refMenuState(info({}, { remotes: [] }), tracked).update, false);
 });
 
 // ------------------------------------------------------------------ the Log's changed files menu
@@ -184,17 +191,62 @@ test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   assert.equal(context('ideaGit.hasStashes'), false);
 }));
 
-test('Menus › Pull, Fetch and Pull from Tracked Branch need a remote', () => withHarness(async () => {
+test('Menus › Pull…, Fetch and Pull need a remote', () => withHarness(async () => {
   assert.deepEqual([context('ideaGit.hasRemotes'), context('ideaGit.canUpdate'), context('ideaGit.canMerge')], [false, false, true]);
 }, { noRemote: true }));
 
-test('Menus › while a merge is stopped on conflicts: Resolve Conflicts, but no Merge, Rebase or Pull from Tracked Branch', () => withHarness(async h => {
+test('Menus › while a merge is stopped on conflicts: Resolve Conflicts, but no Merge, Rebase or Pull', () => withHarness(async h => {
   await pause(h, 'merge');
   assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [true, false, false, false]);
   h.git('merge', '--abort');
   await h.refresh();
   assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [false, true, true, true]);
 }, conflicting));
+
+test('Menus › Continue, Abort and Skip Commit need an operation in progress', () => withHarness(async h => {
+  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [false, false]);
+  await pause(h, 'merge');
+  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [true, false]);
+  h.git('merge', '--abort');
+  await h.refresh();
+  await pause(h, 'rebase');
+  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [true, true]);
+}, conflicting));
+
+test('Menus › Shelve Silently needs a tracked change in the active changelist, Unshelve Silently a shelf', () => withHarness(async h => {
+  const settled = () => new Promise(r => setTimeout(r, 200));
+  await settled();
+  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [false, false]);
+  h.write('new.txt', 'new\n');
+  await h.refresh();
+  assert.equal(context('ideaGit.canShelve'), false, 'a file Git does not know is not shelved');
+  h.write('a.txt', 'edited\n');
+  await h.refresh();
+  assert.equal(context('ideaGit.canShelve'), true);
+  await h.run('ideaGit.shelveSilently');
+  await h.refresh();
+  await settled();
+  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [false, true]);
+  await h.run('ideaGit.shelf.unshelveSilently');
+  await h.refresh();
+  await settled();
+  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [true, false]);
+}));
+
+test('Menus › Show History for Selection is for the file whose editor has the selection', () => withHarness(async h => {
+  await h.open('b.txt');
+  const ed = await h.open('a.txt');
+  assert.deepEqual(context('ideaGit.selectionFiles'), []);
+  stub.control.select(ed, new stub.Selection(new stub.Position(1, 0), new stub.Position(3, 0)));
+  assert.deepEqual(context('ideaGit.selectionFiles'), [h.abs('a.txt')]);
+  // invoked for another file, the selection of the editor says nothing
+  await h.run('ideaGit.showHistoryForSelection', h.uri('b.txt'));
+  assert.deepEqual(h.log.posted('openTab'), []);
+  await h.run('ideaGit.showHistoryForSelection', h.uri('a.txt'));
+  assert.equal(h.log.last('openTab').tab.title, 'History: a.txt (2–3)');
+  stub.control.caret(ed, 1);
+  assert.deepEqual(context('ideaGit.selectionFiles'), []);
+}));
 
 test('Menus › a detached HEAD cannot be rebased or updated', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');

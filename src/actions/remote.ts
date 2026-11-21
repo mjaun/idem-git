@@ -32,7 +32,7 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
       { label: 'Merge incoming changes into the current branch', id: 'merge' as const },
       { label: 'Rebase the current branch on top of incoming changes', id: 'rebase' as const },
     ];
-    const sel = await vscode.window.showQuickPick(items, { title: 'Pull from Tracked Branch', placeHolder: `Pull into ${q(h.branch)} from ${upstream}` });
+    const sel = await vscode.window.showQuickPick(items, { title: 'Pull', placeHolder: `Pull into ${q(h.branch)} from ${upstream}` });
     if (!sel) return;
     method = sel.id;
     void vscode.window.showInformationMessage(`Pull method: ${sel.id}.`, "Don't Show Again").then(c => {

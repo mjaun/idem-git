@@ -509,7 +509,6 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
   const untracked = files.filter(f => f.change.status === 'untracked');
   const conflicts = files.filter(f => f.change.status === 'conflict');
   const list = selectedChangelist();
-  const onList = nodes.length === 1 && nodes[0].data.kind === 'changelist';
   const single = files.length === 1;
   return [
     ...(conflicts.length ? [
@@ -530,26 +529,26 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { separator: true },
     { label: 'Delete', hint: 'Delete', enabled: files.length > 0 && files.every(f => f.change.status !== 'deleted'), run: () => action('delete', refs) },
     { label: 'Add', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
-    untracked.length ? {
-      label: 'Add to .gitignore', submenu: [
+    {
+      label: 'Add to .gitignore', enabled: untracked.length > 0, submenu: [
         { label: '.gitignore', run: () => action('ignore', untracked.map(ref)) },
         { label: '.git/info/exclude', run: () => action('exclude', untracked.map(ref)) },
       ],
-    } : undefined,
+    },
     { separator: true },
     { label: 'New Changelist…', run: () => action('newChangelist', tracked.map(ref)) },
-    { label: 'Delete Changelist', enabled: !!list && onList && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
+    { label: 'Delete Changelist', enabled: !!list && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
     { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
-    { label: 'Edit Changelist…', enabled: !!list && onList, run: () => action('editChangelist', [], { changelist: list!.id }) },
+    { label: 'Edit Changelist…', enabled: !!list, run: () => action('editChangelist', [], { changelist: list!.id }) },
     { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },
     { label: 'Shelve Changes…', enabled: tracked.length + untracked.length > 0, run: () => action('shelve', [...tracked, ...untracked].map(ref), { changelist: list?.id }) },
     { separator: true },
     { label: 'Refresh', run: () => post({ type: 'refresh' }) },
     { separator: true },
     // a deleted file is not in the Explorer
-    single ? { label: 'Reveal in Explorer', enabled: files[0].change.status !== 'deleted', run: () => action('reveal', refs) } : undefined,
+    { label: 'Reveal in Explorer', enabled: single && files[0].change.status !== 'deleted', run: () => action('reveal', refs) },
     // a file Git does not know yet has no history
-    single ? { label: 'Show History', enabled: !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) } : undefined,
+    { label: 'Show History', enabled: single && !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) },
   ].filter(Boolean) as MenuItem[];
 }
 

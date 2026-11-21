@@ -446,6 +446,12 @@ export const control = {
     editor.selections = [editor.selection];
     events.selection.fire({ textEditor: editor, selections: editor.selections });
   },
+  /** Selects text in an editor and tells the listeners, as dragging the mouse does. */
+  select(editor: StubEditor, selection: Selection): void {
+    editor.selection = selection;
+    editor.selections = [selection];
+    events.selection.fire({ textEditor: editor, selections: editor.selections });
+  },
   /** Sets a configuration value (full key, e.g. "ideaGit.updateMethod") and notifies listeners. */
   setConfig(key: string, value: unknown): void {
     state.config.set(key, value);

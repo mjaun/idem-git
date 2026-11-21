@@ -381,16 +381,20 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   const curQ = cur ? q(cur) : 'current branch';
   const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
+  // a quick pick cannot disable an entry, so what the Log's branch menu disables is left out here
+  const idle = repo.head.operation === 'none';
+  const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
   const items: Item[] = [];
-  const add = (label: string, fn: () => unknown, enabled = true, description?: string) => {
-    if (enabled) items.push({ label, description, run: fn });
+  const add = (label: string, fn: () => unknown, enabled = true) => {
+    if (enabled) items.push({ label, run: fn });
   };
   if (ref.type === 'tag') {
-    add('Checkout', () => checkout(ctx, repo, ref));
+    // a tag the detached HEAD is already at has nothing to check out
+    add('Checkout', () => checkout(ctx, repo, ref), !!cur || ref.hash !== repo.head.hash);
     items.push(sep());
     add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
     items.push(sep());
-    add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name));
+    add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), idle);
     items.push(sep());
     for (const remote of repo.remotes) add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
     items.push(sep());
@@ -399,24 +403,25 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   }
   add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
   add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
-  add(`Checkout and Rebase onto ${curQ}`, () => checkoutAndRebase(ctx, repo, ref), !isCurrent && !!cur);
-  add('Checkout and Pull', () => checkoutAndUpdate(ctx, repo, ref), ref.type === 'local' && !isCurrent && !!ref.upstream && !ref.upstreamGone);
+  add(`Checkout and Rebase onto ${curQ}`, () => checkoutAndRebase(ctx, repo, ref), !isCurrent && !!cur && idle);
+  add('Checkout and Pull', () => checkoutAndUpdate(ctx, repo, ref), !isCurrent && tracked && idle);
   items.push(sep());
-  add(`Compare with ${x}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
+  add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
   add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
   items.push(sep());
-  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur);
-  add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent);
+  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
+  add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
   items.push(sep());
   if (ref.type === 'local') {
-    add('Pull', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0, ref.upstream && !ref.upstreamGone ? undefined : 'no tracked branch');
+    // another branch is updated by a fetch; the current one is pulled into
+    add('Pull', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0 && tracked && (!isCurrent || idle));
     add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
   } else {
     const i = ref.name.indexOf('/');
     const remote = ref.name.slice(0, i);
     const rb = ref.name.slice(i + 1);
-    add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), !!cur);
-    add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), !!cur);
+    add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), !!cur && idle);
+    add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), !!cur && idle);
   }
   items.push(sep());
   add('Rename…', () => renameBranch(ctx, repo, ref), ref.type === 'local');
@@ -463,7 +468,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const cmd = (label: string, command: string, description?: string): Item =>
     ({ label, description, alwaysShow: false, run: () => vscode.commands.executeCommand(command, repo.root) });
   const items: Item[] = [
-    cmd('$(arrow-down) Pull from Tracked Branch', 'ideaGit.updateProject'),
+    cmd('$(arrow-down) Pull', 'ideaGit.updateProject'),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(arrow-up) Push…', 'ideaGit.push'),
     sep(),

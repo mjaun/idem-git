@@ -693,7 +693,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: `Rebase ${curQ} onto ${x}`, enabled: can.rebaseOnto, run: act('rebaseOnto') },
     !isCurrent && { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
     { separator: true },
-    local && repo.remotes.length > 0 && { label: 'Pull', enabled: can.update, run: act('update') },
+    local && { label: 'Pull', enabled: can.update, run: act('update') },
     local && { label: 'Push…', run: act('push') },
     !local && { label: `Pull into ${curQ} Using Rebase`, enabled: can.pull, run: act('pullRebase') },
     !local && { label: `Pull into ${curQ} Using Merge`, enabled: can.pull, run: act('pullMerge') },
@@ -723,6 +723,7 @@ function commitMenu(t: TabState): MenuItem[] {
   });
   const revision: MenuItem = { label: `Commit '${shortHash(c.hash)}'`, enabled: can.checkoutRevision, run: a('checkoutRevision') };
 
+  // names the commit, so there is no entry for several of them
   const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
     ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
     : { ...revision, label: `Checkout ${revision.label}` };
@@ -749,25 +750,25 @@ function commitMenu(t: TabState): MenuItem[] {
     { separator: true },
     checkout,
     commits.length === 2 ? { label: 'Compare Versions', run: a('compareVersions') } : undefined,
-    single ? { label: 'Compare with Local', run: a('compareWithLocal') } : undefined,
+    { label: 'Compare with Local', enabled: can.compareWithLocal, run: a('compareWithLocal') },
     { separator: true },
     { label: 'Reset Current Branch to Here…', icon: 'discard', enabled: can.reset, run: a('reset') },
     { label: single ? 'Revert Commit' : 'Revert Commits', enabled: can.revert, run: a('revert') },
-    single ? { label: 'Soft Reset to Parent Commit', enabled: can.undoCommit, run: a('undoCommit') } : undefined,
+    { label: 'Soft Reset to Parent Commit', enabled: can.undoCommit, run: a('undoCommit') },
     { separator: true },
-    single ? { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') } : undefined,
-    single ? { label: 'Fixup…', enabled: can.fixup, run: a('fixup') } : undefined,
+    { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') },
+    { label: 'Fixup…', enabled: can.fixup, run: a('fixup') },
     { label: single ? 'Drop Commit' : 'Drop Commits', enabled: can.drop, run: a('drop') },
     commits.length >= 2 ? { label: 'Squash Commits…', enabled: can.squash, run: a('squash') } : undefined,
-    single ? { label: 'Interactively Rebase from Here…', enabled: can.interactiveRebase, run: a('interactiveRebase') } : undefined,
-    single ? { label: 'Push All up to Here…', enabled: can.pushUpTo, run: a('pushUpTo') } : undefined,
+    { label: 'Interactively Rebase from Here…', enabled: can.interactiveRebase, run: a('interactiveRebase') },
+    { label: 'Push All up to Here…', enabled: can.pushUpTo, run: a('pushUpTo') },
     { separator: true },
     ...branchOps,
     { label: 'New Branch…', enabled: can.newBranch, run: a('newBranch') },
     { label: 'New Tag…', enabled: can.newTag, run: a('newTag') },
     { separator: true },
-    single ? { label: 'Go to Child Commit', hint: 'Left', enabled: childRow !== undefined, run: () => selectRow(t, childRow!) } : undefined,
-    single ? { label: 'Go to Parent Commit', hint: 'Right', enabled: parentRow !== undefined, run: () => selectRow(t, parentRow!) } : undefined,
+    { label: 'Go to Child Commit', hint: 'Left', enabled: single && childRow !== undefined, run: () => selectRow(t, childRow!) },
+    { label: 'Go to Parent Commit', hint: 'Right', enabled: single && parentRow !== undefined, run: () => selectRow(t, parentRow!) },
   ].filter(Boolean) as MenuItem[];
 }
 
@@ -930,7 +931,7 @@ function renderBranches(): void {
       h('div.toolbar',
         iconButton('chevron-left', 'Hide Git Branches', () => { ui.showBranches = false; saveUi(); activate(active); }),
         iconButton('add', 'New Branch', () => { const r = selectedRefs()[0]; const repo = r?.info.root ?? panelRepos()[0]; if (repo) post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName }); }),
-        branchButtons.update = iconButton('arrow-down', 'Update Selected', act('update')),
+        branchButtons.update = iconButton('arrow-down', 'Pull', act('update')),
         branchButtons.delete = iconButton('trash', 'Delete Branch', act('delete')),
         branchButtons.compare = iconButton('git-compare', 'Compare with Current', act('compare')),
         branchButtons.fetch = iconButton('repo-fetch', 'Fetch', () => { for (const repo of panelRepos()) post({ type: 'action', id: 'fetch', repo }); }),
@@ -958,7 +959,7 @@ function updateBranchToolbar(): void {
   if (!b.update || !b.delete || !b.compare || !b.fetch || !b.favorite || !b.navigate) return;
   const r = selectedRefs()[0];
   const isCurrent = !!r && r.ref.type === 'local' && r.ref.name === r.info.head.branch;
-  b.update.disabled = !r || r.ref.type !== 'local' || !r.info.remotes.length || !refMenuState(r.info, r.ref).update;
+  b.update.disabled = !r || r.ref.type !== 'local' || !refMenuState(r.info, r.ref).update;
   b.delete.disabled = !r || isCurrent;
   b.compare.disabled = !r || isCurrent;
   b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);
