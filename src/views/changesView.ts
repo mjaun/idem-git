@@ -22,7 +22,20 @@ interface Comparison {
   /** undefined: the working tree. */
   to: string | undefined;
   changes: Change[];
+  /**
+   * The list holds the changes of commits instead of a comparison of `from` and `to`: the revisions each
+   * file is compared between, by path. Such a list never changes.
+   */
+  revs?: Map<string, Revs>;
 }
+
+/** The two sides of a file's diff. `from` undefined: the file has no earlier side, `to` undefined: the working tree. */
+interface Revs { from: string | undefined; to: string | undefined; }
+
+/** A file a commit changed, as the Log lists it: `from` is the commit's first parent (none for a root commit). */
+export interface CommitChange { change: Change; from: string | undefined; to: string; }
+
+const revsOf = (c: Comparison, change: Change): Revs => c.revs?.get(change.path) ?? c;
 
 const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; tooltip: string }>> = {
   modified: { badge: 'M', color: 'gitDecoration.modifiedResourceForeground', tooltip: 'Modified' },
@@ -100,7 +113,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       ctx.repos.onDidChange(e => {
         const c = this.comparison;
         if (!c || e.repo !== c.repo) return;
-        if (c.to === undefined) void this.refresh();
+        if (c.to === undefined && !c.revs) void this.refresh();
         else this.treeEmitter.fire(); // which of the files exist in the working tree may have changed
       }),
       reg('ideaGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
@@ -131,6 +144,19 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
   }
 
+  /** Lists the files commits changed, each compared between its own commit and that commit's parent. */
+  async showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void> {
+    if (files.length === 0) return;
+    this.comparison = {
+      repo, title, from: files[0].from ?? files[0].to, to: files[0].to,
+      changes: files.map(f => f.change),
+      revs: new Map(files.map(f => [f.change.path, { from: f.from, to: f.to }])),
+    };
+    this.update();
+    await vscode.commands.executeCommand('setContext', 'ideaGit.changes.active', true);
+    await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
+  }
+
   private update(): void {
     const c = this.comparison;
     // the header then reads "Changes: 1a2b3c4d ↔ Local"
@@ -142,7 +168,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
 
   private async refresh(): Promise<void> {
     const c = this.comparison;
-    if (!c) return;
+    if (!c || c.revs) return;
     let changes: Change[];
     try { changes = await c.repo.diffNameStatus(c.from, c.to); } catch { return; } // e.g. the revision is gone
     if (this.comparison !== c) return;
@@ -170,7 +196,9 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
 
   private async showDiff(n?: ChangesNode): Promise<void> {
     const c = this.comparison, file = this.fileNode(n);
-    if (c && file) await openChangeDiff(c.repo, file.change, c.from, c.to, { preserveFocus: true });
+    if (!c || !file) return;
+    const { from, to } = revsOf(c, file.change);
+    await openChangeDiff(c.repo, file.change, from, to, { preserveFocus: true });
   }
 
   private async jumpToSource(n?: ChangesNode): Promise<void> {
@@ -193,26 +221,27 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     const nodes = all?.length ? all : n ? [n] : [...this.view.selection];
     const changes = [...new Set(nodes.flatMap(filesOf))].map(f => f.change);
     if (!changes.length) return;
-    const rev = c.to ?? c.from;
-    // paths to take from the revision and paths that do not exist in it
-    const take: string[] = [], remove: string[] = [];
+    // paths to take from a revision and paths that do not exist in it
+    const take: { path: string; rev: string }[] = [], remove: string[] = [];
     for (const ch of changes) {
-      if (c.to !== undefined) (ch.status === 'deleted' ? remove : take).push(ch.path);
+      const { from, to } = revsOf(c, ch);
+      if (to !== undefined) { if (ch.status === 'deleted') remove.push(ch.path); else take.push({ path: ch.path, rev: to }); }
       else if (ch.status === 'added' || ch.status === 'copied') remove.push(ch.path);
-      else if (ch.status === 'renamed' && ch.oldPath) { take.push(ch.oldPath); remove.push(ch.path); }
-      else take.push(ch.path);
+      else if (ch.status === 'renamed' && ch.oldPath) { take.push({ path: ch.oldPath, rev: from! }); remove.push(ch.path); }
+      else take.push({ path: ch.path, rev: from! });
     }
+    const revs = [...new Set(changes.map(ch => { const r = revsOf(c, ch); return r.to ?? r.from!; }))];
     const r = await run(this.ctx, c.repo, 'Restoring from commit…', async () => {
       for (const p of remove) await fs.promises.rm(c.repo.abs(p), { force: true });
-      for (const p of take) {
-        const buf = await c.repo.show(rev, p);
-        await fs.promises.mkdir(path.dirname(c.repo.abs(p)), { recursive: true });
-        await fs.promises.writeFile(c.repo.abs(p), buf);
+      for (const t of take) {
+        const buf = await c.repo.show(t.rev, t.path);
+        await fs.promises.mkdir(path.dirname(c.repo.abs(t.path)), { recursive: true });
+        await fs.promises.writeFile(c.repo.abs(t.path), buf);
       }
       // a file whose removal was staged is known to Git again (without staging its content)
-      if (take.length) await c.repo.run(['add', '--intent-to-add', '--', ...take], { okCodes: [1], silent: true });
+      if (take.length) await c.repo.run(['add', '--intent-to-add', '--', ...take.map(t => t.path)], { okCodes: [1], silent: true });
     }, { failTitle: 'Restore from commit failed' });
-    if (r.ok) status(`Restored ${plural(changes.length, 'file')} from ${/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev}`);
+    if (r.ok) status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? (/^[0-9a-f]{40}$/.test(revs[0]) ? revs[0].slice(0, 8) : revs[0]) : plural(revs.length, 'commit')}`);
   }
 
   // ---------------------------------------------------------------- tree

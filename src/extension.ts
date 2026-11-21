@@ -48,6 +48,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const changesView = new ChangesViewProvider(ctx);
   context.subscriptions.push(changesView);
   ctx.showChanges = (repo, title, from, to) => changesView.show(repo, title, from, to);
+  ctx.showCommitChanges = (repo, title, files) => changesView.showCommitChanges(repo, title, files);
   ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);

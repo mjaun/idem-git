@@ -337,6 +337,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
           await vscode.commands.executeCommand('ideaGit.annotate');
         }
         break;
+      case 'showInChanges': {
+        // the files of the details pane: those of the selected commits
+        const shown: { change: Change; commit: Commit }[] = m.files ?? [];
+        const title = commits.length === 1 ? `Commit ${c.hash.slice(0, 8)}` : `${commits.length} Commits`;
+        await ctx.showCommitChanges(repo, title, shown.map(f => ({ change: f.change, from: f.commit.parents[0], to: f.commit.hash })));
+        break;
+      }
       case 'showInLog': if (c) this.reveal(repo, c.hash); break;
     }
   }

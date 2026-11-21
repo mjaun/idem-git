@@ -5,6 +5,7 @@ import { Repository } from './git/repository';
 import { GitError } from './git/exec';
 import { Commit, LogFilter } from './git/types';
 import { MergeRequest } from './merge/mergeEditor';
+import type { CommitChange } from './views/changesView';
 
 export interface PushRequest {
   /** Local branch to push (defaults to the current one). */
@@ -25,6 +26,8 @@ export interface Ctx {
   revealInLog(repo: Repository, hash: string): void;
   /** Lists the files that differ between two revisions (`to` omitted: the working tree) in the Changes view. */
   showChanges(repo: Repository, title: string, from: string, to?: string): Promise<void>;
+  /** Lists the files that commits changed in the Changes view, each with the diff of its own commit. */
+  showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void>;
   showConflicts(repo: Repository): void;
   /** Opens the three-pane merge editor for a conflicting file. */
   openMerge(req: MergeRequest): Promise<void>;

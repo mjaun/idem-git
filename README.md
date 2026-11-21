@@ -46,7 +46,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,
   Cherry-Pick Selected Changes, Restore from Commit, History Up to Here, Blame) and commit details with
-  the "In N branches" line.
+  the "In N branches" line. *Show in Changes View* in its toolbar lists the files of the selected commits in
+  the **Changes** view of the activity bar, where there is more room for them.
 - Commit context menu: Copy Commit Hash, Create Patch…, Cherry-Pick, Checkout Commit, Compare with Local,
   Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to Parent Commit,
   Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
@@ -56,8 +57,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
 
 ### Changes (activity bar, while a comparison is open)
 
-*Compare with Local* and *Compare Versions* of the log, *Show Diff with Working Tree* of a branch, *Show Files
-Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
+*Compare with Local* and *Compare Versions* of the log, *Show in Changes View* of its details pane, *Show Diff
+with Working Tree* of a branch, *Show Files Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
 instead of opening the diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local
 file. *Restore from Commit* (files or directories, several at once) makes the local files what they are in the
 compared revision: it overwrites them, restores missing ones and removes those the revision does not have. The files are

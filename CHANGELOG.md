@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Files below *Merge Conflicts* in the Commit view have no checkbox: a file in conflict cannot be committed.
+- The changed files of the Log's details pane have a *Show in Changes View* toolbar button: it lists the files
+  of the selected commits in the **Changes** view of the activity bar. Each file opens the diff of its own
+  commit, as in the Log. The button is disabled while no files are listed or commits of several repositories
+  are selected.
 - *Fixup…* in the Log no longer prefills a `fixup!` message. It turns the Commit view into a fixup of the
   selected commit: *Fixup Commit* folds the checked changes into that commit right away (the commit keeps its
   message, the other local changes stay), *Cancel Fixup* returns to committing. When the fixup stops on conflicts and the rebase is aborted, the changes are local

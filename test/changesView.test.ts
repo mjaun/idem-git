@@ -154,3 +154,59 @@ test('Changes view › Restore from Commit between two revisions takes the newer
   await h.run('ideaGit.changes.getFromRevision', shown.node('a.txt'));
   assert.equal(h.read('a.txt'), h.git('show', 'main:a.txt') + '\n');
 }));
+
+/** Shows the changes of the commits with the subjects as the button of the Log's changes pane does: newest commit first. */
+async function showInChanges(h: Harness, ...subjects: string[]): Promise<string[]> {
+  const commits = subjects.map(subject => {
+    const [hash, ...parents] = h.git('log', '--all', '--format=%H %P', '--fixed-strings', `--grep=${subject}`).split('\n')[0].split(' ').filter(Boolean);
+    return { hash, parents, subject, repo: h.root };
+  });
+  const files: unknown[] = [], seen = new Set<string>();
+  for (const commit of commits) {
+    for (const line of h.git('diff-tree', '--no-commit-id', '--root', '--name-status', '-r', commit.hash).split('\n')) {
+      const [st, path] = line.split('\t');
+      if (seen.has(path)) continue;
+      seen.add(path);
+      files.push({ change: { path, status: st === 'A' ? 'added' : st === 'D' ? 'deleted' : 'modified' }, commit });
+    }
+  }
+  await h.log.send({ type: 'action', id: 'showInChanges', repo: h.root, commits, files });
+  return commits.map(c => c.hash);
+}
+
+test('Changes view › Show in Changes View lists the files of a commit with the diff of that commit', () => withHarness(async h => {
+  const [hash] = await showInChanges(h, 'add c');
+  assert.equal(context('ideaGit.changes.active'), true);
+  const shown = await h.compared();
+  assert.equal(shown.title, `Commit ${hash.slice(0, 8)}`);
+  assert.deepEqual(shown.files, ['src/c.ts']);
+  const file = item(shown.node('src/c.ts'));
+  await h.run(file.command.command, ...file.command.arguments);
+  const [d] = h.diffs();
+  assert.equal(d.title, `c.ts (added ↔ ${hash.slice(0, 8)})`);
+  assert.deepEqual(JSON.parse(d.right.query), { repo: h.root, rev: hash, path: 'src/c.ts' });
+
+  // the list is that of the commit: local changes do not alter it
+  h.write('b.txt', 'edited\n');
+  await h.refresh();
+  await h.run('ideaGit.changes.refresh');
+  assert.deepEqual((await h.compared()).files, ['src/c.ts']);
+}));
+
+test('Changes view › Show in Changes View of several commits compares each file with the parent of its commit', () => withHarness(async h => {
+  const [change, add] = await showInChanges(h, 'change a', 'add c');
+  const shown = await h.compared();
+  assert.equal(shown.title, '2 Commits');
+  assert.deepEqual(shown.files, ['a.txt', 'src/c.ts']);
+  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
+  const [d] = h.diffs();
+  assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [h.rev(`${change}^`), change]);
+
+  // Restore from Commit takes each file from its own commit
+  h.write('a.txt', 'local\n');
+  h.git('rm', '-q', 'src/c.ts');
+  await h.run('ideaGit.changes.getFromRevision', shown.node('a.txt'), shown.files.map(shown.node));
+  assert.equal(h.read('a.txt'), h.git('show', `${change}:a.txt`) + '\n');
+  assert.equal(h.read('src/c.ts'), h.git('show', `${add}:src/c.ts`) + '\n');
+  assert.deepEqual(stub.state.statusMessages.slice(-1), ['Restored 2 files from 2 commits']);
+}));

@@ -1037,7 +1037,14 @@ const fileButtons = {
   diff: iconButton('diff', 'Show Diff', () => { const f = fileDatas(filesTree.selectedNodes())[0]; if (f) openDiff(f, false); }),
   revert: iconButton('discard', 'Revert Selected Changes', () => fileAction('revertChanges', fileDatas(filesTree.selectedNodes()))),
   history: iconButton('history', 'History Up to Here', () => fileAction('fileHistory', fileDatas(filesTree.selectedNodes()))),
+  changes: iconButton('diff-multiple', 'Show in Changes View', () => {
+    const { repo, files, commits } = shownChanges;
+    if (repo && files.length) post({ type: 'action', id: 'showInChanges', repo, commits, files });
+  }),
 };
+
+/** What the files tree lists: the changes of the selected commits. `repo` is unset when they are of several repositories. */
+let shownChanges: { repo?: string; commits: LogCommit[]; files: { change: Change; commit: LogCommit }[] } = { commits: [], files: [] };
 
 /** The buttons act on the selected files; the tree drops its selection silently when its files change. */
 function updateFilesToolbar(): void {
@@ -1045,6 +1052,8 @@ function updateFilesToolbar(): void {
   fileButtons.diff.disabled = !f.length;
   fileButtons.revert.disabled = !f.length;
   fileButtons.history.disabled = !f.length || !fileMenuState(f[0].commit, actedOn(f).map(d => d.change), new Set()).fileHistory;
+  // the Changes view lists the files of one repository
+  fileButtons.changes.disabled = !shownChanges.repo || !shownChanges.files.length;
 }
 
 function renderDetails(): void {
@@ -1055,13 +1064,14 @@ function renderDetails(): void {
   updateCherryPickButton();
   if (!filesToolbar.firstChild) {
     filesToolbar.append(
-      fileButtons.diff, fileButtons.revert, fileButtons.history,
+      fileButtons.diff, fileButtons.revert, fileButtons.history, fileButtons.changes,
       h('span.spacer'),
       iconButton('expand-all', 'Expand All', () => filesTree.expandAll()),
       iconButton('collapse-all', 'Collapse All', () => filesTree.collapseAll()),
     );
   }
   if (!commits.length) {
+    shownChanges = { commits: [], files: [] };
     filesTree.setRoots([]);
     updateFilesToolbar();
     filesEmpty.textContent = 'Select commit to view changes';
@@ -1089,6 +1099,7 @@ function renderDetails(): void {
     name => ({ kind: 'dir', name }),
     it => ({ kind: 'file', change: it.change, commit: it.commit }),
     it => `f:${idOf(it.commit)}:${it.path}`);
+  shownChanges = { repo: mixed ? undefined : shown[0].repo, commits: shown, files: [...byPath.values()] };
   filesTree.setRoots(nodes);
   updateFilesToolbar();
   filesEmpty.classList.toggle('hidden', items.length > 0);
