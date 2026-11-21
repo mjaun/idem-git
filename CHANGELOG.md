@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The *Git* submenu of the editor, the editor tab and the Explorer no longer holds *Push…*, *Pull…*, *Fetch*,
+  *Merge…*, *Rebase…* and *Manage Remotes…*. Push, pull, merge and rebase are in the menu of a branch in the
+  Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Push…*
+  and *Fetch* are also in the "…" menu of the Commit view. *Manage Remotes…* and the dialogs with the option
+  lists (*Pull…*, *Merge…*, *Rebase…*) remain in the Command Palette.
+- The Branches panel of the Log always shows the *Remote* group, also while the repository has no remote
+  branches, so that *Manage Remotes…* can add the first remote from there.
 - Files below *Merge Conflicts* in the Commit view have no checkbox: a file in conflict cannot be committed.
 - The changed files of the Log's details pane have a *Show in Changes View* toolbar button: it lists the files
   of the selected commits in the **Changes** view of the activity bar. Each file opens the diff of its own

@@ -569,6 +569,12 @@ test('Fetch without a remote says so', () => withHarness(async h => {
   assert.deepEqual(ui.messages(), ['Fetch failed: no remotes are configured']);
 }, { noRemote: true }));
 
+test('Manage Remotes… of a repository adds a remote', () => withHarness(async h => {
+  ui.answer('Add Remote…', 'upstream', 'https://example.com/upstream.git');
+  await act(h, 'manageRemotes');
+  assert.equal(h.git('remote', 'get-url', 'upstream'), 'https://example.com/upstream.git');
+}));
+
 test('Refresh re-reads branches and tags changed outside the editor', () => withHarness(async h => {
   h.git('branch', 'outside', 'v1');
   h.git('tag', 'v2');

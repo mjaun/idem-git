@@ -107,8 +107,8 @@ editor extensions work while merging.
 - **Blame** in the gutter (date and author, recency colouring) with hover actions:
   Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, show commit in the log.
 - **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Blame,
-  Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…, and the
-  repository actions.
+  Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
+  Resolve Conflicts…, Branches…, New Branch…, New Tag…, Reset HEAD…, Stash / Unstash Changes…
 
 ## Keyboard shortcuts
 

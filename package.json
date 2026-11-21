@@ -756,26 +756,6 @@
           "group": "3_conflicts@1"
         },
         {
-          "command": "ideaGit.push",
-          "group": "4_repo@1"
-        },
-        {
-          "command": "ideaGit.pull",
-          "group": "4_repo@2"
-        },
-        {
-          "command": "ideaGit.fetch",
-          "group": "4_repo@3"
-        },
-        {
-          "command": "ideaGit.merge",
-          "group": "5_merge@1"
-        },
-        {
-          "command": "ideaGit.rebase",
-          "group": "5_merge@2"
-        },
-        {
           "command": "ideaGit.branches",
           "group": "6_branches@1"
         },
@@ -798,10 +778,6 @@
         {
           "command": "ideaGit.unstash",
           "group": "7_stash@2"
-        },
-        {
-          "command": "ideaGit.manageRemotes",
-          "group": "8_remotes@1"
         }
       ],
       "editor/lineNumber/context": [

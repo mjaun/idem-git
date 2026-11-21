@@ -40,18 +40,12 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 | Show History for Selection | The file is not the one of the active editor, or that editor has no selection | The file is untracked ¹ |
 | Discard Changes… | – | The file has no tracked changes (a folder: none inside) ¹ |
 | Resolve Conflicts… | – | No repository has conflicts |
-| Push… | – | – |
-| Pull… | – | No repository has a remote |
-| Fetch | – | No repository has a remote |
-| Merge… | – | No repository is idle |
-| Rebase… | – | No repository is idle and on a branch (detached HEAD) |
 | Branches… | – | – |
 | New Branch… | – | – |
 | New Tag… | – | – |
 | Reset HEAD… | – | – |
 | Stash Changes… | – | No repository has local changes |
 | Unstash Changes… | – | No repository has a stash |
-| Manage Remotes… | – | – |
 
 ¹ With more than 5000 changed paths (files plus their folders) the per-file lists are not handed to VS Code, and these entries stay enabled regardless of the file.
 
@@ -297,7 +291,7 @@ Used as the context menu of a branch or tag in the Branches panel and as the *Br
 
 ### Context menu of the Branches panel
 
-What the menu holds depends on the selection. The *HEAD (Current Branch)* node counts as the current branch.
+What the menu holds depends on the selection. The *HEAD (Current Branch)* node counts as the current branch. The *Remote* group is always shown, also while the repository has no remote branches.
 
 | Selection | Entry | Hidden when | Disabled when |
 |---|---|---|---|
@@ -310,6 +304,7 @@ What the menu holds depends on the selection. The *HEAD (Current Branch)* node c
 | Two branches/tags of one repository | Update Branch Filter in Log | – | – |
 | More than two, or two of different repositories | Update Branch Filter in Log | – | – |
 | A repository node or the *Remote* group | Fetch | – | The repository has no remote |
+| A repository node or the *Remote* group | Manage Remotes… | – | – |
 | Anything else (folders, *Local*, *Tags*, a remote's name, HEAD while detached) | *No menu* | | |
 
 ### Context menu of the changed files (details pane)
@@ -451,6 +446,10 @@ All commands are in the category **Git** (the merge editor's in **Git Merge**). 
 | Checkout Tag or Commit… | – |
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
+| Pull… | No repository has a remote |
+| Manage Remotes… | – |
+| Merge… | No repository is idle |
+| Rebase… | No repository is idle and on a branch (detached HEAD) |
 | Continue Rebase / Commit Merge / Continue Cherry-Pick | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Abort Rebase / Merge / Cherry-Pick / Revert | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Skip Commit (Rebase) | No rebase is in progress in any repository |
@@ -465,7 +464,7 @@ All commands are in the category **Git** (the merge editor's in **Git Merge**). 
 | Command | Hidden when |
 |---|---|
 | The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
-| Pull, Show Git Console, Shelve Silently, Unshelve Silently | When disabled, see section 3 |
+| Pull, Push…, Fetch, Show Git Console, Shelve Silently, Unshelve Silently | When disabled, see section 3 |
 | Stash view: Refresh, Clear | *Clear*: no repository has a stash |
 | Include/Exclude Changes in Commit | – |
 | Merge editor: Previous Change, Next Change, Apply All Non-Conflicting Changes, Apply Non-Conflicting Changes from Yours (Left) / Theirs (Right), Apply (Save and Mark as Resolved), Cancel Merge of This File | The three-pane merge editor is not active |

@@ -848,7 +848,10 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
   if (refs.length > 1) return [filterBySelected(refs)];
   const d = nodes.length === 1 ? nodes[0].data : undefined;
   if (d && (d.kind === 'repo' || (d.kind === 'group' && d.type === 'remote'))) {
-    return [{ label: 'Fetch', enabled: !!repoInfo(d.repo)?.remotes.length, run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) }];
+    return [
+      { label: 'Fetch', enabled: !!repoInfo(d.repo)?.remotes.length, run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) },
+      { label: 'Manage Remotes…', run: () => post({ type: 'action', id: 'manageRemotes', repo: d.repo }) },
+    ];
   }
   return [];
 }
@@ -905,15 +908,14 @@ function repoBranchNodes(info: LogRepoInfo, pre: string): TreeNode<BranchNode>[]
   const roots: TreeNode<BranchNode>[] = [];
   if (!branchSearch) roots.push({ id: `${pre}head`, data: { repo, kind: 'head' } });
   roots.push({ id: `${pre}g:local`, data: { repo, kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, `${pre}l:`, 0, info) });
-  if (remotes.length) {
-    roots.push({
-      id: `${pre}g:remote`, data: { repo, kind: 'group', label: 'Remote', type: 'remote' },
-      children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
-        id: `${pre}g:remote:${name}`, data: { repo, kind: 'group' as const, label: name, type: 'remoteName' as const },
-        children: refTree(remotes.filter(r => r.remote === name), `${pre}r:${name}:`, name.length + 1, info),
-      })),
-    });
-  }
+  // Always there, like Local: its menu is where remotes are added.
+  roots.push({
+    id: `${pre}g:remote`, data: { repo, kind: 'group', label: 'Remote', type: 'remote' },
+    children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
+      id: `${pre}g:remote:${name}`, data: { repo, kind: 'group' as const, label: name, type: 'remoteName' as const },
+      children: refTree(remotes.filter(r => r.remote === name), `${pre}r:${name}:`, name.length + 1, info),
+    })),
+  });
   if (tags.length) roots.push({ id: `${pre}g:tags`, data: { repo, kind: 'group', label: 'Tags', type: 'tags' }, children: refTree(tags.slice().reverse(), `${pre}t:`, 0, info) });
   return roots;
 }

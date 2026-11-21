@@ -11,7 +11,7 @@ import { openChangeDiff, revUri } from '../content';
 import * as br from '../actions/branches';
 import * as hist from '../actions/history';
 import * as files from '../actions/files';
-import { fetch } from '../actions/remote';
+import { fetch, manageRemotes } from '../actions/remote';
 
 const FAV_KEY = 'ideaGit.favoriteBranches';
 
@@ -307,6 +307,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'delete': if (ref) await br.deleteBranch(ctx, repo, ref); break;
       case 'pushTag': if (ref) await br.pushTag(ctx, repo, ref, m.remote); break;
       case 'fetch': await fetch(ctx, repo); break;
+      case 'manageRemotes': await manageRemotes(ctx, repo); break;
       case 'refresh': await repo.refresh(); await this.sendRepos(); break;
       // ---- changed files
       case 'openFile':
