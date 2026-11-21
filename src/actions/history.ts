@@ -5,6 +5,7 @@ import { Repository, RebaseTodoEntry, ResetMode } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { Ctx, cfg, run, status } from '../ctx';
 import { plural, shortHash } from '../util';
+import { BACK, Back, StepPos, inputStep, pickStep, runSteps } from '../steps';
 
 /**
  * Lets the user edit a (possibly multi-line) commit message. Single-line messages use an input box;
@@ -81,7 +82,8 @@ export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[
   if (r.ok) void vscode.window.showInformationMessage(`Revert successful: ${commits.length === 1 ? `${shortHash(commits[0].hash)} ${commits[0].subject}` : plural(commits.length, 'commit')}`);
 }
 
-export async function resetTo(ctx: Ctx, repo: Repository, target: string, subject?: string, author?: string): Promise<void> {
+/** Asks for the reset mode and resets. As a step of a longer prompt (`pos`), answers BACK when its Back button is pressed. */
+export async function resetTo(ctx: Ctx, repo: Repository, target: string, subject?: string, author?: string, pos?: StepPos): Promise<Back | void> {
   const cur = repo.head.branch ?? `HEAD (${shortHash(repo.head.hash ?? '')})`;
   const last = ctx.context.workspaceState.get<ResetMode>('ideaGit.resetMode', 'mixed');
   const modes: (vscode.QuickPickItem & { mode: ResetMode })[] = [
@@ -91,17 +93,14 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
     { label: 'Keep', mode: 'keep', detail: 'Files will be reverted to the state of the selected commit, but local changes will be kept intact.' },
   ];
   const label = /^[0-9a-f]{40}$/.test(target) ? shortHash(target) : target;
-  const qp = vscode.window.createQuickPick<(typeof modes)[number]>();
-  qp.title = `Git Reset: ${cur} → ${label}${subject ? ` "${subject.length > 40 ? subject.slice(0, 40) + '…' : subject}"` : ''}${author ? ` by ${author}` : ''}`;
-  qp.placeholder = 'This will reset the current branch head to the selected commit, and update the working tree and the index according to the selected mode';
-  qp.items = modes;
-  // Hard is never proposed: Enter alone must not discard local changes
-  qp.activeItems = modes.filter(m => m.mode === (last === 'hard' ? 'mixed' : last));
-  const sel = await new Promise<(typeof modes)[number] | undefined>(resolve => {
-    qp.onDidAccept(() => { resolve(qp.selectedItems[0]); qp.hide(); });
-    qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
-    qp.show();
+  const sel = await pickStep(pos, {
+    title: `Git Reset: ${cur} → ${label}${subject ? ` "${subject.length > 40 ? subject.slice(0, 40) + '…' : subject}"` : ''}${author ? ` by ${author}` : ''}`,
+    placeholder: 'This will reset the current branch head to the selected commit, and update the working tree and the index according to the selected mode',
+    items: modes,
+    // Hard is never proposed: Enter alone must not discard local changes
+    active: modes.find(m => m.mode === (last === 'hard' ? 'mixed' : last)),
   });
+  if (sel === BACK) return BACK;
   if (!sel) return;
   if (sel.mode === 'hard') {
     await repo.refresh({ status: true });
@@ -120,11 +119,19 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
 }
 
 export async function resetHead(ctx: Ctx, repo: Repository): Promise<void> {
-  const target = await vscode.window.showInputBox({
-    title: 'Reset HEAD', prompt: 'To commit (branch, tag, hash or expression like HEAD~1):', value: 'HEAD',
-    validateInput: async v => ((await repo.resolve(v.trim())) ? undefined : 'There is no such commit'),
-  });
-  if (target) await resetTo(ctx, repo, target.trim());
+  let target = 'HEAD';
+  const askTarget = async (pos: StepPos) => {
+    const v = await inputStep(pos, {
+      title: 'Reset HEAD', prompt: 'To commit (branch, tag, hash or expression like HEAD~1):', value: target,
+      validate: async v => ((await repo.resolve(v.trim())) ? undefined : 'There is no such commit'),
+    });
+    if (!v || v === BACK) return v === BACK ? v : undefined;
+    target = v.trim();
+    return true;
+  };
+  // the mode is the last step: it resets, unless Back is pressed
+  const reset = async (pos: StepPos) => (await resetTo(ctx, repo, target, undefined, undefined, pos)) === BACK ? BACK : true;
+  await runSteps(() => [askTarget, reset]);
 }
 
 async function checkEditable(repo: Repository, commits: Commit[], what: string, allowMerge = false): Promise<boolean> {

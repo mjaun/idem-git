@@ -53,7 +53,7 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,
   Cherry-Pick Selected Changes, Restore from Commit, History Up to Here, Blame) and commit details with
   the "In N branches" line. *Show in Changes View* in its toolbar lists the files of the selected commits in
-  the **Changes** view of the activity bar, where there is more room for them.
+  the **Changes** view beside the log, where there is more room for them.
 - Commit context menu: Copy Commit Hash, Create Patch…, Cherry-Pick, Checkout Commit, Compare with Local,
   Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to Parent Commit,
   Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
@@ -61,7 +61,7 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
   *Swap Branches* in the toolbar of a comparison shows the commits of the other branch.
 
-### Changes (activity bar, while a comparison is open)
+### Changes (Git panel, while a comparison is open)
 
 *Compare with Local* and *Compare Versions* of the log, *Show in Changes View* of its details pane, *Show Diff
 with Working Tree* of a branch, *Show Files Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
@@ -70,7 +70,7 @@ file. *Restore from Commit* (files or directories, several at once) makes the lo
 compared revision: after a confirmation it overwrites them, restores missing ones and moves those the revision does not
 have to the trash. The files are
 grouped by directory or shown as a list, a comparison with the working tree follows the local changes, and
-*Close* removes the view from the activity bar again.
+*Close* removes the view again. It opens beside the log in the Git panel and leaves the sidebar as it is.
 
 ### Branches popup (status bar branch widget)
 

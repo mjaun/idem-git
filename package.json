@@ -498,11 +498,6 @@
           "id": "ideaGitCommit",
           "title": "Commit",
           "icon": "media/commit.svg"
-        },
-        {
-          "id": "ideaGitChanges",
-          "title": "Changes",
-          "icon": "media/changes.svg"
         }
       ],
       "panel": [
@@ -538,13 +533,11 @@
           "name": "Log",
           "type": "webview",
           "contextualTitle": "Git"
-        }
-      ],
-      "ideaGitChanges": [
+        },
         {
           "id": "ideaGit.changes",
           "name": "Changes",
-          "contextualTitle": "Changes",
+          "contextualTitle": "Git Changes",
           "when": "ideaGit.changes.active"
         }
       ]

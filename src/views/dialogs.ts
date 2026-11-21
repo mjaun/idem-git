@@ -8,7 +8,7 @@ import { plural, shortHash } from '../util';
 import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
-import { continueOperation } from '../actions/remote';
+import { continueOperation, noRemotes } from '../actions/remote';
 
 function createPanel(ctx: Ctx, id: string, title: string, script: string): vscode.WebviewPanel {
   const panel = vscode.window.createWebviewPanel(id, title, { viewColumn: vscode.ViewColumn.Active }, {
@@ -60,7 +60,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
   const branch = req.branch ?? repo.head.branch;
   if (!branch && !req.upTo) { void vscode.window.showWarningMessage('Cannot push: detached HEAD. Check out a branch first.'); return; }
   if (!repo.remotes.length) {
-    void vscode.window.showWarningMessage('Cannot push: no remotes are defined', 'Define Remote').then(c => c && vscode.commands.executeCommand('ideaGit.manageRemotes', repo.root));
+    noRemotes(repo, 'push');
     return;
   }
   const local = branch ? repo.findRef(branch) : undefined;

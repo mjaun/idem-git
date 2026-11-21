@@ -566,7 +566,7 @@ test('Fetch gets new branches and commits from the remote', () => withHarness(as
 
 test('Fetch without a remote says so', () => withHarness(async h => {
   await act(h, 'fetch');
-  assert.deepEqual(ui.messages(), ['Fetch failed: no remotes are configured']);
+  assert.deepEqual(ui.messages(), ['Cannot fetch: no remotes are defined']);
 }, { noRemote: true }));
 
 test('Manage Remotes… of a repository adds a remote', () => withHarness(async h => {

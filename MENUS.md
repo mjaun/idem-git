@@ -99,7 +99,7 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 ### Changes view
 
-The view itself only exists while a comparison is open.
+The view itself only exists while a comparison is open; it is in the Git panel, beside the log.
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|

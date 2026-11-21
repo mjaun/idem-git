@@ -3,9 +3,15 @@ import { Repository } from '../git/repository';
 import { Ctx, cfg, conflictCount, run, showError, status } from '../ctx';
 import { merge, pull, rebaseOnto } from './branches';
 import { q } from '../util';
+import { BACK, Back, StepPos, inputStep, pickManyStep, pickStep, runSteps } from '../steps';
+
+/** Tells that there is no remote to fetch, pull or push with, and offers to define one. */
+export function noRemotes(repo: Repository, verb: 'fetch' | 'pull' | 'push'): void {
+  void vscode.window.showWarningMessage(`Cannot ${verb}: no remotes are defined`, 'Define Remote').then(c => c && vscode.commands.executeCommand('ideaGit.manageRemotes', repo.root));
+}
 
 export async function fetch(ctx: Ctx, repo: Repository): Promise<void> {
-  if (!repo.remotes.length) { void vscode.window.showWarningMessage('Fetch failed: no remotes are configured'); return; }
+  if (!repo.remotes.length) { noRemotes(repo, 'fetch'); return; }
   const r = await run(ctx, repo, 'Fetching…', () => repo.fetch(), { failTitle: 'Fetch failed' });
   if (r.ok) status('Fetch successful');
 }
@@ -17,7 +23,7 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
     return;
   }
   if (!h.branch) { void vscode.window.showWarningMessage('Cannot pull: detached HEAD'); return; }
-  if (!repo.remotes.length) { void vscode.window.showWarningMessage('Cannot pull: no remotes are configured'); return; }
+  if (!repo.remotes.length) { noRemotes(repo, 'pull'); return; }
   let upstream = h.upstream;
   if (!upstream) {
     const candidates = repo.remoteBranches.map(b => b.name);
@@ -35,7 +41,8 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
     const sel = await vscode.window.showQuickPick(items, { title: 'Pull', placeHolder: `Pull into ${q(h.branch)} from ${upstream}` });
     if (!sel) return;
     method = sel.id;
-    void vscode.window.showInformationMessage(`Pull method: ${sel.id}.`, "Don't Show Again").then(c => {
+    // the button stores the method as the ideaGit.updateMethod setting, and says so
+    void vscode.window.showInformationMessage(`Pull method: ${sel.id}.`, sel.id === 'merge' ? 'Always Merge' : 'Always Rebase').then(c => {
       if (c) void vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
     });
   }
@@ -45,43 +52,57 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
 
 interface Option extends vscode.QuickPickItem { flag: string; excludes?: string[]; }
 
-async function pickOptions(title: string, options: Option[]): Promise<string[] | undefined> {
-  const sel = await vscode.window.showQuickPick(options, { title, canPickMany: true, placeHolder: 'Modify options (optional), then press Enter' });
-  if (!sel) return undefined;
-  for (const o of sel) {
-    const clash = sel.find(x => o.excludes?.includes(x.flag));
-    if (clash) {
-      void vscode.window.showErrorMessage(`Options ${o.flag} and ${clash.flag} are incompatible`);
-      return undefined;
-    }
+/** The step that asks for the options of a command; `chosen` are the flags ticked at first. Incompatible options are asked for again. */
+async function pickOptions(pos: StepPos, title: string, options: Option[], chosen: string[] = []): Promise<string[] | Back | undefined> {
+  let selected = options.filter(o => chosen.includes(o.flag));
+  for (;;) {
+    const sel = await pickManyStep(pos, { title, placeholder: 'Modify options (optional), then press Enter', items: options, selected });
+    if (!sel || sel === BACK) return sel;
+    const clash = sel.map(o => [o, sel.find(x => o.excludes?.includes(x.flag))] as const).find(([, x]) => x);
+    if (!clash) return sel.map(o => o.flag);
+    void vscode.window.showErrorMessage(`Options ${clash[0].flag} and ${clash[1]!.flag} are incompatible`);
+    selected = sel;
   }
-  return sel.map(o => o.flag);
 }
 
 export async function pullDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const cur = repo.head.branch;
-  if (!repo.remotes.length) { void vscode.window.showWarningMessage('No remotes'); return; }
+  if (!repo.remotes.length) { noRemotes(repo, 'pull'); return; }
   const title = cur ? `Pull to ${cur}` : 'Pull';
   let remote = repo.head.upstream?.split('/')[0] ?? repo.remotes[0];
-  if (repo.remotes.length > 1) {
-    const sel = await vscode.window.showQuickPick(repo.remotes.map(r => ({ label: r, picked: r === remote })), { title, placeHolder: 'Select the remote to pull from' });
-    if (!sel) return;
+  let branch: string | undefined;
+  let opts: string[] = [];
+  const pickRemote = async (pos: StepPos) => {
+    const items = repo.remotes.map(r => ({ label: r }));
+    const sel = await pickStep(pos, { title, placeholder: 'Select the remote to pull from', items, active: items.find(i => i.label === remote) });
+    if (!sel || sel === BACK) return sel;
     remote = sel.label;
-  }
-  const branches = repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1));
-  const tracked = repo.head.upstream?.startsWith(remote + '/') ? repo.head.upstream.slice(remote.length + 1) : undefined;
-  branches.sort((a, b) => (a === tracked ? -1 : b === tracked ? 1 : a.localeCompare(b)));
-  const branch = await vscode.window.showQuickPick(branches, { title: `${title}: git pull ${remote}`, placeHolder: branches.length ? 'Specify branch' : 'No branches' });
-  if (!branch) return;
-  const opts = await pickOptions('Add Pull Options', [
-    { label: '--rebase', flag: '--rebase', description: 'Rebase the current branch on top of incoming changes', excludes: ['--ff-only', '--no-ff', '--squash', '--no-commit'] },
-    { label: '--ff-only', flag: '--ff-only', description: 'Merge only if it can be fast-forwarded', excludes: ['--no-ff', '--squash', '--rebase'] },
-    { label: '--no-ff', flag: '--no-ff', description: 'Create a merge commit even if it can be fast-forwarded', excludes: ['--ff-only', '--squash', '--rebase'] },
-    { label: '--squash', flag: '--squash', description: 'Create a single commit for all pulled changes', excludes: ['--no-ff', '--ff-only', '--rebase'] },
-    { label: '--no-commit', flag: '--no-commit', description: 'Merge, but do not commit the result' },
-    { label: '--no-verify', flag: '--no-verify', description: 'Bypass the pre-merge and commit message hooks' },
-  ]);
-  if (!opts) return;
+    return true;
+  };
+  const pickBranch = async (pos: StepPos) => {
+    const branches = repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1));
+    const tracked = repo.head.upstream?.startsWith(remote + '/') ? repo.head.upstream.slice(remote.length + 1) : undefined;
+    branches.sort((a, b) => (a === tracked ? -1 : b === tracked ? 1 : a.localeCompare(b)));
+    const items = branches.map(b => ({ label: b }));
+    const sel = await pickStep(pos, { title: `${title}: git pull ${remote}`, placeholder: branches.length ? 'Specify branch' : 'No branches', items, active: items.find(i => i.label === branch) });
+    if (!sel || sel === BACK) return sel;
+    branch = sel.label;
+    return true;
+  };
+  const pickOpts = async (pos: StepPos) => {
+    const sel = await pickOptions(pos, 'Add Pull Options', [
+      { label: '--rebase', flag: '--rebase', description: 'Rebase the current branch on top of incoming changes', excludes: ['--ff-only', '--no-ff', '--squash', '--no-commit'] },
+      { label: '--ff-only', flag: '--ff-only', description: 'Merge only if it can be fast-forwarded', excludes: ['--no-ff', '--squash', '--rebase'] },
+      { label: '--no-ff', flag: '--no-ff', description: 'Create a merge commit even if it can be fast-forwarded', excludes: ['--ff-only', '--squash', '--rebase'] },
+      { label: '--squash', flag: '--squash', description: 'Create a single commit for all pulled changes', excludes: ['--no-ff', '--ff-only', '--rebase'] },
+      { label: '--no-commit', flag: '--no-commit', description: 'Merge, but do not commit the result' },
+      { label: '--no-verify', flag: '--no-verify', description: 'Bypass the pre-merge and commit message hooks' },
+    ], opts);
+    if (!sel || sel === BACK) return sel;
+    opts = sel;
+    return true;
+  };
+  if (!(await runSteps(() => [...(repo.remotes.length > 1 ? [pickRemote] : []), pickBranch, pickOpts])) || !branch) return;
   const rebase = opts.includes('--rebase');
   await pull(ctx, repo, remote, branch, rebase ? 'rebase' : 'merge', opts.filter(o => o !== '--rebase'));
 }
@@ -97,52 +118,77 @@ function branchPickItems(repo: Repository): vscode.QuickPickItem[] {
 
 export async function mergeDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const cur = repo.head.branch;
-  const sel = await vscode.window.showQuickPick(branchPickItems(repo), { title: cur ? `Merge into ${cur}` : 'Merge Changes', placeHolder: 'Specify branch' });
-  if (!sel) return;
-  const opts = await pickOptions('Add Merge Options', [
-    { label: '--no-ff', flag: '--no-ff', description: 'Create a merge commit even if it can be fast-forwarded', excludes: ['--ff-only', '--squash'] },
-    { label: '--ff-only', flag: '--ff-only', description: 'Merge only if it can be fast-forwarded', excludes: ['--no-ff', '--squash', '-m'] },
-    { label: '--squash', flag: '--squash', description: 'Create a single commit for all merged changes', excludes: ['--no-ff', '--ff-only', '-m'] },
-    { label: '-m', flag: '-m', description: 'Specify a message for the merge commit', excludes: ['--ff-only', '--squash', '--no-commit'] },
-    { label: '--no-commit', flag: '--no-commit', description: 'Do not commit the merge result' },
-    { label: '--no-verify', flag: '--no-verify', description: 'Bypass the pre-merge and commit message hooks' },
-    { label: '--allow-unrelated-histories', flag: '--allow-unrelated-histories', description: 'Allow merging histories that do not share a common ancestor.' },
-  ]);
-  if (!opts) return;
-  const args: string[] = [];
-  for (const o of opts) {
-    if (o === '-m') {
-      const msg = await vscode.window.showInputBox({ title: 'Merge', prompt: 'Commit message:', value: `Merge branch '${sel.label}'${cur ? ` into ${cur}` : ''}` });
-      if (!msg) return;
-      args.push('-m', msg);
-    } else args.push(o);
-  }
-  await merge(ctx, repo, sel.label, args);
+  const items = branchPickItems(repo);
+  let branch: string | undefined;
+  let opts: string[] = [];
+  let message: string | undefined;
+  const pickBranch = async (pos: StepPos) => {
+    const sel = await pickStep(pos, { title: cur ? `Merge into ${cur}` : 'Merge Changes', placeholder: 'Specify branch', items, active: items.find(i => i.label === branch) });
+    if (!sel || sel === BACK) return sel;
+    if (sel.label !== branch) message = undefined;
+    branch = sel.label;
+    return true;
+  };
+  const pickOpts = async (pos: StepPos) => {
+    const sel = await pickOptions(pos, 'Add Merge Options', [
+      { label: '--no-ff', flag: '--no-ff', description: 'Create a merge commit even if it can be fast-forwarded', excludes: ['--ff-only', '--squash'] },
+      { label: '--ff-only', flag: '--ff-only', description: 'Merge only if it can be fast-forwarded', excludes: ['--no-ff', '--squash', '-m'] },
+      { label: '--squash', flag: '--squash', description: 'Create a single commit for all merged changes', excludes: ['--no-ff', '--ff-only', '-m'] },
+      { label: '-m', flag: '-m', description: 'Specify a message for the merge commit', excludes: ['--ff-only', '--squash', '--no-commit'] },
+      { label: '--no-commit', flag: '--no-commit', description: 'Do not commit the merge result' },
+      { label: '--no-verify', flag: '--no-verify', description: 'Bypass the pre-merge and commit message hooks' },
+      { label: '--allow-unrelated-histories', flag: '--allow-unrelated-histories', description: 'Allow merging histories that do not share a common ancestor.' },
+    ], opts);
+    if (!sel || sel === BACK) return sel;
+    opts = sel;
+    return true;
+  };
+  const askMessage = async (pos: StepPos) => {
+    const msg = await inputStep(pos, { title: 'Merge', prompt: 'Commit message:', value: message ?? `Merge branch '${branch}'${cur ? ` into ${cur}` : ''}` });
+    if (!msg || msg === BACK) return msg === BACK ? msg : undefined;
+    message = msg;
+    return true;
+  };
+  if (!(await runSteps(() => [pickBranch, pickOpts, ...(opts.includes('-m') ? [askMessage] : [])])) || !branch) return;
+  await merge(ctx, repo, branch, opts.flatMap(o => (o === '-m' ? ['-m', message!] : [o])));
 }
 
 export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
   if (repo.head.operation === 'rebase') { void vscode.window.showWarningMessage('Interactive rebase is already in progress for this Git root'); return; }
-  const sel = await vscode.window.showQuickPick(branchPickItems(repo), { title: 'Rebase', placeHolder: 'Select an upstream (branch or hash)' });
-  if (!sel) return;
-  const opts = await pickOptions('Add Rebase Options', [
-    { label: '--interactive', flag: '--interactive', description: 'Edit commits before rebasing' },
-    { label: '--rebase-merges', flag: '--rebase-merges', description: 'Recreate commits topology', excludes: ['--interactive'] },
-    { label: '--keep-empty', flag: '--keep-empty', description: 'Do not remove empty commits during rebase' },
-    { label: '--update-refs', flag: '--update-refs', description: 'Auto-update branches pointing to rebased commits' },
-    { label: '--autosquash', flag: '--autosquash', description: 'Auto-squash commits marked for fixup or squash', excludes: ['--no-autosquash'] },
-    { label: '--no-autosquash', flag: '--no-autosquash', description: 'Override the Git config setting to disable automatic squashing' },
-  ]);
-  if (!opts) return;
+  const items = branchPickItems(repo);
+  let sel: vscode.QuickPickItem | undefined;
+  let opts: string[] = [];
+  const pickUpstream = async (pos: StepPos) => {
+    const r = await pickStep(pos, { title: 'Rebase', placeholder: 'Select an upstream (branch or hash)', items, active: sel });
+    if (!r || r === BACK) return r;
+    sel = r;
+    return true;
+  };
+  const pickOpts = async (pos: StepPos) => {
+    const r = await pickOptions(pos, 'Add Rebase Options', [
+      { label: '--interactive', flag: '--interactive', description: 'Edit commits before rebasing' },
+      { label: '--rebase-merges', flag: '--rebase-merges', description: 'Recreate commits topology', excludes: ['--interactive'] },
+      { label: '--keep-empty', flag: '--keep-empty', description: 'Do not remove empty commits during rebase' },
+      { label: '--update-refs', flag: '--update-refs', description: 'Auto-update branches pointing to rebased commits' },
+      { label: '--autosquash', flag: '--autosquash', description: 'Auto-squash commits marked for fixup or squash', excludes: ['--no-autosquash'] },
+      { label: '--no-autosquash', flag: '--no-autosquash', description: 'Override the Git config setting to disable automatic squashing' },
+    ], opts);
+    if (!r || r === BACK) return r;
+    opts = r;
+    return true;
+  };
+  if (!(await runSteps(() => [pickUpstream, pickOpts])) || !sel) return;
+  const upstream = sel.label;
   if (opts.includes('--interactive')) {
     // Rebase first, then open the editor for the commits that are not in the upstream.
-    const ok = await rebaseOnto(ctx, repo, sel.label, opts.filter(o => o !== '--interactive'));
+    const ok = await rebaseOnto(ctx, repo, upstream, opts.filter(o => o !== '--interactive'));
     if (ok) {
-      const base = await repo.resolve(sel.label);
+      const base = await repo.resolve(upstream);
       ctx.showRebaseDialog(repo, base);
     }
     return;
   }
-  await rebaseOnto(ctx, repo, sel.label, opts);
+  await rebaseOnto(ctx, repo, upstream, opts);
 }
 
 // ------------------------------------------------------------------ ongoing operations

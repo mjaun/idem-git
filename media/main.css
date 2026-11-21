@@ -141,6 +141,8 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
   background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder);
 }
 .banner .spacer { flex: 1; }
+/* a long text wraps inside its own box, beside the icon, instead of moving below it */
+.banner .banner-text { flex: 1; min-width: 0; white-space: normal; }
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

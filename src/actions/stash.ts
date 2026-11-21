@@ -6,17 +6,28 @@ import { Change, StashEntry } from '../git/types';
 import { Ctx, run, status } from '../ctx';
 import { openChangeDiff, revUri } from '../content';
 import { plural } from '../util';
+import { BACK, StepPos, inputStep, pickManyStep, runSteps } from '../steps';
 
 // ------------------------------------------------------------------ stash
 
 export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   if (!repo.changes.length) { void vscode.window.showInformationMessage('There are no local changes to stash'); return; }
-  const message = await vscode.window.showInputBox({ title: 'Stash', prompt: `Current Branch: ${repo.head.branch ?? 'detached HEAD'}. Message:`, placeHolder: 'Enter stash message here' });
-  if (message === undefined) return;
-  const opts = await vscode.window.showQuickPick(
-    [{ label: 'Keep index', id: 'keep' }, { label: 'Include untracked', id: 'untracked', picked: repo.changes.some(c => c.status === 'untracked') && !repo.changes.some(c => c.status !== 'untracked') }],
-    { title: 'Stash', canPickMany: true, placeHolder: 'Options (press Enter to create stash)' });
-  if (!opts) return;
+  let message = '';
+  const options = [{ label: 'Keep index', id: 'keep' }, { label: 'Include untracked', id: 'untracked' }];
+  let opts = options.filter(o => o.id === 'untracked' && repo.changes.every(c => c.status === 'untracked'));
+  const askMessage = async (pos: StepPos) => {
+    const v = await inputStep(pos, { title: 'Stash', prompt: `Current Branch: ${repo.head.branch ?? 'detached HEAD'}. Message:`, placeholder: 'Enter stash message here', value: message });
+    if (v === undefined || v === BACK) return v;
+    message = v;
+    return true;
+  };
+  const pickOpts = async (pos: StepPos) => {
+    const sel = await pickManyStep(pos, { title: 'Stash', placeholder: 'Options (press Enter to create stash)', items: options, selected: opts });
+    if (!sel || sel === BACK) return sel;
+    opts = sel;
+    return true;
+  };
+  if (!(await runSteps(() => [askMessage, pickOpts]))) return;
   const r = await run(ctx, repo, 'Stashing changes…', () => repo.stash(message || undefined, {
     keepIndex: opts.some(o => o.id === 'keep'), includeUntracked: opts.some(o => o.id === 'untracked'),
   }), { failTitle: 'Stash failed' });

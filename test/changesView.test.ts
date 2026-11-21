@@ -39,9 +39,11 @@ test('Changes view › the files are grouped by directory, single-child director
 
 test('Changes view › appears with the comparison and goes away with Close', () => withHarness(async h => {
   assert.equal(context('ideaGit.changes.active'), undefined);
-  await compareWithLocal(h, 'initial');
+  const hash = await compareWithLocal(h, 'initial');
   assert.equal(context('ideaGit.changes.active'), true);
   assert.equal(stub.control.executed(`${VIEW}.focus`).length, 1);
+  // the comparison is the description of the view: VS Code changes the case of a title
+  assert.deepEqual([stub.state.treeViews.get(VIEW).title, stub.state.treeViews.get(VIEW).description], [undefined, `${hash.slice(0, 8)} ↔ Local`]);
   const top = await h.tree(VIEW);
   assert.deepEqual(outline(top), ['src/ (1)', '  c.ts', 'a.txt']);
   const dir = item(top[0]);
@@ -50,7 +52,7 @@ test('Changes view › appears with the comparison and goes away with Close', ()
   await h.run('ideaGit.changes.close');
   assert.equal(context('ideaGit.changes.active'), false);
   assert.deepEqual(await h.tree(VIEW), []);
-  assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
+  assert.equal(stub.state.treeViews.get(VIEW).description, undefined);
 }));
 
 test('Changes view › a file shows its status and opens its diff when clicked', () => withHarness(async h => {

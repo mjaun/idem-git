@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The **Changes** view opens beside the log in the Git panel instead of in an activity-bar container of its
+  own: it no longer replaces the sidebar, and closing it leaves the sidebar where it was instead of switching
+  to the Explorer. The comparison is shown next to the title as it is written ("b5f91652 ↔ Local"), no longer
+  with a capitalised hash.
+- *Pull…*, *Merge…*, *Rebase…*, *Stash Changes…* and *Reset HEAD…* number their prompts ("2/3") and have a
+  Back button that returns to the prompt before, with what was chosen there. Incompatible options are asked
+  for again instead of ending the command.
+- The button of the "Pull method" notification is *Always Merge* / *Always Rebase* instead of *Don't Show
+  Again*: it stores the method as the `ideaGit.updateMethod` setting.
+- Wording: the Push dialog says "pull first" and the pull summary "Pull successful" (no "project"); *Shelve…*
+  asks for the "Name of the shelved changes"; fetching, pulling and pushing without a remote all say "Cannot
+  …: no remotes are defined" and offer *Define Remote*; "Are you sure you want to remove changelist".
+- Fixed: the warning icon of the Push dialog's "diverged" banner was on a line of its own above the text.
+
 - On startup a notification offers to disable VS Code's built-in Git extension while it is enabled: *Disable*
   sets `git.enabled` to `false` in the user settings, *Don't Ask Again* leaves it on and stops the question.
 - A double click on a commit in the Git Log lists its files in the Changes view; in the history of a file it

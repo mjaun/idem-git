@@ -51,7 +51,7 @@ test('Fetch updates the remote branches and prunes deleted ones', () => withHarn
 
 test('Fetch without remotes', () => withHarness(async h => {
   await h.run('ideaGit.fetch', h.root);
-  assert.deepEqual(ui.messages(), ['Fetch failed: no remotes are configured']);
+  assert.deepEqual(ui.messages(), ['Cannot fetch: no remotes are defined']);
 }, { noRemote: true }));
 
 test('Fetch reports a failure with a link to the console', () => withHarness(async h => {
@@ -83,7 +83,7 @@ test('Pull asks for the method; Merge merges the incoming commits', () => withHa
   assert.deepEqual(items('Pull'), ['Merge incoming changes into the current branch', 'Rebase the current branch on top of incoming changes']);
   assert.deepEqual(parents(h), [local, incoming]);
   assert.equal(ui.messages()[0], 'Pull method: merge.');
-  assert.deepEqual(buttons('Pull method: merge.'), ["Don't Show Again"]);
+  assert.deepEqual(buttons('Pull method: merge.'), ['Always Merge']);
   assert.deepEqual(buttons(/^1 file updated in/), ['View Commits']);
 }));
 
@@ -111,9 +111,9 @@ test('Pull → Rebase puts the local commits on top of the incoming ones', () =>
   assert.deepEqual(parents(h), [incoming]);
 }));
 
-test("Pull → Don't Show Again remembers the method", () => withHarness(async h => {
+test("Pull → Always Rebase remembers the method", () => withHarness(async h => {
   remoteCommit(h);
-  ui.answer('Rebase the current branch on top of incoming changes', "Don't Show Again");
+  ui.answer('Rebase the current branch on top of incoming changes', 'Always Rebase');
   await h.run('ideaGit.updateProject', h.root);
   assert.equal(stub.workspace.getConfiguration('ideaGit').get('updateMethod'), 'rebase');
   const incoming = remoteCommit(h, 'main', 'remote2.txt');
@@ -177,7 +177,7 @@ test('Pull is refused in detached HEAD, without remotes and during an unfinished
   h.git('merge', '--abort'); h.git('remote', 'remove', 'origin');
   await h.refresh();
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(ui.messages(), ['Cannot pull: detached HEAD', 'Cannot pull: you have unfinished merge. These conflicts must be resolved before pull.', 'Cannot pull: no remotes are configured']);
+  assert.deepEqual(ui.messages(), ['Cannot pull: detached HEAD', 'Cannot pull: you have unfinished merge. These conflicts must be resolved before pull.', 'Cannot pull: no remotes are defined']);
 }, conflicting));
 
 test('Pull… merges the chosen remote branch', () => withHarness(async h => {
@@ -252,7 +252,7 @@ test('Pull… with several remotes asks for the remote first', () => withHarness
 
 test('Pull… without remotes', () => withHarness(async h => {
   await h.run('ideaGit.pull', h.root);
-  assert.deepEqual(ui.messages(), ['No remotes']);
+  assert.deepEqual(ui.messages(), ['Cannot pull: no remotes are defined']);
 }, { noRemote: true }));
 
 // ------------------------------------------------------------------ merge / rebase
@@ -303,6 +303,16 @@ test('Merge… with -m asks for the commit message', () => withHarness(async h =
   await h.run('ideaGit.merge', h.root);
   assert.equal(ui.last('input')!.value, "Merge branch 'feature' into main");
   assert.equal(h.subjects('HEAD', 1)[0], 'Bring in the feature');
+  assert.equal(parents(h).length, 2);
+}));
+
+test('Merge… numbers its steps, and Back returns to the one before', () => withHarness(async h => {
+  // the message is asked for, Back returns to the options, where -m is replaced
+  ui.answer('feature', ['-m'], { buttons: [0] }, ['--no-ff']);
+  await h.run('ideaGit.merge', h.root);
+  assert.deepEqual(ui.log.filter(l => l.kind !== 'message').map(l => `${l.title} ${l.step}`),
+    ['Merge into main 1/2', 'Add Merge Options 2/2', 'Merge 3/3', 'Add Merge Options 2/3']);
+  assert.equal(h.subjects('HEAD', 1)[0], "Merge branch 'feature'");
   assert.equal(parents(h).length, 2);
 }));
 
@@ -553,6 +563,16 @@ test('Reset HEAD… never proposes Hard, and Hard asks before it discards local 
   await h.run('ideaGit.resetHead', h.root);
   assert.equal(ui.last('message')!.title, 'Hard Reset');
   assert.equal(h.status(), ' M b.txt');
+}));
+
+test('Reset HEAD… numbers its steps, and Back returns to the commit', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('HEAD~1', { buttons: [0] }, 'HEAD', 'Soft');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.deepEqual(ui.log.map(l => l.step), ['1/2', '2/2', '1/2', '2/2']);
+  assert.equal(ui.log[2].value, 'HEAD~1');   // what was entered before is kept
+  assert.equal(h.rev(), before);
+  assert.equal(h.status(), '');
 }));
 
 test('Reset HEAD… rejects an unknown commit and can be cancelled', () => withHarness(async h => {

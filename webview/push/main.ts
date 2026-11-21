@@ -94,7 +94,7 @@ function render(): void {
   banner.classList.toggle('hidden', s.behind === 0);
   if (s.behind) {
     clear(banner);
-    banner.append(icon('warning'), h('span', `Push will be rejected, branch '${s.source}' has diverged from the remote: ${plural(s.behind, 'remote commit')} ${s.behind === 1 ? 'is' : 'are'} not in your local branch. To keep them, update the project first. To replace them, use Force Push.`));
+    banner.append(icon('warning'), h('span.banner-text', `Push will be rejected, branch '${s.source}' has diverged from the remote: ${plural(s.behind, 'remote commit')} ${s.behind === 1 ? 'is' : 'are'} not in your local branch. To keep ${s.behind === 1 ? 'it' : 'them'}, pull first. To replace ${s.behind === 1 ? 'it' : 'them'}, use Force Push.`));
   }
   renderRight();
 }

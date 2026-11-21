@@ -290,7 +290,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       case 'shelve': {
         for (const [repo, changes] of byRepo) {
           const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
-          const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: 'Commit Message', value: name });
+          const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: 'Name of the shelved changes:', value: name });
           if (v === undefined) return;
           await this.shelf.shelve(repo, changes, v || name);
         }
@@ -329,7 +329,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         const hasChanges = ctx.repos.repositories.some(r => r.changes.some(c => c.status !== 'untracked' && cl.listOf(r.root, c.path) === list.id));
         if (hasChanges) {
           const ok = await vscode.window.showWarningMessage('Delete Changelist',
-            { modal: true, detail: `Are you sure want to remove changelist '${list.name}'?\nAll changes will be moved to the active changelist.` }, 'Yes');
+            { modal: true, detail: `Are you sure you want to remove changelist '${list.name}'?\nAll changes will be moved to the active changelist.` }, 'Yes');
           if (!ok) return;
         }
         if (list.active) {

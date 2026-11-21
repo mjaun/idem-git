@@ -122,7 +122,7 @@ export type Answer =
   | { value?: string; pick?: string | RegExp; buttons?: number[]; itemButton?: [string | RegExp, number] }
   | ((prompt: any) => unknown);
 
-export interface Shown { kind: 'quickPick' | 'input' | 'message' | 'openDialog' | 'saveDialog'; title: string; items: string[]; detail?: string; modal?: boolean; severity?: string; answer?: unknown; value?: string; }
+export interface Shown { kind: 'quickPick' | 'input' | 'message' | 'openDialog' | 'saveDialog'; title: string; items: string[]; detail?: string; modal?: boolean; severity?: string; answer?: unknown; value?: string; /** "2/3" for a numbered step */ step?: string; }
 
 const plain = (label: unknown) => String(label ?? '').replace(/\$\([^)]*\)\s*/g, '').trim();
 const matches = (label: unknown, a: string | RegExp) => (typeof a === 'string' ? plain(label) === a || String(label) === a : a.test(plain(label)));
@@ -181,6 +181,7 @@ class QuickInput {
   get value(): string { return this._value; }
   set value(v: string) { this._value = v; }
   protected type(v: string): void { this._value = v; this.valueEmitter.fire(v); }
+  protected stepText(): string | undefined { return this.step ? `${this.step}/${this.totalSteps}` : undefined; }
   hide(): void { if (this.visible) { this.visible = false; this.hideEmitter.fire(); } }
   dispose(): void { this.hide(); }
 }
@@ -206,7 +207,7 @@ class QuickPick extends QuickInput {
 
   show(): void {
     this.visible = true;
-    const shown = record({ kind: 'quickPick', title: this.title ?? this.placeholder ?? '', items: [] });
+    const shown = record({ kind: 'quickPick', title: this.title ?? this.placeholder ?? '', items: [], step: this.stepText() });
     void (async () => {
       await tick();
       shown.items = this.items.filter(i => i.kind !== QuickPickItemKind.Separator).map(i => plain(i.label));
@@ -219,7 +220,12 @@ class QuickPick extends QuickInput {
         if (typeof a === 'function') { await a(this); return; }
         let pick: string | RegExp | undefined;
         if (typeof a === 'string' || a instanceof RegExp) pick = a;
-        else if (!Array.isArray(a) && !(a instanceof Uri)) {
+        else if (Array.isArray(a)) {
+          this.selectedItems = await Promise.all(a.map(x => this.find(x)));
+          this.selection.fire(this.selectedItems);
+          this.accept.fire();
+          return;
+        } else if (!(a instanceof Uri)) {
           for (const b of a.buttons ?? []) { this.buttonEmitter.fire(this.buttons[b]); await tick(); }
           if (a.value !== undefined) { this.type(a.value); await tick(20); }
           if (a.itemButton) { const item = await this.find(a.itemButton[0]); this.itemButton.fire({ item, button: item.buttons[a.itemButton[1]] }); return; }
@@ -229,7 +235,7 @@ class QuickPick extends QuickInput {
           const it = await this.find(pick);
           this.activeItems = [it]; this.selectedItems = [it];
           this.active.fire([it]); this.selection.fire([it]);
-        } else {
+        } else if (!this.canSelectMany) {
           this.selectedItems = this.activeItems.length ? this.activeItems : [];
         }
         shown.items = this.items.filter(i => i.kind !== QuickPickItemKind.Separator).map(i => plain(i.label));
@@ -246,7 +252,7 @@ class InputBox extends QuickInput {
   password = false;
   show(): void {
     this.visible = true;
-    const shown = record({ kind: 'input', title: this.title ?? this.prompt ?? '', items: [], value: this.value });
+    const shown = record({ kind: 'input', title: this.title ?? this.prompt ?? '', items: [], value: this.value, step: this.stepText() });
     void (async () => {
       await tick();
       if (!this.visible) return;
@@ -261,6 +267,12 @@ class InputBox extends QuickInput {
       } else this.type(String(a));
       await tick();
       if (this.visible) this.accept.fire();
+      // an input that is not accepted shows why; nobody corrects it here
+      for (let i = 0; i < 200 && this.visible; i++) {
+        const invalid = validationText(this.validationMessage);
+        if (invalid) { shown.detail = `invalid: ${invalid}`; this.hide(); }
+        else await tick(10);
+      }
     })();
   }
 }

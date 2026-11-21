@@ -209,7 +209,7 @@ export class Harness {
     };
     await walk();
     return {
-      title: stub.state.treeViews.get('ideaGit.changes').title,
+      title: stub.state.treeViews.get('ideaGit.changes').description,
       files: files.map(n => n.change.path).sort(),
       node: rel => { const n = files.find(x => x.change.path === rel); assert.ok(n, `${rel} is not listed`); return n; },
     };

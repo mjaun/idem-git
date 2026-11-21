@@ -349,7 +349,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
     void vscode.window.showInformationMessage('All files are up to date');
     return true;
   }
-  let summary = 'Project updated';
+  let summary = 'Pull successful';
   try {
     const files = (await repo.diffNameStatus(before, after)).length;
     // a merge commit this update created is not an incoming commit
