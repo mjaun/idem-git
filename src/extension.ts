@@ -178,7 +178,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
-  reg('ideaGit.commitFile', withFile(() => commitView.focus()));
+  reg('ideaGit.commitFile', async (arg?: unknown, selected?: unknown) => {
+    // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
+    const uris: vscode.Uri[] = Array.isArray(selected) && selected.some(u => u instanceof vscode.Uri)
+      ? selected.filter(u => u instanceof vscode.Uri) : arg instanceof vscode.Uri ? [arg] : [];
+    if (!uris.length) {
+      const t = files.targetOf(ctx);
+      if (t) uris.push(vscode.Uri.file(t.repo.abs(t.path)));
+    }
+    if (!uris.some(u => files.targetOf(ctx, u))) { void vscode.window.showWarningMessage('The file is not under Git version control'); return; }
+    // only these files (a folder: the changed files inside) are checked in the Commit view
+    commitView.focus(files.changesUnder(ctx, uris).flatMap(([r, changes]) => changes.map(c => ({ repo: r.root, path: c.path }))));
+  });
 
   // The IDEA keymap (`ideaGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
   // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the

@@ -20,6 +20,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
   private pendingMessage: { message: string; amend?: boolean } | undefined;
   private fixup: { repo: Repository; commit: Commit } | undefined;
+  /** The webview has loaded and takes messages. */
+  private loaded = false;
+  /** The files "Commit File…" asked to check alone, until the webview can be told. */
+  private pendingOnly: FileRef[] | undefined;
+  private pendingFocus = false;
   private readonly post = debounce(() => this.sendState(), 50);
 
   constructor(private readonly ctx: Ctx, private readonly shelf: Shelf, private readonly partial: PartialCommit) {
@@ -34,7 +39,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
     view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
     view.onDidChangeVisibility(() => { if (view.visible) { this.ctx.repos.refreshAll({ status: true, refs: false }); this.post(); } });
-    view.onDidDispose(() => { setup.dispose(); this.view = undefined; });
+    view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.loaded = false; });
   }
 
   setMessage(message: string, amend?: boolean): void {
@@ -47,8 +52,22 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.sendState();
   }
 
-  focus(): void {
-    void vscode.commands.executeCommand('ideaGit.commit.focus').then(() => this.view?.webview.postMessage({ type: 'focusMessage' }));
+  /** Shows the view with the caret in the message; `only` are the files to check, unchecking all others. */
+  focus(only?: FileRef[]): void {
+    if (only?.length) this.pendingOnly = only;
+    void vscode.commands.executeCommand('ideaGit.commit.focus').then(() => {
+      // a view that is shown for the first time takes the files and the focus once it has loaded
+      if (!this.loaded) { this.pendingFocus = true; return; }
+      if (this.pendingOnly) this.sendState();
+      this.sendFocus();
+    });
+  }
+
+  private sendFocus(): void {
+    if (this.pendingOnly) void this.view?.webview.postMessage({ type: 'checkOnly', files: this.pendingOnly });
+    void this.view?.webview.postMessage({ type: 'focusMessage' });
+    this.pendingOnly = undefined;
+    this.pendingFocus = false;
   }
 
   private buildState(): CommitViewState {
@@ -103,7 +122,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const ctx = this.ctx;
     switch (m.type) {
       case 'ready':
+        this.loaded = true;
         this.sendState();
+        if (this.pendingFocus) this.sendFocus();
         if (this.pendingMessage) { this.setMessage(this.pendingMessage.message, this.pendingMessage.amend); this.pendingMessage = undefined; }
         break;
       case 'refresh':

@@ -167,6 +167,34 @@ test('Commit File… (ideaGit.commitFile) shows the Commit view', () => withHarn
   assert.ok(h.commit.last('focusMessage'));
 }));
 
+test('Commit File… (ideaGit.commitFile) checks only that file in the Commit view', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'z\n', 'src/new.ts': 'n\n' });
+  const only = () => h.commit.last('checkOnly')?.files.map((f: any) => f.path).sort();
+  // the file the menu was opened on, not the one of the active editor
+  await h.open('b.txt');
+  await h.run('ideaGit.commitFile', h.uri('a.txt'));
+  assert.deepEqual(only(), ['a.txt']);
+  assert.equal(h.commit.last('checkOnly').files[0].repo, h.root);
+  // the state with the file reaches the view before the files to check
+  const types = h.commit.webview.posted.map((m: any) => m?.type);
+  assert.ok(types.lastIndexOf('checkOnly') > types.indexOf('state'));
+  // without a resource: the file of the editor
+  await h.run('ideaGit.commitFile');
+  assert.deepEqual(only(), ['b.txt']);
+  // a folder: the changed files inside; the Explorer's selection: all of it
+  await h.run('ideaGit.commitFile', h.uri('src'));
+  assert.deepEqual(only(), ['src/c.ts', 'src/new.ts']);
+  await h.run('ideaGit.commitFile', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src/c.ts')]);
+  assert.deepEqual(only(), ['a.txt', 'src/c.ts']);
+}));
+
+test('Commit File… (ideaGit.commitFile) on a file without changes leaves the checked files alone', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n' });
+  await h.run('ideaGit.commitFile', h.uri('b.txt'));
+  assert.equal(h.commit.last('checkOnly'), undefined);
+  assert.ok(h.commit.last('focusMessage'));
+}));
+
 test('Commit File… (ideaGit.commitFile) without a file under Git warns', () => withHarness(async h => {
   await h.run('ideaGit.commitFile');
   assert.deepEqual(ui.messages(), ['The file is not under Git version control']);

@@ -567,6 +567,17 @@ window.addEventListener('message', e => {
       updateButtons();
       break;
     }
+    case 'checkOnly': {
+      // Commit File… of the editor and the Explorer: these files alone are committed
+      const ids = (m.files as FileRef[]).flatMap(f => ['f', 'u'].map(kind => `${kind}:${f.repo}\n${f.path}`)).filter(id => tree.node(id) && tree.node(id)!.checkable !== false);
+      if (!ids.length) break;
+      tree.checked.clear();
+      for (const id of ids) tree.checked.add(id);
+      restrictToChangelist(ids.map(id => listOfNode(tree.node(id)!)).find(Boolean));
+      tree.refresh();
+      updateButtons();
+      break;
+    }
     case 'state':
       state = m.state;
       partial = new Map((m.state.partial ?? []).map((p: { repo: string; path: string; included: number; total: number }) => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));

@@ -10,6 +10,9 @@
   repository that then stays, or *Auto*, which follows the file of the active editor (the default; a manually
   selected repository is marked with a pin and remembered per workspace). The branch item and the Branches
   popup are about that repository: *Branches…* no longer asks for the repository first.
+- *Commit File…* in the *Git* submenu of the editor, the editor tab and the Explorer checks only that file in
+  the Commit view (a folder: the changed files inside; a selection in the Explorer: all of it) instead of just
+  showing the view.
 - With several repositories, the entries of the *Git* submenu of the editor, the editor tab and the Explorer act
   on the repository of the file or folder the menu was opened on, whatever the status bar names: *Branches…*
   opens the popup of that repository, and *Resolve Conflicts…* prefers it when several repositories have
