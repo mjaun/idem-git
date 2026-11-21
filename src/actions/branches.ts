@@ -160,6 +160,14 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
     void vscode.window.showErrorMessage(`Cannot overwrite the current branch ${res.name}`);
     return;
   }
+  if (res.overwrite) {
+    const old = await repo.resolve(res.name);
+    const ok = await vscode.window.showWarningMessage('Overwrite Branch', {
+      modal: true,
+      detail: `Branch ${res.name} already exists${old ? ` (at ${shortHash(old)})` : ''}. It will be moved to ${startLabel ?? startPoint ?? 'the current commit'}; commits that are only in ${res.name} will no longer be in any branch.`,
+    }, 'Overwrite');
+    if (!ok) return;
+  }
   const r = await run(ctx, repo, `Creating branch ${res.name}…`,
     () => repo.createBranch(res.name, startPoint, { checkout: res.checkout, force: res.overwrite }),
     { failTitle: `Couldn't create new branch ${res.name}` });

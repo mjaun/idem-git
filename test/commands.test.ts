@@ -418,6 +418,14 @@ test('New Branch… with the name of an existing branch warns and overwrites it'
   ui.answer((input: any) => { input.value = 'feature'; input.valueEmitter.fire('feature'); warning = input.validationMessage; input.accept.fire(); });
   await h.run('ideaGit.newBranch', h.root);
   assert.equal(warning.message, 'Branch name feature already exists. Press Enter to overwrite the existing branch.');
+  // Enter alone does not overwrite: the confirmation was not answered
+  const old = h.rev('feature');
+  assert.equal(ui.last('message')!.title, 'Overwrite Branch');
+  assert.equal(ui.last('message')!.detail, `Branch feature already exists (at ${old.slice(0, 8)}). It will be moved to the current commit; commits that are only in feature will no longer be in any branch.`);
+  assert.deepEqual([h.branch(), h.rev('feature')], ['main', old]);
+
+  ui.answer({ value: 'feature' }, 'Overwrite');
+  await h.run('ideaGit.newBranch', h.root);
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev('feature'), h.rev('main'));
 }));
@@ -489,8 +497,10 @@ test('Checkout Tag or Commit… rejects an unknown reference', () => withHarness
 
 test('Reset HEAD… → Hard moves the branch and discards local changes', () => withHarness(async h => {
   h.write('b.txt', 'local edit\n');
-  ui.answer('HEAD~1', 'Hard');
+  ui.answer('HEAD~1', 'Hard', 'Reset');
   await h.run('ideaGit.resetHead', h.root);
+  assert.equal(ui.log[2].title, 'Hard Reset');
+  assert.equal(ui.log[2].detail, 'The uncommitted changes of b.txt will be lost. This cannot be undone.');
   assert.equal(ui.log[0].value, 'HEAD');
   assert.equal(ui.log[1].title, 'Git Reset: main → HEAD~1');
   assert.deepEqual(ui.log[1].items, ['Soft', 'Mixed', 'Hard', 'Keep']);
@@ -523,12 +533,26 @@ test('Reset HEAD… → Keep resets the files but keeps local changes', () => wi
 }));
 
 test('Reset HEAD… proposes the mode used last', () => withHarness(async h => {
-  ui.answer('HEAD', 'Hard');
+  ui.answer('HEAD~1', 'Soft');
   await h.run('ideaGit.resetHead', h.root);
+  ui.answer('HEAD~1', {});
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), h.rev('v1~1'));
+  assert.equal(h.status(), 'M  a.txt\nA  src/c.ts');   // soft again: everything stays staged
+}));
+
+test('Reset HEAD… never proposes Hard, and Hard asks before it discards local changes', () => withHarness(async h => {
+  ui.answer('HEAD', 'Hard');               // a clean working tree: nothing to confirm
+  await h.run('ideaGit.resetHead', h.root);
+  assert.deepEqual(ui.messages(), []);
   h.write('b.txt', 'local edit\n');
-  ui.answer('HEAD', {});
+  ui.answer('HEAD', {});                    // Enter on what is proposed: Mixed, not Hard
   await h.run('ideaGit.resetHead', h.root);
-  assert.equal(h.status(), '');
+  assert.equal(h.status(), ' M b.txt');
+  ui.answer('HEAD', 'Hard');               // the confirmation is not answered
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(ui.last('message')!.title, 'Hard Reset');
+  assert.equal(h.status(), ' M b.txt');
 }));
 
 test('Reset HEAD… rejects an unknown commit and can be cancelled', () => withHarness(async h => {

@@ -123,15 +123,40 @@ export async function compareWithRevision(_ctx: Ctx, t: FileTarget): Promise<voi
     `${path.posix.basename(t.path)} (${shortHash(sel.commit.hash)} ↔ Local)`, { preview: false });
 }
 
-/** "Restore from Commit": overwrite the working tree file with its content at a revision. */
-export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, change: Change): Promise<void> {
+/** Asks before "Restore from Commit" replaces (`take`) and deletes (`remove`) working tree files. */
+export async function confirmRestore(repo: Repository, take: string[], remove: string[], from: string): Promise<boolean> {
+  const exists = (p: string) => fs.existsSync(repo.abs(p));
+  const overwritten = take.filter(exists), deleted = remove.filter(exists);
+  if (!overwritten.length && !deleted.length) return true; // only brings missing files back
+  const name = (ps: string[]) => (ps.length === 1 ? ps[0] : plural(ps.length, 'file'));
+  const parts: string[] = [];
+  if (overwritten.length) parts.push(`${name(overwritten)} will be overwritten with the content from ${from}; uncommitted changes will be lost.`);
+  if (deleted.length) parts.push(`${name(deleted)} ${deleted.length === 1 ? 'does' : 'do'} not exist in ${from} and will be moved to the trash.`);
+  return !!(await vscode.window.showWarningMessage('Restore from Commit', { modal: true, detail: parts.join('\n') }, 'Restore'));
+}
+
+/** Removes a working tree file through the trash where there is one. */
+export async function trashFile(repo: Repository, p: string): Promise<void> {
+  const uri = vscode.Uri.file(repo.abs(p));
+  if (!fs.existsSync(uri.fsPath)) return;
+  try {
+    await vscode.workspace.fs.delete(uri, { useTrash: true, recursive: false });
+  } catch {
+    await vscode.workspace.fs.delete(uri, { useTrash: false, recursive: false });
+  }
+}
+
+/** "Restore from Commit": overwrite the working tree files with their content at a revision. */
+export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, changes: Change[]): Promise<void> {
+  const remove = changes.filter(c => c.status === 'deleted').map(c => c.path);
+  const take = changes.filter(c => c.status !== 'deleted').map(c => c.path);
+  if (!(await confirmRestore(repo, take, remove, shortHash(rev)))) return;
   await run(ctx, repo, 'Restoring from commit…', async () => {
-    if (change.status === 'deleted') {
-      await fs.promises.rm(repo.abs(change.path), { force: true });
-    } else {
-      const buf = await repo.show(rev, change.path);
-      await fs.promises.mkdir(path.dirname(repo.abs(change.path)), { recursive: true });
-      await fs.promises.writeFile(repo.abs(change.path), buf);
+    for (const p of remove) await trashFile(repo, p);
+    for (const p of take) {
+      const buf = await repo.show(rev, p);
+      await fs.promises.mkdir(path.dirname(repo.abs(p)), { recursive: true });
+      await fs.promises.writeFile(repo.abs(p), buf);
     }
   }, { failTitle: 'Restore from commit failed' });
 }

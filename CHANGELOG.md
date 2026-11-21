@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Destructive actions ask first: *Reset Current Branch to Here…* no longer proposes *Hard* after it was used and
+  confirms a hard reset that discards uncommitted changes; *Restore from Commit* confirms before it overwrites
+  or removes local files and moves the removed ones to the trash; *New Branch…* with the name of an existing
+  branch confirms before it overwrites that branch.
 - *Select in Tree…* of the *Paths* filter opens in an editor tab, like the interactive rebase, instead of a
   dialog inside the Git Log, so the tree has the height of the editor area.
 - Fixed: the Command Palette and the "…" menu of the Commit view showed the shortcuts of the IDEA keymap

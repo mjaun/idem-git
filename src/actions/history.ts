@@ -95,13 +95,25 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
   qp.title = `Git Reset: ${cur} → ${label}${subject ? ` "${subject.length > 40 ? subject.slice(0, 40) + '…' : subject}"` : ''}${author ? ` by ${author}` : ''}`;
   qp.placeholder = 'This will reset the current branch head to the selected commit, and update the working tree and the index according to the selected mode';
   qp.items = modes;
-  qp.activeItems = modes.filter(m => m.mode === last);
+  // Hard is never proposed: Enter alone must not discard local changes
+  qp.activeItems = modes.filter(m => m.mode === (last === 'hard' ? 'mixed' : last));
   const sel = await new Promise<(typeof modes)[number] | undefined>(resolve => {
     qp.onDidAccept(() => { resolve(qp.selectedItems[0]); qp.hide(); });
     qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
     qp.show();
   });
   if (!sel) return;
+  if (sel.mode === 'hard') {
+    await repo.refresh({ status: true });
+    const lost = repo.changes.filter(c => c.status !== 'untracked');
+    if (lost.length) {
+      const ok = await vscode.window.showWarningMessage('Hard Reset', {
+        modal: true,
+        detail: `The uncommitted changes of ${lost.length === 1 ? lost[0].path : plural(lost.length, 'file')} will be lost. This cannot be undone.`,
+      }, 'Reset');
+      if (!ok) return;
+    }
+  }
   await ctx.context.workspaceState.update('ideaGit.resetMode', sel.mode);
   const r = await run(ctx, repo, 'Git Reset…', () => repo.reset(target, sel.mode), { failTitle: 'Reset failed' });
   if (r.ok) status(`Reset successful: ${cur} → ${label}`);

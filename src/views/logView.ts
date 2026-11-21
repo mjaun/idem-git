@@ -327,7 +327,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'revertChanges': await files.revertSelectedChanges(ctx, repo, c, changes); break;
       case 'cherryPickChanges': await files.cherryPickSelectedChanges(ctx, repo, c, changes); break;
-      case 'getFromRevision': for (const ch of changes) await files.getFromRevision(ctx, repo, c.hash, ch); break;
+      case 'getFromRevision': await files.getFromRevision(ctx, repo, c.hash, changes); break;
       case 'fileHistory':
         if (changes[0]) ctx.openLogTab(repo, `History: ${changes[0].path.split('/').pop()}`, { paths: [changes[0].path], follow: true, range: c?.hash }, 'history');
         break;

@@ -1,7 +1,7 @@
 // The Changes view: the file list of a comparison (Compare with Local, Compare Versions, Show Diff with Working Tree).
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { withHarness, stub, Harness } from './harness';
+import { withHarness, stub, ui, Harness } from './harness';
 import { buildTree, ChangesNode } from '../src/views/changesView';
 
 const VIEW = 'ideaGit.changes';
@@ -118,7 +118,11 @@ test('Changes view › Restore from Commit makes the local files what they are i
   let shown = await h.compared();
   assert.deepEqual(shown.files.map(f => `${shown.node(f).change.status} ${f}`), ['modified b.txt', 'renamed moved.txt', 'added new.txt', 'deleted src/c.ts']);
 
-  // one file: the modified one gets the content of the revision
+  // one file: the modified one gets the content of the revision, once that is confirmed
+  await h.run('ideaGit.changes.getFromRevision', shown.node('b.txt'));
+  assert.equal(ui.last('message')!.detail, `b.txt will be overwritten with the content from ${h.rev('v1').slice(0, 8)}; uncommitted changes will be lost.`);
+  assert.equal(h.read('b.txt'), 'edited\n');
+  ui.answer('Restore');
   await h.run('ideaGit.changes.getFromRevision', shown.node('b.txt'));
   assert.equal(h.read('b.txt'), 'b1\n');
   assert.deepEqual(stub.state.statusMessages.slice(-1), [`Restored 1 file from ${h.rev('v1').slice(0, 8)}`]);
@@ -126,7 +130,9 @@ test('Changes view › Restore from Commit makes the local files what they are i
   assert.deepEqual(shown.files, ['moved.txt', 'new.txt', 'src/c.ts']); // the view followed
 
   // several selected: the missing file comes back, the renamed one returns to its old path, the new one goes
+  ui.answer('Restore');
   await h.run('ideaGit.changes.getFromRevision', shown.node('new.txt'), shown.files.map(shown.node));
+  assert.equal(ui.last('message')!.detail, `2 files do not exist in ${h.rev('v1').slice(0, 8)} and will be moved to the trash.`);
   assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
   assert.equal(h.read('a.txt'), h.git('show', 'v1:a.txt') + '\n');
   assert.deepEqual([h.exists('moved.txt'), h.exists('new.txt')], [false, false]);
@@ -139,6 +145,7 @@ test('Changes view › Restore from Commit on a directory takes all its files', 
   await compareWithLocal(h, 'change a');
   const [src] = await h.tree(VIEW);
   assert.equal(src.kind, 'dir');
+  ui.answer('Restore');
   await h.run('ideaGit.changes.getFromRevision', src);
   assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
   assert.equal(h.exists('src/d.ts'), false);
@@ -151,6 +158,7 @@ test('Changes view › Restore from Commit between two revisions takes the newer
   const commits = ['initial', 'change a'].map(subject => ({ hash: hashOf(subject), parents: [], subject, commitDate: subject === 'initial' ? 1 : 2 }));
   await h.log.send({ type: 'action', id: 'compareVersions', repo: h.root, commits });
   const shown = await h.compared();
+  ui.answer('Restore');
   await h.run('ideaGit.changes.getFromRevision', shown.node('a.txt'));
   assert.equal(h.read('a.txt'), h.git('show', 'main:a.txt') + '\n');
 }));
@@ -205,6 +213,7 @@ test('Changes view › Show in Changes View of several commits compares each fil
   // Restore from Commit takes each file from its own commit
   h.write('a.txt', 'local\n');
   h.git('rm', '-q', 'src/c.ts');
+  ui.answer('Restore');
   await h.run('ideaGit.changes.getFromRevision', shown.node('a.txt'), shown.files.map(shown.node));
   assert.equal(h.read('a.txt'), h.git('show', `${change}:a.txt`) + '\n');
   assert.equal(h.read('src/c.ts'), h.git('show', `${add}:src/c.ts`) + '\n');

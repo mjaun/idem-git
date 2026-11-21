@@ -61,7 +61,8 @@ the platform's layout algorithm, so the log looks the way you are used to.
 with Working Tree* of a branch, *Show Files Diff* of two branches and *View* of a stash list the files that differ in the **Changes** view, as IDEA does,
 instead of opening the diffs of all files at once. Click a file for its diff; *Jump to Source* opens the local
 file. *Restore from Commit* (files or directories, several at once) makes the local files what they are in the
-compared revision: it overwrites them, restores missing ones and removes those the revision does not have. The files are
+compared revision: after a confirmation it overwrites them, restores missing ones and moves those the revision does not
+have to the trash. The files are
 grouped by directory or shown as a list, a comparison with the working tree follows the local changes, and
 *Close* removes the view from the activity bar again.
 

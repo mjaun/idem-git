@@ -566,8 +566,10 @@ test('New Branch… with "Checkout branch" switched off only creates the branch'
 }));
 
 test('New Branch… with the name of an existing branch overwrites it', () => withHarness(async h => {
-  ui.answer('feature');
+  const old = h.rev('feature');
+  ui.answer('feature', 'Overwrite');
   const [c] = await act(h, 'newBranch', ['initial']);
+  assert.equal(ui.last('message')!.detail, `Branch feature already exists (at ${old.slice(0, 8)}). It will be moved to ${c.hash.slice(0, 8)}; commits that are only in feature will no longer be in any branch.`);
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev('feature'), c.hash);
 }));
@@ -665,7 +667,7 @@ for (const [label, mode, expected] of [
     h.write('b.txt', 'b1\nlocal\n');
     await h.refresh();
     const old = h.rev();
-    ui.answer(label);
+    ui.answer(label, ...(mode === 'hard' ? ['Reset'] : []));
     const [c] = await act(h, 'reset', ['add c']);
     const prompt = ui.last('quickPick')!;
     assert.equal(prompt.title, `Git Reset: main → ${short(c.hash)} "add c" by Tester`);
@@ -1250,11 +1252,20 @@ test('Changed file › Cherry-Pick and Revert Selected Changes report a failure 
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8 feature\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
 test('Changed file › Restore from Commit overwrites the working tree file with the version of the commit', () => withHarness(async h => {
+  // not confirmed: the file stays as it is
+  const before = h.read('a.txt');
+  const c = await fileAct(h, 'getFromRevision', 'initial', { path: 'a.txt', status: 'added' });
+  assert.equal(ui.last('message')!.title, 'Restore from Commit');
+  assert.equal(ui.last('message')!.detail, `a.txt will be overwritten with the content from ${short(c.hash)}; uncommitted changes will be lost.`);
+  assert.equal(h.read('a.txt'), before);
+  ui.answer('Restore');
   await fileAct(h, 'getFromRevision', 'initial', { path: 'a.txt', status: 'added' });
   assert.equal(h.read('a.txt'), A1);
   assert.equal(h.status(), ' M a.txt');
   // a file from another branch that does not exist here
+  const asked = ui.messages().length;
   await fileAct(h, 'getFromRevision', 'feature work', { path: 'f.txt', status: 'added' });
+  assert.equal(ui.messages().length, asked);   // nothing is overwritten: no question
   assert.equal(h.read('f.txt'), 'feature\n');
   assert.equal(h.commit.last('state') !== undefined, true);
   assert.deepEqual(h.changes(), ['modified a.txt', 'untracked f.txt']);
@@ -1263,6 +1274,10 @@ test('Changed file › Restore from Commit overwrites the working tree file with
 test('Changed file › Restore from Commit of a file the commit deleted removes it', () => withHarness(async h => {
   h.git('checkout', '-q', 'HEAD~1', '--', 'b.txt'); // the file is back in the working tree
   assert.equal(h.exists('b.txt'), true);
+  const c = await fileAct(h, 'getFromRevision', 'remove b', { path: 'b.txt', status: 'deleted' });
+  assert.equal(ui.last('message')!.detail, `b.txt does not exist in ${short(c.hash)} and will be moved to the trash.`);
+  assert.equal(h.exists('b.txt'), true);
+  ui.answer('Restore');
   await fileAct(h, 'getFromRevision', 'remove b', { path: 'b.txt', status: 'deleted' });
   assert.equal(h.exists('b.txt'), false);
 }, { setup: ({ git }) => { git('rm', '-q', 'b.txt'); git('commit', '-qm', 'remove b'); } }));

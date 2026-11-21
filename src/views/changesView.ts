@@ -6,6 +6,7 @@ import { Repository } from '../git/repository';
 import { Change, FileStatus } from '../git/types';
 import { openChangeDiff } from '../content';
 import { plural } from '../util';
+import { confirmRestore, trashFile } from '../actions/files';
 
 /** Scheme of the tree items' resource URIs: gives them a file icon and the colour of their status. */
 const ITEM_SCHEME = 'idea-git-change';
@@ -231,8 +232,10 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       else take.push({ path: ch.path, rev: from! });
     }
     const revs = [...new Set(changes.map(ch => { const r = revsOf(c, ch); return r.to ?? r.from!; }))];
+    const label = (rev: string) => (/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev);
+    if (!(await confirmRestore(c.repo, take.map(t => t.path), remove, revs.length === 1 ? label(revs[0]) : 'the compared commits'))) return;
     const r = await run(this.ctx, c.repo, 'Restoring from commit…', async () => {
-      for (const p of remove) await fs.promises.rm(c.repo.abs(p), { force: true });
+      for (const p of remove) await trashFile(c.repo, p);
       for (const t of take) {
         const buf = await c.repo.show(t.rev, t.path);
         await fs.promises.mkdir(path.dirname(c.repo.abs(t.path)), { recursive: true });
@@ -241,7 +244,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       // a file whose removal was staged is known to Git again (without staging its content)
       if (take.length) await c.repo.run(['add', '--intent-to-add', '--', ...take.map(t => t.path)], { okCodes: [1], silent: true });
     }, { failTitle: 'Restore from commit failed' });
-    if (r.ok) status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? (/^[0-9a-f]{40}$/.test(revs[0]) ? revs[0].slice(0, 8) : revs[0]) : plural(revs.length, 'commit')}`);
+    if (r.ok) status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? label(revs[0]) : plural(revs.length, 'commit')}`);
   }
 
   // ---------------------------------------------------------------- tree
