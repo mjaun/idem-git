@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { withHarness, settle, ui, stub, Harness, Fixture } from './harness';
 import { mergeLogs } from '../src/util';
+import { DATE_PRESETS, rangeLabel, rangeOfDays } from '../webview/log/dateFilter';
 
 let req = 0;
 /** Loads commits like the page does for a tab and returns the answer of the extension. */
@@ -146,6 +147,45 @@ test('Date filter limits the commits to a period', () => withHarness(async h => 
   assert.deepEqual(subjectsOf(await loadPage(h, { after: t + 7000, before: t + 11000 })), ['feature work', 'add c']);
 }));
 
+test('Date filter › the presets give the period relative to now', () => {
+  const at = (y: number, m: number, d: number, hh = 0, mm = 0, ss = 0) => Math.floor(new Date(y, m - 1, d, hh, mm, ss).getTime() / 1000);
+  const now = new Date(2024, 2, 15, 10, 30); // March 15th 2024, 10:30
+  const range = (label: string) => DATE_PRESETS.find(p => p.label === label)!.range(now);
+  assert.deepEqual(DATE_PRESETS.map(p => p.label), ['Today', 'Yesterday', 'Last 24 hours', 'Last 7 days', 'Last 30 days', 'This month', 'Last month', 'This year']);
+  assert.deepEqual(range('Today'), { after: at(2024, 3, 15) });
+  assert.deepEqual(range('Yesterday'), { after: at(2024, 3, 14), before: at(2024, 3, 14, 23, 59, 59) });
+  assert.deepEqual(range('Last 24 hours'), { after: at(2024, 3, 15, 10, 30) - 86400 });
+  assert.deepEqual(range('Last 7 days'), { after: at(2024, 3, 15, 10, 30) - 7 * 86400 });
+  assert.deepEqual(range('Last 30 days'), { after: at(2024, 3, 15, 10, 30) - 30 * 86400 });
+  assert.deepEqual(range('This month'), { after: at(2024, 3, 1) });
+  assert.deepEqual(range('Last month'), { after: at(2024, 2, 1), before: at(2024, 2, 29, 23, 59, 59) });
+  assert.deepEqual(range('This year'), { after: at(2024, 1, 1) });
+  // the month before January is December of the year before
+  assert.deepEqual(DATE_PRESETS.find(p => p.label === 'Last month')!.range(new Date(2024, 0, 31, 12)), { after: at(2023, 12, 1), before: at(2023, 12, 31, 23, 59, 59) });
+});
+
+test('Date filter › a range of days runs from the start of the first to the end of the last day', () => {
+  const at = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+  assert.deepEqual(rangeOfDays('2024-01-02', '2024-01-31'), { after: at('2024-01-02T00:00:00'), before: at('2024-01-31T23:59:59') });
+  assert.deepEqual(rangeOfDays('2024-01-02', '2024-01-02'), { after: at('2024-01-02T00:00:00'), before: at('2024-01-02T23:59:59') });
+  // days in the wrong order are swapped
+  assert.deepEqual(rangeOfDays('2024-01-31', '2024-01-02'), rangeOfDays('2024-01-02', '2024-01-31'));
+  // an empty field leaves that end open; no days, no filter
+  assert.deepEqual(rangeOfDays('', '2024-02-01'), { after: undefined, before: at('2024-02-01T23:59:59') });
+  assert.deepEqual(rangeOfDays('2024-02-01', ''), { after: at('2024-02-01T00:00:00'), before: undefined });
+  assert.deepEqual(rangeOfDays('', ''), { after: undefined, before: undefined });
+  assert.deepEqual(rangeOfDays('yesterday-ish', '2024-02-31'), { after: undefined, before: undefined });
+
+  // the formatter of the locale puts thin spaces around the dash
+  const label = (from: string, to: string) => rangeLabel(rangeOfDays(from, to), 'en-US')?.replace(/\s/g, ' ');
+  assert.equal(label('2024-01-02', '2024-01-31'), 'Jan 2 – 31, 2024');
+  assert.equal(label('2023-12-30', '2024-01-02'), 'Dec 30, 2023 – Jan 2, 2024');
+  assert.equal(label('2024-01-02', '2024-01-02'), 'Jan 2, 2024');
+  assert.equal(label('2024-01-02', ''), 'Since Jan 2, 2024');
+  assert.equal(label('', '2024-01-31'), 'Until Jan 31, 2024');
+  assert.equal(label('', ''), undefined);
+});
+
 test('Path filter shows the commits that touch the chosen files or folders', () => withHarness(async h => {
   assert.deepEqual(subjectsOf(await loadPage(h, { paths: ['src'] })), ['add c']);
   assert.deepEqual(subjectsOf(await loadPage(h, { paths: ['a.txt'] })), ['change a', 'initial']);
@@ -174,27 +214,6 @@ test('User filter › Select… offers the authors of the repository', () => wit
   await pick(h, 'users'); // Esc
   assert.equal(h.log.last('filterValue'), undefined);
 }, { setup: ({ git, write }) => { write('o.txt', 'o\n'); git('add', '.'); git('commit', '-q', '-m', 'by olga', '--author=Olga <olga@example.com>'); } }));
-
-test('Date filter › Select… asks for the period', () => withHarness(async h => {
-  ui.answer('2024-01-02', '2024-01-31');
-  await pick(h, 'date');
-  const v = h.log.last('filterValue');
-  assert.equal(v.key, 'date');
-  assert.equal(v.value.after, Math.floor(new Date('2024-01-02T00:00:00').getTime() / 1000));
-  assert.equal(v.value.before, Math.floor(new Date('2024-01-31T23:59:59').getTime() / 1000));
-
-  h.log.clear();
-  ui.answer('', '2024-02-01'); // no lower bound
-  await pick(h, 'date');
-  assert.equal(h.log.last('filterValue').value.after, undefined);
-  assert.ok(h.log.last('filterValue').value.before);
-
-  h.log.clear();
-  ui.answer('yesterday-ish'); // rejected by the validation, the filter stays as it is
-  await pick(h, 'date');
-  assert.equal(ui.last('input')!.detail, 'invalid: Invalid date');
-  assert.equal(h.log.last('filterValue'), undefined);
-}));
 
 test('Path filter › Select in Tree… opens an editor tab with the tracked files and takes the ticked paths', () => withHarness(async h => {
   const current = [{ repo: h.root, paths: ['src'] }];

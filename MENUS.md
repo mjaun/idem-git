@@ -315,9 +315,10 @@ No menu opens without a selected file. With files of several commits selected, t
 | User | Select… | The whole dropdown: the tab is a file history | – |
 | User | me (check mark) | – | – |
 | User | *Other users of the current filter* (check marks) | The filter has none | – |
-| Date | Select… | The whole dropdown: the tab is a file history | – |
-| Date | Last 24 hours | – | – |
-| Date | Last 7 days | – | – |
+| Date | Today, Yesterday (check mark on the period of the filter) | The whole dropdown: the tab is a file history | – |
+| Date | Last 24 hours, Last 7 days, Last 30 days (check mark) | – | – |
+| Date | This month, Last month, This year (check mark) | – | – |
+| Date | From / To date fields with *Apply* | – | – |
 | Paths | Select in Tree… | The whole dropdown: the tab is a file history | – |
 
 ### View Options dropdown (toolbar)

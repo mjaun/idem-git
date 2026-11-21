@@ -3,7 +3,8 @@ import { clear, h, icon, iconButton, isDark, splitter, vscode } from '../shared/
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { VirtualList } from '../shared/list';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
-import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/format';
+import { fullDate, plural, prettyDate, shortHash } from '../shared/format';
+import { showDatePopup } from './datePopup';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import { PathSel, ROOT } from '../paths/tree';
@@ -320,7 +321,8 @@ function setFilter(patch: Partial<UserFilter>): void {
   load(active, true);
 }
 
-function filterButton(label: string, value: string | undefined, menu: () => MenuItem[], onClear: () => void): HTMLElement {
+/** `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. */
+function filterButton(label: string, value: string | undefined, menu: (anchor: HTMLElement) => MenuItem[] | void, onClear: () => void): HTMLElement {
   const el = h('span.filter', { title: `Filter by ${label}` }, h('span', value ? `${label}:` : label));
   if (value) {
     el.append(h('span.value', value));
@@ -331,7 +333,7 @@ function filterButton(label: string, value: string | undefined, menu: () => Menu
   } else {
     el.append(icon('chevron-down'));
   }
-  el.addEventListener('click', () => showDropdown(el, menu()));
+  el.addEventListener('click', () => { const items = menu(el); if (items) showDropdown(el, items); });
   return el;
 }
 
@@ -410,11 +412,7 @@ function renderToolbar(): void {
         { label: 'Select…', run: () => pick(t, 'users', { current: f.users }) },
         ...['me', ...f.users.filter(u => u !== 'me')].map(u => ({ label: u, checked: () => f.users.includes(u), toggle: () => setFilter({ users: toggled(f.users, u) }) })),
       ], () => setFilter({ users: [] })),
-      filterButton('Date', f.dateLabel, () => [
-        { label: 'Select…', run: () => pick(t, 'date') },
-        { label: 'Last 24 hours', run: () => setFilter({ after: Math.floor(Date.now() / 1000) - 86400, before: undefined, dateLabel: 'Last 24 hours' }) },
-        { label: 'Last 7 days', run: () => setFilter({ after: Math.floor(Date.now() / 1000) - 7 * 86400, before: undefined, dateLabel: 'Last 7 days' }) },
-      ], () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
+      filterButton('Date', f.dateLabel, anchor => showDatePopup(anchor, f, setFilter), () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.flatMap(s => s.paths.map(p => (p === ROOT ? repoInfo(s.repo)?.name : p.split('/').pop()) || p))) : undefined, () => [
         // every repository the log could show: a path filter narrows the log to the repositories of its paths
         { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots, current: f.paths }); } },
@@ -1298,11 +1296,6 @@ window.addEventListener('message', e => {
       if (m.key === 'paths') setFilter({ paths: m.value });
       else if (m.key === 'users') setFilter({ users: m.value });
       else if (m.key === 'branches') setFilter({ branches: m.value });
-      else if (m.key === 'date') {
-        const { after, before } = m.value;
-        const label = after && before ? `${isoDate(after)}-${isoDate(before)}` : after ? `Since ${isoDate(after)}` : before ? `Until ${isoDate(before)}` : undefined;
-        setFilter({ after, before, dateLabel: label });
-      }
       break;
     }
   }

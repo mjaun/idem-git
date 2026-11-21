@@ -225,7 +225,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  /** Filter popups that need host UI (user list, date input, path picker). */
+  /** Filter popups that need host UI (user list, path picker). */
   private async pickFilter(repo: Repository, m: any): Promise<void> {
     const reply = (value: unknown, extra: Record<string, unknown> = {}) => this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value, ...extra });
     // the repositories the log shows; `repo` is the first of them
@@ -235,12 +235,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const authors = [...new Set((await Promise.all(shown.map(r => r.authors()))).flat())];
       const sel = await vscode.window.showQuickPick(authors.map(a => ({ label: a, picked: (m.current ?? []).includes(a) })), { title: 'Select User', canPickMany: true, placeHolder: 'User name' });
       if (sel) reply(sel.map(s => s.label));
-    } else if (m.key === 'date') {
-      const since = await vscode.window.showInputBox({ title: 'Select Period', prompt: 'Since (YYYY-MM-DD), leave empty for no lower bound', validateInput: v => (!v || !isNaN(Date.parse(v)) ? undefined : 'Invalid date') });
-      if (since === undefined) return;
-      const until = await vscode.window.showInputBox({ title: 'Select Period', prompt: 'Until (YYYY-MM-DD), leave empty for no upper bound', validateInput: v => (!v || !isNaN(Date.parse(v)) ? undefined : 'Invalid date') });
-      if (until === undefined) return;
-      reply({ after: since ? Math.floor(new Date(since + 'T00:00:00').getTime() / 1000) : undefined, before: until ? Math.floor(new Date(until + 'T23:59:59').getTime() / 1000) : undefined });
     } else if (m.key === 'paths') {
       // a tree of our own in an editor tab: the host's open dialog cannot expand folders on remote and web hosts
       showPathsDialog(this.ctx, shown, m.current ?? [], paths => { reply(paths); void this.show(); });

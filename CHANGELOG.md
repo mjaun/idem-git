@@ -6,6 +6,11 @@
   sets `git.enabled` to `false` in the user settings, *Don't Ask Again* leaves it on and stops the question.
 - A double click on a commit in the Git Log lists its files in the Changes view; in the history of a file it
   opens the diff of that file instead.
+- The *Date* filter of the Git Log picks the period in its dropdown: *From* and *To* are date fields with a
+  calendar, filled with the period the log shows, instead of two prompts for a typed `YYYY-MM-DD`. An empty
+  field leaves that end open. New presets next to *Last 24 hours* and *Last 7 days*: *Today*, *Yesterday*,
+  *Last 30 days*, *This month*, *Last month* and *This year*; the one in use has a check mark. The filter shows
+  a chosen range as "Jan 2 – 31, 2024" in the format of the locale.
 - With several repositories the status bar names the repository left of the branch. A click selects a
   repository that then stays, or *Auto*, which follows the file of the active editor (the default; a manually
   selected repository is marked with a pin and remembered per workspace). The branch item and the Branches
