@@ -367,7 +367,6 @@
         "command": "ideaGit.shelf.unshelveSilently",
         "title": "Unshelve Silently",
         "category": "Git",
-        "icon": "$(arrow-up)",
         "enablement": "ideaGit.hasShelves"
       },
       {
@@ -823,31 +822,6 @@
           "command": "ideaGit.stash.refresh",
           "when": "view == ideaGit.stash",
           "group": "navigation@1"
-        },
-        {
-          "command": "ideaGit.stash",
-          "when": "view == ideaGit.stash",
-          "group": "1_stash@1"
-        },
-        {
-          "command": "ideaGit.unstash",
-          "when": "view == ideaGit.stash",
-          "group": "1_stash@2"
-        },
-        {
-          "command": "ideaGit.stash.clear",
-          "when": "view == ideaGit.stash && !ideaGit.severalRepositories",
-          "group": "2_clear@1"
-        },
-        {
-          "command": "ideaGit.shelf.unshelveSilently",
-          "when": "view == ideaGit.shelf",
-          "group": "navigation@1"
-        },
-        {
-          "command": "ideaGit.shelveSilently",
-          "when": "view == ideaGit.shelf",
-          "group": "1_shelf@1"
         },
         {
           "command": "ideaGit.updateProject",

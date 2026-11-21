@@ -411,15 +411,6 @@ test('Shelve Changes… cancelled keeps the changes', () => withHarness(async h 
   assert.deepEqual(await h.tree('ideaGit.shelf'), []);
 }));
 
-test('Shelve Silently (Commit view) shelves under the name of the changelist without asking', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  await newList(h, 'Experiment', ['a.txt']);
-  await act(h, 'shelveSilently', ['a.txt'], { changelist: listId(h, 'Experiment') });
-  assert.equal(ui.log.filter(l => l.kind === 'input').length, 1, 'only the changelist name was asked for');
-  assert.equal(h.status(), ' M b.txt');
-  assert.deepEqual((await h.tree('ideaGit.shelf')).map(n => n.entry.name), ['Experiment']);
-}));
-
 // ------------------------------------------------------------------ changelists
 
 test('New Changelist… creates a list and moves the selected files into it', () => withHarness(async h => {

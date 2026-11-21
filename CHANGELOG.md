@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The shelve button of the Commit view is now *Shelve…* and asks for the name of the shelf instead of shelving
+  silently. *Unshelve Silently* is no longer a toolbar button of the Shelf view; it remains in the Command
+  Palette and on its shortcut.
+- The Stash and Shelf views no longer have a "…" menu. *Stash Changes…* and *Unstash Changes…* are in the "…"
+  menu of the Commit view; *Shelve Silently* and, with a single repository, *Clear* remain in the Command Palette.
 - Clicking a file of a shelf opens a diff of the version it was shelved from against the shelved version,
   instead of an untitled editor with the patch. The patch is still shown when the base of the shelf is no
   longer in the repository.
@@ -10,8 +15,7 @@
   only changes are untracked files that were not included, and the link of the empty Stash view is disabled
   without local changes, like the menu entry.
 - *Clear* is no longer a toolbar button of the Stash view. With several repositories it is on each repository
-  node (inline button and context menu), disabled while that repository has no stash; with one repository,
-  where there is no such node, it is in the "…" menu of the view.
+  node (inline button and context menu), disabled while that repository has no stash.
 - The *Git* submenu of the editor, the editor tab and the Explorer no longer holds *Push…*, *Pull…*, *Fetch*,
   *Merge…*, *Rebase…* and *Manage Remotes…*. Push, pull, merge and rebase are in the menu of a branch in the
   Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Push…*

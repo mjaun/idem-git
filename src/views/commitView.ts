@@ -266,16 +266,12 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       case 'history':
         if (first) files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
         break;
-      case 'shelve':
-      case 'shelveSilently': {
+      case 'shelve': {
         for (const [repo, changes] of byRepo) {
-          let name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
-          if (id === 'shelve') {
-            const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: 'Commit Message', value: name });
-            if (v === undefined) return;
-            name = v || name;
-          }
-          await this.shelf.shelve(repo, changes, name);
+          const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
+          const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: 'Commit Message', value: name });
+          if (v === undefined) return;
+          await this.shelf.shelve(repo, changes, v || name);
         }
         break;
       }

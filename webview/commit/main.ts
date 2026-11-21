@@ -90,7 +90,7 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
 
 const rollbackBtn = iconButton('discard', 'Discard Changes…', () => action('rollback', selectedOrChecked()));
 const diffBtn = iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const shelveBtn = iconButton('inbox', 'Shelve Silently', () => action('shelveSilently', activeListFiles()));
+const shelveBtn = iconButton('inbox', 'Shelve…', () => action('shelve', activeListFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,

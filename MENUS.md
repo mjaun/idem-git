@@ -102,9 +102,6 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
 | Toolbar | Refresh | – | – |
-| "…" menu | Stash Changes… | – | No repository has local changes |
-| "…" menu | Unstash Changes… | – | No repository has a stash |
-| "…" menu | Clear | There are several repositories (it is then on the repository nodes) | The repository has no stash |
 | Repository node (several repositories): inline button and context menu | Clear | – | The repository has no stash |
 | Context menu | Pop | Not opened on a stash entry (e.g. on a file inside it) | – |
 | Context menu | Apply | Not opened on a stash entry | – |
@@ -114,8 +111,6 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
-| Toolbar | Unshelve Silently | – | Nothing is shelved |
-| "…" menu | Shelve Silently | – | The active changelist has no tracked changes |
 | Context menu | Unshelve | Not opened on a shelf entry (e.g. on a file inside it) | – |
 | Context menu | Unshelve and Remove | Not opened on a shelf entry | – |
 | Context menu | Rename… | Not opened on a shelf entry | – |
