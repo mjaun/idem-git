@@ -6,7 +6,7 @@ import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { fullDate, isoDate, plural, prettyDate, shortHash } from '../shared/format';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
-import { PathSel, ROOT, showPathPicker } from './pathPicker';
+import { PathSel, ROOT } from '../paths/tree';
 import { commitMenuState, fileMenuState, refMenuState } from './menuState';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
@@ -417,7 +417,7 @@ function renderToolbar(): void {
       ], () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.flatMap(s => s.paths.map(p => (p === ROOT ? repoInfo(s.repo)?.name : p.split('/').pop()) || p))) : undefined, () => [
         // every repository the log could show: a path filter narrows the log to the repositories of its paths
-        { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots }); } },
+        { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots, current: f.paths }); } },
       ], () => setFilter({ paths: [] })),
     );
   }
@@ -1286,20 +1286,13 @@ window.addEventListener('message', e => {
       reveal(m.repo, m.hash);
       break;
     }
-    case 'pathTree': {
-      const t = tabs.find(x => x.tab.id === m.tab);
-      if (!t || t !== active) break;
-      showPathPicker({
-        repos: (m.repos as { root: string; files: string[] }[]).map(r => ({ ...r, name: repoInfo(r.root)?.name ?? r.root })),
-        selected: t.filter.paths,
-        onSelect: paths => { if (t === active) setFilter({ paths }); },
-      });
-      break;
-    }
     case 'filterValue': {
       const t = tabs.find(x => x.tab.id === m.tab);
+      // the paths come from an editor tab that stays open while the log is used: they go to the tab that asked
+      if (t && t !== active && m.key === 'paths') activate(t);
       if (!t || t !== active) break;
-      if (m.key === 'users') setFilter({ users: m.value });
+      if (m.key === 'paths') setFilter({ paths: m.value });
+      else if (m.key === 'users') setFilter({ users: m.value });
       else if (m.key === 'branches') setFilter({ branches: m.value });
       else if (m.key === 'date') {
         const { after, before } = m.value;

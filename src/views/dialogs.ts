@@ -20,6 +20,40 @@ function createPanel(ctx: Ctx, id: string, title: string, script: string): vscod
   return panel;
 }
 
+// ================================================================== Paths filter of the Git Log
+
+let pathsPanel: vscode.WebviewPanel | undefined;
+
+/**
+ * "Select in Tree…": the tracked files of the repositories as a tree with checkboxes, in an editor tab
+ * (the Git Log is often too low for a tree). `selected` is ticked at first; `onSelect` gets the ticked paths.
+ */
+export function showPathsDialog(
+  ctx: Ctx, repos: Repository[], selected: { repo: string; paths: string[] }[],
+  onSelect: (paths: { repo: string; paths: string[] }[]) => void,
+): void {
+  pathsPanel?.dispose();
+  const trees = Promise.all(repos.map(async r => ({ root: r.root, name: r.name, files: await r.trackedFiles() })));
+  trees.catch(() => undefined); // reported when the page asks for them
+  const panel = pathsPanel = createPanel(ctx, 'ideaGit.paths', 'Select Paths to Filter by', 'paths');
+  panel.onDidDispose(() => { if (pathsPanel === panel) pathsPanel = undefined; });
+  panel.webview.onDidReceiveMessage(async (m: any) => {
+    try {
+      if (m.type === 'ready') {
+        void panel.webview.postMessage({ type: 'state', repos: await trees, selected });
+      } else if (m.type === 'select') {
+        panel.dispose();
+        onSelect(m.paths);
+      } else if (m.type === 'cancel') {
+        panel.dispose();
+      }
+    } catch (e) {
+      panel.dispose();
+      void showError(ctx, 'Failed to list the files', e);
+    }
+  });
+}
+
 // ================================================================== Push
 
 export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}): void {

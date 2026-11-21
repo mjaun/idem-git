@@ -196,16 +196,37 @@ test('Date filter › Select… asks for the period', () => withHarness(async h 
   assert.equal(h.log.last('filterValue'), undefined);
 }));
 
-test('Path filter › Select in Tree… sends the tracked files for the tree', () => withHarness(async h => {
-  await pick(h, 'paths');
-  const m = h.log.last('pathTree');
-  assert.equal(m.tab, 'main');
-  assert.deepEqual(m.repos.map((r: any) => r.root), [h.root]);
+test('Path filter › Select in Tree… opens an editor tab with the tracked files and takes the ticked paths', () => withHarness(async h => {
+  const current = [{ repo: h.root, paths: ['src'] }];
+  await pick(h, 'paths', { current });
+  const page = h.panel('ideaGit.paths');
+  assert.equal(page.panel.title, 'Select Paths to Filter by');
+  await page.send({ type: 'ready' });
+  const m = page.last('state');
+  assert.deepEqual(m.repos.map((r: any) => [r.root, r.name]), [[h.root, path.basename(h.root)]]);
   const files: string[] = m.repos[0].files;
   assert.deepEqual([...files].sort(), h.git('ls-files').split('\n').filter(Boolean).sort());
   assert.ok(files.some(f => f.includes('/')), 'files in subdirectories are listed with their path');
+  assert.deepEqual(m.selected, current, 'the current filter is ticked');
   assert.equal(ui.last('openDialog'), undefined);
+  assert.equal(h.log.last('filterValue'), undefined);
+
+  const paths = [{ repo: h.root, paths: ['src/c.ts', 'a.txt'] }];
+  await page.send({ type: 'select', paths });
+  assert.ok(page.panel.disposed, 'selecting closes the tab');
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'paths', value: paths });
   assert.deepEqual(subjectsOf(await loadPage(h, { paths: ['.'], branches: ['main'] })), ['change a', 'add c', 'initial']);
+
+  // Cancel leaves the filter alone; opening the picker again replaces a tab that is still open
+  h.log.clear();
+  await pick(h, 'paths');
+  const first = h.panel('ideaGit.paths');
+  await pick(h, 'paths');
+  assert.ok(first.panel.disposed);
+  const second = h.panel('ideaGit.paths');
+  await second.send({ type: 'cancel' });
+  assert.ok(second.panel.disposed);
+  assert.equal(h.log.last('filterValue'), undefined);
 }));
 
 test('Branch filter › Select… takes branch names and ranges', () => withHarness(async h => {
@@ -1342,7 +1363,9 @@ test('With several repositories the filter popups and Go To look in all of them'
 
   // the path tree has one root per repository
   await pick(h, 'paths', { repos });
-  const trees = h.log.last('pathTree').repos;
+  const page = h.panel('ideaGit.paths');
+  await page.send({ type: 'ready' });
+  const trees = page.last('state').repos;
   assert.deepEqual(trees.map((r: any) => r.root), repos);
   assert.ok(trees[1].files.includes('two.txt'));
   assert.ok(!trees[0].files.some((f: string) => f.endsWith('two.txt')), 'a nested repository keeps its files to itself');

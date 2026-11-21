@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- *Select in Tree…* of the *Paths* filter opens in an editor tab, like the interactive rebase, instead of a
+  dialog inside the Git Log, so the tree has the height of the editor area.
 - Fixed: the Command Palette and the "…" menu of the Commit view showed the shortcuts of the IDEA keymap
   (`Ctrl+T` for *Pull*, `Ctrl+Shift+K` for *Push…*, ``Ctrl+Shift+` `` for *Branches…*, those of *Shelve* /
   *Unshelve Silently*) while `ideaGit.ideaKeymap` was off and the keys did something else. They are shown only

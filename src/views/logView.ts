@@ -12,6 +12,7 @@ import * as br from '../actions/branches';
 import * as hist from '../actions/history';
 import * as files from '../actions/files';
 import { fetch, manageRemotes } from '../actions/remote';
+import { showPathsDialog } from './dialogs';
 
 const FAV_KEY = 'ideaGit.favoriteBranches';
 
@@ -241,9 +242,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       if (until === undefined) return;
       reply({ after: since ? Math.floor(new Date(since + 'T00:00:00').getTime() / 1000) : undefined, before: until ? Math.floor(new Date(until + 'T23:59:59').getTime() / 1000) : undefined });
     } else if (m.key === 'paths') {
-      // the webview shows the tree itself: the host's open dialog cannot expand folders on remote and web hosts
-      const trees = await Promise.all(shown.map(async r => ({ root: r.root, files: await r.trackedFiles() })));
-      this.postMessage({ type: 'pathTree', tab: m.tab, repos: trees });
+      // a tree of our own in an editor tab: the host's open dialog cannot expand folders on remote and web hosts
+      showPathsDialog(this.ctx, shown, m.current ?? [], paths => { reply(paths); void this.show(); });
     } else if (m.key === 'branches') {
       const v = await vscode.window.showInputBox({ title: 'Select Branch', prompt: 'Branch names or ranges (a..b), separated by commas', value: (m.current ?? []).join(', ') });
       if (v !== undefined) reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));
