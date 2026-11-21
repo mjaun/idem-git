@@ -31,6 +31,34 @@ test('Stash Changes… stashes the local changes with the message', () => withHa
   assert.deepEqual(stub.state.statusMessages, ['Changes stashed successfully']);
 }));
 
+test('Stash Changes… of untracked files only: the stash lists them, in the tree and in View', () => withHarness(async h => {
+  h.write('new.txt', 'new\n');
+  await h.refresh();
+  ui.answer('untracked', ['Include untracked']);
+  await h.run('ideaGit.stash', h.root);
+  assert.deepEqual(stashes(h), ['stash@{0} On main: untracked']);
+  const [node] = await h.tree('ideaGit.stash');
+  const [file] = await h.tree('ideaGit.stash', node);
+  assert.deepEqual([file.change.path, file.change.status], ['new.txt', 'untracked']);
+  const stashHash = h.rev('stash@{0}');
+  await h.run('ideaGit.stash.showFileDiff', file);
+  assert.equal(JSON.parse(h.diffs()[0].right.query).rev, `${stashHash}^3`);
+  ui.answer({ itemButton: ['stash@{0}: untracked', 0] });
+  await h.run('ideaGit.unstash', h.root);
+  const shown = await h.compared();
+  assert.deepEqual(shown.files, ['new.txt']);
+}));
+
+test('Stash Changes… of untracked files that are not included reports that nothing was stashed', () => withHarness(async h => {
+  h.write('new.txt', 'new\n');
+  await h.refresh();
+  ui.answer('untracked', []);
+  await h.run('ideaGit.stash', h.root);
+  assert.deepEqual(stashes(h), []);
+  assert.deepEqual(stub.state.statusMessages, []);
+  assert.deepEqual(ui.messages(), ['Nothing was stashed: the untracked files were not included.']);
+}));
+
 test('Stash Changes… with an empty message uses the default stash name', () => withHarness(async h => {
   h.write('a.txt', EDITED);
   await h.refresh();

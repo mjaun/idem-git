@@ -36,6 +36,7 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
     set('hasConflicts', repos.some(r => conflictCount(r) > 0));
     set('hasRemotes', repos.some(r => r.remotes.length > 0));
     set('hasStashes', repos.some(r => !!r.stashTip));
+    set('severalRepositories', repos.length > 1);
     set('canMerge', idle.length > 0);
     set('canRebase', idle.some(r => !!r.head.branch));
     set('canUpdate', idle.some(r => !!r.head.branch && r.remotes.length > 0));

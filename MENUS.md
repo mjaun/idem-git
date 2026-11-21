@@ -102,9 +102,10 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
 | Toolbar | Refresh | – | – |
-| Toolbar | Clear | – | No repository has a stash |
 | "…" menu | Stash Changes… | – | No repository has local changes |
 | "…" menu | Unstash Changes… | – | No repository has a stash |
+| "…" menu | Clear | There are several repositories (it is then on the repository nodes) | The repository has no stash |
+| Repository node (several repositories): inline button and context menu | Clear | – | The repository has no stash |
 | Context menu | Pop | Not opened on a stash entry (e.g. on a file inside it) | – |
 | Context menu | Apply | Not opened on a stash entry | – |
 | Context menu | Drop | Not opened on a stash entry | – |
@@ -465,7 +466,7 @@ All commands are in the category **Git** (the merge editor's in **Git Merge**). 
 |---|---|
 | The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
 | Pull, Push…, Fetch, Show Git Console, Shelve Silently, Unshelve Silently | When disabled, see section 3 |
-| Stash view: Refresh, Clear | *Clear*: no repository has a stash |
+| Stash view: Refresh, Clear | *Clear*: no repository has a stash (with several repositories it asks which one) |
 | Include/Exclude Changes in Commit | – |
 | Merge editor: Previous Change, Next Change, Apply All Non-Conflicting Changes, Apply Non-Conflicting Changes from Yours (Left) / Theirs (Right), Apply (Save and Mark as Resolved), Cancel Merge of This File | The three-pane merge editor is not active |
 

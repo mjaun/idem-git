@@ -5,6 +5,13 @@
 - Clicking a file of a shelf opens a diff of the version it was shelved from against the shelved version,
   instead of an untitled editor with the patch. The patch is still shown when the base of the shelf is no
   longer in the repository.
+- A stash of untracked files (*Include untracked*) lists them in the Stash view and in *View*; a stash of
+  untracked files only no longer looks empty. *Stash Changes…* says so when nothing was stashed because the
+  only changes are untracked files that were not included, and the link of the empty Stash view is disabled
+  without local changes, like the menu entry.
+- *Clear* is no longer a toolbar button of the Stash view. With several repositories it is on each repository
+  node (inline button and context menu), disabled while that repository has no stash; with one repository,
+  where there is no such node, it is in the "…" menu of the view.
 - The *Git* submenu of the editor, the editor tab and the Explorer no longer holds *Push…*, *Pull…*, *Fetch*,
   *Merge…*, *Rebase…* and *Manage Remotes…*. Push, pull, merge and rebase are in the menu of a branch in the
   Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Push…*

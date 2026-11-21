@@ -1010,6 +1010,19 @@ test('Stash tree → Clear with several repositories asks for the repository', (
   assert.deepEqual(await Promise.all(nodes.map(async n => (await h.tree('ideaGit.stash', n)).length)), [1, 0]);
 }, nested('libs/inner')));
 
+test('Stash tree → Clear of a repository node clears that repository without asking which', () => withHarness(async h => {
+  h.write('a.txt', 'stashed\n'); h.git('stash', 'push', '-q');
+  await h.refresh();
+  const provider = stub.state.treeProviders.get('ideaGit.stash');
+  const nodes = await h.tree('ideaGit.stash');
+  assert.deepEqual(nodes.map(n => provider.getTreeItem(n).contextValue), ['stashRepo', 'stashRepoEmpty']);
+  ui.answer('Remove');
+  await h.run('ideaGit.stash.clear', nodes[0]);
+  assert.equal(h.git('stash', 'list'), '');
+  assert.equal(ui.log.some(l => l.title === 'Select repository'), false);
+  assert.equal(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.severalRepositories').map(a => a[1]).pop(), true);
+}, nested('libs/inner')));
+
 test('Resolve Conflicts… with several repositories opens the one that has conflicts', () => withHarness(async h => {
   const inner = h.abs('libs/inner');
   const g = (...a: string[]) => h.git({ cwd: inner }, ...a);

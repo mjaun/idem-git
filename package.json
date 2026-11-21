@@ -303,7 +303,7 @@
         "title": "Clear",
         "category": "Git",
         "icon": "$(clear-all)",
-        "enablement": "ideaGit.hasStashes"
+        "enablement": "ideaGit.hasStashes && viewItem != stashRepoEmpty"
       },
       {
         "command": "ideaGit.stash.showFileDiff",
@@ -520,7 +520,8 @@
       },
       {
         "view": "ideaGit.stash",
-        "contents": "No stashes.\n[Stash Changes…](command:ideaGit.stash)"
+        "contents": "No stashes.\n[Stash Changes…](command:ideaGit.stash)",
+        "enablement": "ideaGit.hasChanges"
       }
     ],
     "submenus": [
@@ -824,11 +825,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.stash.clear",
-          "when": "view == ideaGit.stash",
-          "group": "navigation@2"
-        },
-        {
           "command": "ideaGit.stash",
           "when": "view == ideaGit.stash",
           "group": "1_stash@1"
@@ -837,6 +833,11 @@
           "command": "ideaGit.unstash",
           "when": "view == ideaGit.stash",
           "group": "1_stash@2"
+        },
+        {
+          "command": "ideaGit.stash.clear",
+          "when": "view == ideaGit.stash && !ideaGit.severalRepositories",
+          "group": "2_clear@1"
         },
         {
           "command": "ideaGit.shelf.unshelveSilently",
@@ -924,6 +925,16 @@
           "command": "ideaGit.stash.drop",
           "when": "view == ideaGit.stash && viewItem == stash",
           "group": "1@3"
+        },
+        {
+          "command": "ideaGit.stash.clear",
+          "when": "view == ideaGit.stash && viewItem =~ /^stashRepo/",
+          "group": "inline"
+        },
+        {
+          "command": "ideaGit.stash.clear",
+          "when": "view == ideaGit.stash && viewItem =~ /^stashRepo/",
+          "group": "1@1"
         },
         {
           "command": "ideaGit.shelf.unshelve",

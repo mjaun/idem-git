@@ -890,9 +890,18 @@ export class Repository {
   stashDrop(ref: string): Promise<ExecResult> { return this.run(['stash', 'drop', ref]); }
   stashClear(): Promise<ExecResult> { return this.run(['stash', 'clear']); }
 
+  /**
+   * Files of a stash. The untracked files of a stash made with `--include-untracked` are not part of the
+   * stash commit itself but of its third parent: they are listed with the status `untracked`.
+   */
   async stashChanges(ref: string): Promise<Change[]> {
     const r = await this.run(['diff', '-M', '--name-status', '-z', `${ref}^1`, ref], { silent: true });
-    return parseNameStatus(r.stdout);
+    const changes = parseNameStatus(r.stdout);
+    const u = await this.run(['ls-tree', '-r', '--name-only', '-z', `${ref}^3`], { silent: true, okCodes: [128] });
+    if (u.code === 0) {
+      for (const p of u.stdout.split('\0')) if (p) changes.push({ path: p, status: 'untracked' });
+    }
+    return changes;
   }
 
   // ---------------------------------------------------------------- history rewriting

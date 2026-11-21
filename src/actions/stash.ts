@@ -20,7 +20,23 @@ export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const r = await run(ctx, repo, 'Stashing changes…', () => repo.stash(message || undefined, {
     keepIndex: opts.some(o => o.id === 'keep'), includeUntracked: opts.some(o => o.id === 'untracked'),
   }), { failTitle: 'Stash failed' });
-  if (r.ok) status('Changes stashed successfully');
+  if (!r.ok) return;
+  // git succeeds without a stash when all there is are untracked files that were not included
+  if (/^No local changes to save/m.test(r.value.stdout + r.value.stderr)) {
+    void vscode.window.showInformationMessage('Nothing was stashed: the untracked files were not included.');
+  } else status('Changes stashed successfully');
+}
+
+/** The revisions a file of a stash is compared between: an untracked file is in the stash's third parent. */
+function stashRevs(entry: StashEntry, change: Change): { from: string | undefined; to: string } {
+  return change.status === 'untracked' ? { from: undefined, to: `${entry.hash}^3` } : { from: `${entry.hash}^1`, to: entry.hash };
+}
+
+/** Lists the files of a stash, the untracked ones included, in the Changes view. */
+async function viewStash(ctx: Ctx, repo: Repository, entry: StashEntry): Promise<void> {
+  const changes = await repo.stashChanges(entry.hash);
+  if (!changes.length) { void vscode.window.showInformationMessage('There are no differences.'); return; }
+  await ctx.showCommitChanges(repo, `Paths Affected by ${entry.ref}`, changes.map(change => ({ change, ...stashRevs(entry, change) })));
 }
 
 export async function applyStash(ctx: Ctx, repo: Repository, entry: StashEntry, pop: boolean, reinstateIndex = false): Promise<void> {
@@ -60,7 +76,7 @@ export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   qp.onDidTriggerItemButton(async e => {
     if (e.button === view) {
       qp.hide();
-      await ctx.showChanges(repo, `Paths Affected by ${e.item.entry.ref}`, `${e.item.entry.hash}^1`, e.item.entry.hash);
+      await viewStash(ctx, repo, e.item.entry);
     } else {
       qp.hide();
       await dropStash(ctx, repo, e.item.entry);
@@ -204,6 +220,8 @@ export class StashTreeProvider implements vscode.TreeDataProvider<StashNode> {
     if (n.kind === 'repo') {
       const it = new vscode.TreeItem(n.repo.name, vscode.TreeItemCollapsibleState.Expanded);
       it.iconPath = new vscode.ThemeIcon('repo');
+      // Clear is an entry of the repository; it is disabled on one that has no stash
+      it.contextValue = n.repo.stashTip ? 'stashRepo' : 'stashRepoEmpty';
       return it;
     }
     if (n.kind === 'stash') {
@@ -275,7 +293,8 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
     reg('ideaGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
     reg('ideaGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),
     reg('ideaGit.stash.drop', (n: any) => dropStash(ctx, n.repo, n.entry)),
-    reg('ideaGit.stash.clear', async () => { const r = await ctx.repos.pick(); if (r) await clearStashes(ctx, r); }),
+    // from the menu of a repository node; from the "…" menu (one repository) and the palette there is no node
+    reg('ideaGit.stash.clear', async (n?: any) => { const r: Repository | undefined = n?.repo ?? await ctx.repos.pick(); if (r) await clearStashes(ctx, r); }),
     reg('ideaGit.shelf.unshelve', (n: any) => shelf.unshelve(n.repo, n.entry, false)),
     reg('ideaGit.shelf.unshelveAndRemove', (n: any) => shelf.unshelve(n.repo, n.entry, true)),
     reg('ideaGit.shelf.delete', (n: any) => shelf.remove(n.repo, n.entry)),
@@ -289,7 +308,8 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
     }),
     reg('ideaGit.stash.showFileDiff', async (n: any) => {
       if (n.stash) {
-        await openChangeDiff(n.repo, n.change, `${n.stash.hash}^1`, n.stash.hash, { title: `${path.posix.basename(n.change.path)} (${n.stash.ref})` });
+        const { from, to } = stashRevs(n.stash, n.change);
+        await openChangeDiff(n.repo, n.change, from, to, { title: `${path.posix.basename(n.change.path)} (${n.stash.ref})` });
       } else if (n.shelf) {
         await showShelfFileDiff(n.repo, n.change, n.shelf, await fs.promises.readFile(shelf.patchFile(n.repo, n.shelf), 'utf8'));
       }
