@@ -8,6 +8,9 @@
   (`Ctrl+T` for *Pull*, `Ctrl+Shift+K` for *Push…*, ``Ctrl+Shift+` `` for *Branches…*, those of *Shelve* /
   *Unshelve Silently*) while `ideaGit.ideaKeymap` was off and the keys did something else. They are shown only
   while the keymap is on.
+- The commands are listed under **IDEA Git** in the Command Palette (the merge editor's under **IDEA Git
+  Merge**) instead of *Git*, so that they can be told apart from those of VS Code's built-in Git extension,
+  several of which have the same title (*Pull*, *Fetch*). Command IDs and keyboard shortcuts are unchanged.
 - `F2` in the Git Log edits the message of the selected commit, as the hint of *Edit Commit Message…* says.
 - The shelve button of the Commit view is now *Shelve…* and asks for the name of the shelf instead of shelving
   silently. *Unshelve Silently* is no longer a toolbar button of the Shelf view; it remains in the Command

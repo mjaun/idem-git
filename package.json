@@ -44,445 +44,445 @@
       {
         "command": "ideaGit.commit",
         "title": "Commit…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(git-commit)"
       },
       {
         "command": "ideaGit.push",
         "title": "Push…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(arrow-up)"
       },
       {
         "command": "ideaGit.keymap.push",
         "title": "Push…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(arrow-up)"
       },
       {
         "command": "ideaGit.updateProject",
         "title": "Pull",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
       },
       {
         "command": "ideaGit.keymap.updateProject",
         "title": "Pull",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
       },
       {
         "command": "ideaGit.pull",
         "title": "Pull…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasRemotes"
       },
       {
         "command": "ideaGit.fetch",
         "title": "Fetch",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(repo-fetch)",
         "enablement": "ideaGit.hasRemotes"
       },
       {
         "command": "ideaGit.merge",
         "title": "Merge…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canMerge"
       },
       {
         "command": "ideaGit.rebase",
         "title": "Rebase…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canRebase"
       },
       {
         "command": "ideaGit.branches",
         "title": "Branches…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(git-branch)"
       },
       {
         "command": "ideaGit.keymap.branches",
         "title": "Branches…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(git-branch)"
       },
       {
         "command": "ideaGit.newBranch",
         "title": "New Branch…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(add)"
       },
       {
         "command": "ideaGit.newTag",
         "title": "New Tag…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.checkoutRevision",
         "title": "Checkout Tag or Commit…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.resetHead",
         "title": "Reset HEAD…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.showLog",
         "title": "Show Git Log",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(git-commit)"
       },
       {
         "command": "ideaGit.showConsole",
         "title": "Show Git Console",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.refresh",
         "title": "Refresh Changes",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(refresh)"
       },
       {
         "command": "ideaGit.stash",
         "title": "Stash Changes…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasChanges"
       },
       {
         "command": "ideaGit.unstash",
         "title": "Unstash Changes…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasStashes"
       },
       {
         "command": "ideaGit.shelveSilently",
         "title": "Shelve Silently",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canShelve"
       },
       {
         "command": "ideaGit.keymap.shelveSilently",
         "title": "Shelve Silently",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canShelve"
       },
       {
         "command": "ideaGit.rollback",
         "title": "Discard Changes…",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(discard)",
         "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.rollbackPaths || !resourcePath && ideaGit.hasTrackedChanges"
       },
       {
         "command": "ideaGit.createPatch",
         "title": "Create Patch from Local Changes…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.applyPatch",
         "title": "Apply Patch…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.manageRemotes",
         "title": "Manage Remotes…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.resolveConflicts",
         "title": "Resolve Conflicts…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasConflicts"
       },
       {
         "command": "ideaGit.continueOperation",
         "title": "Continue Rebase / Commit Merge / Continue Cherry-Pick",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.operationInProgress"
       },
       {
         "command": "ideaGit.abortOperation",
         "title": "Abort Rebase / Merge / Cherry-Pick / Revert",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.operationInProgress"
       },
       {
         "command": "ideaGit.skipCommit",
         "title": "Skip Commit (Rebase)",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.rebaseInProgress"
       },
       {
         "command": "ideaGit.commitFile",
         "title": "Commit File…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.changedPaths"
       },
       {
         "command": "ideaGit.add",
         "title": "Add",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.addablePaths"
       },
       {
         "command": "ideaGit.annotate",
         "title": "Blame",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.closeAnnotations",
         "title": "Close Blame",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.compareWithSame",
         "title": "Show Diff",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder)"
       },
       {
         "command": "ideaGit.compareWithRevision",
         "title": "Compare with Commit…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.compareWithBranch",
         "title": "Compare with Branch or Tag…",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.showHistory",
         "title": "Show History",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(history)",
         "enablement": "resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.showHistoryForSelection",
         "title": "Show History for Selection",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "resourcePath not in ideaGit.untrackedFiles"
       },
       {
         "command": "ideaGit.annotate.showDiff",
         "title": "Blame: Show Diff",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.copyRevision",
         "title": "Blame: Copy Commit Hash",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotateRevision",
         "title": "Blame: Blame Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotatePrevious",
         "title": "Blame: Blame Previous Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.firstRevisionLines"
       },
       {
         "command": "ideaGit.annotate.showInLog",
         "title": "Blame: Show in Git Log",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.stash.refresh",
         "title": "Refresh",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(refresh)"
       },
       {
         "command": "ideaGit.stash.apply",
         "title": "Apply",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.stash.pop",
         "title": "Pop",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.stash.drop",
         "title": "Drop",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.stash.clear",
         "title": "Clear",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(clear-all)",
         "enablement": "ideaGit.hasStashes && viewItem != stashRepoEmpty"
       },
       {
         "command": "ideaGit.stash.showFileDiff",
         "title": "Show Diff",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.changes.showDiff",
         "title": "Show Diff",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(diff)"
       },
       {
         "command": "ideaGit.changes.jumpToSource",
         "title": "Jump to Source",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(go-to-file)",
         "enablement": "viewItem != changeMissing"
       },
       {
         "command": "ideaGit.changes.getFromRevision",
         "title": "Restore from Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(cloud-download)"
       },
       {
         "command": "ideaGit.changes.groupByDirectory",
         "title": "Group by Directory",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(list-tree)"
       },
       {
         "command": "ideaGit.changes.viewAsList",
         "title": "View as List",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(list-flat)"
       },
       {
         "command": "ideaGit.changes.refresh",
         "title": "Refresh",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(refresh)"
       },
       {
         "command": "ideaGit.changes.close",
         "title": "Close",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(close)"
       },
       {
         "command": "ideaGit.shelf.unshelve",
         "title": "Unshelve",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.shelf.unshelveAndRemove",
         "title": "Unshelve and Remove",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.shelf.unshelveSilently",
         "title": "Unshelve Silently",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasShelves"
       },
       {
         "command": "ideaGit.keymap.shelf.unshelveSilently",
         "title": "Unshelve Silently",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.hasShelves"
       },
       {
         "command": "ideaGit.shelf.rename",
         "title": "Rename…",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.shelf.delete",
         "title": "Delete",
-        "category": "Git"
+        "category": "IDEA Git"
       },
       {
         "command": "ideaGit.toggleHunk",
         "title": "Include/Exclude Changes in Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "icon": "$(checklist)"
       },
       {
         "command": "ideaGit.includeLines",
         "title": "Split Hunk and Include Current Line into Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canIncludeLines"
       },
       {
         "command": "ideaGit.excludeLines",
         "title": "Split Hunk and Exclude Current Line from Commit",
-        "category": "Git",
+        "category": "IDEA Git",
         "enablement": "ideaGit.canExcludeLines"
       },
       {
         "command": "ideaGit.mergeEditor.acceptLeft",
         "title": "Accept Yours (Left) at Caret",
-        "category": "Git Merge"
+        "category": "IDEA Git Merge"
       },
       {
         "command": "ideaGit.mergeEditor.acceptRight",
         "title": "Accept Theirs (Right) at Caret",
-        "category": "Git Merge"
+        "category": "IDEA Git Merge"
       },
       {
         "command": "ideaGit.mergeEditor.ignore",
         "title": "Ignore Change at Caret",
-        "category": "Git Merge"
+        "category": "IDEA Git Merge"
       },
       {
         "command": "ideaGit.mergeEditor.previous",
         "title": "Previous Change",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(arrow-up)"
       },
       {
         "command": "ideaGit.mergeEditor.next",
         "title": "Next Change",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(arrow-down)"
       },
       {
         "command": "ideaGit.mergeEditor.applyNonConflicting",
         "title": "Apply All Non-Conflicting Changes",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(wand)"
       },
       {
         "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
         "title": "Apply Non-Conflicting Changes from Yours (Left)",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(chevron-right)"
       },
       {
         "command": "ideaGit.mergeEditor.applyNonConflictingRight",
         "title": "Apply Non-Conflicting Changes from Theirs (Right)",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(chevron-left)"
       },
       {
         "command": "ideaGit.mergeEditor.apply",
         "title": "Apply (Save and Mark as Resolved)",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(check)"
       },
       {
         "command": "ideaGit.mergeEditor.cancel",
         "title": "Cancel Merge of This File",
-        "category": "Git Merge",
+        "category": "IDEA Git Merge",
         "icon": "$(discard)"
       }
     ],

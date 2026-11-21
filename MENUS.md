@@ -374,7 +374,7 @@ No menu opens without a selected file. With files of several commits selected, t
 
 ## 8. Branches popup
 
-The popup (status bar branch widget, *Git: Branches…*) is a quick pick, which cannot grey out entries: entries that cannot be used are **left out** instead.
+The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, which cannot grey out entries: entries that cannot be used are **left out** instead.
 
 ### Top level
 
@@ -430,7 +430,7 @@ The popup (status bar branch widget, *Git: Branches…*) is a quick pick, which 
 
 ## 9. Command Palette
 
-All commands are in the category **Git** (the merge editor's in **Git Merge**). The "disabled" conditions of the menus above come from the commands themselves, so they apply here too; a disabled command is not listed in the palette.
+All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git Merge**). The "disabled" conditions of the menus above come from the commands themselves, so they apply here too; a disabled command is not listed in the palette.
 
 ### Commands that are only in the palette
 

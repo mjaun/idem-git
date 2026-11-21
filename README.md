@@ -96,7 +96,7 @@ editor extensions work while merging.
   conflict the first accepted side replaces the lines, a second one is appended below it.
 - Title bar: Previous / Next Change (`Shift+F7` / `F7`), Apply All Non-Conflicting Changes (and from one side
   only, in the side panes), Apply (save and mark as resolved), Cancel. The same commands are in the Command
-  Palette under *Git Merge* (`ideaGit.mergeEditor.*`, e.g. `acceptLeft`, `acceptRight`, `ignore` for the change
+  Palette under *IDEA Git Merge* (`ideaGit.mergeEditor.*`, e.g. `acceptLeft`, `acceptRight`, `ignore` for the change
   at the caret) to bind to keys.
 - The panes scroll together; undo and redo in the result bring changes back to pending or resolved.
 - `ideaGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
