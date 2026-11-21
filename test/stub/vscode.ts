@@ -367,6 +367,8 @@ export class StubView {
 
 interface State {
   config: Map<string, unknown>;
+  /** the target of the last `update` of a setting (full key) */
+  configTargets: Map<string, unknown>;
   commands: Map<string, (...args: any[]) => unknown>;
   /** Built-in commands the extension ran (vscode.diff, setContext, …) with their arguments. */
   executed: { command: string; args: any[] }[];
@@ -388,7 +390,7 @@ interface State {
 
 function freshState(): State {
   return {
-    config: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
+    config: new Map(), configTargets: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
     hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], folders: [],
   };
 }
@@ -436,6 +438,7 @@ export function reset(): void {
   window.activeTextEditor = undefined;
   window.visibleTextEditors = [];
   workspace.textDocuments = [];
+  extensions.all = [];
 }
 
 /** Test-side controls that have no counterpart in the real API. */
@@ -563,7 +566,7 @@ export const workspace = {
       get: <T>(key: string, def?: T): T | undefined => (state.config.has(full(key)) ? state.config.get(full(key)) as T : def),
       has: (key: string) => state.config.has(full(key)),
       inspect: (key: string) => ({ key: full(key), globalValue: state.config.get(full(key)) }),
-      update: (key: string, value: unknown) => { control.setConfig(full(key), value); return Promise.resolve(); },
+      update: (key: string, value: unknown, target?: unknown) => { state.configTargets.set(full(key), target); control.setConfig(full(key), value); return Promise.resolve(); },
     };
   },
   fs: {
@@ -761,7 +764,10 @@ export const env = {
   remoteName: undefined as string | undefined, appName: 'Stub', language: 'en', machineId: 'stub', uiKind: 1,
 };
 
-export const extensions = { all: [] as unknown[], onDidChange: events.extensions.event, getExtension: () => undefined };
+export const extensions = {
+  all: [] as unknown[], onDidChange: events.extensions.event,
+  getExtension: (id: string) => (extensions.all as { id?: string }[]).find(e => e.id === id),
+};
 
 export const languages = {
   registerHoverProvider(_selector: unknown, provider: State['hoverProviders'][number]) {

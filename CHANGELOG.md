@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On startup a notification offers to disable VS Code's built-in Git extension while it is enabled: *Disable*
+  sets `git.enabled` to `false` in the user settings, *Don't Ask Again* leaves it on and stops the question.
 - A double click on a commit in the Git Log lists its files in the Changes view; in the history of a file it
   opens the diff of that file instead.
 - With several repositories the status bar names the repository left of the branch. A click selects a

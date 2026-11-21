@@ -15,6 +15,7 @@ import { PartialCommit } from './partial';
 import { MergeEditor } from './merge/mergeEditor';
 import { setupAskpass } from './askpass';
 import { trackMenuContext } from './menuContext';
+import { offerToDisableBuiltinGit } from './builtinGit';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
 import * as remote from './actions/remote';
@@ -191,6 +192,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }
+  void offerToDisableBuiltinGit(context).catch(e => output.appendLine(`Could not disable the built-in Git extension: ${e}`));
 }
 
 export function deactivate(): void { /* nothing */ }

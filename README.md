@@ -8,6 +8,10 @@ notifications.
 The behaviour, menu structure and wording follow the IntelliJ Platform sources; the commit graph is a port of
 the platform's layout algorithm, so the log looks the way you are used to.
 
+VS Code's built-in Git extension shows the same repositories a second time (Source Control view, gutter, status
+bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` to `false` in the user settings
+(set it back to `true` to undo), **Don't Ask Again** leaves it on and stops the question.
+
 ## Features
 
 ### Commit tool window (activity bar → Commit, `Alt+0`)
