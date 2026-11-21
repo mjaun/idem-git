@@ -9,3 +9,4 @@ media/dist/
 media/codicons/
 *.vsix
 .vscode-test/
+CLAUDE.local.md
