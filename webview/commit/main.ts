@@ -178,7 +178,7 @@ function fileNodesOf(nodes: TreeNode<NodeData>[]): Extract<NodeData, { kind: 'fi
 }
 function selectedFiles(): FileRef[] { return fileNodesOf(tree.selectedNodes()).map(ref); }
 function checkedFiles(): Extract<NodeData, { kind: 'file' }>[] {
-  return tree.allLeaves().filter(l => l.data.kind === 'file' && tree.checked.has(l.id)).map(l => l.data as any);
+  return tree.allLeaves().filter(l => l.data.kind === 'file' && l.checkable && tree.checked.has(l.id)).map(l => l.data as any);
 }
 function selectedOrChecked(): FileRef[] {
   const s = selectedFiles();
@@ -438,6 +438,8 @@ function group(prefix: string, pick: (c: FileChange) => boolean): { nodes: TreeN
 function render(): void {
   const roots: TreeNode<NodeData>[] = [];
   const conflicts = group('c:', c => c.status === 'conflict');
+  // a file in conflict cannot be committed: no checkbox
+  for (const n of conflicts.nodes) for (const l of tree.leaves(n)) l.checkable = false;
   if (conflicts.count) roots.push({ id: 'conflicts', data: { kind: 'conflicts', count: conflicts.count }, children: conflicts.nodes });
   const lists = state.changelists.slice().sort((a, b) => (a.active ? -1 : b.active ? 1 : a.name.localeCompare(b.name)));
   for (const list of lists) {
@@ -455,6 +457,7 @@ function render(): void {
   const checkedExisting = [...tree.checked].filter(id => all.has(id));
   const autoInclude = firstState || checkedExisting.length === 0 || checkedExisting.some(id => activeIds.includes(id));
   tree.setRoots(roots);
+  for (const [id, c] of all) if (c.status === 'conflict') tree.checked.delete(id);
   for (const id of activeIds) if (!known.has(id) && autoInclude) tree.checked.add(id);
   // files that moved between changelists must not make the selection span several lists
   const checkedLists = new Set([...tree.checked].map(id => all.get(id)?.changelist).filter(Boolean) as string[]);
@@ -517,7 +520,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     ] as MenuItem[] : []),
     {
       label: files.length > 1 || !single ? 'Commit Files…' : 'Commit File…', enabled: tracked.length + untracked.length > 0,
-      run: () => { tree.checked.clear(); for (const f of files) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
+      run: () => { tree.checked.clear(); for (const f of [...tracked, ...untracked]) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
     },
     { label: 'Discard Changes…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
     { label: 'Move to Another Changelist…', enabled: tracked.length > 0, run: () => action('moveToChangelist', tracked.map(ref)) },
@@ -558,7 +561,7 @@ window.addEventListener('message', e => {
     case 'check': {
       for (const f of m.files as FileRef[]) {
         const id = `f:${f.repo}\n${f.path}`;
-        if (m.value) tree.checked.add(id); else tree.checked.delete(id);
+        if (m.value && tree.node(id)?.checkable !== false) tree.checked.add(id); else tree.checked.delete(id);
         if (m.value) restrictToChangelist(tree.node(id) ? listOfNode(tree.node(id)!) : undefined);
       }
       tree.refresh();

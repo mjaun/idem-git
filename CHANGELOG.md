@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Files below *Merge Conflicts* in the Commit view have no checkbox: a file in conflict cannot be committed.
 - *Fixup…* in the Log no longer prefills a `fixup!` message. It turns the Commit view into a fixup of the
   selected commit: *Fixup Commit* folds the checked changes into that commit right away (the commit keeps its
   message, the other local changes stay), *Cancel Fixup* returns to committing. When the fixup stops on conflicts and the rebase is aborted, the changes are local
