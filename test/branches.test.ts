@@ -20,7 +20,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Pull', 'Commit…', 'Push…', 'New Branch…', 'Checkout Tag or Commit…',
+  assert.deepEqual(items('Git Branches'), ['Pull', 'Commit…', 'Push…', 'Fetch', 'New Branch…', 'Checkout Tag or Commit…', 'Manage Remotes…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
@@ -39,7 +39,7 @@ test('Branches popup hides recent branches and tags when the settings are off', 
   stub.control.setConfig('ideaGit.branches.showRecent', false);
   stub.control.setConfig('ideaGit.branches.showTags', false);
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches').slice(5), ['main', 'feature', 'origin/feature', 'origin/main']);
+  assert.deepEqual(items('Git Branches').slice(7), ['main', 'feature', 'origin/feature', 'origin/main']);
 }));
 
 test('Branches popup: typing filters and Enter opens the actions of the branch', () => withHarness(async h => {
@@ -70,6 +70,19 @@ test('Branches popup → Push… opens the Push dialog', () => withHarness(async
   assert.equal(h.panel('ideaGit.push').panel.title, 'Push Commits');
 }));
 
+test('Branches popup → Fetch', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  await popup(h, 'Fetch');
+  assert.equal(originRef(h, 'main'), incoming);
+  assert.notEqual(h.rev(), incoming);
+  assert.deepEqual(stub.state.statusMessages, ['Fetch successful']);
+}));
+
+test('Branches popup → Manage Remotes…', () => withHarness(async h => {
+  await popup(h, 'Manage Remotes…', undefined);
+  assert.equal(ui.last('quickPick')?.title, 'Git Remotes');
+}));
+
 test('Branches popup → New Branch…', () => withHarness(async h => {
   await popup(h, 'New Branch…', 'topic');
   assert.equal(h.branch(), 'topic');
@@ -85,7 +98,7 @@ test('Branches popup → Checkout Tag or Commit…', () => withHarness(async h =
 test('Branches popup during a rebase → Continue Rebase / Skip Commit / Abort Rebase', () => withHarness(async h => {
   await pause(h, 'rebase');
   await popup(h, 'Abort Rebase', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(3, 6), ['Continue Rebase', 'Skip Commit', 'Abort Rebase']);
+  assert.deepEqual(items('Git Branches').slice(4, 7), ['Continue Rebase', 'Skip Commit', 'Abort Rebase']);
   assert.equal(h.branch(), 'main');
   assert.equal(h.status(), '');
 
@@ -104,7 +117,7 @@ test('Branches popup during a rebase → Continue Rebase / Skip Commit / Abort R
 test('Branches popup during a merge → Abort Merge', () => withHarness(async h => {
   await pause(h, 'merge');
   await popup(h, 'Abort Merge', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(3, 5), ['Abort Merge', 'New Branch…']);
+  assert.deepEqual(items('Git Branches').slice(4, 6), ['Abort Merge', 'New Branch…']);
   assert.equal(h.status(), '');
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
 }, conflicting));
@@ -112,7 +125,7 @@ test('Branches popup during a merge → Abort Merge', () => withHarness(async h 
 test('Branches popup during a cherry-pick → Continue Cherry-Pick / Abort Cherry-Pick', () => withHarness(async h => {
   await pause(h, 'cherry-pick');
   await popup(h, 'Abort Cherry-Pick', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(3, 5), ['Continue Cherry-Pick', 'Abort Cherry-Pick']);
+  assert.deepEqual(items('Git Branches').slice(4, 6), ['Continue Cherry-Pick', 'Abort Cherry-Pick']);
   assert.equal(h.status(), '');
 
   await pause(h, 'cherry-pick');
@@ -125,7 +138,7 @@ test('Branches popup during a cherry-pick → Continue Cherry-Pick / Abort Cherr
 test('Branches popup during a revert → Abort Revert', () => withHarness(async h => {
   await pause(h, 'revert');
   await popup(h, 'Abort Revert', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(3, 5), ['Abort Revert', 'New Branch…']);
+  assert.deepEqual(items('Git Branches').slice(4, 6), ['Abort Revert', 'New Branch…']);
   assert.equal(h.status(), '');
   assert.equal(h.exists('.git/REVERT_HEAD'), false);
 }, conflicting));

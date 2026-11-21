@@ -365,6 +365,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Pull | – |
 | Commit… | – |
 | Push… | – |
+| Fetch | – |
 | Continue Rebase | No rebase is in progress |
 | Skip Commit | No rebase is in progress |
 | Abort Rebase | No rebase is in progress |
@@ -374,6 +375,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Abort Revert | No revert is in progress |
 | New Branch… | – |
 | Checkout Tag or Commit… | – |
+| Manage Remotes… | – |
 | *Recent* branches | There are none, or `ideaGit.branches.showRecent` is off |
 | *Local* branches | – |
 | *Remote* branches | The repository has no remote branches |

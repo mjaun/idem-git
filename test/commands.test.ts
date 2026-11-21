@@ -1042,7 +1042,7 @@ test('Branches popup with several repositories opens for the repository of the s
   ui.answer(undefined);
   await h.run('ideaGit.branches');
   assert.deepEqual(ui.log.map(l => l.title), ['Git Branches in work', 'Git Branches in inner']);
-  assert.deepEqual(ui.log[1].items.slice(5), ['dev']);
+  assert.deepEqual(ui.log[1].items.slice(7), ['dev']);
 }, nested('libs/inner')));
 
 test('Branches… invoked on a file or folder (Git submenu) opens the popup of its repository without asking', () => withHarness(async h => {

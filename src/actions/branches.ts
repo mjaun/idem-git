@@ -479,13 +479,14 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
     cmd('$(arrow-down) Pull', 'ideaGit.updateProject'),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(arrow-up) Push…', 'ideaGit.push'),
+    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch'),
     sep(),
   ];
   if (op === 'rebase') items.push(cmd('Continue Rebase', 'ideaGit.continueOperation'), cmd('Skip Commit', 'ideaGit.skipCommit'), cmd('Abort Rebase', 'ideaGit.abortOperation'));
   if (op === 'merge') items.push(cmd('Abort Merge', 'ideaGit.abortOperation'));
   if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'ideaGit.continueOperation'), cmd('Abort Cherry-Pick', 'ideaGit.abortOperation'));
   if (op === 'revert') items.push(cmd('Abort Revert', 'ideaGit.abortOperation'));
-  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'));
+  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'), cmd('Manage Remotes…', 'ideaGit.manageRemotes'));
 
   const branchItem = (b: Ref): Item => {
     const isCur = b.type === 'local' && b.name === cur;
