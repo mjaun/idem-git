@@ -9,7 +9,7 @@ export const SCHEME = 'idea-git';
 
 interface Query { repo: string; rev: string; path: string; }
 
-/** URI for a file at a revision. `rev` may be a commit-ish, ':1'/':2'/':3' (index stages), '' (index) or 'empty'. */
+/** URI for a file at a revision. `rev` may be a commit-ish, ':1'/':2'/':3' (index stages), '' (index), 'blob:<hash>' or 'empty'. */
 export function revUri(repo: Repository, rev: string, relPath: string): vscode.Uri {
   const q: Query = { repo: repo.root, rev, path: relPath };
   return vscode.Uri.from({ scheme: SCHEME, path: '/' + relPath, query: JSON.stringify(q) });

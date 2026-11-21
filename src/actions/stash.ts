@@ -291,14 +291,30 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
       if (n.stash) {
         await openChangeDiff(n.repo, n.change, `${n.stash.hash}^1`, n.stash.hash, { title: `${path.posix.basename(n.change.path)} (${n.stash.ref})` });
       } else if (n.shelf) {
-        // show the shelved version against the current base by materialising the patched content
-        const repo: Repository = n.repo;
-        const patch = await fs.promises.readFile(shelf.patchFile(repo, n.shelf), 'utf8');
-        const doc = await vscode.workspace.openTextDocument({ content: extractFilePatch(patch, n.change.path), language: 'diff' });
-        await vscode.window.showTextDocument(doc, { preview: true });
+        await showShelfFileDiff(n.repo, n.change, n.shelf, await fs.promises.readFile(shelf.patchFile(n.repo, n.shelf), 'utf8'));
       }
     }),
   ];
+}
+
+/**
+ * Shows a shelved file as a diff of the version it was shelved from against the shelved version. Both are
+ * taken from the patch; the patch itself is shown when its base is no longer in the repository.
+ */
+async function showShelfFileDiff(repo: Repository, change: Change, entry: ShelfEntry, patch: string): Promise<void> {
+  let blobs: Awaited<ReturnType<Repository['patchBlobs']>>;
+  try {
+    // the whole patch: a renamed file may be in it as a deletion and an addition
+    blobs = await repo.patchBlobs(patch);
+  } catch {
+    const doc = await vscode.workspace.openTextDocument({ content: extractFilePatch(patch, change.path), language: 'diff' });
+    await vscode.window.showTextDocument(doc, { preview: true });
+    return;
+  }
+  const before = blobs.before.get(change.oldPath ?? change.path);
+  const after = blobs.after.get(change.path);
+  await openChangeDiff(repo, change, before && `blob:${before}`, after ? `blob:${after}` : 'empty',
+    { title: `${path.posix.basename(change.path)} (Shelved: ${entry.name})` });
 }
 
 function extractFilePatch(patch: string, file: string): string {

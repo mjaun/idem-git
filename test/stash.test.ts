@@ -1,6 +1,7 @@
 // Stash Changes… / Unstash Changes… and the Stash and Shelf trees.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import { withHarness, ui, stub, Harness } from './harness';
 import { A, buttons, items } from './commands.util';
 
@@ -264,6 +265,35 @@ test('Shelve Silently moves the changes to the shelf', () => withHarness(async h
   assert.deepEqual(stub.state.statusMessages, ['Changes shelved successfully']);
 }));
 
+test('Shelf → a file opens a diff of the base against the shelved version', () => withHarness(async h => {
+  const before = h.read('a.txt');
+  h.git('mv', 'b.txt', 'moved.txt'); h.write('moved.txt', 'moved\n' + h.read('moved.txt'));
+  const node = await shelve(h);
+  const index = h.git('ls-files', '-s');
+  const files = await h.tree('ideaGit.shelf', node);
+  const file = (p: string) => files.find((f: any) => f.change.path === p);
+  const text = async (uri: any) => (await stub.workspace.openTextDocument(uri)).getText();
+
+  await h.run('ideaGit.stash.showFileDiff', file('a.txt'));
+  let d = h.diffs().at(-1)!;
+  assert.equal(d.title, `a.txt (Shelved: ${node.entry.name})`);
+  assert.deepEqual([await text(d.left), await text(d.right)], [before, EDITED]);
+
+  await h.run('ideaGit.stash.showFileDiff', file('added.txt'));
+  d = h.diffs().at(-1)!;
+  assert.deepEqual([await text(d.left), await text(d.right)], ['', 'added\n']);
+
+  assert.equal(file('moved.txt').change.oldPath, 'b.txt');
+  await h.run('ideaGit.stash.showFileDiff', file('moved.txt'));
+  d = h.diffs().at(-1)!;
+  assert.equal(d.left.path, '/b.txt');
+  assert.deepEqual([await text(d.left), await text(d.right)], ['b1\n', 'moved\nb1\n']);
+  // neither the index nor the working tree is touched, and no temporary index is left behind
+  assert.equal(h.git('ls-files', '-s'), index);
+  assert.equal(h.status(), '');
+  assert.deepEqual(h.git('ls-files', '-o', '--exclude-standard'), '');
+}));
+
 test('Shelf → Unshelve restores the changes and keeps the shelf', () => withHarness(async h => {
   const node = await shelve(h);
   await h.run('ideaGit.shelf.unshelve', node);
@@ -314,10 +344,13 @@ test('Shelf → Delete asks for confirmation', () => withHarness(async h => {
   assert.equal(h.status(), '');
 }));
 
-test('Shelf → Show Diff of a shelved file shows its patch', () => withHarness(async h => {
+test('Shelf → a file whose base is no longer in the repository shows its patch', () => withHarness(async h => {
   const node = await shelve(h);
+  const file = h.abs(`.git/idea-git/shelf/${node.entry.id}.patch`);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^index [0-9a-f]+\.\./gm, 'index ' + '1'.repeat(40) + '..'));
   const files = await h.tree('ideaGit.shelf', node);
   await h.run('ideaGit.stash.showFileDiff', files[0]);
+  assert.deepEqual(h.diffs(), []);
   const doc = stub.window.activeTextEditor!.document;
   assert.equal(doc.languageId, 'diff');
   assert.match(doc.getText(), /^diff --git a\/a\.txt b\/a\.txt\n[^]*\n-a1 changed\n\+a1 stashed\n/);

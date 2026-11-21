@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clicking a file of a shelf opens a diff of the version it was shelved from against the shelved version,
+  instead of an untitled editor with the patch. The patch is still shown when the base of the shelf is no
+  longer in the repository.
 - The *Git* submenu of the editor, the editor tab and the Explorer no longer holds *Push…*, *Pull…*, *Fetch*,
   *Merge…*, *Rebase…* and *Manage Remotes…*. Push, pull, merge and rebase are in the menu of a branch in the
   Log's Branches panel, *Fetch* and *Manage Remotes…* in the menu of its repository and *Remote* nodes; *Push…*
