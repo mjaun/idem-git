@@ -165,10 +165,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.partial.clear(m.files ?? []);
         break;
       case 'commit':
-        await this.commit(m);
+        await this.exclusive(() => this.commit(m));
         break;
       case 'fixup':
-        await this.fixupCommit(m);
+        await this.exclusive(() => this.fixupCommit(m));
         break;
       case 'cancelFixup':
         this.fixup = undefined;
@@ -177,6 +177,24 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       case 'action':
         await this.action(m.id, m.files ?? [], m.changelist, m.repo);
         break;
+    }
+  }
+
+  private committing = false;
+
+  /**
+   * A commit takes a while (hooks, signing): until it is done the page shows it and disables its buttons,
+   * and a second one (another click, Ctrl+Enter) is not started.
+   */
+  private async exclusive(fn: () => Promise<void>): Promise<void> {
+    if (this.committing) return;
+    this.committing = true;
+    void this.view?.webview.postMessage({ type: 'busy', busy: true });
+    try {
+      await fn();
+    } finally {
+      this.committing = false;
+      void this.view?.webview.postMessage({ type: 'busy', busy: false });
     }
   }
 

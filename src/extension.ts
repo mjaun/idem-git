@@ -75,6 +75,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const mergeEditor = new MergeEditor();
   context.subscriptions.push(mergeEditor);
   ctx.openMerge = req => mergeEditor.open(req);
+  // a merge of a file ends when its conflict is gone behind its back (e.g. `git merge --abort`)
+  context.subscriptions.push(repos.onDidChange(() => {
+    for (const uri of mergeEditor.results()) {
+      const repo = repos.forUri(uri);
+      if (!repo?.changes.some(c => c.status === 'conflict' && repo.abs(c.path) === uri.fsPath)) void mergeEditor.abandon(uri);
+    }
+  }));
 
   // -------------------------------------------------------------- commands
 

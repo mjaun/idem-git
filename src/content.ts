@@ -35,11 +35,11 @@ function revLabel(rev: string): string {
   return /^[0-9a-f]{40}$/.test(rev) ? shortHash(rev) : rev;
 }
 
-/** Opens a diff for a change between two revisions. `to` undefined = working tree. */
+/** Opens a diff for a change between two revisions. `to` undefined = working tree. Returns the two sides. */
 export async function openChangeDiff(
   repo: Repository, change: Change, from: string | undefined, to: string | undefined,
-  options: { preview?: boolean; preserveFocus?: boolean; title?: string } = {},
-): Promise<void> {
+  options: { preview?: boolean; preserveFocus?: boolean; title?: string; viewColumn?: vscode.ViewColumn } = {},
+): Promise<{ left: vscode.Uri; right: vscode.Uri }> {
   const name = path.posix.basename(change.path);
   const leftPath = change.oldPath ?? change.path;
   const leftMissing = change.status === 'added' || change.status === 'untracked' || from === undefined;
@@ -54,5 +54,7 @@ export async function openChangeDiff(
   await vscode.commands.executeCommand('vscode.diff', left, right, title, {
     preview: options.preview ?? true,
     preserveFocus: options.preserveFocus ?? false,
+    ...(options.viewColumn === undefined ? {} : { viewColumn: options.viewColumn }),
   });
+  return { left, right };
 }

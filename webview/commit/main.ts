@@ -244,8 +244,9 @@ function updateButtons(): void {
   const amend = saved.amend;
   commitBtn.textContent = amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
-  status.textContent = files.length ? `${plural(files.length, 'file')} selected` : '';
   reportInclusion(files);
+  if (busy) return; // the status line shows the progress
+  status.textContent = files.length ? `${plural(files.length, 'file')} selected` : '';
   status.classList.remove('st-conflict');
 }
 
@@ -279,6 +280,7 @@ function fixupFiles(): FileRef[] {
 }
 
 function fixup(): void {
+  if (busy) return;
   const files = fixupFiles();
   if (!files.length) {
     status.textContent = 'Select changes to fold into the commit';
@@ -308,8 +310,21 @@ function validate(): boolean {
   return true;
 }
 
+/** Set while the extension commits: a second commit cannot be started. */
+let busy = false;
+function renderBusy(): void {
+  commitBtn.disabled = commitPushBtn.disabled = fixupBtn.disabled = cancelFixupBtn.disabled = busy;
+  if (busy) {
+    clear(status);
+    status.classList.remove('st-conflict');
+    status.append(icon('loading', 'codicon-modifier-spin'), ' Committing…');
+  } else {
+    updateButtons();
+  }
+}
+
 function commit(push: boolean): void {
-  if (!validate()) return;
+  if (busy || !validate()) return;
   post({
     type: 'commit', message: message.value.trim(), files: checkedFiles().map(ref), amend: saved.amend, push,
     signOff: saved.signOff, noVerify: !saved.runHooks, author: saved.author,
@@ -591,6 +606,10 @@ window.addEventListener('message', e => {
       break;
     case 'amendMessage':
       if (!message.value.trim()) setMessage(m.message);
+      break;
+    case 'busy':
+      busy = !!m.busy;
+      renderBusy();
       break;
     case 'committed':
       setMessage('');

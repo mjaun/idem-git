@@ -49,6 +49,41 @@ test('Push dialog: selecting a file of a commit opens its diff', () => withHarne
   const [d] = h.diffs();
   assert.equal(d.title, `a.txt (${h.rev('HEAD~1').slice(0, 8)} ↔ ${hash.slice(0, 8)})`);
   assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [h.rev('HEAD~1'), hash]);
+  // beside the dialog and without taking the focus: the dialog is not buried under the diff
+  assert.deepEqual(stub.control.executed('vscode.diff')[0][3], { preview: true, preserveFocus: true, viewColumn: stub.ViewColumn.Beside });
+}));
+
+test('Push dialog: a second Push while one is running is ignored; the page is told that it is busy', () => withHarness(async h => {
+  const hash = await localCommit(h);
+  const page = await openPush(h);
+  const click = () => page.webview.received.fireAsync({ type: 'push', force: false, tags: undefined, noVerify: false });
+  await Promise.all([click(), click(), page.webview.received.fireAsync({ type: 'fetch' })]);
+  await settle();
+  assert.equal(originRef(h, 'main'), hash);
+  assert.deepEqual(ui.messages(), ['Pushed 1 commit to origin/main']);
+  assert.deepEqual(page.posted('busy'), [{ type: 'busy', label: 'Pushing…' }]);
+}));
+
+test('Push dialog: the buttons are enabled again after a failed push and after Fetch', () => withHarness(async h => {
+  remoteCommit(h);
+  await localCommit(h);
+  const page = await openPush(h);
+  ui.answer(undefined);
+  await push(page);
+  assert.deepEqual(page.posted('busy'), [{ type: 'busy', label: 'Pushing…' }, { type: 'busy' }]);
+  page.clear();
+  await page.send({ type: 'fetch' });
+  assert.deepEqual(page.posted('busy'), [{ type: 'busy', label: 'Fetching…' }, { type: 'busy' }]);
+  assert.equal(page.last('state').behind, 1);
+}));
+
+test('Push dialog: a commit made while the dialog is open is listed', () => withHarness(async h => {
+  const page = await openPush(h);
+  assert.deepEqual(subjects(page), []);
+  page.clear();
+  await localCommit(h);
+  assert.deepEqual(subjects(page), ['local change']);
+  assert.equal(page.posted('state').length, 1);
 }));
 
 test('Push dialog → Push sends the commits and closes the dialog', () => withHarness(async h => {
@@ -321,6 +356,38 @@ test('Rebase dialog: selecting a commit loads its details and a file opens its d
   assert.deepEqual(page.last('details').details.changes.map((c: any) => c.path), ['two.txt']);
   await page.send({ type: 'diff', hash: hash['change a'], change: { path: 'a.txt', status: 'modified' } });
   assert.equal(h.diffs()[0].title, `a.txt (${h.rev('feature').slice(0, 8)} ↔ ${hash['change a'].slice(0, 8)})`);
+  assert.deepEqual(stub.control.executed('vscode.diff')[0][3], { preview: true, preserveFocus: true, viewColumn: stub.ViewColumn.Beside });
+}, three));
+
+test('Rebase dialog: a commit made while the dialog is open is added to the list', () => withHarness(async h => {
+  const { page } = await openRebase(h);
+  page.clear();
+  const added = await localCommit(h);
+  const s = page.last('state');
+  assert.equal(s.changed, true);
+  assert.deepEqual(s.commits.map((c: any) => c.subject), ['change a', 'one', 'two', 'three', 'local change']);
+  assert.equal(s.messages[added], 'local change');
+  assert.equal(page.posted('state').length, 1);
+}, three));
+
+test('Rebase dialog: when the commits are gone (reset to the base) the dialog closes', () => withHarness(async h => {
+  const { page } = await openRebase(h);
+  h.git('reset', '-q', '--hard', 'feature');
+  await h.refresh();
+  assert.equal(page.panel.disposed, true);
+  assert.equal(ui.messages().at(-1), 'The interactive rebase dialog was closed: main has changed.');
+}, three));
+
+test('Rebase dialog → Start Rebasing with a plan for another HEAD does not rebase', () => withHarness(async h => {
+  const { page, hash } = await openRebase(h);
+  // HEAD moves and the page answers before the extension noticed
+  h.git('reset', '-q', '--hard', 'HEAD~1');
+  const head = h.rev();
+  await page.send({ type: 'start', entries: [{ action: 'pick', hash: hash['change a'] }, { action: 'drop', hash: hash.one }, { action: 'pick', hash: hash.two }, { action: 'pick', hash: hash.three }] });
+  assert.equal(h.rev(), head);
+  assert.equal(page.panel.disposed, false);
+  assert.deepEqual(page.last('state').commits.map((c: any) => c.subject), ['change a', 'one', 'two']);
+  assert.equal(ui.messages().at(-1), 'The rebase was not started: main has changed. Check the commits and start again.');
 }, three));
 
 test('Rebase dialog → Start Rebasing with reword, squash, fixup and drop', () => withHarness(async h => {

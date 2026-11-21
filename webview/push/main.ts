@@ -17,6 +17,8 @@ const details = new Map<string, CommitDetails>();
 let pushTags = false;
 let tagsMode: 'all' | 'follow' = 'all';
 let runHooks = true;
+/** Set while the extension pushes or fetches: what it is doing. Nothing else can be started meanwhile. */
+let busy: string | undefined;
 
 type Node = { kind: 'repo' } | { kind: 'commit'; commit: Commit };
 type FNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; hash: string };
@@ -26,8 +28,8 @@ const commitTree = new Tree<Node>({
   render: (n, el) => {
     if (n.data.kind === 'repo') {
       const s = state!;
-      const target = h('span.push-target', { title: 'Click to edit the target branch', onclick: (e: MouseEvent) => { e.stopPropagation(); post({ type: 'editTarget' }); } }, s.target);
-      const remote = h('span.push-target', { title: 'Click to select another remote', onclick: (e: MouseEvent) => { e.stopPropagation(); post({ type: 'editRemote' }); } }, s.remote);
+      const target = h('span.push-target', { title: 'Click to edit the target branch', onclick: (e: MouseEvent) => { e.stopPropagation(); if (!busy) post({ type: 'editTarget' }); } }, s.target);
+      const remote = h('span.push-target', { title: 'Click to select another remote', onclick: (e: MouseEvent) => { e.stopPropagation(); if (!busy) post({ type: 'editRemote' }); } }, s.remote);
       el.append(h('span.name', s.source), h('span.muted', '→'), remote, h('span.muted', ':'), target);
       const mark = s.isNew ? (s.setUpstream ? 'New & Upstream' : 'New') : s.setUpstream ? 'Upstream' : '';
       if (mark) el.append(h('span.push-new', mark));
@@ -60,6 +62,7 @@ const hooksCheck = h('span.checkbox.checked', icon('check'));
 const tagsSelect = h('select', { disabled: true }, h('option', { value: 'all' }, 'All'), h('option', { value: 'follow' }, 'Current Branch')) as HTMLSelectElement;
 const pushBtn = h('button.button.primary', 'Push') as HTMLButtonElement;
 const pushMore = h('button.button.primary', { title: 'More push actions' }, icon('chevron-down')) as HTMLButtonElement;
+const progress = h('span.progress.hidden');
 
 document.getElementById('root')!.append(h('div.dialog',
   title, banner,
@@ -71,11 +74,20 @@ document.getElementById('root')!.append(h('div.dialog',
     tagsSelect,
     h('label.check', { style: 'margin-left:12px', title: "If unchecked, Git hooks will be skipped with the '--no-verify' option", onclick: () => { runHooks = !runHooks; hooksCheck.classList.toggle('checked', runHooks); clear(hooksCheck); if (runHooks) hooksCheck.append(icon('check')); } }, hooksCheck, 'Run Git hooks'),
     h('span.spacer'),
+    progress,
     h('span.button-group', pushBtn, pushMore),
     h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel'))));
 
 tagsSelect.addEventListener('change', () => { tagsMode = tagsSelect.value as 'all' | 'follow'; });
-const push = (force: boolean) => post({ type: 'push', force, tags: pushTags ? tagsMode : undefined, noVerify: !runHooks });
+const push = (force: boolean) => { if (!busy) post({ type: 'push', force, tags: pushTags ? tagsMode : undefined, noVerify: !runHooks }); };
+
+function renderBusy(): void {
+  pushBtn.disabled = pushMore.disabled = !!busy;
+  document.body.classList.toggle('busy', !!busy);
+  progress.classList.toggle('hidden', !busy);
+  clear(progress);
+  if (busy) progress.append(icon('loading', 'codicon-modifier-spin'), busy);
+}
 pushBtn.addEventListener('click', () => push(false));
 pushMore.addEventListener('click', () => showDropdown(pushMore, [
   { label: 'Force Push', run: () => push(true) },
@@ -137,6 +149,9 @@ window.addEventListener('message', e => {
   } else if (m.type === 'details') {
     details.set(m.details.hash, m.details);
     renderRight();
+  } else if (m.type === 'busy') {
+    busy = m.label;
+    renderBusy();
   }
 });
 post({ type: 'ready' });

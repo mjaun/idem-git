@@ -2,7 +2,7 @@ import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, iconButton, vscode } from '../shared/dom';
 import { showMenu, MenuItem } from '../shared/menu';
 import { buildPathTree, Tree } from '../shared/tree';
-import { shortHash } from '../shared/format';
+import { plural, shortHash } from '../shared/format';
 import type { Change, Commit, CommitDetails } from '../../src/git/types';
 
 const api = vscode();
@@ -24,6 +24,7 @@ const NAMES: Record<Action, string> = { pick: 'Pick', reword: 'Reword', squash: 
 const ICONS: Record<Action, string> = { pick: 'git-commit', reword: 'edit', squash: 'fold-up', fixup: 'fold-up', drop: 'close', edit: 'debug-pause' };
 
 const title = h('h2', 'Rebasing Commits');
+const banner = h('div.banner.hidden');
 const tbody = h('tbody');
 const tableBox = h('div', { style: 'flex:1;overflow:auto;outline:none', tabindex: 0 }, h('table.grid', h('thead', h('tr', h('th', { style: 'width:90px' }, 'Action'), h('th', { style: 'width:84px' }, 'Hash'), h('th', 'Subject'))), tbody));
 const resetLink = h('a.link.hidden', { onclick: () => reset() }, 'Reset');
@@ -65,7 +66,7 @@ function updateToolbar(): void {
   buttons.squash.disabled = buttons.fixup.disabled = !squashable;
 }
 
-document.getElementById('root')!.append(h('div.dialog', title, toolbar,
+document.getElementById('root')!.append(h('div.dialog', title, banner, toolbar,
   h('div.panes',
     h('div.pane', { style: 'flex:1 1 58%;border-right:1px solid var(--border)' }, tableBox),
     h('div.pane', { style: 'flex:1 1 42%' }, filesTree.el, infoBox)),
@@ -246,9 +247,27 @@ window.addEventListener('message', e => {
   const m = e.data;
   if (m.type === 'state') {
     messages = m.messages;
-    entries = (m.commits as Commit[]).map(c => ({ commit: c, action: 'pick' as Action }));
-    original = entries.map(x => x.commit.hash);
+    const commits = m.commits as Commit[];
     title.textContent = `Rebasing Commits (${m.branch})`;
+    if (m.changed) {
+      // HEAD moved while the dialog was open
+      const added = commits.slice(original.length);
+      const onTop = commits.length > original.length && original.every((hash, i) => commits[i].hash === hash);
+      clear(banner);
+      banner.classList.remove('hidden');
+      banner.append(icon('warning'), h('span', onTop
+        ? `${m.branch} has changed: ${plural(added.length, 'new commit')} ${added.length === 1 ? 'was' : 'were'} added to the list.`
+        : `${m.branch} has changed: the commits were read again${isDirty() ? ' and the planned actions were discarded' : ''}.`));
+      if (onTop) {
+        // what was planned so far still applies: the new commits are picked after it
+        entries.push(...added.map(c => ({ commit: c, action: 'pick' as Action })));
+        original = commits.map(c => c.hash);
+        render();
+        return;
+      }
+    }
+    entries = commits.map(c => ({ commit: c, action: 'pick' as Action }));
+    original = entries.map(x => x.commit.hash);
     selected = new Set([entries.length - 1]);
     anchor = entries.length - 1;
     render();

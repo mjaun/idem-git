@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, ui, stub, Harness, Fixture } from './harness';
+import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
 
 const A = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 
@@ -141,6 +141,19 @@ test('Commit commits only the checked files', () => withHarness(async h => {
   assert.ok(h.commit.last('committed'));
   assert.deepEqual(h.commit.last('state').history, ['update a\n\nbody']);
   assert.deepEqual(ui.messages(), ['1 file committed: update a']);
+}));
+
+test('A second Commit while one is running is ignored; the page is told that it is busy', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
+  const before = h.rev();
+  h.commit.clear();
+  const click = (p: string) => h.commit.webview.received.fireAsync({ type: 'commit', message: `update ${p}`, files: [ref(h, p)], amend: false, push: false, signOff: false, noVerify: false, author: '' });
+  await Promise.all([click('a.txt'), click('b.txt')]);
+  await settle();
+  assert.equal(h.rev('HEAD~1'), before);
+  assert.deepEqual(h.subjects('HEAD', 1), ['update a.txt']);
+  assert.deepEqual(h.changes(), ['modified b.txt']);
+  assert.deepEqual(h.commit.posted('busy'), [{ type: 'busy', busy: true }, { type: 'busy', busy: false }]);
 }));
 
 test('Commit ignores what is staged for files that are not checked', () => withHarness(async h => {

@@ -20,6 +20,24 @@ function createPanel(ctx: Ctx, id: string, title: string, script: string): vscod
   return panel;
 }
 
+/**
+ * Diffs of the files listed in a dialog. They open beside the dialog and leave it the focus, so that the
+ * dialog is not buried under them, and they go away with the dialog (unless the user kept the tab).
+ */
+function dialogDiffs(panel: vscode.WebviewPanel): (repo: Repository, change: Change, from: string | undefined, to: string) => Promise<void> {
+  const opened = new Set<string>();
+  const key = (left: vscode.Uri, right: vscode.Uri) => `${left.toString()}\n${right.toString()}`;
+  panel.onDidDispose(() => {
+    const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs)
+      .filter(t => t.isPreview && t.input instanceof vscode.TabInputTextDiff && opened.has(key(t.input.original, t.input.modified)));
+    if (tabs.length) void vscode.window.tabGroups.close(tabs, true).then(undefined, () => undefined);
+  });
+  return async (repo, change, from, to) => {
+    const { left, right } = await openChangeDiff(repo, change, from, to, { preview: true, preserveFocus: true, viewColumn: vscode.ViewColumn.Beside });
+    opened.add(key(left, right));
+  };
+}
+
 // ================================================================== Paths filter of the Git Log
 
 let pathsPanel: vscode.WebviewPanel | undefined;
@@ -69,22 +87,53 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
   let remote = local?.upstream && !local.upstreamGone ? local.upstream.slice(0, local.upstream.indexOf('/')) : repo.remotes.includes('origin') ? 'origin' : repo.remotes[0];
   let target = local?.upstream && !local.upstreamGone ? local.upstream.slice(remote.length + 1) : branch ?? 'main';
   const panel = createPanel(ctx, 'ideaGit.push', ctx.repos.repositories.length > 1 ? `Push Commits to ${repo.name}` : 'Push Commits', 'push');
+  const openDiff = dialogDiffs(panel);
   let commits: Commit[] = [];
+  let disposed = false;
+  /** What the listed commits were computed from: the dialog is stale when these move. */
+  let shown = '';
+  const tips = () => `${branch ? repo.findRef(branch)?.hash : source} ${repo.findRef(`${remote}/${target}`)?.hash}`;
 
-  const sendState = async () => {
-    await repo.refresh({ refs: true });
+  const sendState = async (refresh = true) => {
+    shown = ''; // no second listing for the changes this one sees
+    if (refresh) await repo.refresh({ refs: true });
     const targetRef = repo.findRef(`${remote}/${target}`);
-    commits = await repo.outgoing(source, targetRef?.name);
+    const at = tips();
+    const list = await repo.outgoing(source, targetRef?.name);
     let behind = 0;
     if (targetRef) {
       const r = await repo.run(['rev-list', '--count', `${source}..${targetRef.name}`], { silent: true, okCodes: [128] });
       behind = Number(r.stdout.trim()) || 0;
     }
+    if (disposed) return;
+    commits = list;
+    shown = at;
     void panel.webview.postMessage({
       type: 'state', repo: repo.name, root: repo.root, source: sourceLabel, remote, target, remotes: repo.remotes,
       remoteBranches: repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1)),
       isNew: !targetRef, setUpstream: !!branch && !(local?.upstream && !local.upstreamGone), commits, behind,
     });
+  };
+
+  // the branch or its target moved while the dialog is open (a commit, a fetch, …): list the commits again
+  const sub = repo.onDidChange(() => { if (shown && tips() !== shown) void sendState(false).catch(() => undefined); });
+  panel.onDidDispose(() => { disposed = true; sub.dispose(); });
+
+  /**
+   * Pushing and fetching take a while: until one is done the page shows it and disables its buttons, and
+   * another one (a second click, Ctrl+Enter) is not started.
+   */
+  let busy = false;
+  const exclusive = async (label: string, fn: () => Promise<void>) => {
+    if (busy) return;
+    busy = true;
+    void panel.webview.postMessage({ type: 'busy', label });
+    try {
+      await fn();
+    } finally {
+      busy = false;
+      if (!disposed) void panel.webview.postMessage({ type: 'busy' });
+    }
   };
 
   const doPush = async (o: { force: boolean; tags?: 'all' | 'follow'; noVerify?: boolean }) => {
@@ -131,12 +180,14 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       switch (m.type) {
         case 'ready': await sendState(); break;
         case 'setTarget': {
+          if (busy) break;
           if (m.remote) remote = m.remote;
           if (m.target) target = m.target;
           await sendState();
           break;
         }
         case 'editTarget': {
+          if (busy) break;
           const branches = repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1));
           const qp = vscode.window.createQuickPick();
           qp.title = `Push ${sourceLabel} → ${remote}`;
@@ -148,14 +199,15 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
           };
           update();
           qp.onDidChangeValue(update);
-          qp.onDidAccept(async () => { const v = qp.selectedItems[0]?.label ?? qp.value.trim(); qp.hide(); if (v) { target = v; await sendState(); } });
+          qp.onDidAccept(async () => { const v = qp.selectedItems[0]?.label ?? qp.value.trim(); qp.hide(); if (v && !busy) { target = v; await sendState(); } });
           qp.onDidHide(() => qp.dispose());
           qp.show();
           break;
         }
         case 'editRemote': {
+          if (busy) break;
           const sel = await vscode.window.showQuickPick(repo.remotes, { title: 'Select Remote' });
-          if (sel) { remote = sel; await sendState(); }
+          if (sel && !busy) { remote = sel; await sendState(); }
           break;
         }
         case 'details': {
@@ -165,14 +217,16 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
         }
         case 'diff': {
           const c = commits.find(x => x.hash === m.hash);
-          if (c) await openChangeDiff(repo, m.change as Change, c.parents[0], c.hash, { preview: true, preserveFocus: false });
+          if (c) await openDiff(repo, m.change as Change, c.parents[0], c.hash);
           break;
         }
         case 'fetch':
-          await run(ctx, repo, 'Fetching…', () => repo.fetch(remote), { failTitle: 'Fetch failed' });
-          await sendState();
+          await exclusive('Fetching…', async () => {
+            await run(ctx, repo, 'Fetching…', () => repo.fetch(remote), { failTitle: 'Fetch failed' });
+            await sendState();
+          });
           break;
-        case 'push': await doPush(m); break;
+        case 'push': await exclusive('Pushing…', () => doPush(m)); break;
         case 'cancel': panel.dispose(); break;
       }
     } catch (e) {
@@ -184,7 +238,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
 // ================================================================== Interactive rebase
 
 export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string | undefined): Promise<void> {
-  const commits = await repo.commitsSince(base);
+  let commits = await repo.commitsSince(base);
   if (!commits.length) { void vscode.window.showInformationMessage('There are no commits to rebase'); return; }
   if (commits.some(c => c.parents.length > 1)) {
     void vscode.window.showWarningMessage('Interactive rebase is not available: the selected range contains merge commits.');
@@ -193,10 +247,43 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
   const messages: Record<string, string> = {};
   for (const c of commits) messages[c.hash] = await repo.commitMessage(c.hash);
   const panel = createPanel(ctx, 'ideaGit.rebase', 'Rebasing Commits', 'rebase');
+  const openDiff = dialogDiffs(panel);
+  let disposed = false;
+  const sendState = (changed = false) => void panel.webview.postMessage({ type: 'state', branch: repo.head.branch ?? 'HEAD', commits, messages, changed });
+
+  // The dialog lists the commits up to HEAD as it was. When HEAD moves (a commit, a checkout, a reset, …)
+  // the list is read again; the page keeps the planned actions if commits were only added on top.
+  const tip = () => commits[commits.length - 1].hash;
+  let reloading: Promise<void> | undefined;
+  const reload = async () => {
+    let head: string | undefined;
+    do {
+      head = repo.head.hash;
+      let list: Commit[] = [];
+      if (head && repo.head.operation === 'none') {
+        try {
+          list = await repo.commitsSince(base);
+          for (const c of list) messages[c.hash] ??= await repo.commitMessage(c.hash);
+        } catch { list = []; } // e.g. the base commit is gone
+      }
+      if (disposed) return;
+      if (!list.length || list.some(c => c.parents.length > 1)) {
+        panel.dispose();
+        void vscode.window.showWarningMessage(`The interactive rebase dialog was closed: ${repo.head.branch ?? 'HEAD'} has changed.`);
+        return;
+      }
+      commits = list;
+      sendState(true);
+    } while (!disposed && repo.head.hash !== head); // HEAD moved on while reading
+  };
+  const headMoved = () => reloading ??= reload().finally(() => { reloading = undefined; });
+  const sub = repo.onDidChange(() => { if (repo.head.hash !== tip()) void headMoved(); });
+  panel.onDidDispose(() => { disposed = true; sub.dispose(); });
+
   panel.webview.onDidReceiveMessage(async (m: any) => {
     switch (m.type) {
       case 'ready':
-        void panel.webview.postMessage({ type: 'state', branch: repo.head.branch ?? 'HEAD', commits, messages });
+        sendState();
         break;
       case 'details': {
         const d = await repo.commitDetails(m.hash);
@@ -205,7 +292,7 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
       }
       case 'diff': {
         const c = commits.find(x => x.hash === m.hash);
-        if (c) await openChangeDiff(repo, m.change as Change, c.parents[0], c.hash, { preview: true });
+        if (c) await openDiff(repo, m.change as Change, c.parents[0], c.hash);
         break;
       }
       case 'cancel':
@@ -217,6 +304,13 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
         break;
       case 'start': {
         const entries = m.entries as RebaseTodoEntry[];
+        // never rebase by a plan made for another HEAD
+        await repo.refresh({ status: true });
+        if (repo.head.hash !== tip() || entries.some(e => !commits.some(c => c.hash === e.hash))) {
+          await headMoved();
+          if (!disposed) void vscode.window.showWarningMessage(`The rebase was not started: ${repo.head.branch ?? 'HEAD'} has changed. Check the commits and start again.`);
+          return;
+        }
         panel.dispose();
         const oldHead = repo.head.hash;
         const dirty = repo.changes.some(c => c.status !== 'untracked');
@@ -328,6 +422,8 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
     if (!closed) return;
     sub.dispose();
     try {
+      // not when the conflict is gone in the meantime (the operation was aborted, the file resolved elsewhere)
+      if (!repo.changes.some(c => c.status === 'conflict' && c.path === relPath)) return;
       const text = await fs.promises.readFile(output.fsPath, 'utf8');
       if (!/^(<{7} |={7}$|>{7} )/m.test(text)) {
         await repo.add([relPath]);

@@ -232,6 +232,8 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .dialog .footer .spacer { flex: 1; }
 .push-target { color: var(--vscode-textLink-foreground); cursor: pointer; }
 .push-target:hover { text-decoration: underline; }
+body.busy .push-target { color: inherit; cursor: default; text-decoration: none; }
+.progress { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .push-new { font-size: .8em; border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; margin-left: 6px; color: var(--muted); }
 table.grid { border-collapse: collapse; width: 100%; table-layout: fixed; }
 table.grid th { text-align: left; font-weight: normal; color: var(--muted); padding: 3px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--vscode-editor-background); }

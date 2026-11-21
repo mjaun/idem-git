@@ -257,6 +257,30 @@ test('Closing the result pane ends the merge of the file: the side panes close, 
   assert.equal(m.status(), '');
 }, threeWay));
 
+test('When the merge is aborted behind its back the panes close and the status bar item goes away', () => withHarness(async h => {
+  const m = await openMerge(h);
+  await m.run('applyNonConflicting');
+  assert.notEqual(m.status(), '');
+  h.git('merge', '--abort');
+  await h.refresh();
+  assert.deepEqual(open(), []);
+  assert.equal(m.status(), '');
+  assert.equal(h.read('m.txt'), MAIN);
+  assert.equal(h.status(), '');
+  assert.deepEqual(await stub.control.codeLenses(m.result.document), []);
+  assert.match(stub.state.statusMessages.at(-1)!, /^The merge of m\.txt was closed/);
+}, threeWay));
+
+test('When the conflict is resolved outside of the merge the panes close; the file is left as it is', () => withHarness(async h => {
+  await openMerge(h);
+  h.write('m.txt', TOPIC);
+  h.git('add', 'm.txt');
+  await h.refresh();
+  assert.deepEqual(open(), []);
+  assert.equal(h.read('m.txt'), TOPIC);
+  assert.equal(h.status(), 'M  m.txt');
+}, threeWay));
+
 test('A file that was open before the merge stays open afterwards', () => withHarness(async h => {
   await h.open('m.txt');
   const m = await openMerge(h);

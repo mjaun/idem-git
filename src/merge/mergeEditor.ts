@@ -513,6 +513,34 @@ export class MergeEditor implements vscode.Disposable {
     await this.close(s);
   }
 
+  /** The files being merged. */
+  results(): vscode.Uri[] {
+    return [...this.sessions.values()].map(s => s.req.result);
+  }
+
+  /**
+   * The file is not in conflict any more (the operation was aborted, the conflict resolved elsewhere):
+   * the merge of it is over. What was done in the result is dropped, the file stays as it is on disk.
+   */
+  async abandon(result: vscode.Uri): Promise<void> {
+    const s = this.sessions.get(result.toString());
+    if (!s || s.closing) return;
+    s.closing = true;
+    s.applying = true;
+    try {
+      if (s.doc.isDirty) {
+        await vscode.window.showTextDocument(s.doc, { viewColumn: vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn, preview: false });
+        const exists = await vscode.workspace.fs.stat(result).then(() => true, () => false);
+        // a file that is gone cannot be read again: its editor is closed without saving
+        await vscode.commands.executeCommand(exists ? 'workbench.action.files.revert' : 'workbench.action.revertAndCloseActiveEditor');
+      }
+    } catch { /* the panes are closed all the same */ } finally {
+      s.applying = false;
+    }
+    await this.close(s);
+    vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(result.path)} was closed: the file is no longer in conflict`, 6000);
+  }
+
   /** Closes the panes and forgets the session. */
   private async close(s: Session): Promise<void> {
     s.closing = true;
