@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, h, icon, iconButton, vscode } from '../shared/dom';
+import { clear, h, icon, iconButton, linkButton, vscode } from '../shared/dom';
 import { showMenu, MenuItem } from '../shared/menu';
 import { buildPathTree, Tree } from '../shared/tree';
 import { plural, shortHash } from '../shared/format';
@@ -27,7 +27,7 @@ const title = h('h2', 'Rebasing Commits');
 const banner = h('div.banner.hidden');
 const tbody = h('tbody');
 const tableBox = h('div', { style: 'flex:1;overflow:auto;outline:none', tabindex: 0 }, h('table.grid', h('thead', h('tr', h('th', { style: 'width:90px' }, 'Action'), h('th', { style: 'width:84px' }, 'Hash'), h('th', 'Subject'))), tbody));
-const resetLink = h('a.link.hidden', { onclick: () => reset() }, 'Reset');
+const resetLink = linkButton('Reset', () => reset(), { className: 'hidden' });
 const infoBox = h('div.info', { style: 'flex:1 1 40%;overflow:auto;padding:8px 12px;border-top:1px solid var(--border);user-select:text' });
 const filesTree = new Tree<FNode>({
   render: (n, el, expanded) => {

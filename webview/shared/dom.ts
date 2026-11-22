@@ -40,6 +40,34 @@ export function iconButton(name: string, title: string, onclick: (e: MouseEvent)
   return h('button.icon-button', { title, 'aria-label': title, onclick, className: extraClass }, icon(name)) as HTMLButtonElement;
 }
 
+/** A link that takes part in keyboard navigation (an `<a>` without `href` does not). */
+export function linkButton(text: string, onclick: (e: MouseEvent) => void, attrs: Attrs = {}): HTMLButtonElement {
+  return h('button.link', { type: 'button', ...attrs, onclick }, text) as HTMLButtonElement;
+}
+
+/** A labelled checkbox that can be focused and toggled with Space. */
+export function checkBox(label: string, checked: boolean, onChange: (value: boolean) => void, attrs: Attrs = {}): { el: HTMLElement; set(value: boolean): void } {
+  const box = h('span.checkbox', { 'aria-hidden': 'true' });
+  const el = h('label.check', { role: 'checkbox', tabindex: 0, ...attrs }, box, label);
+  let value = checked;
+  const paint = () => {
+    box.classList.toggle('checked', value);
+    clear(box);
+    if (value) box.append(icon('check'));
+    el.setAttribute('aria-checked', String(value));
+  };
+  const toggle = () => { value = !value; paint(); onChange(value); };
+  el.addEventListener('click', toggle);
+  el.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle(); } });
+  paint();
+  return { el, set(v: boolean) { value = v; paint(); } };
+}
+
+export { isMac, kb } from './format';
+
+/** Ctrl, or Cmd on macOS. */
+export const cmdKey = (e: KeyboardEvent | MouseEvent) => e.ctrlKey || e.metaKey;
+
 export interface VsCodeApi {
   postMessage(msg: unknown): void;
   getState(): any;

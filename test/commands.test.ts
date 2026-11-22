@@ -727,7 +727,12 @@ test('Blame shows date and author of every line; running it again closes the ann
   assert.equal(lines.length, 8);
   for (const l of lines) assert.match(l, new RegExp(`^${DATE}  Tester$`));
   const bg = ([...ed.decorations.values()][0] as any[]).map(d => d.renderOptions.before.backgroundColor);
-  assert.deepEqual([bg[0], bg[1]], ['rgba(64, 132, 214, 0.350)', 'rgba(64, 132, 214, 0.050)']);   // newest commit is the most intense
+  // IDEA's order colours: the commits, newest first, spread over the five theme colours
+  const commits = [...new Set(h.git('log', '--format=%H', '--', 'a.txt').split('\n'))];
+  assert.deepEqual(bg[0], new stub.ThemeColor('ideaGit.blame.color1'));
+  assert.deepEqual(bg[1], new stub.ThemeColor(`ideaGit.blame.color${Math.floor(5 * (commits.length - 1) / commits.length) + 1}`));
+  const before = ([...ed.decorations.values()][0] as any[]).map(d => d.renderOptions.before);
+  assert.deepEqual([before[0].color.id, before[1].color.id], ['ideaGit.blame.lastCommitForeground', 'ideaGit.blame.foreground']);
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.annotated').at(-1), ['ideaGit.annotated', true]);
   await h.run('ideaGit.annotate');
   assert.deepEqual(gutter(ed), []);
@@ -742,13 +747,23 @@ test('Close Blame removes the annotation gutter', () => withHarness(async h => {
   assert.equal(hover(ed, 0), undefined);
 }));
 
-test('Annotations follow the annotate settings (revision, names, colors)', () => withHarness(async h => {
+test('Blame settings under their old names (ideaGit.annotate.*) count until the new ones are set', () => withHarness(async h => {
+  const ed = await h.open('a.txt');
+  stub.control.setConfig('ideaGit.annotate.names', 'initials');
+  await h.run('ideaGit.annotate');
+  assert.match(gutter(ed)[0], /  T$/);
+  stub.control.setConfig('ideaGit.blame.names', 'fullName');
+  await settle();
+  assert.match(gutter(ed)[0], /  Tester$/);
+}));
+
+test('Annotations follow the blame settings (revision, names, colors)', () => withHarness(async h => {
   const ed = await h.open('a.txt');
   await h.run('ideaGit.annotate');
-  stub.control.setConfig('ideaGit.annotate.showRevision', true);
-  stub.control.setConfig('ideaGit.annotate.showDate', false);
-  stub.control.setConfig('ideaGit.annotate.names', 'initials');
-  stub.control.setConfig('ideaGit.annotate.colors', 'hide');
+  stub.control.setConfig('ideaGit.blame.showRevision', true);
+  stub.control.setConfig('ideaGit.blame.showDate', false);
+  stub.control.setConfig('ideaGit.blame.names', 'initials');
+  stub.control.setConfig('ideaGit.blame.colors', 'hide');
   await settle();
   assert.deepEqual(gutter(ed).slice(0, 2), [`${h.rev().slice(0, 8)}  T`, `${h.rev('HEAD~2').slice(0, 8)}  T`]);
   assert.equal(([...ed.decorations.values()][0] as any[])[0].renderOptions.before.backgroundColor, undefined);

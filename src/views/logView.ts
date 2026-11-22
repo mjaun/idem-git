@@ -133,6 +133,26 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: 'reveal', repo: repo.root, hash });
   }
 
+  /**
+   * The log could not go to a commit. As in IDEA its filters are not dropped silently: the message offers to
+   * reset them, or to look in a log tab without filters.
+   */
+  private async revealFailed(repo: Repository, m: { hash: string; label?: string; filtered?: boolean }): Promise<void> {
+    const what = m.label ?? `Commit '${m.hash.slice(0, 8)}'`;
+    if (!m.filtered) { void vscode.window.showWarningMessage(`${what} not found`); return; }
+    const again = { type: 'reveal', repo: repo.root, hash: m.hash, label: m.label };
+    const choice = await vscode.window.showWarningMessage(`${what} doesn't match the filters`, 'View and Reset Filters', 'View in New Tab');
+    if (choice === 'View and Reset Filters') this.postMessage({ ...again, resetFilters: true });
+    else if (choice === 'View in New Tab') {
+      // a log of all the repositories, like the Log tab, without filters
+      const n = this.tabs.filter(t => t.kind === 'log').length + 2;
+      const tab: LogTab = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: `Log (${n})`, repo: '', filter: {}, kind: 'log', closable: true };
+      this.tabs.push(tab);
+      this.postMessage({ type: 'openTab', tab });
+      this.postMessage({ ...again, tab: tab.id });
+    }
+  }
+
   private async onMessage(m: any): Promise<void> {
     const ctx = this.ctx;
     const repo = m.repo ? ctx.repos.byRoot(m.repo) : undefined;
@@ -208,6 +228,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         await openChangeDiff(repo, change, m.from, m.to, { preview: m.preview !== false, preserveFocus: m.preview !== false });
         break;
       }
+      case 'revealFailed':
+        if (repo) await this.revealFailed(repo, m);
+        break;
       case 'favorite': {
         if (!repo) break;
         const all = ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
@@ -248,9 +271,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       if (!v?.trim()) return;
       for (const r of shown) {
         const hash = await r.resolve(v.trim());
-        if (hash) { this.postMessage({ type: 'reveal', repo: r.root, hash }); return; }
+        if (hash) { this.postMessage({ type: 'reveal', repo: r.root, hash, label: `Commit or reference '${v.trim()}'` }); return; }
       }
-      void vscode.window.showWarningMessage(`${v.trim()} not found`);
+      void vscode.window.showWarningMessage(`Commit or reference '${v.trim()}' not found`);
     }
   }
 
@@ -342,10 +365,11 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       }
       case 'openCommit': {
-        // double click on a commit: the diff of the file in a file history, the changed files otherwise
-        if (!c) break;
+        // Double click or Enter on a commit of a history tab: the diff of the file, or the changed files of a
+        // folder history. In the other tabs they do nothing, as in IDEA: the changed files are in the details pane.
         const tab = this.tabs.find(t => t.id === m.tab);
-        const change = tab?.kind === 'history' ? await repo.historyChange(tab.filter, c.hash) : undefined;
+        if (!c || tab?.kind !== 'history') break;
+        const change = await repo.historyChange(tab.filter, c.hash);
         if (change) await openChangeDiff(repo, change, c.parents[0], c.hash, { preview: false });
         else {
           const all = await repo.commitChanges(c.hash, c.parents);

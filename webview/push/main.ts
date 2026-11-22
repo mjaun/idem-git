@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, h, icon, vscode } from '../shared/dom';
+import { checkBox, clear, h, icon, kb, vscode } from '../shared/dom';
 import { showDropdown } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural, prettyDate, shortHash } from '../shared/format';
@@ -25,6 +25,7 @@ type FNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; has
 
 const commitTree = new Tree<Node>({
   rowHeight: 24,
+  label: 'Commits to push',
   render: (n, el) => {
     if (n.data.kind === 'repo') {
       const s = state!;
@@ -50,17 +51,20 @@ const filesTree = new Tree<FNode>({
     el.title = c.path;
     el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
   },
-  onSelectionChange: nodes => { const d = nodes[0]?.data; if (nodes.length === 1 && d.kind === 'file') post({ type: 'diff', hash: d.hash, change: d.change }); },
+  label: 'Changed files',
+  // selecting only selects: double click and Enter show the diff
+  onActivate: n => { if (n.data.kind === 'file') post({ type: 'diff', hash: n.data.hash, change: n.data.change }); },
 });
 
 const title = h('h2', 'Push Commits');
 const banner = h('div.banner.hidden');
 const filesEmpty = h('div.empty', 'No commits selected');
 const infoBox = h('div.info', { style: 'flex:0 0 32%;overflow:auto;padding:8px 12px;border-top:1px solid var(--border);user-select:text' });
-const tagsCheck = h('span.checkbox');
-const hooksCheck = h('span.checkbox.checked', icon('check'));
 const tagsSelect = h('select', { disabled: true }, h('option', { value: 'all' }, 'All'), h('option', { value: 'follow' }, 'Current Branch')) as HTMLSelectElement;
-const pushBtn = h('button.button.primary', 'Push') as HTMLButtonElement;
+const tagsCheck = checkBox('Push tags', pushTags, on => { pushTags = on; tagsSelect.disabled = !on; });
+const hooksCheck = checkBox('Run Git hooks', runHooks, on => { runHooks = on; },
+  { style: 'margin-left:12px', title: "If unchecked, Git hooks will be skipped with the '--no-verify' option" });
+const pushBtn = h('button.button.primary', { title: `Push (${kb('Ctrl+Enter')})` }, 'Push') as HTMLButtonElement;
 const pushMore = h('button.button.primary', { title: 'More push actions' }, icon('chevron-down')) as HTMLButtonElement;
 const progress = h('span.progress.hidden');
 const cancelBtn = h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel') as HTMLButtonElement;
@@ -71,9 +75,9 @@ document.getElementById('root')!.append(h('div.dialog',
     h('div.pane', { style: 'flex:1 1 50%;border-right:1px solid var(--border)' }, commitTree.el),
     h('div.pane', { style: 'flex:1 1 50%' }, filesEmpty, filesTree.el, infoBox)),
   h('div.footer',
-    h('label.check', { onclick: () => { pushTags = !pushTags; tagsCheck.classList.toggle('checked', pushTags); clear(tagsCheck); if (pushTags) tagsCheck.append(icon('check')); tagsSelect.disabled = !pushTags; } }, tagsCheck, 'Push tags'),
+    tagsCheck.el,
     tagsSelect,
-    h('label.check', { style: 'margin-left:12px', title: "If unchecked, Git hooks will be skipped with the '--no-verify' option", onclick: () => { runHooks = !runHooks; hooksCheck.classList.toggle('checked', runHooks); clear(hooksCheck); if (runHooks) hooksCheck.append(icon('check')); } }, hooksCheck, 'Run Git hooks'),
+    hooksCheck.el,
     h('span.spacer'),
     progress,
     h('span.button-group', pushBtn, pushMore),

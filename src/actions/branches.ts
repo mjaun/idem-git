@@ -3,7 +3,7 @@ import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
 import { withSavedChanges } from '../autoStash';
-import { q, sanitizeBranchName, shortHash, validateRefName } from '../util';
+import { plural, q, sanitizeBranchName, shortHash, validateRefName } from '../util';
 
 // ------------------------------------------------------------------ checkout
 
@@ -188,18 +188,36 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   if (branch.name === repo.head.branch) return;
   const tip = branch.hash;
   const upstream = branch.upstream && !branch.upstreamGone ? branch.upstream : undefined;
-  let unmerged = false;
-  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
+  const viewCommits = () => ctx.openLogTab(repo, `Unmerged: ${branch.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${tip}` }, 'compare');
+  let notMerged = false;
+  const first = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
     try {
       await repo.deleteBranch(branch.name, false);
     } catch (e) {
-      if (isGitError(e) && /not fully merged/.test(e.stderr)) {
-        unmerged = true;
-        await repo.deleteBranch(branch.name, true);
-      } else throw e;
+      if (isGitError(e) && /not fully merged/.test(e.stderr)) notMerged = true;
+      else throw e;
     }
   }, { failTitle: 'Branch was not deleted' });
-  if (!r.ok) return;
+  if (!first.ok) return;
+  let unmerged = false;
+  if (notMerged) {
+    // IDEA deletes such a branch at once and offers to restore it in a notification. A notification here is
+    // gone after a few seconds, so commits that no other branch or tag has are not discarded without asking.
+    const lost = Number((await repo.run(['rev-list', '--count', tip, '--not', 'HEAD', `--exclude=refs/heads/${branch.name}`, '--all']).then(o => o.stdout, () => '1')).trim()) || 0;
+    if (lost > 0) {
+      const choice = await vscode.window.showWarningMessage(`Delete Branch ${branch.name}?`, {
+        modal: true,
+        detail: `The branch is not fully merged: ${plural(lost, 'commit')} that no other branch or tag contains will be discarded.`,
+      }, 'Delete Anyway', 'View Commits');
+      if (choice === 'View Commits') viewCommits();
+      if (choice !== 'Delete Anyway') return;
+      unmerged = true;
+    }
+    const forced = await run(ctx, repo, `Deleting ${branch.name}…`, () => repo.deleteBranch(branch.name, true), { failTitle: 'Branch was not deleted' });
+    if (!forced.ok) return;
+  }
+  // the tip stays in the Git console, from where the branch can be restored when the notification is gone
+  ctx.output.appendLine(`Deleted branch ${branch.name} (was ${tip.slice(0, 8)})`);
   const actions = ['Restore'];
   if (unmerged) actions.push('View Commits');
   const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
@@ -213,7 +231,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
     });
     if (rr.ok) status(`Restored branch ${branch.name}`);
   } else if (choice === 'View Commits') {
-    ctx.openLogTab(repo, `Unmerged: ${branch.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${tip}` }, 'compare');
+    viewCommits();
   } else if (choice === 'Delete Tracked Branch' && upstream) {
     const remoteRef = repo.findRef(upstream);
     if (remoteRef) await deleteRemoteBranch(ctx, repo, remoteRef, true);

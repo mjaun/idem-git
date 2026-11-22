@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, h, icon, iconButton, isDark, splitter, vscode } from '../shared/dom';
+import { clear, cmdKey, h, icon, iconButton, isDark, kb, linkButton, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { VirtualList } from '../shared/list';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -58,12 +58,18 @@ interface TabState {
   reloading?: boolean;
   /** The rows belong to another filter than the one that is being loaded. */
   stale?: boolean;
-  pendingReveal?: { repo: string; hash: string; tries: number };
+  /** The commit the log is on its way to; `label` is what the user asked for, `missing` that the log lacks it. */
+  pendingReveal?: { repo: string; hash: string; tries: number; label?: string; missing?: boolean };
   refsSig: string;
 }
 
-interface Persisted { branchesW?: number; detailsW?: number; showBranches: boolean; showDetails: boolean; cols: { author: boolean; date: boolean; hash: boolean }; compactRefs: boolean; tagNames: boolean; }
-const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: true, date: true, hash: false }, compactRefs: true, tagNames: false, ...(api.getState() ?? {}) };
+interface Persisted { branchesW?: number; detailsW?: number; showBranches: boolean; showDetails: boolean; cols: { author: boolean; date: boolean; hash: boolean }; compactRefs: boolean; tagNames: boolean;
+  /** Column widths the user has set by dragging; the others follow their content. */
+  colW: { author?: number; date?: number };
+  /** Selecting a file of a commit shows its diff in a preview tab. */
+  previewDiff: boolean;
+}
+const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: true, date: true, hash: false }, compactRefs: true, tagNames: false, colW: {}, previewDiff: false, ...(api.getState() ?? {}) };
 const saveUi = () => api.setState(ui);
 
 let repos: LogRepoInfo[] = [];
@@ -109,6 +115,10 @@ const detailsPane = h('div.log-details');
 const toolbar = h('div.toolbar.log-toolbar');
 const head = h('div.log-table-head');
 const table = new VirtualList(ROW, renderRow, 'log-table');
+table.el.setAttribute('role', 'listbox');
+table.el.setAttribute('aria-multiselectable', 'true');
+table.el.setAttribute('aria-label', 'Commits');
+tabsBar.setAttribute('role', 'tablist');
 const emptyMsg = h('div.empty.hidden');
 /** Runs along the top of the table while its commits are loaded anew, like IDEA's progress stripe. */
 const loadingBar = h('div.log-progress', { role: 'progressbar', 'aria-label': 'Loading commits' });
@@ -123,14 +133,21 @@ splitter(splitR, detailsPane, { invert: true, min: 180, onDone: s => { ui.detail
 const filesToolbar = h('div.toolbar');
 const filesTree = new Tree<FileNode>({
   render: renderFileNode,
-  onSelectionChange: nodes => {
+  label: 'Changed files',
+  onSelectionChange: (nodes, by) => {
     updateFilesToolbar();
-    if (nodes.length === 1 && nodes[0].data.kind === 'file') openDiff(nodes[0].data, true);
+    // Selecting only selects, as in IDEA. With Preview Diff on, a plain click or an arrow key shows the diff
+    // in a preview tab; a right click, which opens the menu, does not.
+    if (!ui.previewDiff || !by || nodes.length !== 1 || nodes[0].data.kind !== 'file') return;
+    if (by instanceof MouseEvent && (by.button !== 0 || cmdKey(by) || by.shiftKey)) return;
+    openDiff(nodes[0].data, true);
   },
   onActivate: n => { if (n.data.kind === 'file') openDiff(n.data, false); },
   onContextMenu: (nodes, x, y) => showFileMenu(nodes, x, y),
   onKey: (e, nodes) => {
-    if (e.key === 'F4') { const f = fileDatas(nodes); if (f.length) fileAction('openFile', f); return true; }
+    const f = fileDatas(nodes);
+    if (e.key === 'F4') { if (f.length) fileAction('openFile', f); return true; }
+    if (e.key === 'd' && cmdKey(e)) { if (f.length) openDiff(f[0], false); return true; }
     return false;
   },
 });
@@ -295,12 +312,28 @@ function renderTabs(): void {
   clear(tabsBar);
   tabsBar.classList.toggle('hidden', tabs.length <= 1);
   for (const t of tabs) {
-    const el = h('div.tab', { className: t === active ? 'active' : '', title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.title, onclick: () => activate(t) },
+    // one tab stop for the bar: the arrow keys go from tab to tab
+    const el = h('div.tab', {
+      role: 'tab', 'aria-selected': String(t === active), tabindex: t === active ? 0 : -1,
+      className: t === active ? 'active' : '', title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.title, onclick: () => activate(t),
+    },
       icon(t.tab.kind === 'history' ? 'history' : t.tab.kind === 'compare' ? 'git-compare' : 'git-commit'), h('span', t.tab.title));
     if (t.tab.closable) {
-      el.append(iconButton('close', 'Close Tab', e => { e.stopPropagation(); closeTab(t); }));
+      const close = iconButton('close', 'Close Tab', e => { e.stopPropagation(); closeTab(t); });
+      close.tabIndex = -1; // Delete closes the tab
+      el.append(close);
       el.addEventListener('auxclick', e => { if (e.button === 1) closeTab(t); });
     }
+    el.addEventListener('keydown', e => {
+      const i = tabs.indexOf(t);
+      const to = e.key === 'ArrowRight' ? tabs[i + 1] : e.key === 'ArrowLeft' ? tabs[i - 1] : e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : undefined;
+      if (to) activate(to);
+      else if (e.key === 'Enter' || e.key === ' ') activate(t);
+      else if (e.key === 'Delete' && t.tab.closable) closeTab(t);
+      else return;
+      e.preventDefault();
+      (tabsBar.querySelector('.tab.active') as HTMLElement | null)?.focus();
+    });
     tabsBar.append(el);
   }
 }
@@ -346,17 +379,18 @@ function setFilter(patch: Partial<UserFilter>): void {
 
 /** `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. */
 function filterButton(label: string, value: string | undefined, menu: (anchor: HTMLElement) => MenuItem[] | void, onClear: () => void): HTMLElement {
-  const el = h('span.filter', { title: `Filter by ${label}` }, h('span', value ? `${label}:` : label));
+  // two buttons, so that the keyboard reaches both the dropdown and the ✕
+  const open = h('button', { type: 'button', title: `Filter by ${label}`, 'aria-haspopup': 'menu' }, h('span', value ? `${label}:` : label));
+  const el = h('span.filter', open);
   if (value) {
-    el.append(h('span.value', value));
-    const x = icon('close', 'clear');
-    x.title = 'Clear filter';
-    x.addEventListener('click', e => { e.stopPropagation(); onClear(); });
-    el.append(x);
+    open.append(h('span.value', value));
+    el.append(h('button.clear', { type: 'button', title: `Clear ${label} filter`, 'aria-label': `Clear ${label} filter`, onclick: () => onClear() }, icon('close')));
   } else {
-    el.append(icon('chevron-down'));
+    open.append(icon('chevron-down'));
   }
-  el.addEventListener('click', () => { const items = menu(el); if (items) showDropdown(el, items); });
+  const show = () => { const items = menu(el); if (items) showDropdown(el, items); };
+  open.addEventListener('click', show);
+  open.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); show(); } });
   return el;
 }
 
@@ -403,7 +437,7 @@ function renderToolbar(): void {
     toolbar.append(iconButton('git-branch', 'Show Git Branches', () => { ui.showBranches = true; saveUi(); activate(t); }));
   }
   // text filter
-  const input = h('input', { type: 'text', placeholder: 'Text or hash', value: f.text, title: 'Filter by Commit Message or Hashes (Ctrl+L)' }) as HTMLInputElement;
+  const input = h('input', { type: 'text', placeholder: 'Text or hash', value: f.text, title: `Filter by Commit Message or Hashes (${kb('Ctrl+L')})`, 'aria-label': 'Filter by commit message or hash' }) as HTMLInputElement;
   input.id = 'text-filter';
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') setFilter({ text: input.value.trim() });
@@ -450,13 +484,14 @@ function renderToolbar(): void {
       { label: 'Compact References View', checked: ui.compactRefs, run: () => { ui.compactRefs = !ui.compactRefs; saveUi(); table.invalidate(); } },
       { label: 'Tag Names', checked: ui.tagNames, run: () => { ui.tagNames = !ui.tagNames; saveUi(); table.invalidate(); } },
       { label: 'Show Details', checked: ui.showDetails, run: () => { ui.showDetails = !ui.showDetails; saveUi(); activate(t); } },
+      { label: 'Preview Diff', checked: ui.previewDiff, run: () => { ui.previewDiff = !ui.previewDiff; saveUi(); } },
       { separator: true },
       { label: 'Columns', enabled: false },
       ...(['author', 'date', 'hash'] as const).map(c => ({
         label: c[0].toUpperCase() + c.slice(1), checked: ui.cols[c], run: () => { ui.cols[c] = !ui.cols[c]; saveUi(); renderHead(); table.invalidate(); },
       })),
     ])),
-    iconButton('search', 'Go To Hash/Branch/Tag (Ctrl+F)', () => pick(t, 'goto')),
+    iconButton('search', `Go To Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
   );
   updateCherryPickButton();
 }
@@ -471,12 +506,99 @@ function updateCherryPickButton(): void {
     || !commitMenuState(info, { commits, allInHead: false, rewritable: false }).cherryPick;
 }
 
+type SizedCol = 'author' | 'date';
+/** Widest a column gets from its content alone, as in IDEA. */
+const MAX_AUTO_COL = 300;
+const MIN_COL = 40;
+/** Rows whose content the widths are taken from. */
+const WIDTH_SAMPLE = 1000;
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string, bold: boolean): number {
+  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * 7;
+  const cs = getComputedStyle(document.body);
+  measureCtx.font = `${bold ? 600 : cs.fontWeight || 400} ${cs.fontSize} ${cs.fontFamily}`;
+  return measureCtx.measureText(text).width;
+}
+
+/**
+ * Author and Date are as wide as their content, unless the user has dragged them to a width; the subject
+ * gets all the rest (IDEA sizes the columns of its log the same way).
+ */
+function applyColumnWidths(): void {
+  const t = active;
+  const rows = t ? t.commits.slice(0, WIDTH_SAMPLE) : [];
+  const widest = (header: string, texts: Map<string, boolean>) => {
+    let w = textWidth(header, false);
+    for (const [text, bold] of texts) w = Math.max(w, textWidth(text, bold));
+    return Math.min(MAX_AUTO_COL, Math.ceil(w) + 18); // the padding of the cell
+  };
+  const authors = new Map<string, boolean>();
+  const dates = new Map<string, boolean>();
+  for (const c of rows) {
+    const text = c.author + (c.committer !== c.author ? '*' : '');
+    const mine = !!repoInfo(c.repo)?.userEmail && c.email === repoInfo(c.repo)!.userEmail;
+    authors.set(text, mine || !!authors.get(text));
+    dates.set(prettyDate(c.authorDate), false);
+  }
+  mainPane.style.setProperty('--author-w', `${ui.colW.author ?? widest('Author', authors)}px`);
+  mainPane.style.setProperty('--date-w', `${ui.colW.date ?? widest('Date', dates)}px`);
+}
+
+/**
+ * The handle on the left edge of a column. Dragging moves that edge: the column to its right changes its
+ * width, and so does the one to its left, unless that is the subject, which takes what is left anyway.
+ * A double click returns to the width of the content.
+ */
+function columnHandle(cell: HTMLElement, col: SizedCol, left: { cell: HTMLElement; col: SizedCol } | undefined): HTMLElement {
+  const handle = h('span.col-resize');
+  handle.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const w0 = cell.getBoundingClientRect().width;
+    const l0 = left ? left.cell.getBoundingClientRect().width : 0;
+    // the subject keeps its minimum width
+    const room = left ? l0 - MIN_COL : Math.max(0, (head.querySelector('.c-subject') as HTMLElement).getBoundingClientRect().width - 120);
+    document.body.classList.add('dragging');
+    const move = (ev: MouseEvent) => {
+      const d = Math.max(-room, Math.min(w0 - MIN_COL, ev.clientX - startX));
+      ui.colW[col] = Math.round(w0 - d);
+      if (left) ui.colW[left.col] = Math.round(l0 + d);
+      applyColumnWidths();
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      document.body.classList.remove('dragging');
+      saveUi();
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+  handle.addEventListener('dblclick', () => {
+    delete ui.colW[col];
+    if (left) delete ui.colW[left.col];
+    saveUi();
+    applyColumnWidths();
+  });
+  return handle;
+}
+
 function renderHead(): void {
   clear(head);
   head.append(h('span.c-subject', 'Subject'));
-  if (ui.cols.author) head.append(h('span.c-author', 'Author'));
-  if (ui.cols.date) head.append(h('span.c-date', 'Date'));
+  let left: { cell: HTMLElement; col: SizedCol } | undefined;
+  for (const col of ['author', 'date'] as const) {
+    if (!ui.cols[col]) continue;
+    const cell = h(`span.c-${col}`, col === 'author' ? 'Author' : 'Date');
+    cell.prepend(columnHandle(cell, col, left));
+    head.append(cell);
+    left = { cell, col };
+  }
   if (ui.cols.hash) head.append(h('span.c-hash', 'Hash'));
+  applyColumnWidths();
 }
 
 function renderEmpty(): void {
@@ -490,7 +612,7 @@ function renderEmpty(): void {
   if (t.loading) emptyMsg.append(icon('loading', 'spin'), ' Loading…');
   else if (t.error) emptyMsg.append(t.error);
   else {
-    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true, undefined, true); } } }, 'Reset filters'));
+    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', linkButton('Reset filters', () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true, undefined, true); } }));
     else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}.` : 'No commits.');
   }
 }
@@ -557,6 +679,7 @@ function renderRow(i: number): HTMLElement {
   const isHead = info?.head.hash === c.hash;
   const refs = refMap.get(id) ?? [];
   const row = h('div.commit-row', {
+    id: `commit-row-${i}`, role: 'option', 'aria-selected': String(t.selected.has(id)),
     className: [t.selected.has(id) ? 'selected' : '', c.parents.length > 1 ? 'merge' : '', t.inHead.has(id) && highlightCurrent(t, info) ? 'current-branch' : ''].join(' '),
   });
   const subject = h('span.c-subject');
@@ -590,13 +713,21 @@ function renderRow(i: number): HTMLElement {
   });
   row.addEventListener('dblclick', e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element).closest?.('.graph-arrow')) return;
-    post({ type: 'action', id: 'openCommit', repo: c.repo, commits: [c], tab: t.tab.id });
+    openCommit(t, c);
   });
   row.addEventListener('contextmenu', e => {
     e.preventDefault();
     showMenu(commitMenu(t), e.clientX, e.clientY);
   });
   return row;
+}
+
+/**
+ * Double click or Enter on a commit. In a file history they show what the commit did to the file; elsewhere
+ * they do nothing, as in IDEA: the files of the commit are in the details pane (Ctrl+D shows their diff).
+ */
+function openCommit(t: TabState, c: LogCommit): void {
+  if (t.tab.kind === 'history') post({ type: 'action', id: 'openCommit', repo: c.repo, commits: [c], tab: t.tab.id });
 }
 
 function highlightCurrent(t: TabState, info: LogRepoInfo | undefined): boolean {
@@ -629,7 +760,15 @@ function selectRow(t: TabState, i: number, e?: MouseEvent | KeyboardEvent, cente
 }
 
 function syncSelection(t: TabState): void {
-  table.eachRow((i, el) => el.classList.toggle('selected', i < t.commits.length && t.selected.has(idOf(t.commits[i]))));
+  table.eachRow((i, el) => {
+    const on = i < t.commits.length && t.selected.has(idOf(t.commits[i]));
+    el.classList.toggle('selected', on);
+    el.setAttribute('aria-selected', String(on));
+  });
+  // the rows are never focused themselves: this tells assistive technology which one is current
+  const row = t.focus === undefined ? undefined : t.rowOf.get(t.focus);
+  if (row !== undefined) table.el.setAttribute('aria-activedescendant', `commit-row-${row}`);
+  else table.el.removeAttribute('aria-activedescendant');
 }
 
 function selectedCommits(t: TabState): LogCommit[] {
@@ -664,6 +803,14 @@ table.el.addEventListener('keydown', e => {
       e.preventDefault();
       break;
     }
+    case 'Enter': if (t.commits[cur]) { openCommit(t, t.commits[cur]); e.preventDefault(); } break;
+    case 'd': // Show Diff of the selected file of the details pane, or of the first one
+      if (cmdKey(e)) {
+        const f = fileDatas(filesTree.selectedNodes())[0] ?? fileDatas(filesTree.allLeaves())[0];
+        if (f) openDiff(f, false);
+        e.preventDefault();
+      }
+      break;
     case 'a': if (e.ctrlKey || e.metaKey) { for (const c of t.commits) t.selected.add(idOf(c)); syncSelection(t); scheduleDetails(); e.preventDefault(); } break;
     case 'c': if (e.ctrlKey || e.metaKey) { commitAction('copyRevision'); e.preventDefault(); } break;
     case 'F2': { // Edit Commit Message…, by the rule of its menu entry
@@ -1062,7 +1209,7 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
   const a = (id: string) => () => fileAction(id, f);
   const can = fileMenuState(f[0].commit, actedOn(f).map(d => d.change), local);
   return [
-    { label: 'Show Diff', hint: 'Enter', icon: 'diff', run: () => openDiff(f[0], false) },
+    { label: 'Show Diff', hint: 'Ctrl+D', icon: 'diff', run: () => openDiff(f[0], false) },
     { label: 'Compare with Local', run: a('compareFileWithLocal') },
     { label: 'Compare Before with Local', enabled: can.compareBeforeWithLocal, run: a('compareBeforeWithLocal') },
     { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
@@ -1077,7 +1224,7 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
 }
 
 const fileButtons = {
-  diff: iconButton('diff', 'Show Diff', () => { const f = fileDatas(filesTree.selectedNodes())[0]; if (f) openDiff(f, false); }),
+  diff: iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = fileDatas(filesTree.selectedNodes())[0]; if (f) openDiff(f, false); }),
   revert: iconButton('discard', 'Revert Selected Changes', () => fileAction('revertChanges', fileDatas(filesTree.selectedNodes()))),
   history: iconButton('history', 'History Up to Here', () => fileAction('fileHistory', fileDatas(filesTree.selectedNodes()))),
   changes: iconButton('diff-multiple', 'Show in Changes View', () => {
@@ -1180,7 +1327,7 @@ function renderDetails(): void {
         clear(contained);
         const list = expanded ? all : all.slice(0, 6);
         contained.append(`In ${plural(all.length, 'branch', 'branches')}: ${list.join(', ')}`);
-        if (all.length > 6) contained.append(expanded ? ' ' : '… ', h('a.link', { onclick: () => renderList(!expanded) }, expanded ? 'Hide' : 'Show all'));
+        if (all.length > 6) contained.append(expanded ? ' ' : '… ', linkButton(expanded ? 'Hide' : 'Show all', () => renderList(!expanded)));
       };
       renderList(false);
     }
@@ -1191,7 +1338,11 @@ function renderDetails(): void {
 
 // =================================================================== reveal
 
-function reveal(repo: string, hash: string): void {
+/**
+ * Goes to a commit of the active tab, loading the log up to it when needed. Filters stay as they are: when
+ * they hide the commit, or the log lacks it, the extension says so and offers what IDEA offers.
+ */
+function reveal(repo: string, hash: string, label?: string): void {
   const t = active;
   if (!t || !repoInfo(repo)) return;
   const row = t.rowOf.get(key(repo, hash));
@@ -1201,25 +1352,20 @@ function reveal(repo: string, hash: string): void {
     table.el.focus();
     return;
   }
-  // the commit may be hidden by a filter (the repository filter included)
-  if (isFiltered(t.filter) && t.tab.kind === 'log' && !t.pendingReveal) {
-    t.filter = emptyFilter();
-    renderToolbar();
-    renderBranches();
-    t.pendingReveal = { repo, hash, tries: 0 };
-    load(t, true, { repo, hash }, true);
-    return;
-  }
+  const pending = t.pendingReveal;
+  label ??= pending?.label;
+  // a page is on its way: look again when it is here
+  if (t.loading) { t.pendingReveal = pending ?? { repo, hash, tries: 0, label }; return; }
   // The extension finds out how far down the commit is and answers with all the commits up to it. Only with
   // several repositories a further page may be needed, as their list ends where one of them runs out.
-  const tries = t.pendingReveal?.tries ?? 0;
-  if (t.hasMore && tries < 15) {
-    if (t.loading && t.pendingReveal) return;
-    t.pendingReveal = { repo, hash, tries: tries + 1 };
+  const tries = pending?.tries ?? 0;
+  if (t.hasMore && !pending?.missing && tries < 15) {
+    t.pendingReveal = { repo, hash, tries: tries + 1, label };
     load(t, false, { repo, hash });
-  } else {
-    t.pendingReveal = undefined;
+    return;
   }
+  t.pendingReveal = undefined;
+  post({ type: 'revealFailed', tab: t.tab.id, repo, hash, label, filtered: isFiltered(t.filter) });
 }
 
 // =================================================================== messages
@@ -1279,11 +1425,12 @@ window.addEventListener('message', e => {
       t.error = m.error;
       t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
       t.hasMore = m.hasMore;
-      if (m.revealMissing) t.pendingReveal = undefined;
+      if (m.revealMissing && t.pendingReveal) t.pendingReveal.missing = true;
       rebuild(t);
       for (const hsh of [...t.selected]) if (!t.rowOf.has(hsh)) t.selected.delete(hsh);
       if (t === active) {
         table.setCount(rowCount(t));
+        applyColumnWidths();
         renderEmpty();
         renderLoading();
         if (t.pendingReveal) reveal(t.pendingReveal.repo, t.pendingReveal.hash);
@@ -1320,11 +1467,20 @@ window.addEventListener('message', e => {
       break;
     }
     case 'reveal': {
-      const t = tabs[0];
+      const t = tabs.find(x => x.tab.id === m.tab) ?? tabs[0];
       if (!t) break;
       if (active !== t) activate(t);
+      if (m.resetFilters && isFiltered(t.filter)) {
+        // View and Reset Filters: the log is loaded anew, down to the commit
+        t.filter = emptyFilter();
+        renderToolbar();
+        renderBranches();
+        t.pendingReveal = { repo: m.repo, hash: m.hash, tries: 0, label: m.label };
+        load(t, true, { repo: m.repo, hash: m.hash }, true);
+        break;
+      }
       t.pendingReveal = undefined;
-      reveal(m.repo, m.hash);
+      reveal(m.repo, m.hash, m.label);
       break;
     }
     case 'filterValue': {

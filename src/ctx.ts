@@ -29,6 +29,8 @@ export interface Ctx {
   /** Lists the files that commits changed in the Changes view, each with the diff of its own commit. */
   showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void>;
   showConflicts(repo: Repository): void;
+  /** Opens the merge of one conflicting file. */
+  mergeConflict(repo: Repository, path: string): Promise<void>;
   /** Opens the three-pane merge editor for a conflicting file. */
   openMerge(req: MergeRequest): Promise<void>;
   showPushDialog(repo: Repository, req?: PushRequest): void;

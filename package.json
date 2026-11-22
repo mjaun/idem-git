@@ -48,6 +48,12 @@
         "icon": "$(git-commit)"
       },
       {
+        "command": "ideaGit.keymap.commit",
+        "title": "Commit…",
+        "category": "IDEA Git",
+        "icon": "$(git-commit)"
+      },
+      {
         "command": "ideaGit.push",
         "title": "Push…",
         "category": "IDEA Git",
@@ -133,6 +139,12 @@
       },
       {
         "command": "ideaGit.showLog",
+        "title": "Show Git Log",
+        "category": "IDEA Git",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "ideaGit.keymap.showLog",
         "title": "Show Git Log",
         "category": "IDEA Git",
         "icon": "$(git-commit)"
@@ -734,6 +746,22 @@
         {
           "command": "ideaGit.keymap.shelf.unshelveSilently",
           "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.commit",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.commit",
+          "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.showLog",
+          "when": "!config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.keymap.showLog",
+          "when": "config.ideaGit.ideaKeymap"
         }
       ],
       "editor/context": [
@@ -1052,14 +1080,16 @@
     },
     "keybindings": [
       {
-        "command": "ideaGit.commit",
+        "command": "ideaGit.keymap.commit",
         "key": "alt+0",
-        "mac": "cmd+0"
+        "mac": "cmd+0",
+        "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.showLog",
+        "command": "ideaGit.keymap.showLog",
         "key": "alt+9",
-        "mac": "cmd+9"
+        "mac": "cmd+9",
+        "when": "config.ideaGit.ideaKeymap"
       },
       {
         "command": "ideaGit.rollback",
@@ -1068,7 +1098,7 @@
         "when": "ideaGit.hasRepository"
       },
       {
-        "command": "ideaGit.commit",
+        "command": "ideaGit.keymap.commit",
         "key": "ctrl+k",
         "mac": "cmd+k",
         "when": "config.ideaGit.ideaKeymap"
@@ -1120,7 +1150,7 @@
         "ideaGit.ideaKeymap": {
           "type": "boolean",
           "default": false,
-          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
+          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Alt+0 (Commit view; Cmd+0 on macOS), Alt+9 (Git Log; Cmd+9 on macOS), Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
         },
         "ideaGit.updateMethod": {
           "type": "string",
@@ -1201,22 +1231,43 @@
           "minimum": 100,
           "description": "Number of commits loaded per page in the Git Log."
         },
-        "ideaGit.annotate.showDate": {
+        "ideaGit.blame.showDate": {
           "type": "boolean",
           "default": true,
           "description": "Blame: show the commit date."
         },
-        "ideaGit.annotate.showAuthor": {
+        "ideaGit.annotate.showDate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Blame: show the commit date.",
+          "deprecationMessage": "Renamed to ideaGit.blame.showDate. This setting is still read while ideaGit.blame.showDate is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showDate#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.showAuthor": {
           "type": "boolean",
           "default": true,
           "description": "Blame: show the author."
         },
-        "ideaGit.annotate.showRevision": {
+        "ideaGit.annotate.showAuthor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Blame: show the author.",
+          "deprecationMessage": "Renamed to ideaGit.blame.showAuthor. This setting is still read while ideaGit.blame.showAuthor is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showAuthor#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.showRevision": {
           "type": "boolean",
           "default": false,
           "description": "Blame: show the commit hash."
         },
-        "ideaGit.annotate.names": {
+        "ideaGit.annotate.showRevision": {
+          "type": "boolean",
+          "default": false,
+          "description": "Blame: show the commit hash.",
+          "deprecationMessage": "Renamed to ideaGit.blame.showRevision. This setting is still read while ideaGit.blame.showRevision is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showRevision#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.names": {
           "type": "string",
           "enum": [
             "initials",
@@ -1227,7 +1278,20 @@
           "default": "lastName",
           "description": "Blame: how author names are displayed."
         },
-        "ideaGit.annotate.colors": {
+        "ideaGit.annotate.names": {
+          "type": "string",
+          "enum": [
+            "initials",
+            "lastName",
+            "firstName",
+            "fullName"
+          ],
+          "default": "lastName",
+          "description": "Blame: how author names are displayed.",
+          "deprecationMessage": "Renamed to ideaGit.blame.names. This setting is still read while ideaGit.blame.names is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.names#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.colors": {
           "type": "string",
           "enum": [
             "order",
@@ -1237,10 +1301,44 @@
           "default": "order",
           "description": "Blame: colour mode of the gutter."
         },
-        "ideaGit.annotate.ignoreWhitespaces": {
+        "ideaGit.annotate.colors": {
+          "type": "string",
+          "enum": [
+            "order",
+            "author",
+            "hide"
+          ],
+          "default": "order",
+          "description": "Blame: colour mode of the gutter.",
+          "deprecationMessage": "Renamed to ideaGit.blame.colors. This setting is still read while ideaGit.blame.colors is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.colors#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.ignoreWhitespaces": {
           "type": "boolean",
           "default": true,
           "description": "Blame: ignore whitespace changes."
+        },
+        "ideaGit.annotate.ignoreWhitespaces": {
+          "type": "boolean",
+          "default": true,
+          "description": "Blame: ignore whitespace changes.",
+          "deprecationMessage": "Renamed to ideaGit.blame.ignoreWhitespaces. This setting is still read while ideaGit.blame.ignoreWhitespaces is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.ignoreWhitespaces#`. This setting is still read while the new one is not set."
+        },
+        "ideaGit.blame.detectMovements": {
+          "type": "string",
+          "enum": [
+            "none",
+            "file",
+            "all"
+          ],
+          "default": "file",
+          "enumDescriptions": [
+            "Do not detect movements",
+            "Detect Movements Within File",
+            "Detect Movements Across Files"
+          ],
+          "description": "Blame: detection of moved lines."
         },
         "ideaGit.annotate.detectMovements": {
           "type": "string",
@@ -1255,7 +1353,9 @@
             "Detect Movements Within File",
             "Detect Movements Across Files"
           ],
-          "description": "Blame: detection of moved lines."
+          "description": "Blame: detection of moved lines.",
+          "deprecationMessage": "Renamed to ideaGit.blame.detectMovements. This setting is still read while ideaGit.blame.detectMovements is not set.",
+          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.detectMovements#`. This setting is still read while the new one is not set."
         },
         "ideaGit.merge.editor": {
           "type": "string",
@@ -1276,6 +1376,78 @@
           "description": "Open the three-pane merge editor in a window of its own. When off, it temporarily replaces the editor layout of the current window."
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "ideaGit.blame.foreground",
+        "description": "Text of the Blame gutter.",
+        "defaults": {
+          "light": "#5a5d6b",
+          "dark": "#8d9199",
+          "highContrast": "editor.foreground",
+          "highContrastLight": "editor.foreground"
+        }
+      },
+      {
+        "id": "ideaGit.blame.lastCommitForeground",
+        "description": "Text of the Blame gutter on the lines of the newest commit of the file.",
+        "defaults": {
+          "light": "#000000",
+          "dark": "#ced0d6",
+          "highContrast": "editor.foreground",
+          "highContrastLight": "editor.foreground"
+        }
+      },
+      {
+        "id": "ideaGit.blame.color1",
+        "description": "Background of the Blame gutter for the newest commits.",
+        "defaults": {
+          "light": "#3574f078",
+          "dark": "#3574f094",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ideaGit.blame.color2",
+        "description": "Background of the Blame gutter for newer commits.",
+        "defaults": {
+          "light": "#3574f044",
+          "dark": "#3574f060",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ideaGit.blame.color3",
+        "description": "Background of the Blame gutter for commits of middle age.",
+        "defaults": {
+          "light": "#3574f02a",
+          "dark": "#3574f042",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ideaGit.blame.color4",
+        "description": "Background of the Blame gutter for older commits.",
+        "defaults": {
+          "light": "#3574f017",
+          "dark": "#3574f029",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      },
+      {
+        "id": "ideaGit.blame.color5",
+        "description": "Background of the Blame gutter for the oldest commits.",
+        "defaults": {
+          "light": "#3574f00a",
+          "dark": "#3574f010",
+          "highContrast": "#00000000",
+          "highContrastLight": "#00000000"
+        }
+      }
+    ]
   }
 }

@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, h, icon, iconButton, splitter, vscode } from '../shared/dom';
+import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
@@ -17,14 +17,14 @@ type NodeData =
   | { kind: 'dir'; name: string; count: number }
   | { kind: 'file'; repo: RepoState; change: FileChange; display?: string };
 
-interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; }
+interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; }
 
 const api = vscode();
 let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
 /** Partially included files by tree node id. */
 let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
-const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
+const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', previewDiff: false, ...(api.getState() ?? {}) };
 /** Changes of the active changelist that have been checked at some time (see inclusion.ts). */
 const known = new Set<string>();
 let firstState = true;
@@ -41,25 +41,27 @@ const banners = h('div');
 const status = h('div.commit-status.muted', { role: 'status' });
 const message = h('textarea', { placeholder: 'Commit Message', spellcheck: 'false' }) as HTMLTextAreaElement;
 message.value = saved.message;
-const amendBox = h('span.checkbox');
-const amendLabel = h('label.check', { title: 'Amend the last commit' }, amendBox, 'Amend');
+const amend = checkBox('Amend', saved.amend, on => setAmend(on), { title: 'Amend the last commit' });
 const authorRow = h('div.row.commit-author.hidden');
-const commitBtn = h('button.button.primary', { title: 'Commit (Ctrl+Enter)' }, 'Commit') as HTMLButtonElement;
-const commitPushBtn = h('button.button', { title: 'Commit and Push… (Ctrl+Alt+K)' }, 'Commit and Push…') as HTMLButtonElement;
+const commitBtn = h('button.button.primary', { title: `Commit (${kb('Ctrl+Enter')})` }, 'Commit') as HTMLButtonElement;
+const commitPushBtn = h('button.button', { title: `Commit and Push… (${kb('Ctrl+Alt+K')})` }, 'Commit and Push…') as HTMLButtonElement;
 // after Fixup… in the Log the panel folds the checked changes into that commit instead of committing them
 const fixupTarget = h('div.fixup-target.hidden');
-const fixupBtn = h('button.button.primary.hidden', { title: 'Fold the checked changes into the commit (Ctrl+Enter)' }, 'Fixup Commit') as HTMLButtonElement;
+const fixupBtn = h('button.button.primary.hidden', { title: `Fold the checked changes into the commit (${kb('Ctrl+Enter')})` }, 'Fixup Commit') as HTMLButtonElement;
 const cancelFixupBtn = h('button.button.hidden', { title: 'Back to committing' }, 'Cancel Fixup') as HTMLButtonElement;
 
 const tree: Tree<NodeData> = new Tree<NodeData>({
   checkboxes: true,
+  label: 'Changes',
   render: renderNode,
-  onSelectionChange: nodes => {
+  onSelectionChange: (nodes, by) => {
     updateToolbar();
-    if (nodes.length === 1 && nodes[0].data.kind === 'file') {
-      const d = nodes[0].data;
-      scheduleDiff({ repo: d.repo.root, path: d.change.path });
-    }
+    // Selecting only selects, as in IDEA. With Preview Diff on, a plain click or an arrow key shows the diff in a
+    // preview tab; a right click, which opens the menu, and a file in conflict, which has a merge to open, do not.
+    const d = nodes.length === 1 ? nodes[0].data : undefined;
+    if (!saved.previewDiff || !by || d?.kind !== 'file' || d.change.status === 'conflict') return;
+    if (by instanceof MouseEvent && (by.button !== 0 || cmdKey(by) || by.shiftKey)) return;
+    scheduleDiff({ repo: d.repo.root, path: d.change.path });
   },
   onActivate: node => {
     if (node.data.kind === 'file') post({ type: 'diff', file: ref(node.data), preview: false });
@@ -81,20 +83,23 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
     const fileNodes = nodes.flatMap(n => tree.leaves(n)).filter(n => n.data.kind === 'file');
     const refs = fileNodes.map(n => ref(n.data as any));
     if (e.key === 'F4' && refs.length) { refs.forEach(f => post({ type: 'open', file: f })); return true; }
-    if (e.key === 'd' && (e.ctrlKey || e.metaKey) && refs.length) { post({ type: 'diff', file: refs[0], preview: false }); return true; }
-    if (e.key === 'Delete' && refs.length) {
-      const untracked = fileNodes.filter(n => (n.data as any).change.status === 'untracked').map(n => ref(n.data as any));
-      if (untracked.length === refs.length) action('delete', refs); else action('rollback', refs);
+    if (e.key === 'd' && cmdKey(e) && refs.length) { post({ type: 'diff', file: refs[0], preview: false }); return true; }
+    if (e.key === 'Delete') {
+      // what the Delete entries of the menu do: a changelist is deleted, files are deleted from disk
+      const list = nodes.length === 1 && nodes[0].data.kind === 'changelist' ? nodes[0].data.list : undefined;
+      if (list) { if (canDeleteChangelist(list)) action('deleteChangelist', [], { changelist: list.id }); }
+      else if (canDelete(fileNodes.map(n => n.data as Extract<NodeData, { kind: 'file' }>))) action('delete', refs);
       return true;
     }
-    if (e.key === 'z' && e.ctrlKey && e.altKey && refs.length) { action('rollback', refs); return true; }
+    // the code of the key: with Alt, macOS gives the key another character
+    if (e.code === 'KeyZ' && cmdKey(e) && e.altKey && refs.length) { action('rollback', refs); return true; }
     return false;
   },
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
 const rollbackBtn = iconButton('discard', 'Discard Changes…', () => action('rollback', selectedOrChecked()));
-const diffBtn = iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
+const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
 const shelveBtn = iconButton('inbox', 'Shelve…', () => action('shelve', shelveFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
@@ -106,6 +111,8 @@ const toolbar = h('div.toolbar',
     { label: 'Group By', enabled: false },
     { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
     { label: 'Repository', checked: state.groupByRepository, run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }) },
+    { separator: true },
+    { label: 'Preview Diff', checked: saved.previewDiff, run: () => { saved.previewDiff = !saved.previewDiff; persist(); } },
   ])),
   h('span.spacer'),
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
@@ -113,7 +120,7 @@ const toolbar = h('div.toolbar',
 );
 
 const options = h('div.commit-options',
-    amendLabel,
+    amend.el,
     iconButton('history', 'Commit Message History', e => showDropdown(e.currentTarget as HTMLElement,
       history.length ? history.map(m => ({ label: m.split('\n')[0].slice(0, 80), run: () => setMessage(m) })) : [{ label: 'No commit message history', enabled: false }])),
     h('span', { style: 'flex:1' }),
@@ -222,14 +229,11 @@ function setMessage(m: string): void {
 
 function setAmend(on: boolean): void {
   saved.amend = on;
-  amendBox.classList.toggle('checked', on);
-  clear(amendBox);
-  if (on) amendBox.append(icon('check'));
+  amend.set(on);
   if (on && !message.value.trim()) post({ type: 'amendMessage', repo: checkedFiles()[0]?.repo.root ?? state.repos[0]?.root });
   persist();
   updateButtons();
 }
-amendLabel.addEventListener('click', () => setAmend(!saved.amend));
 
 function editAuthor(): void {
   clear(authorRow);
@@ -259,9 +263,8 @@ function updateButtons(): void {
   updateToolbar();
   const files = checkedFiles();
   noteIncluded({ checked: tree.checked, known }, listIds().active);
-  const amend = saved.amend;
-  commitBtn.textContent = amend ? 'Amend Commit' : 'Commit';
-  commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
+  commitBtn.textContent = saved.amend ? 'Amend Commit' : 'Commit';
+  commitPushBtn.textContent = saved.amend ? 'Amend Commit and Push…' : 'Commit and Push…';
   reportInclusion(files);
   if (busy) return; // the status line shows the progress
   // what a refused Commit complained about stays until it is put right (the state is sent anew all the time)
@@ -371,7 +374,7 @@ commitPushBtn.addEventListener('click', () => commit(true));
 message.addEventListener('input', () => { persist(); updateButtons(); });
 message.addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(false); }
-  if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && e.altKey) { e.preventDefault(); commit(true); }
+  if (e.code === 'KeyK' && cmdKey(e) && e.altKey) { e.preventDefault(); commit(true); }
 });
 
 // ------------------------------------------------------------------ rendering
@@ -393,7 +396,7 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       break;
     case 'conflicts':
       el.append(h('span.name', 'Merge Conflicts'), count(d.count),
-        h('a.link', { style: 'margin-left:6px', onclick: (e: MouseEvent) => { e.stopPropagation(); action('resolve', []); } }, 'Resolve'));
+        linkButton('Resolve', e => { e.stopPropagation(); action('resolve', []); }, { style: 'margin-left:6px', tabindex: -1 }));
       break;
     case 'repo':
       el.append(icon('repo'), h('span.name', d.repo.name), h('span.count', d.repo.head.branch ?? 'detached'), count(d.count));
@@ -528,8 +531,8 @@ function render(): void {
       icon('warning'), h('span', { title: r.savedChanges ? 'The local changes that were in the way are in the stash' : '' },
         `${name}${state.repos.length > 1 ? ` in ${r.name}` : ''}${nConf ? `: ${plural(nConf, 'conflict')}` : ''}${r.savedChanges === 'auto' ? '. Local changes are stashed and will be restored afterwards' : r.savedChanges ? '. Local changes are stashed' : ''}`),
       h('span.spacer'),
-      nConf ? h('a.link', { onclick: () => action('resolve', [], { repo: r.root }) }, 'Resolve…') : h('a.link', { onclick: () => action('continue', [], { repo: r.root }) }, cont),
-      h('a.link', { onclick: () => action('abort', [], { repo: r.root }) }, abort),
+      nConf ? linkButton('Resolve…', () => action('resolve', [], { repo: r.root })) : linkButton(cont, () => action('continue', [], { repo: r.root })),
+      linkButton(abort, () => action('abort', [], { repo: r.root })),
     ));
   }
   if (!state.repos.length) {
@@ -545,11 +548,15 @@ function changelistMenu(list: Changelist | undefined, files: FileRef[]): MenuIte
   return [
     { label: 'New Changelist…', run: () => action('newChangelist', []) },
     { label: 'Edit Changelist…', enabled: !!list, run: () => action('editChangelist', [], { changelist: list!.id }) },
-    { label: 'Delete Changelist', enabled: !!list && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
+    { label: 'Delete Changelist', enabled: canDeleteChangelist(list), run: () => action('deleteChangelist', [], { changelist: list!.id }) },
     { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
     { label: 'Move to Another Changelist…', enabled: files.length > 0, run: () => action('moveToChangelist', files) },
   ];
 }
+
+/** Delete removes files from disk; a file that is deleted already has nothing to remove. */
+const canDelete = (files: Extract<NodeData, { kind: 'file' }>[]) => files.length > 0 && files.every(f => f.change.status !== 'deleted');
+const canDeleteChangelist = (list: Changelist | undefined) => !!list && state.changelists.length > 1;
 
 function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
   const files = fileNodesOf(nodes);
@@ -576,7 +583,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
     { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
     { separator: true },
-    { label: 'Delete', hint: 'Delete', enabled: files.length > 0 && files.every(f => f.change.status !== 'deleted'), run: () => action('delete', refs) },
+    { label: 'Delete', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
     { label: 'Add', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
     {
       label: 'Add to .gitignore', enabled: untracked.length > 0, submenu: [
@@ -586,7 +593,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     },
     { separator: true },
     { label: 'New Changelist…', run: () => action('newChangelist', tracked.map(ref)) },
-    { label: 'Delete Changelist', enabled: !!list && state.changelists.length > 1, run: () => action('deleteChangelist', [], { changelist: list!.id }) },
+    { label: 'Delete Changelist', enabled: canDeleteChangelist(list), run: () => action('deleteChangelist', [], { changelist: list!.id }) },
     { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
     { label: 'Edit Changelist…', enabled: !!list, run: () => action('editChangelist', [], { changelist: list!.id }) },
     { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },

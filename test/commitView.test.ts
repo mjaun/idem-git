@@ -102,11 +102,15 @@ test('Show Diff of an unversioned and of a deleted file compares with an empty s
   assert.equal(JSON.parse(deleted.right.query).rev, 'empty');
 }));
 
-test('Show Diff of a conflicting file opens the Conflicts dialog', () => withHarness(async h => {
+test('Show Diff (double click, Enter) of a conflicting file opens the merge of that file; a preview shows nothing', () => withHarness(async h => {
   assert.deepEqual(h.changes(), ['conflict a.txt']);
+  await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: true });
+  assert.equal(stub.control.executed('_open.mergeEditor').length, 0);
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: false });
   assert.deepEqual(h.diffs(), []);
-  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  const [[merge]] = stub.control.executed('_open.mergeEditor') as any[][];
+  assert.equal(merge.output.fsPath, h.abs('a.txt'));
+  assert.equal(stub.state.panels.some((p: any) => p.viewType === 'ideaGit.conflicts'), false);
 }, conflict));
 
 test('Jump to Source (F4) opens the file', () => withHarness(async h => {

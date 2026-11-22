@@ -46,3 +46,21 @@ export function plural(n: number, one: string, many = one + 's'): string {
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+const nav = (globalThis as { navigator?: { platform?: string; userAgent?: string } }).navigator;
+export const isMac = /Mac|iPhone|iPad/i.test(nav?.platform || nav?.userAgent || '');
+
+const MAC_KEYS: Record<string, string> = { Ctrl: '\u2318', Alt: '\u2325', Shift: '\u21e7', Enter: '\u21a9', Del: '\u2326' };
+const MAC_ORDER = ['Alt', 'Shift', 'Ctrl'];
+
+/**
+ * A shortcut as the platform writes it: "Ctrl+Alt+Z" is "⌥⌘Z" on macOS, where Cmd takes the place of Ctrl
+ * (the key handlers accept either).
+ */
+export function kb(shortcut: string, mac = isMac): string {
+  if (!mac) return shortcut;
+  const parts = shortcut.split('+');
+  const key = parts.pop()!;
+  const mods = parts.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b));
+  return [...mods, key].map(p => MAC_KEYS[p] ?? p).join('');
+}

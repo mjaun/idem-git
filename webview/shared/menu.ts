@@ -1,8 +1,8 @@
-import { h, icon } from './dom';
+import { h, icon, kb } from './dom';
 
 export interface MenuItem {
   label?: string;
-  /** Right-aligned hint (shortcut). */
+  /** Right-aligned hint: a shortcut, written as on Windows and Linux ("Ctrl+D"); macOS gets its own form. */
   hint?: string;
   icon?: string;
   enabled?: boolean;
@@ -18,6 +18,14 @@ export interface MenuItem {
 }
 
 let openMenus: HTMLElement[] = [];
+let rowCount = 0;
+
+/** Marks the row the keyboard or the mouse is on, also for assistive technology (the menu keeps the focus). */
+function setFocused(menu: HTMLElement, row: Element | undefined): void {
+  menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
+  row?.classList.add('focused');
+  if (row) menu.setAttribute('aria-activedescendant', row.id); else menu.removeAttribute('aria-activedescendant');
+}
 let cleanup: (() => void) | undefined;
 let tip: HTMLElement | undefined;
 
@@ -85,14 +93,19 @@ function build(items: MenuItem[], level: number): HTMLElement {
     const updateCheck = () => {
       const on = typeof item.checked === 'function' ? item.checked() : item.checked;
       check?.replaceChildren(...(on ? [icon('check')] : item.icon ? [icon(item.icon)] : []));
+      if (item.checked !== undefined) row.setAttribute('aria-checked', String(!!on));
     };
-    updateCheck();
-    const row = h('div.menu-item', { role: item.toggle ? 'menuitemcheckbox' : 'menuitem', className: enabled ? '' : 'disabled' },
+    const row = h('div.menu-item', {
+      id: `menu-item-${++rowCount}`,
+      role: item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem', className: enabled ? '' : 'disabled',
+      'aria-disabled': enabled ? undefined : 'true', 'aria-haspopup': item.submenu ? 'menu' : undefined,
+    },
       check,
       h('span.menu-label', item.label ?? ''),
-      item.hint ? h('span.menu-hint', item.hint) : null,
+      item.hint ? h('span.menu-hint', kb(item.hint)) : null,
       item.submenu ? icon('chevron-right', 'menu-arrow') : null,
     );
+    updateCheck();
     const showSub = () => {
       if (!item.submenu || !enabled || openSub?.row === row) return;
       closeSub();
@@ -108,8 +121,7 @@ function build(items: MenuItem[], level: number): HTMLElement {
     if (reason) { row.setAttribute('aria-description', reason); row.setAttribute('aria-disabled', 'true'); }
     row.addEventListener('mouseleave', hideTip);
     row.addEventListener('mouseenter', () => {
-      menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
-      row.classList.add('focused');
+      setFocused(menu, row);
       if (reason) showTip(row, reason); else hideTip();
       if (item.submenu) showSub(); else closeSub();
     });
@@ -133,10 +145,7 @@ function build(items: MenuItem[], level: number): HTMLElement {
   menu.addEventListener('keydown', e => {
     const rows = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(.disabled)')];
     const cur = rows.findIndex(r => r.classList.contains('focused'));
-    const focus = (i: number) => {
-      rows.forEach(r => r.classList.remove('focused'));
-      rows[(i + rows.length) % rows.length]?.classList.add('focused');
-    };
+    const focus = (i: number) => setFocused(menu, rows[(i + rows.length) % rows.length]);
     if (e.key === 'ArrowDown') { focus(cur + 1); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { focus(cur < 0 ? rows.length - 1 : cur - 1); e.preventDefault(); }
     else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
@@ -146,7 +155,7 @@ function build(items: MenuItem[], level: number): HTMLElement {
         row._showSub();
         const sub = openMenus[openMenus.length - 1];
         sub.focus();
-        sub.querySelector('.menu-item:not(.disabled)')?.classList.add('focused');
+        setFocused(sub, sub.querySelector('.menu-item:not(.disabled)') ?? undefined);
       } else if (e.key !== 'ArrowRight') row.click();
       e.preventDefault();
     } else if (e.key === 'ArrowLeft' && level > 0) {

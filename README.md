@@ -14,7 +14,7 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
 
 ## Features
 
-### Commit tool window (activity bar → Commit, `Alt+0`)
+### Commit tool window (activity bar → Commit)
 
 - Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Untracked Files*
   and *Merge Conflicts* nodes, directory grouping and file-status colours.
@@ -32,12 +32,15 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
 - Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
   Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
+- Selecting a file only selects it. **Double click, Enter or `Ctrl+D`** show its diff (the merge, for a file in
+  conflict), `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
+  With *View Options → Preview Diff* a click or an arrow key shows the diff in a preview tab.
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
 - **Shelf** and **Stash** views below the commit panel.
 
-### Git Log (panel → Git, `Alt+9`)
+### Git Log (panel → Git)
 
 - IDEA's commit graph: same lane layout, colours derived from branch names, long edges collapsed into
   clickable arrows, the HEAD commit drawn as a ring.
@@ -46,8 +49,13 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
   The Branch, User and Repository menus stay open to tick several entries.
   *Paths → Select in Tree…* opens an editor tab with the tracked files as a tree; tick the files and folders
   to filter by, in any number of repositories.
-- Double-click a commit to list its files in the **Changes** view; in the history of a file the double click
-  opens the diff of that file.
+- The Author and Date columns are as wide as their content and the subject gets the rest; drag the left edge
+  of a column header to resize it, double-click the edge to return to the width of the content.
+- The files of the selected commits are in the details pane; `Ctrl+D` shows the diff of the selected (or first)
+  file. Double click or Enter on a commit do nothing in the Log, as in IDEA; in the history of a file they open
+  the diff of that file.
+- **Go To Hash/Branch/Tag** (`Ctrl+F`) keeps the filters: when they hide the commit, the message offers *View and
+  Reset Filters* and *View in New Tab*.
 - **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: changed files tree (Show Diff, Compare with Local, Revert Selected Changes,
@@ -113,7 +121,7 @@ editor extensions work while merging.
 
 ### Editor
 
-- **Blame** in the gutter (date and author, recency colouring) with hover actions:
+- **Blame** in the gutter (date and author, recency colouring in the theme colours `ideaGit.blame.*`) with hover actions:
   Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, show commit in the log.
 - **Git** submenu in the editor, tab and explorer context menus: Commit File…, Add, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
@@ -123,8 +131,8 @@ editor extensions work while merging.
 
 | Action | Default | With `ideaGit.ideaKeymap` |
 | --- | --- | --- |
-| Commit tool window | `Alt+0` | `Ctrl+K` |
-| Git Log | `Alt+9` | |
+| Commit tool window | | `Alt+0` (`Cmd+0`), `Ctrl+K` |
+| Git Log | | `Alt+9` (`Cmd+9`) |
 | Discard Changes | `Ctrl+Alt+Z` | |
 | Push | | `Ctrl+Shift+K` |
 | Pull | | `Ctrl+T` |

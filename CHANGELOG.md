@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Selecting no longer opens**: a click, an arrow key or a right click on a file of the Commit view, of the
+  Log's details pane or of the Push dialog only selects it. Double click, Enter and `Ctrl+D` show the diff; on a
+  file in conflict they open the merge of that file. *View Options → Preview Diff* (off by default) brings the
+  preview on selection back.
+- Git Log:
+  - **Author and Date are as wide as their content**, the subject gets the rest; the reference labels take a
+    third of the cell at most, and the branches and details panes give way first when the panel is narrow.
+    Column widths can be dragged at the left edge of a header (double click: back to the content's width).
+  - Double click on a commit no longer switches the side bar to the Changes view: it does nothing, as in IDEA
+    (the files are in the details pane; `Ctrl+D` shows their diff). In a file history double click and Enter
+    open the diff of the file.
+  - **Go To Hash/Branch/Tag** and the other navigations keep the filters. A commit they hide is reported
+    (*… doesn't match the filters*) with **View and Reset Filters** and **View in New Tab**; a commit the log
+    lacks is reported as not found.
+  - Deleting a branch whose commits are on no other branch or tag **asks first** (*Delete Anyway*, *View
+    Commits*); the tip of every deleted branch is written to the Git console.
+- Commit view: the **Delete key does what the *Delete* entry does** (it deletes the files after asking; it used
+  to discard the changes of tracked files) and deletes the selected changelist. `Cmd+Alt+Z` works on macOS.
+- Keyboard and screen readers: filter chips, log tabs (arrow keys, `Del` closes), the Amend and Push-dialog
+  checkboxes and the banner links can be reached and used with the keyboard; trees, the commit list and menus
+  carry ARIA roles and states. Shortcut hints are written the macOS way on macOS (`⌘D`).
+- Blame: the gutter uses **theme colours** (`ideaGit.blame.color1` … `color5`, `ideaGit.blame.foreground`,
+  `ideaGit.blame.lastCommitForeground`) in IDEA's shades, newest commit first, with readable text and the lines of
+  the newest commit in bold. The settings are named `ideaGit.blame.*`; values set under `ideaGit.annotate.*`
+  still count.
+- `Alt+0` / `Alt+9` (`Cmd+0` / `Cmd+9`) are part of the **IDEA keymap** (`ideaGit.ideaKeymap`) now: by default
+  they are VS Code's own keys again.
 - **Feedback while git works and when it fails**:
   - **Fetch, Pull and Push** (also of a tag, and deleting a remote branch or tag) run as a notification that
     shows what git reports and has **Cancel**, which stops git; the Git Console is written while the command

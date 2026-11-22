@@ -516,6 +516,15 @@ async function afterResolved(ctx: Ctx, repo: Repository): Promise<void> {
   if (c) await continueOperation(ctx, repo);
 }
 
+/** Opens the merge editor for one conflicting file, as the Merge… button of the Conflicts dialog does. */
+export async function mergeConflict(ctx: Ctx, repo: Repository, relPath: string): Promise<void> {
+  try {
+    await openMergeEditor(ctx, repo, relPath, await describeMerge(repo));
+  } catch (e) {
+    void showError(ctx, 'Failed to resolve conflicts', e);
+  }
+}
+
 export async function showConflictsDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const existing = panels.get(repo.root);
   if (existing) { existing.reveal(); return; }

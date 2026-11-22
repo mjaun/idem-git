@@ -149,7 +149,7 @@ The view itself only exists while a comparison is open; it is in the Git panel, 
 | Show Diff | – | No file is selected |
 | Jump to Source | – | No file is selected, or all selected files are deleted |
 | Copy Path | – | No file is selected |
-| Delete | – | No file is selected, or one of them is a deleted file |
+| Delete (`Del`) | – | No file is selected, or one of them is a deleted file |
 | Add | – | No untracked file is selected |
 | Add to .gitignore ▸ .gitignore / .git/info/exclude | – | No untracked file is selected (the submenu does not open) |
 | New Changelist… | – | – |

@@ -34,6 +34,27 @@ function shortenName(name: string, mode: string): string {
   }
 }
 
+/**
+ * A Blame setting. The settings were named `ideaGit.annotate.*` once: a value the user has set under the
+ * old name counts as long as the new one is not set.
+ */
+function blameCfg<T>(key: string, def: T): T {
+  const conf = vscode.workspace.getConfiguration('ideaGit');
+  const isSet = (k: string) => {
+    const i = conf.inspect(k);
+    return !!i && [i.globalValue, i.workspaceValue, i.workspaceFolderValue].some(v => v !== undefined);
+  };
+  return !isSet(`blame.${key}`) && isSet(`annotate.${key}`) ? conf.get<T>(`annotate.${key}`, def) : conf.get<T>(`blame.${key}`, def);
+}
+
+/**
+ * The gutter colours, newest to oldest: five theme colours (ideaGit.blame.color1 … color5). IDEA mixes further
+ * shades between its five; a decoration can only name a theme colour, so the five are the steps here.
+ */
+const PALETTE = [1, 2, 3, 4, 5].map(n => new vscode.ThemeColor(`ideaGit.blame.color${n}`));
+/** The same colours in an order that sets neighbours apart, for the authors. */
+const AUTHOR_PALETTE = [0, 2, 4, 1, 3].map(i => PALETTE[i]);
+
 export class Annotator implements vscode.Disposable {
   private readonly annotations = new Map<string, Annotation>();
   private readonly decoration = vscode.window.createTextEditorDecorationType({});
@@ -48,7 +69,7 @@ export class Annotator implements vscode.Disposable {
       vscode.workspace.onDidChangeTextDocument(e => { if (this.annotations.has(e.document.uri.toString())) reblame(e.document); }),
       vscode.workspace.onDidCloseTextDocument(d => this.annotations.delete(d.uri.toString())),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('ideaGit.annotate')) {
+        if (e.affectsConfiguration('ideaGit.blame') || e.affectsConfiguration('ideaGit.annotate')) {
           for (const ed of vscode.window.visibleTextEditors) if (this.annotations.has(ed.document.uri.toString())) void this.reload(ed.document);
         }
       }),
@@ -102,11 +123,11 @@ export class Annotator implements vscode.Disposable {
   }
 
   private async load(doc: vscode.TextDocument, loc: { repo: Repository; path: string; rev?: string }): Promise<void> {
-    const moves = cfg<'none' | 'file' | 'all'>('annotate.detectMovements', 'file');
+    const moves = blameCfg<'none' | 'file' | 'all'>('detectMovements', 'file');
     const lines = await loc.repo.blame(loc.path, {
       rev: loc.rev,
       contents: loc.rev ? undefined : doc.getText(),
-      ignoreWhitespace: cfg('annotate.ignoreWhitespaces', true),
+      ignoreWhitespace: blameCfg('ignoreWhitespaces', true),
       detectMoves: moves,
     });
     this.annotations.set(doc.uri.toString(), { ...loc, lines });
@@ -130,16 +151,23 @@ export class Annotator implements vscode.Disposable {
   private apply(editor: vscode.TextEditor): void {
     const a = this.annotations.get(editor.document.uri.toString());
     if (!a) return;
-    const showDate = cfg('annotate.showDate', true);
-    const showAuthor = cfg('annotate.showAuthor', true);
-    const showRev = cfg('annotate.showRevision', false);
-    const names = cfg('annotate.names', 'lastName');
-    const colors = cfg<'order' | 'author' | 'hide'>('annotate.colors', 'order');
+    const showDate = blameCfg('showDate', true);
+    const showAuthor = blameCfg('showAuthor', true);
+    const showRev = blameCfg('showRevision', false);
+    const names = blameCfg('names', 'lastName');
+    const colors = blameCfg<'order' | 'author' | 'hide'>('colors', 'order');
 
-    // rank commits by date for the "Order" colour mode (newest = most intense)
-    const dates = [...new Set(a.lines.filter(l => !ZERO.test(l.hash)).map(l => l.date))].sort((x, y) => x - y);
-    const rank = new Map(dates.map((d, i) => [d, dates.length <= 1 ? 1 : i / (dates.length - 1)]));
-    const authors = [...new Set(a.lines.map(l => l.author))];
+    // The colours are IDEA's: the commits, newest first, spread over the palette ("Order"), or a colour per
+    // author, in the order of their names ("Author"). A file of one commit, or of one author, gets none.
+    const committed = a.lines.filter(l => !ZERO.test(l.hash));
+    const commits = [...new Map(committed.map(l => [l.hash, l.date]))].sort((x, y) => y[1] - x[1]).map(c => c[0]);
+    const authors = [...new Set(committed.map(l => l.author))].sort((x, y) => x.localeCompare(y));
+    const newest = commits[0];
+    const background = (l: BlameLine): vscode.ThemeColor | undefined => {
+      if (colors === 'order' && commits.length > 1) return PALETTE[Math.floor(PALETTE.length * commits.indexOf(l.hash) / commits.length)];
+      if (colors === 'author' && authors.length > 1) return AUTHOR_PALETTE[authors.indexOf(l.author) % AUTHOR_PALETTE.length];
+      return undefined;
+    };
 
     const texts = a.lines.map(l => {
       if (ZERO.test(l.hash)) return '';
@@ -155,19 +183,19 @@ export class Annotator implements vscode.Disposable {
     for (let i = 0; i < n; i++) {
       const l = a.lines[i];
       const uncommitted = ZERO.test(l.hash);
-      let bg: string | undefined;
-      if (colors === 'order' && !uncommitted) bg = `rgba(64, 132, 214, ${(0.05 + 0.3 * (rank.get(l.date) ?? 0)).toFixed(3)})`;
-      else if (colors === 'author' && !uncommitted) bg = `hsla(${(authors.indexOf(l.author) * 67) % 360}, 55%, 55%, 0.22)`;
+      const bg = uncommitted ? undefined : background(l);
+      // the lines of the newest commit stand out, as in IDEA
+      const last = !uncommitted && l.hash === newest && commits.length > 1;
       const text = texts[i].length > width ? texts[i].slice(0, width - 1) + '…' : texts[i].padEnd(width, ' ');
       decos.push({
         range: new vscode.Range(i, 0, i, 0),
         renderOptions: {
           before: {
             contentText: text.replace(/ /g, ' '),
-            color: new vscode.ThemeColor('editorLineNumber.foreground'),
+            color: new vscode.ThemeColor(last ? 'ideaGit.blame.lastCommitForeground' : 'ideaGit.blame.foreground'),
             backgroundColor: bg,
             margin: '0 1.2em 0 0',
-            textDecoration: 'none; padding: 0 0.6em; display: inline-block; font-style: normal; font-weight: normal',
+            textDecoration: `none; padding: 0 0.6em; display: inline-block; font-style: normal; font-weight: ${last ? 'bold' : 'normal'}`,
           },
         },
       });

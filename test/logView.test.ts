@@ -258,7 +258,7 @@ test('Branch filter › Select… takes branch names and ranges', () => withHarn
 test('Go To Hash/Branch/Tag selects the commit in the log', () => withHarness(async h => {
   ui.answer('v1');
   await pick(h, 'goto');
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1') });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
   ui.answer(h.rev('feature').slice(0, 9));
   await pick(h, 'goto');
   assert.equal(h.log.last('reveal').hash, h.rev('feature'));
@@ -267,7 +267,31 @@ test('Go To Hash/Branch/Tag selects the commit in the log', () => withHarness(as
   ui.answer('nowhere');
   await pick(h, 'goto');
   assert.equal(h.log.last('reveal'), undefined);
-  assert.deepEqual(ui.messages(), ['nowhere not found']);
+  assert.deepEqual(ui.messages(), ["Commit or reference 'nowhere' not found"]);
+}));
+
+test('Go To a commit that the filters hide: the filters stay, the message offers to reset them or to open a tab', () => withHarness(async h => {
+  const hash = h.rev('v1');
+  const failed = { type: 'revealFailed', tab: 'main', repo: h.root, hash, label: "Commit or reference 'v1'", filtered: true };
+  await h.log.send(failed);
+  assert.deepEqual([ui.last('message')!.title, ui.last('message')!.items], ["Commit or reference 'v1' doesn't match the filters", ['View and Reset Filters', 'View in New Tab']]);
+  assert.equal(h.log.last('reveal'), undefined);
+
+  ui.answer('View and Reset Filters');
+  await h.log.send(failed);
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash, label: failed.label, resetFilters: true });
+
+  h.log.clear();
+  ui.answer('View in New Tab');
+  await h.log.send(failed);
+  const { tab } = h.log.last('openTab');
+  assert.deepEqual([tab.title, tab.kind, tab.repo, tab.filter, tab.closable], ['Log (2)', 'log', '', {}, true]);
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash, label: failed.label, tab: tab.id });
+}));
+
+test('Navigating to a commit the log lacks says so', () => withHarness(async h => {
+  await h.log.send({ type: 'revealFailed', tab: 'main', repo: h.root, hash: h.rev('v1'), filtered: false });
+  assert.deepEqual(ui.messages(), [`Commit '${h.rev('v1').slice(0, 8)}' not found`]);
 }));
 
 // =================================================================== details pane
@@ -319,12 +343,10 @@ test('Clicking a changed file opens its diff against the parent commit', () => w
   assert.deepEqual(stub.control.executed('vscode.diff')[1][3], { preview: false, preserveFocus: false });
 }));
 
-test('Double click on a commit lists its files in the Changes view', () => withHarness(async h => {
-  const [c] = await act(h, 'openCommit', ['add c'], { tab: 'main' });
-  const shown = await h.compared();
-  assert.equal(shown.title, `Commit ${short(c.hash)}`);
-  assert.deepEqual(shown.files, ['src/c.ts']);
+test('Double click on a commit of the Log does nothing: its files are in the details pane', () => withHarness(async h => {
+  await act(h, 'openCommit', ['add c'], { tab: 'main' });
   assert.equal(h.diffs().length, 0);
+  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 0);
 }));
 
 test('Double click on a commit of a file history opens the diff of the file, under the name it had then', () => withHarness(async h => {
@@ -1511,10 +1533,10 @@ test('With several repositories the filter popups and Go To look in all of them'
   const libHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: libOf(h), encoding: 'utf8' }).trim();
   ui.answer(libHead.slice(0, 10));
   await pick(h, 'goto', { repos });
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: libOf(h), hash: libHead });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: libOf(h), hash: libHead, label: `Commit or reference '${libHead.slice(0, 10)}'` });
   ui.answer('v1');
   await pick(h, 'goto', { repos });
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1') });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
 }, twoRepos));
 
 test('Merging logs keeps the order of each log and stops where a log with more commits runs out', () => {

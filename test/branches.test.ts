@@ -12,6 +12,8 @@ async function popup(h: Harness, ...answers: Parameters<typeof ui.answer>): Prom
 }
 const tab = (h: Harness) => h.log.last('openTab')?.tab;
 const tracking: Fixture = { setup: ({ git }) => { git('branch', '-q', '-u', 'origin/feature', 'feature'); } };
+/** The commits of feature are on no other branch, not on the remote either. */
+const onlyLocalFeature: Fixture = { setup: ({ git }) => { git('update-ref', '-d', 'refs/remotes/origin/feature'); } };
 const noLocalFeature: Fixture = { setup: ({ git }) => { git('branch', '-q', '-D', 'feature'); } };
 
 // ------------------------------------------------------------------ the popup itself
@@ -345,13 +347,33 @@ test('Local branch → Delete, then Restore', () => withHarness(async h => {
   assert.deepEqual(stub.state.statusMessages, ['Restored branch feature']);
 }, tracking));
 
-test('Local branch → Delete (unmerged), then View Commits', () => withHarness(async h => {
+test('Local branch → Delete (unmerged, commits on no other branch) asks first; then View Commits', () => withHarness(async h => {
   const feature = h.rev('feature');
-  await popup(h, 'feature', 'Delete', 'View Commits');
+  await popup(h, 'feature', 'Delete', 'Delete Anyway', 'View Commits');
+  const asked = ui.log.find(l => l.title === 'Delete Branch feature?')!;
+  assert.deepEqual([asked.detail, asked.items], ['The branch is not fully merged: 1 commit that no other branch or tag contains will be discarded.', ['Delete Anyway', 'View Commits']]);
   assert.deepEqual(buttons('Deleted Branch: feature. Unmerged commits were discarded'), ['Restore', 'View Commits']);
   assert.equal(h.git('branch', '--list', 'feature'), '');
   const t = tab(h);
   assert.deepEqual([t.title, t.kind, t.filter], ['Unmerged: feature', 'compare', { range: `${h.rev()}..${feature}` }]);
+  assert.ok(stub.state.output.some((l: string) => l === `Deleted branch feature (was ${feature.slice(0, 8)})`));
+}, onlyLocalFeature));
+
+test('Local branch → Delete (unmerged): cancelling keeps the branch, View Commits shows them and keeps it too', () => withHarness(async h => {
+  const feature = h.rev('feature');
+  await popup(h, 'feature', 'Delete', undefined);
+  assert.equal(h.rev('feature'), feature);
+  assert.equal(tab(h), undefined);
+  await popup(h, 'feature', 'Delete', 'View Commits');
+  assert.equal(h.rev('feature'), feature);
+  assert.equal(tab(h).title, 'Unmerged: feature');
+  assert.equal(ui.log.some(l => l.title.startsWith('Deleted Branch')), false);
+}, onlyLocalFeature));
+
+test('Local branch → Delete (unmerged, but its commits are on the remote) deletes without asking', () => withHarness(async h => {
+  await popup(h, 'feature', 'Delete');
+  assert.equal(h.git('branch', '--list', 'feature'), '');
+  assert.deepEqual(buttons('Deleted Branch: feature'), ['Restore']);
 }));
 
 test('Local branch → Delete, then Delete Tracked Branch', () => withHarness(async h => {

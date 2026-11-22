@@ -7,6 +7,12 @@ import * as path from 'node:path';
 import { withHarness, stub, ui } from './harness';
 import { conflicting, pause } from './commands.util';
 import { commitMenuState, fileMenuState, refMenuState } from '../webview/log/menuState';
+import { kb } from '../webview/shared/format';
+
+test('Shortcut hints of the pages are written as the platform writes them', () => {
+  assert.equal(kb('Ctrl+Alt+Z', false), 'Ctrl+Alt+Z');
+  assert.deepEqual(['Ctrl+Alt+Z', 'Ctrl+D', 'Ctrl+Enter', 'Del', 'F4', 'Ctrl+Shift+K'].map(s => kb(s, true)), ['⌥⌘Z', '⌘D', '⌘↩', '⌦', 'F4', '⇧⌘K']);
+});
 import type { LogRepoInfo } from '../src/protocol';
 import type { Commit, HeadInfo, Ref } from '../src/git/types';
 
@@ -174,10 +180,8 @@ test('Menus › every context key an enablement refers to is one the extension s
 test('Menus › a shortcut that a setting switches on is shown only while it works', () => withHarness(async h => {
   const { commands, menus, keybindings } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
   const optional = keybindings.filter((k: any) => /^config\.[\w.]+$/.test(k.when ?? ''));
-  assert.equal(optional.length, 6);
+  assert.equal(optional.length, 8);
   for (const k of optional) {
-    // a command with a shortcut that always works shows that one while the setting is off (Commit…: Alt+0)
-    if (keybindings.some((o: any) => o.command === k.command && !o.when)) continue;
     const listed = Object.values(menus).flat().filter((m: any) => m.command === k.command) as any[];
     assert.ok(menus.commandPalette.some((m: any) => m.command === k.command), `${k.command} is in the palette unconditionally`);
     for (const m of listed) assert.ok(String(m.when).split(' && ').includes(k.when), `${k.command} is listed without ${k.when}`);

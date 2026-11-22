@@ -8,7 +8,7 @@ import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
 import { ChangesViewProvider } from './views/changesView';
-import { showConflictsDialog, showPushDialog, showRebaseDialog, showRepositoriesDialog } from './views/dialogs';
+import { mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRepositoriesDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { PartialCommit } from './partial';
@@ -52,6 +52,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.showChanges = (repo, title, from, to) => changesView.show(repo, title, from, to);
   ctx.showCommitChanges = (repo, title, files) => changesView.showCommitChanges(repo, title, files);
   ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
+  ctx.mergeConflict = (repo, path) => mergeConflict(ctx, repo, path);
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);
   ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
@@ -204,7 +205,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // The IDEA keymap (`ideaGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
   // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the
   // binding's `when` holds, so the commands themselves must not carry a shortcut that is switched off.
-  for (const id of ['push', 'updateProject', 'branches', 'shelveSilently', 'shelf.unshelveSilently']) {
+  for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches', 'shelveSilently', 'shelf.unshelveSilently']) {
     reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
   }
 

@@ -14,7 +14,8 @@ export interface TreeOptions<T> {
   checkboxes?: boolean;
   multiSelect?: boolean;
   render(node: TreeNode<T>, content: HTMLElement, expanded: boolean): void;
-  onSelectionChange?(nodes: TreeNode<T>[]): void;
+  /** `by` is the click or key press that changed the selection; it is missing when the code did. */
+  onSelectionChange?(nodes: TreeNode<T>[], by?: MouseEvent | KeyboardEvent): void;
   /** Double click or Enter. */
   onActivate?(node: TreeNode<T>): void;
   onContextMenu?(nodes: TreeNode<T>[], x: number, y: number): void;
@@ -25,9 +26,13 @@ export interface TreeOptions<T> {
   onKey?(e: KeyboardEvent, nodes: TreeNode<T>[]): boolean | void;
   /** Initially collapsed node ids are expanded unless this returns false. */
   defaultExpanded?(node: TreeNode<T>): boolean;
+  /** What a screen reader calls the tree. */
+  label?: string;
 }
 
-interface FlatRow<T> { node: TreeNode<T>; depth: number; }
+interface FlatRow<T> { node: TreeNode<T>; depth: number; pos: number; size: number; }
+
+let treeCount = 0;
 
 export class Tree<T> {
   readonly list: VirtualList;
@@ -42,10 +47,14 @@ export class Tree<T> {
   private anchor: string | undefined;
   private focusId: string | undefined;
   private byId = new Map<string, TreeNode<T>>();
+  private readonly domId = `tree${++treeCount}`;
 
   constructor(private readonly opts: TreeOptions<T>) {
     this.list = new VirtualList(opts.rowHeight ?? 22, i => this.renderRow(i), 'tree');
     this.el = this.list.el;
+    this.el.setAttribute('role', 'tree');
+    if (opts.multiSelect !== false) this.el.setAttribute('aria-multiselectable', 'true');
+    if (opts.label) this.el.setAttribute('aria-label', opts.label);
     this.el.addEventListener('keydown', e => this.onKeyDown(e));
     this.el.addEventListener('contextmenu', e => {
       if ((e.target as HTMLElement).closest('.tree-row')) return;
@@ -72,15 +81,23 @@ export class Tree<T> {
 
   private reflow(): void {
     this.flat = [];
-    const walk = (n: TreeNode<T>, depth: number) => {
-      this.flat.push({ node: n, depth });
-      if (n.children && this.isExpanded(n)) for (const c of n.children) walk(c, depth + 1);
+    const walk = (n: TreeNode<T>, depth: number, pos: number, size: number) => {
+      this.flat.push({ node: n, depth, pos, size });
+      if (n.children && this.isExpanded(n)) n.children.forEach((c, i) => walk(c, depth + 1, i + 1, n.children!.length));
     };
-    for (const r of this.roots) walk(r, 0);
+    this.roots.forEach((r, i) => walk(r, 0, i + 1, this.roots.length));
     this.list.setCount(this.flat.length);
+    this.syncActive();
   }
 
-  refresh(): void { this.list.invalidate(); }
+  /** Tells assistive technology which row has the focus: the rows themselves are never focused. */
+  private syncActive(): void {
+    const i = this.focusId === undefined ? -1 : this.flat.findIndex(r => r.node.id === this.focusId);
+    if (i >= 0) this.el.setAttribute('aria-activedescendant', `${this.domId}-${i}`);
+    else this.el.removeAttribute('aria-activedescendant');
+  }
+
+  refresh(): void { this.list.invalidate(); this.syncActive(); }
 
   /** Updates selection classes without re-creating rows (keeps click/dblclick targets alive). */
   private syncSelection(): void {
@@ -88,7 +105,9 @@ export class Tree<T> {
       const id = this.flat[i]?.node.id;
       el.classList.toggle('selected', id !== undefined && this.selected.has(id));
       el.classList.toggle('focused', id !== undefined && this.focusId === id);
+      el.setAttribute('aria-selected', String(id !== undefined && this.selected.has(id)));
     });
+    this.syncActive();
   }
 
   node(id: string): TreeNode<T> | undefined { return this.byId.get(id); }
@@ -153,16 +172,19 @@ export class Tree<T> {
   }
 
   private renderRow(i: number): HTMLElement {
-    const { node, depth } = this.flat[i];
+    const { node, depth, pos, size } = this.flat[i];
     const content = h('span.tree-content');
     const hasChildren = !!node.children;
     this.opts.render(node, content, hasChildren && this.isExpanded(node));
     const twistie = h('span.tree-twistie', hasChildren ? icon(this.isExpanded(node) ? 'chevron-down' : 'chevron-right') : null);
     let checkbox: HTMLElement | null = null;
+    let checkState: boolean | 'mixed' | undefined;
     if (this.opts.checkboxes) {
       const state = this.checkState(node);
       if (state !== undefined) {
-        checkbox = h('span.checkbox', { role: 'checkbox', className: state === true ? 'checked' : state === 'mixed' ? 'mixed' : '' },
+        checkState = state;
+        // the row carries the state for assistive technology
+        checkbox = h('span.checkbox', { 'aria-hidden': 'true', className: state === true ? 'checked' : state === 'mixed' ? 'mixed' : '' },
           state === true ? icon('check') : state === 'mixed' ? icon('dash') : null);
         checkbox.addEventListener('click', e => {
           e.stopPropagation();
@@ -172,6 +194,12 @@ export class Tree<T> {
       }
     }
     const row = h('div.tree-row', {
+      id: `${this.domId}-${i}`,
+      role: 'treeitem',
+      'aria-level': depth + 1, 'aria-posinset': pos, 'aria-setsize': size,
+      'aria-selected': String(this.selected.has(node.id)),
+      'aria-expanded': hasChildren ? String(this.isExpanded(node)) : undefined,
+      'aria-checked': checkState === undefined ? undefined : String(checkState),
       className: (this.selected.has(node.id) ? 'selected ' : '') + (this.focusId === node.id ? 'focused' : ''),
       style: `padding-left:${4 + depth * 16}px`,
     }, twistie, checkbox, content);
@@ -210,7 +238,7 @@ export class Tree<T> {
     }
     this.focusId = id;
     this.syncSelection();
-    this.opts.onSelectionChange?.(this.selectedNodes());
+    this.opts.onSelectionChange?.(this.selectedNodes(), e);
   }
 
   private onKeyDown(e: KeyboardEvent): void {
@@ -270,7 +298,7 @@ export class Tree<T> {
           this.selected.clear();
           for (const r of this.flat) this.selected.add(r.node.id);
           this.refresh();
-          this.opts.onSelectionChange?.(this.selectedNodes());
+          this.opts.onSelectionChange?.(this.selectedNodes(), e);
           e.preventDefault();
         }
         break;

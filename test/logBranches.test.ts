@@ -208,7 +208,7 @@ test('Delete (local branch with unmerged commits) deletes it and says so; View C
   h.git('fetch', '-q', '--prune');
   await h.refresh();
   const tip = h.rev('feature');
-  ui.answer('View Commits');
+  ui.answer('Delete Anyway', 'View Commits');
   await act(h, 'delete', local('feature'));
   assert.deepEqual(branches(h), ['main']);
   const info = ui.last('message')!;
@@ -222,7 +222,7 @@ test('Delete (local branch with unmerged commits) deletes it and says so; View C
 
 test('Delete (local branch with unmerged commits) › Restore recreates it with its tracked branch', () => withHarness(async h => {
   const tip = h.rev('feature');
-  ui.answer('Restore');
+  ui.answer('Delete Anyway', 'Restore');
   await act(h, 'delete', local('feature'));
   assert.equal(h.rev('feature'), tip);
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');

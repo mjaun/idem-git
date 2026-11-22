@@ -144,7 +144,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (!entry) break;
         const repo = entry[0];
         const change = entry[1][0];
-        if (change.status === 'conflict') { ctx.showConflicts(repo); break; }
+        // a conflict has no diff: double click and Enter open its merge, as in IDEA; a preview shows nothing
+        if (change.status === 'conflict') { if (m.preview === false) await ctx.mergeConflict(repo, change.path); break; }
         await openChangeDiff(repo, change, 'HEAD', undefined, { preview: m.preview !== false, preserveFocus: m.preview !== false });
         break;
       }
