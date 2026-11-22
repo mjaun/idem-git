@@ -1,0 +1,227 @@
+// Registration of repositories: scanning like IntelliJ IDEA, the workspace settings, and the Repositories dialog.
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Harness, Fixture, withHarness, stub, ui, settle } from './harness';
+import { detectRepositories, isGitRoot } from '../src/repoScan';
+
+const REGISTERED = 'ideaGit.registeredRepositories';
+const AUTO = 'ideaGit.autoRegisterRepositories';
+const registered = () => stub.state.config.get(REGISTERED) as string[] | undefined;
+
+function makeRepo(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const g = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
+  g('init', '-q', '-b', 'dev');
+  fs.writeFileSync(path.join(dir, 'file.txt'), 'one\n');
+  g('add', '.'); g('commit', '-q', '-m', 'first');
+  return dir;
+}
+const withRepos = (...rels: string[]): Fixture => ({ setup: ({ root }) => rels.forEach(rel => makeRepo(path.join(root, rel))) });
+
+/** Opens the Repositories dialog; `rows()` are its rows as "+ path" (registered), "- path" (unregistered), "! path" (invalid). */
+async function dialog(h: Harness) {
+  await h.run('ideaGit.repositories');
+  const page = h.panel('ideaGit.repositories');
+  await page.send({ type: 'ready' });
+  const entries = (): any[] => page.last('state').entries;
+  return Object.assign(page, {
+    entries,
+    rows: () => entries().map(e => `${!e.registered ? '-' : e.valid ? '+' : '!'} ${e.path}${e.ignored ? ' (ignored)' : ''}`),
+    root: (p: string) => entries().find(e => e.path === p).root as string,
+  });
+}
+/** Names of the repositories the extension works with. */
+async function repositories(h: Harness): Promise<string[]> {
+  const nodes = await h.tree('ideaGit.stash');
+  return nodes.some(n => n.kind === 'repo') ? nodes.map(n => n.repo.name) : ['(single)'];
+}
+
+// ------------------------------------------------------------------ scanning
+
+test('Scan › finds repositories at any depth, also inside one another, but not in hidden, vendor and node_modules folders', async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  try {
+    const ws = makeRepo(path.join(base, 'ws'));
+    for (const rel of ['a/b/c/d/deep', 'a/b/c/d/deep/inside', '.hidden/x', 'vendor/y', 'node_modules/z']) makeRepo(path.join(ws, rel));
+    const roots = async (depth: number) => (await detectRepositories([ws], depth)).map(r => path.relative(ws, r.root) || '.');
+    assert.deepEqual(await roots(-1), ['.', 'a/b/c/d/deep', 'a/b/c/d/deep/inside']);
+    assert.deepEqual(await roots(5), ['.', 'a/b/c/d/deep']);
+    assert.deepEqual(await roots(4), ['.']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('Scan › finds the repository around a workspace folder unless it ignores the folder, and marks ignored nested repositories', async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  try {
+    const outer = makeRepo(path.join(base, 'outer'));
+    fs.mkdirSync(path.join(outer, 'app/src'), { recursive: true });
+    fs.mkdirSync(path.join(outer, 'build/out'), { recursive: true });
+    fs.writeFileSync(path.join(outer, '.gitignore'), 'build/\nscratch/\n');
+    makeRepo(path.join(outer, 'scratch/clone'));
+    makeRepo(path.join(outer, 'scratch/clone/sub'));
+    makeRepo(path.join(outer, 'libs/kept'));
+    assert.deepEqual(await detectRepositories([path.join(outer, 'app/src')], -1), [{ root: outer, ignored: false }]);
+    assert.deepEqual(await detectRepositories([path.join(outer, 'build/out')], -1), []);
+    assert.deepEqual((await detectRepositories([outer], -1)).map(r => `${path.relative(outer, r.root) || '.'}${r.ignored ? ' (ignored)' : ''}`),
+      ['.', 'libs/kept', 'scratch/clone (ignored)', 'scratch/clone/sub (ignored)']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('Scan › finds submodules and linked working trees, also where the scan does not look', async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  try {
+    const lib = makeRepo(path.join(base, 'lib'));
+    const ws = makeRepo(path.join(base, 'ws'));
+    const g = (...a: string[]) => execFileSync('git', a, { cwd: ws, stdio: 'pipe' });
+    g('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, '.deps/lib');
+    g('worktree', 'add', '-q', 'linked');
+    assert.equal(await isGitRoot(path.join(ws, 'linked')), true);
+    assert.equal(await isGitRoot(path.join(ws, '.deps')), false);
+    assert.deepEqual((await detectRepositories([ws], -1)).map(r => path.relative(ws, r.root) || '.'), ['.', 'linked', '.deps/lib']);
+    // the submodules of a registered repository that the scan itself does not reach
+    assert.deepEqual((await detectRepositories([path.join(ws, 'linked')], -1, [ws])).map(r => path.relative(ws, r.root)), ['linked', '.deps/lib']);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------------ registration
+
+test('Repositories found when the workspace is opened are registered in the workspace settings', () => withHarness(async h => {
+  assert.deepEqual(registered(), ['.', 'libs/inner', 'x/y/z/deep']);
+  assert.equal(stub.state.configTargets.get(REGISTERED), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual(await repositories(h), ['work', 'inner', 'deep']);
+  const page = await dialog(h);
+  assert.deepEqual([page.last('state').auto, page.last('state').scanning], [true, false]);
+  assert.deepEqual(page.rows(), ['+ .', '+ libs/inner', '+ x/y/z/deep']);
+  assert.deepEqual(page.entries().map(e => e.branch), ['main', 'dev', 'dev']);
+}, withRepos('libs/inner', 'x/y/z/deep')));
+
+test('A workspace opened again starts with its registered repositories and scans in the background', () => withHarness(async h => {
+  for (let i = 0; i < 200 && registered()!.length < 2; i++) await new Promise(r => setTimeout(r, 10));
+  await settle();
+  assert.deepEqual(registered(), ['.', 'libs/inner']);
+  assert.deepEqual(await repositories(h), ['work', 'inner']);
+}, { setup: f => { makeRepo(path.join(f.root, 'libs/inner')); stub.control.setConfig(REGISTERED, ['.']); } }));
+
+test('A repository created later is registered by the next scan; the repository around the workspace folder too', () => withHarness(async h => {
+  makeRepo(h.abs('new/repo'));
+  await h.refresh();
+  assert.deepEqual(registered(), ['.', 'new/repo']);
+  // the workspace folder becomes a folder inside the repository
+  stub.control.setFolders([h.abs('src')]);
+  await settle();
+  assert.deepEqual(registered(), ['..']);
+  assert.deepEqual(await repositories(h), ['(single)']);
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) main');
+}));
+
+test('An ignored repository is not registered automatically: the dialog lists it as unregistered, where it can be registered', () => withHarness(async h => {
+  assert.deepEqual(registered(), ['.']);
+  const page = await dialog(h);
+  assert.deepEqual(page.rows(), ['+ .', '- scratch/clone (ignored)']);
+  await page.send({ type: 'register', roots: [page.root('scratch/clone')] });
+  assert.deepEqual(page.rows(), ['+ .', '+ scratch/clone']);
+  assert.deepEqual(registered(), ['.', 'scratch/clone']);
+  assert.deepEqual(await repositories(h), ['work', 'clone']);
+}, { setup: f => { f.write('.gitignore', 'scratch/\n'); makeRepo(path.join(f.root, 'scratch/clone')); } }));
+
+test('With automatic registration a repository cannot be unregistered', () => withHarness(async h => {
+  const page = await dialog(h);
+  await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
+  assert.deepEqual(page.rows(), ['+ .', '+ libs/inner']);
+  assert.deepEqual(registered(), ['.', 'libs/inner']);
+}, withRepos('libs/inner')));
+
+test('Without automatic registration repositories move between registered and unregistered, and only the dialog scans', () => withHarness(async h => {
+  const page = await dialog(h);
+  await page.send({ type: 'setAuto', value: false });
+  assert.equal(stub.state.config.get(AUTO), false);
+  assert.equal(stub.state.configTargets.get(AUTO), stub.ConfigurationTarget.Workspace);
+  assert.equal(page.last('state').auto, false);
+  await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
+  assert.deepEqual(page.rows(), ['+ .', '- libs/inner']);
+  assert.deepEqual(registered(), ['.']);
+  assert.deepEqual(await repositories(h), ['(single)']);
+  // nothing is looked for outside the dialog
+  makeRepo(h.abs('later'));
+  await h.refresh();
+  assert.deepEqual(registered(), ['.']);
+  assert.deepEqual(page.rows(), ['+ .', '- libs/inner']);
+  await page.send({ type: 'close' });
+  const again = await dialog(h);
+  assert.deepEqual(again.rows(), ['+ .', '- later', '- libs/inner']);
+  assert.deepEqual(registered(), ['.']);
+  await again.send({ type: 'register', roots: [again.root('later')] });
+  assert.deepEqual(again.rows(), ['+ .', '+ later', '- libs/inner']);
+  assert.deepEqual(await repositories(h), ['work', 'later']);
+  // switching it on again registers what is found
+  await again.send({ type: 'setAuto', value: true });
+  assert.deepEqual(again.rows(), ['+ .', '+ later', '+ libs/inner']);
+  assert.deepEqual(registered(), ['.', 'later', 'libs/inner']);
+}, withRepos('libs/inner')));
+
+test('Add… registers a repository picked in the folder dialog, also from a folder inside it', () => withHarness(async h => {
+  const other = makeRepo(path.join(h.base, 'elsewhere'));
+  fs.mkdirSync(path.join(other, 'docs'));
+  const page = await dialog(h);
+  ui.answer(path.join(other, 'docs'));
+  await page.send({ type: 'add' });
+  assert.equal(ui.last('openDialog')!.title, 'Add Repository');
+  assert.deepEqual(registered(), ['.', other]);
+  assert.deepEqual(page.rows(), ['+ .', `+ ${other}`]);
+  assert.equal(page.last('select').root, other);
+  // not a repository
+  ui.answer(os.tmpdir());
+  await page.send({ type: 'add' });
+  assert.deepEqual(ui.messages().at(-1), `No Git repository was found in ${os.tmpdir()}`);
+  // dismissed
+  await page.send({ type: 'add' });
+  assert.deepEqual(registered(), ['.', other]);
+}));
+
+test('A registered root without a repository is reported, shown as invalid and can be removed', () => withHarness(async h => {
+  stub.control.setConfig(REGISTERED, ['.', 'gone']);
+  await settle();
+  assert.deepEqual(ui.messages(), [`The directory ${h.abs('gone')} is registered as a Git repository, but no Git repository was found there.`]);
+  assert.deepEqual(await repositories(h), ['(single)']);
+  const page = await dialog(h);
+  assert.deepEqual(page.rows(), ['+ .', '! gone']);
+  await page.send({ type: 'unregister', roots: [h.abs('gone')] });
+  assert.deepEqual(page.rows(), ['+ .']);
+  assert.deepEqual(registered(), ['.']);
+  assert.equal(ui.messages().length, 1);
+}));
+
+test('The repositories of a folder removed from the workspace are unregistered with it', () => withHarness(async h => {
+  const second = makeRepo(path.join(h.base, 'second'));
+  makeRepo(path.join(second, 'nested'));
+  stub.control.setFolders([h.root, second]);
+  await settle();
+  assert.deepEqual(registered(), ['.', second, path.join(second, 'nested')]);
+  stub.control.setFolders([h.root]);
+  await settle();
+  assert.deepEqual(registered(), ['.']);
+}));
+
+test('Select Repository… offers the Repositories dialog', () => withHarness(async h => {
+  ui.answer('Repositories…');
+  await h.run('ideaGit.selectRepository');
+  assert.equal(h.panel('ideaGit.repositories').panel.title, 'Repositories');
+}));
+
+test('The Git Log has Repositories… and Show Git Console in its … menu', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+  const more = pkg.contributes.menus['view/title'].filter((m: any) => m.when === 'view == ideaGit.log');
+  assert.deepEqual(more.map((m: any) => m.command), ['ideaGit.repositories', 'ideaGit.showConsole']);
+  // not in the navigation group: that would make them toolbar buttons
+  assert.equal(more.some((m: any) => /^navigation/.test(m.group)), false);
+});

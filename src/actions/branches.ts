@@ -466,7 +466,7 @@ export async function showBranchActions(ctx: Ctx, repo: Repository, ref: Ref, ba
 export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise<void> {
   const repo = repoArg ?? ctx.repos.active;
   if (!repo) {
-    void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    noRepository();
     return;
   }
   await repo.refresh({ refs: true, status: true });
@@ -565,34 +565,51 @@ export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
 /** Asks which repository the status bar and the Branches popup are about: a fixed one, or that of the active editor. */
 export async function selectRepository(ctx: Ctx): Promise<void> {
   const repos = ctx.repos.repositories;
-  if (!repos.length) {
-    void vscode.window.showInformationMessage('No Git repository found in the workspace.');
-    return;
-  }
+  // nothing to select: the dialog registers repositories
+  if (!repos.length) { await vscode.commands.executeCommand('ideaGit.repositories'); return; }
   const selected = ctx.repos.selected;
   const mark = (on: boolean) => (on ? '$(check) ' : '$(blank) ');
-  type RepoItem = vscode.QuickPickItem & { repo?: Repository; auto?: boolean };
+  type RepoItem = vscode.QuickPickItem & { repo?: Repository; auto?: boolean; configure?: boolean };
   const items: RepoItem[] = [
     { label: `${mark(!selected)}Auto`, description: 'the repository of the active editor', auto: true },
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     ...repos.map((r): RepoItem => ({ label: mark(r === selected) + r.name, description: r.head.branch ?? 'detached HEAD', detail: r.root, repo: r })),
+    { label: '', kind: vscode.QuickPickItemKind.Separator },
+    { label: '$(blank) Repositories…', description: 'register and unregister repositories', configure: true },
   ];
   const sel = await vscode.window.showQuickPick(items, { title: 'Select Repository', placeHolder: 'Repository of the status bar and the Branches popup', matchOnDescription: true, matchOnDetail: true });
-  if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
+  if (sel?.configure) await vscode.commands.executeCommand('ideaGit.repositories');
+  else if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
 }
 
-/** Names the repository the branch item is about, left of it, while there are several. */
+/** Says that no repository is registered and offers the Repositories dialog. */
+export function noRepository(): void {
+  void vscode.window.showInformationMessage('No Git repository is registered in the workspace.', 'Repositories…')
+    .then(c => c && vscode.commands.executeCommand('ideaGit.repositories'));
+}
+
+/**
+ * Names the repository the branch item is about, left of it. A click selects a repository when there are
+ * several and leads to the Repositories dialog.
+ */
 export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
   const item = vscode.window.createStatusBarItem('ideaGit.repository', vscode.StatusBarAlignment.Left, 10001);
   item.name = 'Git Repository (IDEA Git)';
-  item.command = 'ideaGit.selectRepository';
   const update = () => {
     const repo = ctx.repos.active;
-    if (!repo || ctx.repos.repositories.length < 2) { item.hide(); return; }
-    const pinned = !!ctx.repos.selected;
-    item.text = `$(repo) ${repo.name}${pinned ? ' $(pinned)' : ''}`;
     const tip = new vscode.MarkdownString();
-    tip.appendMarkdown(`Git Repository: **${repo.name}**\n\n${pinned ? 'Selected manually' : 'Auto: follows the active editor'}\n\nClick to select a repository`);
+    if (!repo) {
+      item.text = '$(repo) No Repository';
+      tip.appendMarkdown('No Git repository is registered\n\nClick to open Repositories…');
+    } else if (ctx.repos.repositories.length < 2) {
+      item.text = `$(repo) ${repo.name}`;
+      tip.appendMarkdown(`Git Repository: **${repo.name}**\n\nClick to open Repositories…`);
+    } else {
+      const pinned = !!ctx.repos.selected;
+      item.text = `$(repo) ${repo.name}${pinned ? ' $(pinned)' : ''}`;
+      tip.appendMarkdown(`Git Repository: **${repo.name}**\n\n${pinned ? 'Selected manually' : 'Auto: follows the active editor'}\n\nClick to select a repository or open Repositories…`);
+    }
+    item.command = ctx.repos.repositories.length < 2 ? 'ideaGit.repositories' : 'ideaGit.selectRepository';
     item.tooltip = tip;
     item.show();
   };

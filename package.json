@@ -144,6 +144,12 @@
         "icon": "$(repo)"
       },
       {
+        "command": "ideaGit.repositories",
+        "title": "Repositories…",
+        "category": "IDEA Git",
+        "icon": "$(repo)"
+      },
+      {
         "command": "ideaGit.showConsole",
         "title": "Show Git Console",
         "category": "IDEA Git"
@@ -899,6 +905,16 @@
       ],
       "view/title": [
         {
+          "command": "ideaGit.repositories",
+          "when": "view == ideaGit.log",
+          "group": "1_git@1"
+        },
+        {
+          "command": "ideaGit.showConsole",
+          "when": "view == ideaGit.log",
+          "group": "1_git@2"
+        },
+        {
           "command": "ideaGit.stash.refresh",
           "when": "view == ideaGit.stash",
           "group": "navigation@1"
@@ -1121,11 +1137,24 @@
           ],
           "description": "How Pull integrates incoming changes."
         },
+        "ideaGit.registeredRepositories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "The Git repositories of the workspace: paths relative to the first workspace folder (`.` is the folder itself) or absolute paths. Edit the list with *IDEA Git: Repositories…*."
+        },
+        "ideaGit.autoRegisterRepositories": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, repositories are only looked for by *IDEA Git: Repositories…*, which lists them to be registered there."
+        },
         "ideaGit.repositoryScanMaxDepth": {
           "type": "number",
-          "default": 2,
-          "minimum": 0,
-          "description": "How many folder levels below the workspace folders are searched for nested Git repositories. Repositories of opened files are always detected."
+          "default": -1,
+          "minimum": -1,
+          "markdownDescription": "How many folder levels below the workspace folders are searched for Git repositories; `-1` searches the whole tree. Hidden folders, `vendor` and `node_modules` are never searched."
         },
         "ideaGit.fetchOnStartup": {
           "type": "boolean",

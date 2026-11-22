@@ -8,7 +8,7 @@ import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
 import { ChangesViewProvider } from './views/changesView';
-import { showConflictsDialog, showPushDialog, showRebaseDialog } from './views/dialogs';
+import { showConflictsDialog, showPushDialog, showRebaseDialog, showRepositoriesDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { PartialCommit } from './partial';
@@ -92,7 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const repoOf = async (arg?: unknown): Promise<Repository | undefined> => {
     const r = givenRepo(arg) ?? await repos.pick();
     // no message when the user dismissed the repository picker
-    if (!r && !repos.repositories.length) void vscode.window.showInformationMessage('No Git repository found in the workspace.');
+    if (!r && !repos.repositories.length) br.noRepository();
     return r;
   };
   const withRepo = (fn: (repo: Repository) => unknown) => async (arg?: unknown) => {
@@ -116,6 +116,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
   reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
   reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
+  reg('ideaGit.repositories', () => showRepositoriesDialog(ctx));
   reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
   reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
   reg('ideaGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));
@@ -205,8 +206,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
   }
 
-  await repos.scan();
-  for (const e of vscode.window.visibleTextEditors) await repos.detect(e.document.uri);
+  // the registered repositories are there at once; scanning a large workspace takes a while
+  await repos.load();
+  if (repos.repositories.length) void repos.scan().catch(e => output.appendLine(`Scanning for repositories failed: ${e}`));
+  else await repos.scan();
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }

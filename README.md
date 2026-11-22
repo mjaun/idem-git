@@ -149,10 +149,20 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
 - *Fixup…* turns the Commit view into a fixup of the selected commit: *Fixup Commit* folds the checked changes
   into that commit right away (the commit keeps its message), *Cancel Fixup* returns to committing. There is no
   *Squash Into…*.
-- Several repositories are supported: workspace folders, repositories nested up to
-  `ideaGit.repositoryScanMaxDepth` levels below them (default 2), and the repository of any file you open.
-  The status bar then names the repository that the branch widget and the Branches popup are about: click it
-  (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of the active editor.
+- Several repositories are supported. As in IntelliJ IDEA the extension works with the **registered**
+  repositories, which are stored in the workspace settings (`ideaGit.registeredRepositories`). The workspace is
+  scanned when it is opened and whenever a `.git` folder appears or goes: the workspace folders, everything
+  below them (the whole tree, or `ideaGit.repositoryScanMaxDepth` levels; not hidden folders, `vendor` and
+  `node_modules`), the repository around a workspace folder, and submodules. What is found is registered
+  automatically, except a repository that the one around it ignores.
+  *IDEA Git: Repositories…* (also a click on the repository in the status bar, and the **…** menu of the Git
+  Log) lists the registered and the unregistered repositories, registers a repository
+  from anywhere on disk (**Add…**) and has the **Enable automatic registration** switch
+  (`ideaGit.autoRegisterRepositories`). With the switch off the workspace is only scanned when that dialog
+  opens, nothing is registered on its own, and repositories can be unregistered.
+  The status bar names the repository that the branch widget and the Branches popup are about. With several
+  repositories click it (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of
+  the active editor; otherwise the click opens *Repositories…*.
   The log shows the commits of all repositories together, newest first, each marked with the colour of its
   repository; the *Repository* filter in the log toolbar narrows it to some of them.
 - Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built

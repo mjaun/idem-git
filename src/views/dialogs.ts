@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
@@ -68,6 +69,76 @@ export function showPathsDialog(
     } catch (e) {
       panel.dispose();
       void showError(ctx, 'Failed to list the files', e);
+    }
+  });
+}
+
+// ================================================================== Repositories
+
+let repositoriesPanel: vscode.WebviewPanel | undefined;
+
+/**
+ * "Repositories": the registered repositories and the unregistered ones a scan of the workspace finds.
+ * Changes are stored in the workspace settings at once.
+ */
+export function showRepositoriesDialog(ctx: Ctx): void {
+  if (repositoriesPanel) { repositoriesPanel.reveal(); return; }
+  const repos = ctx.repos;
+  const panel = repositoriesPanel = createPanel(ctx, 'ideaGit.repositories', 'Repositories', 'repositories');
+  let disposed = false;
+  let scanning = false;
+  const home = os.homedir();
+  /** The path as the user reads it: relative to the workspace folder it is in, with `~` for the home directory. */
+  const display = (root: string) => {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const folder = folders.find(f => root === f.uri.fsPath || root.startsWith(f.uri.fsPath + path.sep));
+    if (folder) {
+      const rel = path.relative(folder.uri.fsPath, root);
+      return folders.length > 1 ? path.join(folder.name, rel) : rel || '.';
+    }
+    return root === home || root.startsWith(home + path.sep) ? '~' + root.slice(home.length) : root;
+  };
+  const send = () => {
+    if (disposed) return;
+    void panel.webview.postMessage({
+      type: 'state', auto: repos.auto, scanning,
+      entries: repos.entries().map(e => ({ ...e, name: path.basename(e.root), path: display(e.root) })),
+    });
+  };
+  const scan = async () => {
+    scanning = true;
+    send();
+    try { await repos.scan(true); } finally { scanning = false; send(); }
+  };
+  const sub = repos.onDidChangeRegistration(send);
+  panel.onDidDispose(() => { disposed = true; sub.dispose(); if (repositoriesPanel === panel) repositoriesPanel = undefined; });
+  panel.webview.onDidReceiveMessage(async (m: any) => {
+    try {
+      switch (m.type) {
+        case 'ready': case 'rescan': await scan(); break;
+        case 'register': await repos.register(m.roots); break;
+        case 'unregister': await repos.unregister(m.roots); break;
+        case 'setAuto':
+          scanning = true;
+          try { await repos.setAuto(!!m.value); } finally { scanning = false; send(); }
+          break;
+        case 'add': {
+          // the folder picker of File > Open Folder…
+          const [uri] = (await vscode.window.showOpenDialog({
+            title: 'Add Repository', openLabel: 'Add Repository', canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
+            defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri,
+          })) ?? [];
+          if (!uri) break;
+          const root = await repos.add(uri.fsPath);
+          if (!root) void vscode.window.showWarningMessage(`No Git repository was found in ${uri.fsPath}`);
+          else if (!disposed) void panel.webview.postMessage({ type: 'select', root });
+          break;
+        }
+        case 'close': panel.dispose(); break;
+      }
+    } catch (e) {
+      send();
+      void showError(ctx, 'Failed to change the repositories', e);
     }
   });
 }

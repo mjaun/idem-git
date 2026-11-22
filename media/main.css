@@ -254,3 +254,10 @@ table.grid tbody tr.selected:hover td { background: var(--vscode-list-activeSele
 .commit-row.selected { --label-bg: var(--vscode-list-inactiveSelectionBackground); }
 .vlist:focus .commit-row.selected { --label-bg: var(--vscode-list-activeSelectionBackground); }
 .dialog { --label-bg: var(--vscode-editor-background); }
+
+/* ================= Repositories dialog ================= */
+.repo-group td { color: var(--muted); height: 28px; vertical-align: bottom; }
+table.grid tbody tr.repo-group:hover td { background: none; }
+.repo-invalid td { color: var(--vscode-errorForeground); }
+.repo-unregistered td > span:not(.muted), .repo-unregistered .codicon { opacity: .75; }
+.repo-auto { display: flex; align-items: center; gap: 6px; flex: none; cursor: pointer; outline-offset: 2px; }

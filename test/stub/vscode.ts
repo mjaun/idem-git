@@ -473,8 +473,12 @@ export const control = {
     events.config.fire({ affectsConfiguration: s => key === s || key.startsWith(s + '.') });
   },
   setFolders(paths: string[]): void {
+    const before = state.folders;
     state.folders = paths.map((p, index) => ({ uri: Uri.file(p), name: nodePath.basename(p), index }));
-    events.folders.fire({ added: state.folders, removed: [] });
+    events.folders.fire({
+      added: state.folders.filter(f => !before.some(b => b.uri.fsPath === f.uri.fsPath)),
+      removed: before.filter(b => !paths.includes(b.uri.fsPath)),
+    });
   },
   /** Creates the webview view the extension registered under the id and hands it to the provider. */
   resolveView(id: string): StubView {

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Repositories are **registered**, as VCS roots are in IntelliJ IDEA. The registered repositories are stored in
+  the workspace settings (`ideaGit.registeredRepositories`, paths relative to the first workspace folder where
+  possible). The workspace is scanned like IDEA does: when it is opened and when a `.git` folder appears or
+  goes; the whole tree below the workspace folders (`ideaGit.repositoryScanMaxDepth` now defaults to `-1`, no
+  limit), also inside repositories; the repository around a workspace folder unless it ignores that folder;
+  and submodules. Repositories found are registered automatically, except those ignored by the repository
+  around them. A registered folder without a repository is reported once.
+- New dialog **Repositories…** (Command Palette, the repository item of the status bar, the **…** menu of the
+  Git Log, and at the end of *Select Repository…*): the registered and
+  the unregistered repositories, **Add…** to register a repository with the folder picker, **Register**,
+  **Unregister**, **Rescan**, and **Enable automatic registration** (`ideaGit.autoRegisterRepositories`, stored
+  in the workspace settings). With automatic registration off the workspace is scanned only when the dialog
+  opens and the result is listed as unregistered; only then can repositories be unregistered.
+- The repository item of the status bar is always shown. With one repository or none a click opens
+  *Repositories…*; with several it selects a repository as before, and the list ends with *Repositories…*.
+- The **…** menu in the title of the Git Log has *Repositories…* and *Show Git Console*.
+- Changed: opening a file no longer registers the repository it is in. Use *Repositories… › Add…* for a
+  repository outside the workspace.
 - The Branches popup (status bar branch widget) has a **Fetch** entry below *Push…* and a
   **Manage Remotes…** entry below *Checkout Tag or Commit…*.
 - The Push, Rebase and Conflicts dialogs behave more like dialogs. A file selected in the Push or the Rebase

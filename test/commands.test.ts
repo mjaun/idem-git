@@ -976,25 +976,26 @@ test('A nested repository within the scan depth is found at startup', () => with
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', true]);
 }, nested('libs/inner')));
 
-test('A repository below the scan depth is found when the depth setting is raised', () => withHarness(async h => {
-  assert.deepEqual(await repositories(h), ['(single)']);
-  stub.control.setConfig('ideaGit.repositoryScanMaxDepth', 3);
-  await settle();
+test('Repositories are found at any depth; the depth setting limits the scan', () => withHarness(async h => {
   assert.deepEqual(await repositories(h), ['work', 'deep']);
-}, nested('x/y/deep')));
-
-test('A repository below the scan depth is found when one of its files is opened', () => withHarness(async h => {
-  await h.open('x/y/deep/file.txt');
-  assert.deepEqual(await repositories(h), ['work', 'deep']);
-  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) dev');     // the repository of the active editor
+  // a repository created later, deeper than the limit, is not found
+  stub.control.setConfig('ideaGit.repositoryScanMaxDepth', 2);
+  makeRepo(h, h.abs('p/q/r/deeper'));
+  makeRepo(h, h.abs('p/near'));
   await h.run('ideaGit.refresh');
-  assert.deepEqual(await repositories(h), ['work', 'deep']);              // and it stays
+  assert.deepEqual(await repositories(h), ['work', 'deep', 'near']);
 }, nested('x/y/deep')));
 
-test('A repository outside the workspace is found when one of its files is opened', () => withHarness(async h => {
+test('A repository outside the workspace is not registered by opening one of its files, but can be added', () => withHarness(async h => {
   const other = makeRepo(h, path.join(h.base, 'elsewhere'));
   await stub.window.showTextDocument(stub.Uri.file(path.join(other, 'file.txt')));
   await settle();
+  assert.deepEqual(await repositories(h), ['(single)']);
+  await h.run('ideaGit.repositories');
+  const page = h.panel('ideaGit.repositories');
+  await page.send({ type: 'ready' });
+  ui.answer(other);
+  await page.send({ type: 'add' });
   assert.deepEqual(await repositories(h), ['work', 'elsewhere']);
   ui.answer('topic');
   await h.run('ideaGit.newBranch', stub.Uri.file(path.join(other, 'file.txt')));   // commands invoked on a file use its repository
@@ -1091,17 +1092,22 @@ test('Resolve Conflicts… invoked on a file prefers its repository when several
 
 // ------------------------------------------------------------------ repository status bar item
 
-const repoItem = () => stub.state.statusBarItems.find(i => i.command === 'ideaGit.selectRepository');
+const repoItem = () => stub.state.statusBarItems.find(i => i.name === 'Git Repository (IDEA Git)');
 
-test('Repository status bar item is hidden with a single repository and appears with a second one', () => withHarness(async h => {
-  assert.equal(repoItem().visible, false);
+test('Repository status bar item opens the Repositories dialog with a single repository and selects one with several', () => withHarness(async h => {
+  assert.deepEqual([repoItem().visible, repoItem().text, repoItem().command], [true, '$(repo) work', 'ideaGit.repositories']);
+  assert.match(repoItem().tooltip.value, /Click to open Repositories…/);
+  await h.run(repoItem().command);
+  assert.equal(h.panel('ideaGit.repositories').panel.title, 'Repositories');
+  makeRepo(h, h.abs('x/y/deep'));
+  await h.run('ideaGit.refresh');
   await h.open('x/y/deep/file.txt');
-  assert.deepEqual([repoItem().visible, repoItem().text], [true, '$(repo) deep']);
-}, nested('x/y/deep')));
+  assert.deepEqual([repoItem().visible, repoItem().text, repoItem().command], [true, '$(repo) deep', 'ideaGit.selectRepository']);
+}));
 
 test('Repository status bar item follows the active editor in auto mode', () => withHarness(async h => {
   const item = repoItem();
-  assert.deepEqual([item.visible, item.text, item.tooltip.value], [true, '$(repo) work', 'Git Repository: **work**\n\nAuto: follows the active editor\n\nClick to select a repository']);
+  assert.deepEqual([item.visible, item.text, item.tooltip.value], [true, '$(repo) work', 'Git Repository: **work**\n\nAuto: follows the active editor\n\nClick to select a repository or open Repositories…']);
   await h.open('libs/inner/file.txt');
   assert.deepEqual([item.text, stub.state.statusBarItems[0].text], ['$(repo) inner', '$(git-branch) dev']);
   await h.open('a.txt');
@@ -1114,7 +1120,7 @@ test('Repository status bar item → a manually selected repository stays whatev
   ui.answer('inner');
   await h.run(item.command);
   assert.equal(ui.log[0].title, 'Select Repository');
-  assert.deepEqual(ui.log[0].items, ['Auto', 'work', 'inner']);
+  assert.deepEqual(ui.log[0].items, ['Auto', 'work', 'inner', 'Repositories…']);
   assert.deepEqual([item.text, branch.text], ['$(repo) inner $(pinned)', '$(git-branch) dev']);
   assert.match(item.tooltip.value, /Selected manually/);
   await h.open('a.txt');
@@ -1147,7 +1153,7 @@ test('Repository status bar item → the selection falls back to auto when the s
   assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) dev');
   stub.control.setFolders([h.root]);
   await settle();
-  assert.deepEqual([repoItem().visible, stub.state.statusBarItems[0].text], [false, '$(git-branch) main']);
+  assert.deepEqual([repoItem().text, stub.state.statusBarItems[0].text], ['$(repo) work', '$(git-branch) main']);
 }));
 
 test('Stash tree → Clear with several repositories asks for the repository', () => withHarness(async h => {
@@ -1202,7 +1208,8 @@ test('Without a repository commands say so and the branch status bar item is hid
   stub.control.setFolders([empty]);
   await settle();
   for (const c of ['fetch', 'branches', 'newBranch']) await h.run(`ideaGit.${c}`);
-  assert.deepEqual(ui.messages(), Array(3).fill('No Git repository found in the workspace.'));
+  assert.deepEqual(ui.messages(), Array(3).fill('No Git repository is registered in the workspace.'));
   assert.equal(stub.state.statusBarItems[0].visible, false);
+  assert.deepEqual([repoItem().visible, repoItem().text, repoItem().command], [true, '$(repo) No Repository', 'ideaGit.repositories']);
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', false]);
 }));

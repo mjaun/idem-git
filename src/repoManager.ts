@@ -3,9 +3,29 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Emitter, Repository, RepositoryChange } from './git/repository';
 import { debounce } from './util';
+import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
 
 const SELECTED_KEY = 'ideaGit.selectedRepository';
+const REGISTERED = 'registeredRepositories';
+const AUTO = 'autoRegisterRepositories';
 
+/** A row of the Repositories dialog. */
+export interface RepositoryEntry {
+  /** Absolute path of the root. */
+  root: string;
+  registered: boolean;
+  /** Registered: a repository was found there. */
+  valid: boolean;
+  /** Unregistered: ignored by the repository around it. */
+  ignored: boolean;
+  branch?: string;
+}
+
+/**
+ * The repositories the extension works with are the registered ones: the `ideaGit.registeredRepositories`
+ * workspace setting. Scanning the workspace finds repositories; while `ideaGit.autoRegisterRepositories` is on
+ * they are registered as they are found, otherwise the Repositories dialog lists them for the user to register.
+ */
 export class RepoManager implements vscode.Disposable {
   readonly repositories: Repository[] = [];
   private readonly disposables: vscode.Disposable[] = [];
@@ -13,21 +33,32 @@ export class RepoManager implements vscode.Disposable {
   private readonly emitter = new Emitter<{ repo?: Repository; change: RepositoryChange; listChanged?: boolean; selectionChanged?: boolean }>();
   /** Fired when any repository changes, the set of repositories changes or another repository is selected. */
   readonly onDidChange = this.emitter.event;
+  private readonly registrationEmitter = new Emitter<void>();
+  /** Fired when the registered, the invalid or the detected roots may have changed. */
+  readonly onDidChangeRegistration = this.registrationEmitter.event;
   private lastActive: Repository | undefined;
-  /** Roots of repositories discovered because a file inside them was opened. */
-  private readonly detected = new Set<string>();
-  private readonly checkedDirs = new Set<string>();
+  /** Registered roots, each with its repository unless none was found there. */
+  private registered: { root: string; repo?: Repository }[] = [];
+  /** What the last scan found. */
+  private detected: DetectedRoot[] = [];
+  /** Invalid registrations the user was told about. */
+  private readonly reportedInvalid = new Set<string>();
 
   /** Root of the repository selected in the status bar; undefined: follow the active editor. */
   private selectedRoot: string | undefined;
 
   constructor(private readonly state?: vscode.Memento) {
     this.selectedRoot = state?.get<string>(SELECTED_KEY);
+    const scanLater = debounce(() => void this.scan().catch(() => undefined), 1000);
+    // a repository was created, cloned or deleted
+    const dotGit = vscode.workspace.createFileSystemWatcher('**/.git');
     this.disposables.push(
-      vscode.workspace.onDidChangeWorkspaceFolders(() => void this.scan()),
-      vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan(); }),
-      vscode.window.onDidChangeActiveTextEditor(e => void this.detect(e?.document.uri)),
-      vscode.workspace.onDidOpenTextDocument(doc => void this.detect(doc.uri)),
+      dotGit, dotGit.onDidCreate(scanLater), dotGit.onDidDelete(scanLater),
+      vscode.workspace.onDidChangeWorkspaceFolders(e => void this.foldersChanged(e.removed.map(f => f.uri.fsPath))),
+      vscode.workspace.onDidChangeConfiguration(e => {
+        if (e.affectsConfiguration(`ideaGit.${AUTO}`) || e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
+        else if (e.affectsConfiguration(`ideaGit.${REGISTERED}`)) void this.enqueue(() => this.sync());
+      }),
       vscode.window.onDidChangeWindowState(s => { if (s.focused) this.refreshAll({ status: true, refs: true }); }),
       vscode.workspace.onDidSaveTextDocument(doc => {
         const repo = this.forUri(doc.uri);
@@ -36,55 +67,114 @@ export class RepoManager implements vscode.Disposable {
     );
   }
 
-  private scanning: Promise<void> = Promise.resolve();
+  // ---------------------------------------------------------------- registration
 
-  /** Looks for repositories. Scans run one after the other, so two of them never register the same repository. */
-  scan(): Promise<void> {
-    const next = this.scanning.then(() => this.doScan());
-    this.scanning = next.catch(() => undefined);
+  /** Whether repositories found by scanning are registered automatically. */
+  get auto(): boolean {
+    return vscode.workspace.getConfiguration('ideaGit').get<boolean>(AUTO, true) !== false;
+  }
+
+  private folders(): string[] {
+    return (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
+  }
+
+  /** The registered roots as absolute paths. The setting has them relative to the first workspace folder where it can. */
+  private registeredRoots(): string[] {
+    const value = vscode.workspace.getConfiguration('ideaGit').get<unknown>(REGISTERED);
+    const base = this.folders()[0];
+    const roots: string[] = [];
+    for (const v of Array.isArray(value) ? value : []) {
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const root = path.isAbsolute(v) ? path.normalize(v) : base ? path.resolve(base, v) : undefined;
+      if (root && !roots.includes(root)) roots.push(root);
+    }
+    return roots;
+  }
+
+  private async writeRegistered(roots: string[]): Promise<void> {
+    const base = this.folders()[0];
+    const value = roots.map(root => {
+      const rel = base ? path.relative(base, root) : root;
+      if (rel === '') return '.';
+      // inside the first workspace folder or around it
+      if (!path.isAbsolute(rel) && (!rel.startsWith('..') || /^(\.\.[\\/]?)+$/.test(rel))) return rel.split(path.sep).join('/');
+      return root;
+    });
+    await vscode.workspace.getConfiguration('ideaGit').update(REGISTERED, value, vscode.ConfigurationTarget.Workspace);
+  }
+
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /** Scans and changes of the registrations run one after the other. */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(fn);
+    this.queue = next.catch(() => undefined);
     return next;
   }
 
-  private async doScan(): Promise<void> {
-    const found = new Map<string, Repository>();
-    const candidates: string[] = [];
-    const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', 2);
-    // Nested repositories: look below the workspace folders, without descending into a repository found on the way.
-    const walk = async (dir: string, depth: number): Promise<void> => {
-      if (depth > maxDepth) return;
-      let entries: fs.Dirent[];
-      try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
-      for (const e of entries) {
-        if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue;
-        const sub = path.join(dir, e.name);
-        if (fs.existsSync(path.join(sub, '.git'))) candidates.push(sub);
-        else await walk(sub, depth + 1);
+  /** Reads the registered repositories, without looking for others. */
+  load(): Promise<void> {
+    return this.enqueue(() => this.sync());
+  }
+
+  /**
+   * Looks for repositories and registers the new ones, while automatic registration is on. While it is off
+   * only a `forced` scan (the Repositories dialog) looks for repositories, and registers none of them.
+   * In any case the registered repositories are read again.
+   */
+  scan(forced = false): Promise<void> {
+    return this.enqueue(async () => {
+      const auto = this.auto;
+      if (auto || forced) {
+        const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', -1);
+        const known = this.registeredRoots();
+        this.detected = await detectRepositories(this.folders(), maxDepth, known);
+        const found = this.detected.filter(d => !d.ignored && !known.includes(d.root)).map(d => d.root);
+        if (auto && found.length) await this.writeRegistered([...known, ...found]);
       }
-    };
-    for (const f of vscode.workspace.workspaceFolders ?? []) {
-      if (f.uri.scheme !== 'file') continue;
-      candidates.push(f.uri.fsPath);
-      await walk(f.uri.fsPath, 1);
+      await this.sync();
+    });
+  }
+
+  /** With automatic registration, the repositories of a folder that left the workspace are unregistered with it. */
+  private async foldersChanged(removed: string[]): Promise<void> {
+    if (removed.length && this.auto) {
+      await this.enqueue(async () => {
+        const folders = this.folders();
+        const under = (root: string, dirs: string[]) => dirs.some(d => root === d || root.startsWith(d + path.sep));
+        const roots = this.registered.map(r => r.root);
+        const kept = roots.filter(root => !under(root, removed) || under(root, folders));
+        if (kept.length < roots.length) await this.writeRegistered(kept);
+      });
     }
-    // Repositories found through opened files stay as long as they exist.
-    for (const dir of this.detected) {
-      if (fs.existsSync(path.join(dir, '.git'))) candidates.push(dir); else this.detected.delete(dir);
+    await this.scan();
+  }
+
+  /** Makes `repositories` the registered ones. */
+  private async sync(): Promise<void> {
+    const registered: { root: string; repo?: Repository }[] = [];
+    const found = new Set<Repository>();
+    for (const root of this.registeredRoots()) {
+      let repo: Repository | undefined;
+      if (await isGitRoot(root)) {
+        repo = this.registered.find(r => r.root === root)?.repo ?? await Repository.open(root);
+        // the same repository registered twice (through a link)
+        if (repo && [...found].some(r => r !== repo && r.root === repo!.root)) continue;
+      }
+      registered.push({ root, repo });
+      if (repo) found.add(repo);
     }
-    for (const dir of candidates) {
-      const existing = this.repositories.find(r => r.root === dir);
-      const repo = existing ?? await Repository.open(dir);
-      if (repo && !found.has(repo.root)) found.set(repo.root, this.repositories.find(r => r.root === repo.root) ?? repo);
-    }
+    this.registered = registered;
     let listChanged = false;
     for (const r of [...this.repositories]) {
-      if (!found.has(r.root)) {
+      if (!found.has(r)) {
         this.repositories.splice(this.repositories.indexOf(r), 1);
         this.repoDisposables.get(r)?.forEach(d => d.dispose());
         this.repoDisposables.delete(r);
         listChanged = true;
       }
     }
-    for (const r of found.values()) {
+    for (const r of found) {
       if (!this.repositories.includes(r)) {
         this.repositories.push(r);
         this.watch(r);
@@ -92,26 +182,80 @@ export class RepoManager implements vscode.Disposable {
         await r.refresh();
       }
     }
+    // in the order they are registered in
+    const order = registered.map(r => r.repo);
+    this.repositories.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     void vscode.commands.executeCommand('setContext', 'ideaGit.hasRepository', this.repositories.length > 0);
     if (listChanged) this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
+    this.registrationEmitter.fire();
+    this.reportInvalid();
+  }
+
+  /** Tells the user once about a registered root without a repository. */
+  private reportInvalid(): void {
+    const invalid = this.registered.filter(r => !r.repo).map(r => r.root);
+    for (const root of [...this.reportedInvalid]) if (!invalid.includes(root)) this.reportedInvalid.delete(root);
+    const fresh = invalid.filter(root => !this.reportedInvalid.has(root));
+    if (!fresh.length) return;
+    fresh.forEach(root => this.reportedInvalid.add(root));
+    const text = fresh.length === 1
+      ? `The directory ${fresh[0]} is registered as a Git repository, but no Git repository was found there.`
+      : `These directories are registered as Git repositories, but no Git repository was found there: ${fresh.join(', ')}`;
+    void vscode.window.showWarningMessage(text, 'Configure…').then(c => c && vscode.commands.executeCommand('ideaGit.repositories'));
+  }
+
+  /** The rows of the Repositories dialog: the registered roots, then what the last scan found besides. */
+  entries(): RepositoryEntry[] {
+    const rows: RepositoryEntry[] = this.registered.map(r => ({
+      root: r.root, registered: true, valid: !!r.repo, ignored: false, branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
+    }));
+    for (const d of this.detected) {
+      if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored });
+    }
+    return rows;
+  }
+
+  /** Registers roots. */
+  register(roots: string[]): Promise<void> {
+    return this.enqueue(async () => {
+      const known = this.registeredRoots();
+      const add = roots.filter(r => !known.includes(r));
+      if (add.length) await this.writeRegistered([...known, ...add]);
+      await this.sync();
+    });
   }
 
   /**
-   * Registers the repository that directly contains the file when it is not known yet, e.g. a
-   * repository nested deeper than the scan depth or one outside the workspace.
+   * Takes roots out of the registered ones. Their repositories stay listed as unregistered. While automatic
+   * registration is on only roots without a repository can be removed: a scan would register the others again.
    */
-  async detect(uri: vscode.Uri | undefined): Promise<void> {
-    if (!uri || uri.scheme !== 'file') return;
-    const known = this.forUri(uri)?.root;
-    for (let dir = path.dirname(uri.fsPath); dir !== known && !this.checkedDirs.has(dir); dir = path.dirname(dir)) {
-      this.checkedDirs.add(dir);
-      if (fs.existsSync(path.join(dir, '.git'))) {
-        this.detected.add(dir);
-        await this.scan();
-        return;
+  unregister(roots: string[]): Promise<void> {
+    return this.enqueue(async () => {
+      const auto = this.auto;
+      const remove = roots.filter(root => !auto || this.registered.some(r => r.root === root && !r.repo));
+      const known = this.registeredRoots();
+      if (!remove.some(r => known.includes(r))) return;
+      for (const root of remove) {
+        if (!this.detected.some(d => d.root === root) && await isGitRoot(root)) this.detected.push({ root, ignored: false });
       }
-      if (path.dirname(dir) === dir) return;
-    }
+      await this.writeRegistered(known.filter(r => !remove.includes(r)));
+      await this.sync();
+    });
+  }
+
+  /** Switches automatic registration; switching it on registers what a scan finds. */
+  async setAuto(on: boolean): Promise<void> {
+    await vscode.workspace.getConfiguration('ideaGit').update(AUTO, on, vscode.ConfigurationTarget.Workspace);
+    await this.scan(true);
+  }
+
+  /** Registers the repository a directory is in, for one that scanning does not find. Returns its root. */
+  async add(dir: string): Promise<string | undefined> {
+    const root = (await Repository.open(dir))?.root;
+    if (!root) return undefined;
+    const target = await isGitRoot(dir) ? dir : root;
+    await this.register([target]);
+    return target;
   }
 
   private watch(repo: Repository): void {
