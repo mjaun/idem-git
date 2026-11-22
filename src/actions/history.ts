@@ -3,15 +3,22 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository, RebaseTodoEntry, ResetMode } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { Ctx, cfg, run, status } from '../ctx';
+import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
+import { savedChangesSettled, withSavedChanges } from '../autoStash';
 import { plural, shortHash } from '../util';
 import { BACK, Back, StepPos, inputStep, pickStep, runSteps } from '../steps';
 
 /**
  * Lets the user edit a (possibly multi-line) commit message. Single-line messages use an input box;
- * longer ones open a temporary file that is applied when its editor tab is closed.
+ * longer ones open a temporary file that is read when its editor tab is closed.
+ *
+ * Closing a tab is not a decision: with `confirm` the user is asked whether to go on with the message (the
+ * button is `confirm.button`). Undefined means cancelled.
  */
-export async function editMessage(repo: Repository, title: string, prompt: string, initial: string): Promise<string | undefined> {
+export async function editMessage(
+  repo: Repository, title: string, prompt: string, initial: string,
+  confirm?: { title: string; question: string; button: string },
+): Promise<string | undefined> {
   if (!initial.includes('\n')) {
     const v = await vscode.window.showInputBox({
       title, prompt, value: initial,
@@ -22,54 +29,62 @@ export async function editMessage(repo: Repository, title: string, prompt: strin
   const dir = path.join(repo.gitDir, 'idea-git');
   await fs.promises.mkdir(dir, { recursive: true });
   const file = path.join(dir, 'COMMIT_EDITMSG');
-  const header = `\n# ${title}: ${prompt}\n# Edit the message, save and close this tab to apply. Leave the message empty to cancel.\n# Lines starting with '#' are ignored.\n`;
+  const how = confirm ? 'Edit the message, save and close this tab: you are asked to confirm before anything is changed.' : 'Edit the message, save and close this tab to apply. An unchanged or empty message changes nothing.';
+  const header = `\n# ${title}: ${prompt}\n# ${how}\n# Lines starting with '#' are ignored.\n`;
   await fs.promises.writeFile(file, initial + '\n' + header);
   const uri = vscode.Uri.file(file);
   const doc = await vscode.workspace.openTextDocument(uri);
   await vscode.window.showTextDocument(doc, { preview: false });
-  return new Promise(resolve => {
+  const msg = await new Promise<string>(resolve => {
     const sub = vscode.window.tabGroups.onDidChangeTabs(async e => {
       const closed = e.closed.some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString());
       if (!closed) return;
       sub.dispose();
       let text = '';
       try { text = await fs.promises.readFile(file, 'utf8'); } catch { /* cancelled */ }
-      const msg = text.split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
-      resolve(msg && msg !== initial.trim() ? msg : msg === initial.trim() ? initial.trim() : undefined);
+      resolve(text.split('\n').filter(l => !l.startsWith('#')).join('\n').trim());
     });
   });
+  if (!msg) return undefined;
+  if (!confirm) return msg;
+  const subject = msg.split('\n')[0];
+  const ok = await vscode.window.showWarningMessage(confirm.title, { modal: true, detail: `${confirm.question}\n\n${subject.length > 100 ? subject.slice(0, 100) + '…' : subject}` }, confirm.button);
+  return ok ? msg : undefined;
 }
 
 // ------------------------------------------------------------------ simple commit operations
 
 /**
- * Runs an operation that needs a clean index/working tree. When git refuses because of local
- * changes, they are stashed, the operation is retried and the changes are restored afterwards.
+ * Cherry-picks or reverts (`fn`). Like IDEA, local changes that are in the way are not stashed unasked: the
+ * failure offers to stash them and retry. They come back by themselves when the operation succeeds; when it
+ * stops on conflicts they stay in the stash and Restore is offered once it is continued or aborted.
  */
-async function preservingLocalChanges<T>(repo: Repository, what: string, fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (!/local changes|would be overwritten|index contains uncommitted|commit your changes or stash/i.test(msg)) throw e;
-    await repo.stash(`Uncommitted changes before ${what}`);
-    try {
-      return await fn();
-    } finally {
-      await repo.refresh({ status: true });
-      // only restore when the operation is not paused on conflicts
-      if (repo.head.operation === 'none') await repo.unstash('stash@{0}', { pop: true }).catch(() => undefined);
-    }
+async function applyCommits(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' | 'Revert', title: string, fn: () => Promise<unknown>, success: string): Promise<void> {
+  const opts = { failTitle: `${name === 'Revert' ? 'Revert' : 'Cherry-pick'} failed`, operation: name === 'Revert' ? 'Revert' : 'Cherry-pick' };
+  const r = await run(ctx, repo, title, fn, { ...opts, quietError: true });
+  if (r.ok) { void vscode.window.showInformationMessage(success); return; }
+  if (r.conflicts) return;
+  const msg = isGitError(r.error) ? r.error.stderr : r.error instanceof Error ? r.error.message : String(r.error);
+  const untracked = /untracked working tree files would be overwritten/i.test(msg);
+  if (untracked || !/local changes|would be overwritten|index contains uncommitted|commit your changes or stash/i.test(msg)) {
+    void showError(ctx, opts.failTitle, r.error);
+    return;
   }
+  const files = msg.split('\n').filter(l => /^\t/.test(l)).map(l => l.trim());
+  const choice = await vscode.window.showErrorMessage(
+    `${opts.failTitle}: your local changes${files.length ? ` to ${files.length === 1 ? files[0] : plural(files.length, 'file')}` : ''} would be overwritten by ${name.toLowerCase()}. Commit, stash or discard them to proceed.`,
+    'Stash Changes and Retry');
+  if (!choice) return;
+  const r2 = await run(ctx, repo, title, () => withSavedChanges(ctx, repo, name, 'offer', fn), opts);
+  if (r2.ok && r2.value.restored !== false) void vscode.window.showInformationMessage(success);
 }
 
 export async function cherryPick(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   // apply oldest first, as IDEA does
   const ordered = commits.slice().reverse();
-  const r = await run(ctx, repo, ordered.length === 1 ? `Cherry-Picking '${ordered[0].subject}'…` : `Cherry-Picking ${ordered.length} commits…`,
-    () => preservingLocalChanges(repo, 'Cherry-Pick', () => repo.cherryPick(ordered.map(c => c.hash), { recordOrigin: cfg('cherryPick.addSuffix', false) })),
-    { failTitle: 'Cherry-pick failed', operation: 'Cherry-pick' });
-  if (r.ok) void vscode.window.showInformationMessage(`Cherry-pick successful: ${ordered.length === 1 ? `${shortHash(ordered[0].hash)} ${ordered[0].subject}` : plural(ordered.length, 'commit')}`);
+  await applyCommits(ctx, repo, 'Cherry-Pick', ordered.length === 1 ? `Cherry-Picking '${ordered[0].subject}'…` : `Cherry-Picking ${ordered.length} commits…`,
+    () => repo.cherryPick(ordered.map(c => c.hash), { recordOrigin: cfg('cherryPick.addSuffix', false) }),
+    `Cherry-pick successful: ${ordered.length === 1 ? `${shortHash(ordered[0].hash)} ${ordered[0].subject}` : plural(ordered.length, 'commit')}`);
 }
 
 export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
@@ -77,9 +92,8 @@ export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[
     void vscode.window.showWarningMessage('Reverting merge commits is not allowed');
     return;
   }
-  const r = await run(ctx, repo, `Reverting ${plural(commits.length, 'commit')}…`, () => preservingLocalChanges(repo, 'Revert', () => repo.revert(commits.map(c => c.hash))),
-    { failTitle: 'Revert failed', operation: 'Revert' });
-  if (r.ok) void vscode.window.showInformationMessage(`Revert successful: ${commits.length === 1 ? `${shortHash(commits[0].hash)} ${commits[0].subject}` : plural(commits.length, 'commit')}`);
+  await applyCommits(ctx, repo, 'Revert', `Reverting ${plural(commits.length, 'commit')}…`, () => repo.revert(commits.map(c => c.hash)),
+    `Revert successful: ${commits.length === 1 ? `${shortHash(commits[0].hash)} ${commits[0].subject}` : plural(commits.length, 'commit')}`);
 }
 
 /** Asks for the reset mode and resets. As a step of a longer prompt (`pos`), answers BACK when its Back button is pressed. */
@@ -145,53 +159,73 @@ async function checkEditable(repo: Repository, commits: Commit[], what: string, 
   return true;
 }
 
-/** Builds a todo for all commits after the parent of the oldest selected commit, with `edit` applied to it. */
-async function rewrite(ctx: Ctx, repo: Repository, oldest: Commit, title: string, edit: (entries: RebaseTodoEntry[], commits: Commit[]) => void | Promise<void>): Promise<boolean> {
+/**
+ * Builds a todo for all commits after the parent of the oldest selected commit, with `edit` applied to it, and
+ * rebases by it. Local changes are stashed for it and come back when the rebase is over; `restored` is false
+ * when the rebase went through but they could not be brought back (the user has been told).
+ */
+async function rewrite(ctx: Ctx, repo: Repository, oldest: Commit, title: string, edit: (entries: RebaseTodoEntry[], commits: Commit[]) => void | Promise<void>): Promise<{ ok: boolean; restored: boolean }> {
   const base = oldest.parents[0];
   const commits = await repo.commitsSince(base);
   if (commits.some(c => c.parents.length > 1)) {
     void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten.`);
-    return false;
+    return { ok: false, restored: true };
   }
   const entries: RebaseTodoEntry[] = commits.map(c => ({ action: 'pick', hash: c.hash }));
   await edit(entries, commits);
   const dirty = repo.changes.some(c => c.status !== 'untracked');
   const r = await run(ctx, repo, `${title}…`, async () => {
-    if (dirty) await repo.stash(`Uncommitted changes before ${title}`);
-    try {
-      await repo.rebaseWithTodo(base, entries);
-    } finally {
-      if (dirty && repo.head.operation === 'none') await repo.unstash('stash@{0}', { pop: true }).catch(() => undefined);
-    }
+    if (!dirty) { await repo.rebaseWithTodo(base, entries); return true; }
+    return (await withSavedChanges(ctx, repo, title, 'auto', () => repo.rebaseWithTodo(base, entries))).restored !== false;
   }, { failTitle: `${title} failed`, operation: 'Rebase' });
-  return r.ok;
+  return { ok: r.ok, restored: !r.ok || r.value };
 }
 
-async function undoable(ctx: Ctx, repo: Repository, message: string, oldHead: string, extra: string[] = []): Promise<string | undefined> {
+/**
+ * Tells that an operation moved the branch from `oldHead` to where it is now, with an Undo button. Undo is
+ * refused once the branch has moved on: resetting then would take the commits made since with it.
+ */
+export async function undoable(ctx: Ctx, repo: Repository, message: string, oldHead: string, extra: string[] = [], mode: ResetMode = 'keep'): Promise<string | undefined> {
+  const newHead = repo.head.hash;
+  const branch = repo.head.branch;
   const choice = await vscode.window.showInformationMessage(message, 'Undo', ...extra);
   if (choice === 'Undo') {
-    const r = await run(ctx, repo, 'Undoing…', () => repo.reset(oldHead, 'keep'), { failTitle: 'Undo failed' });
+    await repo.refresh({ status: true });
+    if (repo.head.hash !== newHead || repo.head.branch !== branch || repo.head.operation !== 'none') {
+      void vscode.window.showErrorMessage('Cannot undo: the repository has already been changed');
+      return undefined;
+    }
+    const r = await run(ctx, repo, 'Undoing…', () => repo.reset(oldHead, mode), { failTitle: 'Undo failed' });
     if (r.ok) status('Undone');
     return undefined;
   }
   return choice;
 }
 
+/** Whether HEAD is still `head`: a message was edited for the history as it was then. */
+async function headUnchanged(repo: Repository, head: string): Promise<boolean> {
+  await repo.refresh({ status: true });
+  if (repo.head.hash === head && repo.head.operation === 'none') return true;
+  void vscode.window.showWarningMessage('Nothing was changed: the repository has changed in the meantime');
+  return false;
+}
+
 export async function reword(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
   if (!(await checkEditable(repo, [commit], 'reword', commit.hash === repo.head.hash))) return;
   const old = await repo.commitMessage(commit.hash);
-  const msg = await editMessage(repo, 'Edit Commit Message', `Edit message for commit ${shortHash(commit.hash)} by ${commit.author}`, old);
-  if (!msg || msg === old) return;
   const oldHead = repo.head.hash!;
+  const msg = await editMessage(repo, 'Edit Commit Message', `Edit message for commit ${shortHash(commit.hash)} by ${commit.author}`, old);
+  if (!msg || msg === old.trim() || !(await headUnchanged(repo, oldHead))) return;
   let ok: boolean;
   if (commit.hash === oldHead) {
     ok = (await run(ctx, repo, 'Rewording…', () => repo.commit({ message: msg, changes: [], amend: true, noVerify: true }), { failTitle: "Couldn't reword commit" })).ok;
   } else {
-    ok = await rewrite(ctx, repo, commit, 'Rewording', entries => {
+    const done = await rewrite(ctx, repo, commit, 'Rewording', entries => {
       const e = entries.find(x => x.hash === commit.hash)!;
       e.action = 'reword';
       e.message = msg;
     });
+    ok = done.ok && done.restored;
   }
   if (ok) void undoable(ctx, repo, 'Commit message changed', oldHead);
 }
@@ -225,7 +259,7 @@ export async function dropCommits(ctx: Ctx, repo: Repository, commits: Commit[])
   const done = await rewrite(ctx, repo, oldest, 'Dropping commits', entries => {
     for (const e of entries) if (set.has(e.hash)) e.action = 'drop';
   });
-  if (done) void undoable(ctx, repo, `Dropped ${plural(commits.length, 'commit')}`, oldHead);
+  if (done.ok && done.restored) void undoable(ctx, repo, `Dropped ${plural(commits.length, 'commit')}`, oldHead);
 }
 
 export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
@@ -236,9 +270,10 @@ export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[
     const m = await repo.commitMessage(c.hash);
     if (!messages.includes(m) && !/^(fixup|squash)! /.test(m)) messages.push(m);
   }
-  const msg = await editMessage(repo, 'Squashed Commit Message', 'Edit message for squashed commit', messages.join('\n\n\n') || ordered[0].subject);
-  if (!msg) return;
   const oldHead = repo.head.hash!;
+  const msg = await editMessage(repo, 'Squashed Commit Message', 'Edit message for squashed commit', messages.join('\n\n\n') || ordered[0].subject,
+    { title: 'Squash Commits', question: `Squash ${plural(commits.length, 'commit')} into one with this message?`, button: 'Squash' });
+  if (!msg || !(await headUnchanged(repo, oldHead))) return;
   const set = new Set(commits.map(c => c.hash));
   const done = await rewrite(ctx, repo, ordered[0], 'Squashing', entries => {
     // Move all selected commits right after the oldest selected one and fold them into it.
@@ -253,7 +288,7 @@ export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[
     entries.length = 0;
     entries.push(...before, ...selected, ...after);
   });
-  if (done) void undoable(ctx, repo, 'Commits Squashed', oldHead);
+  if (done.ok && done.restored) void undoable(ctx, repo, 'Commits Squashed', oldHead);
 }
 
 /** "Fixup…": turns the Commit view into a fixup of the commit; "Fixup Commit" there folds the checked changes into it. */
@@ -279,10 +314,6 @@ export async function fixupCommit(
   if (!(await checkEditable(repo, [commit], 'fixup', isHead))) return false;
   const oldHead = repo.head.hash!;
   const title = `Fixing up ${shortHash(commit.hash)}`;
-  const undo = async () => {
-    const r = await run(ctx, repo, 'Undoing…', () => repo.reset(oldHead, 'mixed'), { failTitle: 'Undo failed' });
-    if (r.ok) status('Undone');
-  };
   if (isHead) {
     const message = await repo.commitMessage('HEAD');
     const r = await run(ctx, repo, `${title}…`, () => repo.commit({ message, changes, amend: true, noVerify: opts.noVerify, excludedHunks: opts.excludedHunks }), { failTitle: 'Fixup failed' });
@@ -295,45 +326,48 @@ export async function fixupCommit(
     const r = await run(ctx, repo, `${title}…`, () => repo.commit({ message: `fixup! ${commit.subject}`, changes, noVerify: opts.noVerify, excludedHunks: opts.excludedHunks }), { failTitle: 'Fixup failed' });
     if (!r.ok) return false;
     const fixHash = repo.head.hash!;
-    const stashed = repo.changes.some(c => c.status !== 'untracked');
     const done = await rewrite(ctx, repo, commit, title, entries => {
       const fix = entries.pop()!;
       fix.action = 'fixup';
       entries.splice(entries.findIndex(e => e.hash === commit.hash) + 1, 0, fix);
     });
-    if (!done) {
+    if (!done.ok) {
       // stopped on conflicts: the rebase goes on from there. Otherwise the changes become local ones again.
       if (repo.head.operation === 'none') {
         await repo.reset(oldHead, 'mixed').catch(() => undefined);
         await repo.refresh();
         return false;
       }
-      restoreWhenAborted(repo, oldHead, fixHash, stashed ? `Uncommitted changes before ${title}` : undefined);
+      restoreWhenAborted(repo, oldHead, fixHash);
       return true;
     }
+    // the other local changes could not be brought back: no Undo on top of what the failed unstash left
+    if (!done.restored) return true;
   }
-  void vscode.window.showInformationMessage(`${plural(changes.length, 'file')} folded into ${shortHash(commit.hash)}: ${commit.subject}`, 'Undo').then(c => c && undo());
+  void undoable(ctx, repo, `${plural(changes.length, 'file')} folded into ${shortHash(commit.hash)}: ${commit.subject}`, oldHead, [], 'mixed');
   return true;
 }
 
 /**
- * A fixup stopped on conflicts. Once the rebase is over the other local changes that were stashed for it come
- * back, and if it was aborted (HEAD is the temporary fixup commit again) that commit becomes local changes too.
+ * A fixup stopped on conflicts. If the rebase is aborted (HEAD is the temporary fixup commit again) that commit
+ * becomes local changes again, once the other local changes that were stashed for the rebase are back: they
+ * apply to the tree of the fixup commit, files of both included.
  */
-function restoreWhenAborted(repo: Repository, oldHead: string, fixHash: string, stashMessage: string | undefined): void {
+function restoreWhenAborted(repo: Repository, oldHead: string, fixHash: string): void {
+  const others = savedChangesSettled(repo);
   let busy = false;
   const sub = repo.onDidChange(async () => {
-    if (busy || repo.head.operation !== 'none') return;
+    if (busy || repo.detectOperation() !== 'none') return;
     busy = true;
     sub.dispose();
     try {
-      const aborted = repo.head.hash === fixHash;
-      // the stash goes first: it applies to the tree of the fixup commit, files of both included
-      const stash = stashMessage ? (await repo.stashList())[0] : undefined;
-      if (stash?.message.endsWith(stashMessage!)) await repo.unstash('stash@{0}', { pop: true });
-      if (aborted) await repo.reset(oldHead, 'mixed');
-      if (aborted) status('Fixup aborted: the changes are local changes again');
-    } catch { /* the stash stays for the user to apply */ }
+      await others;
+      await repo.refresh({ status: true });
+      if (repo.head.hash === fixHash && !repo.changes.some(c => c.status === 'conflict')) {
+        await repo.reset(oldHead, 'mixed');
+        status('Fixup aborted: the changes are local changes again');
+      }
+    } catch { /* the fixup commit stays */ }
     await repo.refresh();
   });
 }

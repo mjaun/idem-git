@@ -10,6 +10,8 @@ import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
 import { continueOperation, noRemotes } from '../actions/remote';
+import { undoable } from '../actions/history';
+import { withSavedChanges } from '../autoStash';
 
 function createPanel(ctx: Ctx, id: string, title: string, script: string): vscode.WebviewPanel {
   const panel = vscode.window.createWebviewPanel(id, title, { viewColumn: vscode.ViewColumn.Active }, {
@@ -386,21 +388,17 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
         const oldHead = repo.head.hash;
         const dirty = repo.changes.some(c => c.status !== 'untracked');
         const r = await run(ctx, repo, 'Rebasing…', async () => {
-          if (dirty) await repo.stash('Uncommitted changes before rebase');
-          try {
-            await repo.rebaseWithTodo(base, entries);
-          } finally {
-            if (dirty && !fs.existsSync(path.join(repo.gitDir, 'rebase-merge'))) await repo.unstash('stash@{0}', { pop: true }).catch(() => undefined);
-          }
+          if (!dirty) { await repo.rebaseWithTodo(base, entries); return true; }
+          return (await withSavedChanges(ctx, repo, 'rebase', 'auto', () => repo.rebaseWithTodo(base, entries))).restored !== false;
         }, { failTitle: 'Rebase failed', operation: 'Rebase' });
         if (r.ok && repo.head.operation === 'rebase') {
-          void vscode.window.showInformationMessage('Rebase stopped for editing', 'Continue', 'Abort').then(c => {
+          void vscode.window.showInformationMessage(`Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`, 'Continue', 'Abort').then(c => {
             if (c === 'Continue') void vscode.commands.executeCommand('ideaGit.continueOperation', repo.root);
             if (c === 'Abort') void vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
           });
-        } else if (r.ok) {
-          const c = await vscode.window.showInformationMessage('Rebase successful', 'Undo');
-          if (c && oldHead) await run(ctx, repo, 'Undoing rebase…', () => repo.reset(oldHead, 'keep'));
+        } else if (r.ok && r.value) {
+          if (oldHead) await undoable(ctx, repo, 'Rebase successful', oldHead);
+          else void vscode.window.showInformationMessage('Rebase successful');
         }
         break;
       }

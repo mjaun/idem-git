@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
+import { withSavedChanges } from '../autoStash';
 import { q, sanitizeBranchName, shortHash, validateRefName } from '../util';
 
 // ------------------------------------------------------------------ checkout
@@ -10,8 +11,15 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
   const r = await run(ctx, repo, title, () => doCheckout(false), { quietError: true });
   if (r.ok) return true;
   const msg = isGitError(r.error) ? r.error.stderr : String(r.error);
+  const listed = msg.split('\n').filter(l => /^\t/.test(l)).map(l => l.trim());
+  if (/untracked working tree files would be overwritten/.test(msg)) {
+    // stashing does not move untracked files out of the way: there is nothing smart to offer
+    const shown = listed.slice(0, 3).join(', ') + (listed.length > 3 ? ` and ${listed.length - 3} more` : '');
+    void vscode.window.showErrorMessage(`Could not checkout: untracked ${listed.length === 1 ? 'file' : 'files'} would be overwritten${shown ? ` (${shown})` : ''}. Move or remove ${listed.length === 1 ? 'it' : 'them'} before checking out.`);
+    return false;
+  }
   if (/would be overwritten by (checkout|merge)|Please commit your changes or stash them/.test(msg)) {
-    const files = msg.split('\n').filter(l => /^\t/.test(l)).map(l => l.trim());
+    const files = listed;
     const choice = await vscode.window.showWarningMessage(
       'Git Checkout Problem',
       {
@@ -22,14 +30,7 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
       'Smart Checkout', 'Force Checkout',
     );
     if (choice === 'Smart Checkout') {
-      const r2 = await run(ctx, repo, title, async () => {
-        await repo.stash('Uncommitted changes before Checkout');
-        try {
-          await doCheckout(false);
-        } finally {
-          await repo.unstash('stash@{0}', { pop: true });
-        }
-      }, { failTitle: 'Smart checkout failed' });
+      const r2 = await run(ctx, repo, title, () => withSavedChanges(ctx, repo, 'Checkout', 'auto', () => doCheckout(false)), { failTitle: 'Smart checkout failed' });
       return r2.ok;
     }
     if (choice === 'Force Checkout') {

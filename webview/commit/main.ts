@@ -5,6 +5,7 @@ import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
 import type { Changelist, CommitViewState, FileRef, RepoState } from '../../src/protocol';
 import type { Change } from '../../src/git/types';
+import { noteIncluded, syncInclusion } from './inclusion';
 
 type FileChange = Change & { changelist: string };
 
@@ -24,8 +25,11 @@ let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory',
 let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
 const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
+/** Changes of the active changelist that have been checked at some time (see inclusion.ts). */
 const known = new Set<string>();
 let firstState = true;
+/** The Commit… action was invoked: the state that comes with it checks the new changes. */
+let includeNew = false;
 
 const fileId = (repo: string, c: Change) => `${c.status === 'untracked' ? 'u' : 'f'}:${repo}\n${c.path}`;
 
@@ -60,10 +64,10 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
     if (node.data.kind === 'file') post({ type: 'diff', file: ref(node.data), preview: false });
   },
   onContextMenu: (nodes, x, y) => showMenu(contextMenu(nodes), x, y),
-  onCheckChange: (node, value) => {
-    if (node && value) restrictToChangelist(listOfNode(node));
-    // (un)checking a file by hand makes it whole again
-    const touched = [...(node ? [node] : []), ...tree.selectedNodes()].flatMap(n => tree.leaves(n)).filter(l => partial.has(l.id));
+  onCheckChange: (nodes, value) => {
+    if (value) restrictToChangelist(nodes.map(listOfNode).find(Boolean));
+    // (un)checking a file by hand makes it whole again: that file, not the ones that happen to be selected
+    const touched = nodes.flatMap(n => tree.leaves(n)).filter(l => partial.has(l.id));
     if (touched.length) {
       for (const l of touched) partial.delete(l.id);
       post({ type: 'clearPartial', files: touched.map(l => ref(l.data as any)) });
@@ -90,7 +94,7 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
 
 const rollbackBtn = iconButton('discard', 'Discard Changes…', () => action('rollback', selectedOrChecked()));
 const diffBtn = iconButton('diff', 'Show Diff (Ctrl+D)', () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const shelveBtn = iconButton('inbox', 'Shelve…', () => action('shelve', activeListFiles()));
+const shelveBtn = iconButton('inbox', 'Shelve…', () => action('shelve', shelveFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
@@ -191,9 +195,21 @@ function selectedChangelist(): Changelist | undefined {
   }
   return undefined;
 }
-function activeListFiles(): FileRef[] {
-  const active = state.changelists.find(l => l.active);
-  return state.repos.flatMap(r => r.changes.filter(c => c.changelist === active?.id && c.status !== 'conflict').map(c => ({ repo: r.root, path: c.path })));
+/** Shelve… acts on the selected files, else on the checked ones, like Discard; a file in conflict cannot be shelved. */
+function shelveFiles(): FileRef[] {
+  const selected = fileNodesOf(tree.selectedNodes());
+  return (selected.length ? selected : checkedFiles()).filter(f => f.change.status !== 'conflict').map(ref);
+}
+/** Ids of the tracked changes of the active changelist, and of those of the other changelists. */
+function listIds(): { active: string[]; other: string[] } {
+  const activeList = state.changelists.find(l => l.active);
+  const active: string[] = [];
+  const other: string[] = [];
+  for (const r of state.repos) for (const c of r.changes) {
+    if (c.status === 'untracked' || c.status === 'conflict') continue;
+    (c.changelist === activeList?.id ? active : other).push(fileId(r.root, c));
+  }
+  return { active, other };
 }
 
 function setMessage(m: string): void {
@@ -234,13 +250,13 @@ function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !(selected.length ? selected : checkedFiles()).some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
-  shelveBtn.disabled = !activeListFiles().length;
+  shelveBtn.disabled = !shelveFiles().length;
 }
 
 function updateButtons(): void {
   updateToolbar();
   const files = checkedFiles();
-  const hasMsg = !!message.value.trim();
+  noteIncluded({ checked: tree.checked, known }, listIds().active);
   const amend = saved.amend;
   commitBtn.textContent = amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
@@ -464,21 +480,18 @@ function render(): void {
   const unv = group('u:', c => c.status === 'untracked');
   if (unv.count) roots.push({ id: 'unversioned', data: { kind: 'unversioned', count: unv.count }, children: unv.nodes });
 
-  // inclusion: new changes of the active changelist are included when the user has not narrowed the selection
+  // inclusion: a refresh checks nothing; the Commit… action checks the new changes of the active changelist
   const active = state.changelists.find(l => l.active);
   const all = new Map<string, FileChange>();
   for (const r of state.repos) for (const c of r.changes) all.set(fileId(r.root, c), c);
-  const activeIds = [...all].filter(([, c]) => c.changelist === active?.id && c.status !== 'untracked' && c.status !== 'conflict').map(([id]) => id);
-  const checkedExisting = [...tree.checked].filter(id => all.has(id));
-  const autoInclude = firstState || checkedExisting.length === 0 || checkedExisting.some(id => activeIds.includes(id));
+  const ids = listIds();
   tree.setRoots(roots);
   for (const [id, c] of all) if (c.status === 'conflict') tree.checked.delete(id);
-  for (const id of activeIds) if (!known.has(id) && autoInclude) tree.checked.add(id);
+  syncInclusion({ checked: tree.checked, known }, ids.active, ids.other, firstState && state.repos.length ? 'first' : includeNew ? 'commit' : 'refresh');
+  includeNew = false;
   // files that moved between changelists must not make the selection span several lists
   const checkedLists = new Set([...tree.checked].map(id => all.get(id)?.changelist).filter(Boolean) as string[]);
   if (checkedLists.size > 1) restrictToChangelist(active && checkedLists.has(active.id) ? active.id : [...checkedLists][0]);
-  for (const id of all.keys()) known.add(id);
-  for (const id of [...known]) if (!all.has(id)) known.delete(id);
   if (state.repos.length) firstState = false;
   tree.refresh();
 
@@ -492,7 +505,8 @@ function render(): void {
     const cont = { merge: 'Commit Merge', rebase: 'Continue Rebase', 'cherry-pick': 'Continue Cherry-Pick', revert: 'Continue Revert' }[op];
     const abort = { merge: 'Abort Merge', rebase: 'Abort Rebase', 'cherry-pick': 'Abort Cherry-Pick', revert: 'Abort Revert' }[op];
     banners.append(h('div.banner',
-      icon('warning'), h('span', `${name}${state.repos.length > 1 ? ` in ${r.name}` : ''}${nConf ? `: ${plural(nConf, 'conflict')}` : ''}`),
+      icon('warning'), h('span', { title: r.savedChanges ? 'The local changes that were in the way are in the stash' : '' },
+        `${name}${state.repos.length > 1 ? ` in ${r.name}` : ''}${nConf ? `: ${plural(nConf, 'conflict')}` : ''}${r.savedChanges === 'auto' ? '. Local changes are stashed and will be restored afterwards' : r.savedChanges ? '. Local changes are stashed' : ''}`),
       h('span.spacer'),
       nConf ? h('a.link', { onclick: () => action('resolve', [], { repo: r.root }) }, 'Resolve…') : h('a.link', { onclick: () => action('continue', [], { repo: r.root }) }, cont),
       h('a.link', { onclick: () => action('abort', [], { repo: r.root }) }, abort),
@@ -587,6 +601,7 @@ window.addEventListener('message', e => {
       const ids = (m.files as FileRef[]).flatMap(f => ['f', 'u'].map(kind => `${kind}:${f.repo}\n${f.path}`)).filter(id => tree.node(id) && tree.node(id)!.checkable !== false);
       if (!ids.length) break;
       tree.checked.clear();
+      known.clear();
       for (const id of ids) tree.checked.add(id);
       restrictToChangelist(ids.map(id => listOfNode(tree.node(id)!)).find(Boolean));
       tree.refresh();
@@ -597,6 +612,7 @@ window.addEventListener('message', e => {
       state = m.state;
       partial = new Map((m.state.partial ?? []).map((p: { repo: string; path: string; included: number; total: number }) => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));
       history = m.history ?? [];
+      includeNew ||= !!m.includeNew;
       renderMode();
       render();
       break;

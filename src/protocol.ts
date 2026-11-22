@@ -13,6 +13,8 @@ export interface RepoState {
   name: string;
   head: HeadInfo;
   changes: (Change & { changelist: string })[];
+  /** Local changes are stashed for the operation in progress: restored after it (`auto`) or on request. */
+  savedChanges?: 'auto' | 'offer';
 }
 
 export interface CommitViewState {

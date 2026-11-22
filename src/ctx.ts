@@ -88,9 +88,13 @@ async function conflictNotification(ctx: Ctx, repo: Repository, operation: strin
     : op === 'cherry-pick' ? 'Cherry-pick stopped due to conflicts'
     : op === 'revert' ? 'Revert stopped due to conflicts'
     : `${operation}: there are merge conflicts`;
-  const actions = op === 'none' ? ['Resolve…'] : ['Resolve…', 'Abort'];
-  const choice = await vscode.window.showWarningMessage(title, ...actions);
+  // local changes that were stashed for the operation come back when it is over
+  const saved = op === 'none' ? undefined : repo.savedChanges;
+  const stashed = !saved ? '' : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.' : '. Local changes are stashed.';
+  const actions = op === 'none' ? ['Resolve…'] : ['Resolve…', 'Abort', ...(saved ? ['View Stash'] : [])];
+  const choice = await vscode.window.showWarningMessage(title + stashed, ...actions);
   if (choice === 'Resolve…') ctx.showConflicts(repo);
+  else if (choice === 'View Stash') await vscode.commands.executeCommand('ideaGit.stash.focus');
   else if (choice === 'Abort') await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
 }
 

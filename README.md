@@ -146,7 +146,7 @@ commit view grouping, fetch on startup. Every git command is logged to the **Git
   a command or the hover rather than by clicking them (VS Code does not let extensions handle gutter clicks).
 - Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
   button in the input box.
-- Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is applied on close.
+- Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is read on close; a squash is then confirmed in a dialog.
 - *Fixup…* turns the Commit view into a fixup of the selected commit: *Fixup Commit* folds the checked changes
   into that commit right away (the commit keeps its message), *Cancel Fixup* returns to committing. There is no
   *Squash Into…*.

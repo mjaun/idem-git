@@ -20,6 +20,7 @@ import * as br from './actions/branches';
 import * as hist from './actions/history';
 import * as remote from './actions/remote';
 import * as files from './actions/files';
+import { watchSavedChanges } from './autoStash';
 import { registerStashViews, Shelf, stashDialog, unstashDialog } from './actions/stash';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -58,6 +59,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
 
   const annotator = new Annotator(ctx);
+  context.subscriptions.push(watchSavedChanges(ctx));
 
   context.subscriptions.push(
     repos,
@@ -110,7 +112,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }));
   };
 
-  reg('ideaGit.commit', () => commitView.focus());
+  reg('ideaGit.commit', () => commitView.focus(undefined, true));
   reg('ideaGit.showLog', () => vscode.commands.executeCommand('ideaGit.log.focus'));
   reg('ideaGit.showConsole', () => output.show());
   reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));

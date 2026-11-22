@@ -404,6 +404,8 @@ test('Shelve Changes… asks for a name, stores the changes in the Shelf and rem
   await act(h, 'shelve', ['a.txt', 'new.txt'], { changelist: 'default' });
   const prompt = ui.last('input')!;
   assert.deepEqual([prompt.title, prompt.value], ['Shelve Changes', 'Changes']);
+  assert.equal(ui.log.filter(l => l.kind === 'input').length, 1);
+  assert.equal(prompt.prompt, 'Name of the shelved changes (2 files):');
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.exists('new.txt'), false);
   assert.equal(h.status(), ' M b.txt');
@@ -599,3 +601,56 @@ test('Abort aborts the merge after confirmation', () => withHarness(async h => {
   assert.deepEqual(h.changes(), []);
   assert.deepEqual(stub.state.statusMessages, ['Merge aborted']);
 }, conflict));
+
+// ------------------------------------------------------------------ the commit that concludes a merge
+
+/** The merge of `other` brought o.txt and stopped on a.txt; the conflict is resolved with their version. */
+async function resolvedMerge(h: Harness): Promise<void> {
+  await act(h, 'acceptTheirs', ['a.txt']);
+  assert.deepEqual(h.changes(), ['added o.txt', 'modified a.txt']);
+}
+const mergeWithMore: Fixture = {
+  setup: ({ git, write }) => {
+    git('checkout', '-q', '-b', 'other', 'v1');
+    write('a.txt', A.replace('a1 changed', 'a1 other'));
+    write('o.txt', 'other\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'other change');
+    git('checkout', '-q', 'main');
+    try { git('merge', 'other'); } catch { /* conflict expected */ }
+  },
+};
+
+test('Commit during a merge with all changes checked concludes the merge without asking', () => withHarness(async h => {
+  await resolvedMerge(h);
+  await commit(h, 'merge other', ['a.txt', 'o.txt']);
+  assert.equal(h.git('rev-parse', 'HEAD^2'), h.rev('other'));
+  assert.equal(h.status(), '');
+  assert.deepEqual(ui.messages(), ['2 files committed: merge other']);
+}, mergeWithMore));
+
+test('Commit during a merge leaves the unchecked files out, after asking', () => withHarness(async h => {
+  await resolvedMerge(h);
+  const head = h.rev();
+  await commit(h, 'merge other', ['a.txt']);
+  const ask = ui.last('message')!;
+  assert.deepEqual([ask.title, ask.modal, ask.items], ['Changes Excluded from Merge Commit', true, ['Commit Anyway']]);
+  assert.match(ask.detail!, /exclude these changed files from the merge commit\?\n\no\.txt$/);
+  assert.equal(h.rev(), head, 'cancelled');
+
+  ui.answer('Commit Anyway');
+  await commit(h, 'merge other', ['a.txt']);
+  assert.equal(h.git('rev-parse', 'HEAD^2'), h.rev('other'));
+  assert.equal(h.git('show', '--format=', '--name-only', '-m', '--first-parent', 'HEAD'), 'a.txt');
+  assert.equal(h.status(), 'A  o.txt', 'what was left out is still there, staged');
+  assert.deepEqual(h.changes(), ['added o.txt']);
+  assert.equal(state(h).repos[0].head.operation, 'none');
+}, mergeWithMore));
+
+test('Shelve… of files of several kinds asks once and names the number of files', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
+  ui.answer('three');
+  await act(h, 'shelve', ['a.txt', 'b.txt', 'new.txt']);
+  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (3 files):');
+  assert.equal(h.status(), '');
+}));

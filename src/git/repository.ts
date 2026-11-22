@@ -177,6 +177,16 @@ export interface RebaseTodoEntry {
   message?: string;
 }
 
+/** A stash made of the local changes for an operation, to be popped after it. */
+export interface SavedChanges {
+  /** Hash of the stash. */
+  hash: string;
+  /** The operation, as in "Uncommitted changes before …". */
+  what: string;
+  /** After a stopped operation: pop the stash (`auto`) or offer to (`offer`). */
+  restore: 'auto' | 'offer';
+}
+
 export class Repository {
   /** Working tree root (absolute, native separators). */
   readonly root: string;
@@ -191,6 +201,8 @@ export class Repository {
   remotes: string[] = [];
   /** Commit of the latest stash, undefined when nothing is stashed. */
   stashTip: string | undefined;
+  /** Local changes that were stashed for the operation that is stopped now (see autoStash.ts). */
+  savedChanges: SavedChanges | undefined;
 
   private readonly changeEmitter = new Emitter<RepositoryChange>();
   readonly onDidChange = this.changeEmitter.event;
@@ -295,7 +307,8 @@ export class Repository {
     if (changed.status || changed.refs) this.changeEmitter.fire(changed);
   }
 
-  private detectOperation(): OperationState {
+  /** The operation in progress right now, read from the files of the repository (`head.operation` is as of the last refresh). */
+  detectOperation(): OperationState {
     const has = (f: string) => fs.existsSync(path.join(this.gitDir, f));
     if (has('rebase-merge') || has('rebase-apply')) return 'rebase';
     if (has('MERGE_HEAD')) return 'merge';
@@ -637,15 +650,21 @@ export class Repository {
   /**
    * Commits through a temporary index so that only the selected hunks of some files are included,
    * then brings the real index in line with the new HEAD for the committed paths.
+   *
+   * During a merge, cherry-pick or revert (`unstage` given) the temporary index starts as a copy of the real
+   * one, which holds the result of the operation, and the staged files that are not committed are taken out
+   * of it. They stay staged in the real index.
    */
-  private async commitPartial(o: CommitOptions, commitArgs: string[]): Promise<ExecResult> {
+  private async commitPartial(o: CommitOptions, commitArgs: string[], unstage?: string[]): Promise<ExecResult> {
     const tmp = path.join(this.gitDir, `idea-git-index-${process.pid}-${Date.now()}`);
     const env = { GIT_INDEX_FILE: tmp };
     const all: string[] = [];
     const full: string[] = [];
     try {
-      if (this.head.hash) await this.run(['read-tree', 'HEAD'], { env });
+      if (unstage) await fs.promises.copyFile(path.join(this.gitDir, 'index'), tmp);
+      else if (this.head.hash) await this.run(['read-tree', 'HEAD'], { env });
       const patches: Buffer[] = [];
+      const reset = [...(unstage ?? [])];
       for (const c of o.changes) {
         all.push(c.path);
         const excluded = o.excludedHunks?.get(c.path);
@@ -653,12 +672,17 @@ export class Repository {
           const { header, hunks } = await this.rawHunks(c.path);
           const keep = hunks.flatMap(h => includedParts(h, excluded));
           if (keep.length === hunks.length && keep.every((h, i) => h === hunks[i])) full.push(c.path);
-          else if (keep.length) patches.push(Buffer.from(header + renumber(keep), 'latin1'));
+          else {
+            // the patch applies to the version of HEAD
+            if (unstage) reset.push(c.path);
+            if (keep.length) patches.push(Buffer.from(header + renumber(keep), 'latin1'));
+          }
           continue;
         }
         full.push(c.path);
         if (c.oldPath && c.status === 'renamed') { full.push(c.oldPath); all.push(c.oldPath); }
       }
+      if (reset.length) await this.run(['reset', '-q', 'HEAD', '--', ...reset], { env, okCodes: [1] });
       if (full.length) await this.run(['add', '-A', '--', ...full], { env });
       for (const patch of patches) await this.run(['apply', '--cached', '--unidiff-zero', '--whitespace=nowarn', '-'], { env, input: patch });
       const r = await this.run(commitArgs, { env, input: o.message });
@@ -669,11 +693,17 @@ export class Repository {
     }
   }
 
+  /** Paths that differ between the index and HEAD. */
+  async stagedPaths(): Promise<string[]> {
+    const r = await this.run(['diff', '--cached', '--name-only', '--no-renames', '-z'], { silent: true });
+    return r.stdout.split('\0').filter(Boolean);
+  }
+
   async commit(o: CommitOptions): Promise<ExecResult> {
-    const partialAllowed = this.detectOperation() === 'none';
-    const hasPartial = partialAllowed && o.changes.some(c => c.status === 'modified' && o.excludedHunks?.get(c.path)?.length);
+    const inOperation = this.detectOperation() !== 'none';
+    const hasPartial = o.changes.some(c => c.status === 'modified' && o.excludedHunks?.get(c.path)?.length);
     const untracked = o.changes.filter(c => c.status === 'untracked').map(c => c.path);
-    if (untracked.length && !hasPartial) await this.run(['add', '--', ...untracked]);
+    if (untracked.length && !hasPartial && !inOperation) await this.run(['add', '--', ...untracked]);
     const paths = new Set<string>();
     for (const c of o.changes) {
       paths.add(c.path);
@@ -685,16 +715,18 @@ export class Repository {
     if (o.signOff) args.push('--signoff');
     if (o.noVerify) args.push('--no-verify');
     args.push('-F', '-');
-    if (hasPartial) return this.commitPartial(o, args);
-    if (partialAllowed) {
-      // Like IDEA: commit exactly the selected files regardless of what is staged.
-      args.push('--only');
-      if (paths.size) args.push('--', ...paths);
-    } else {
-      // During a merge/cherry-pick partial commits are impossible: stage the selection and commit the index.
-      const existing = [...paths];
-      if (existing.length) await this.run(['add', '-A', '--', ...existing]);
+    if (inOperation) {
+      // Git cannot commit some paths only (`--only`) during a merge, cherry-pick or revert: the commit is the
+      // index. The selection is honoured all the same: what is staged but not selected stays out of the commit.
+      const unstage = (await this.stagedPaths()).filter(p => !paths.has(p));
+      if (unstage.length || hasPartial) return this.commitPartial(o, args, unstage);
+      if (paths.size) await this.run(['add', '-A', '--', ...paths]);
+      return this.run(args, { input: o.message });
     }
+    if (hasPartial) return this.commitPartial(o, args);
+    // Like IDEA: commit exactly the selected files regardless of what is staged.
+    args.push('--only');
+    if (paths.size) args.push('--', ...paths);
     return this.run(args, { input: o.message });
   }
 
@@ -905,6 +937,30 @@ export class Repository {
     if (message) args.push('-m', message);
     if (opts.paths?.length) args.push('--', ...opts.paths);
     return this.run(args);
+  }
+
+  private async stashTipNow(): Promise<string | undefined> {
+    const r = await this.run(['rev-parse', '-q', '--verify', 'refs/stash'], { silent: true, okCodes: [1] });
+    return r.stdout.trim() || undefined;
+  }
+
+  /**
+   * Stashes the local changes for an operation. Answers the hash of the stash, or undefined when git had
+   * nothing to save (all there is are untracked files): there is nothing to restore then.
+   */
+  async autoStash(message: string): Promise<string | undefined> {
+    const before = await this.stashTipNow();
+    await this.stash(message);
+    const after = await this.stashTipNow();
+    return after && after !== before ? after : undefined;
+  }
+
+  /** Pops the stash with this hash, wherever it is in the list by now. Answers false when it is gone. */
+  async popStash(hash: string): Promise<boolean> {
+    const entry = (await this.stashList()).find(e => e.hash === hash);
+    if (!entry) return false;
+    await this.unstash(entry.ref, { pop: true });
+    return true;
   }
 
   unstash(ref: string, opts: { pop?: boolean; reinstateIndex?: boolean; branch?: string } = {}): Promise<ExecResult> {

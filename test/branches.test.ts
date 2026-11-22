@@ -573,3 +573,38 @@ test('Tag → Delete, then Delete on Remote', () => withHarness(async h => {
   assert.equal(h.git('tag', '--list', 'v2'), '');
   assert.equal(originRef(h, 'refs/tags/v2'), undefined);
 }, tagV2));
+
+// ------------------------------------------------------------------ Smart Checkout and the stash
+
+/** A stash the user made earlier: nothing the extension does for a checkout may pop it. */
+const userStash: Fixture = { setup: ({ git, write }) => { write('b.txt', 'b1\nstashed by the user\n'); git('stash', 'push', '-q', '-m', 'mine'); } };
+
+test('Checkout blocked by an untracked file offers no Smart Checkout and leaves the stash of the user alone', () => withHarness(async h => {
+  h.write('f.txt', 'untracked, and the branch has a file of that name\n');
+  await popup(h, 'feature', 'Checkout', 'Smart Checkout');
+  const problem = ui.last('message')!;
+  assert.equal(problem.title, 'Could not checkout: untracked file would be overwritten (f.txt). Move or remove it before checking out.');
+  assert.deepEqual([problem.modal, problem.items], [undefined, []]);
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine');
+  assert.equal(h.read('b.txt'), 'b1\n');
+  ui.answers.length = 0;
+}, userStash));
+
+test('Smart Checkout restores its own stash, not the one of the user', () => withHarness(async h => {
+  h.write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\nlocal edit\n');
+  await popup(h, 'feature', 'Checkout', 'Smart Checkout');
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.read('a.txt'), 'a1\na2\na3\na4\na5\na6\na7\nlocal edit\n');
+  assert.equal(h.read('b.txt'), 'b1\n');
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine');
+}, userStash));
+
+test('Smart Checkout whose changes conflict on the other branch says that they stay in the stash', () => withHarness(async h => {
+  h.write('a.txt', 'a1 mine\na2\na3\na4\na5\na6\na7\na8\n');
+  await popup(h, 'feature', 'Checkout', 'Smart Checkout');
+  assert.equal(h.branch(), 'feature');
+  const warning = ui.log.find(l => l.title.startsWith('Local changes were not restored'))!;
+  assert.match(warning.title, /^Local changes were not restored after Checkout: unstashing them left conflicts/);
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Checkout');
+}));

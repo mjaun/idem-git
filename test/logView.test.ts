@@ -675,15 +675,50 @@ test('Cherry-Pick records the origin when the setting is on', () => withHarness(
   assert.equal(messageBody(h), `feature work\n\n(cherry picked from commit ${c.hash})`);
 }));
 
-test('Cherry-Pick keeps uncommitted changes that are in the way', () => withHarness(async h => {
-  h.write('f.txt', 'mine\n');
-  h.git('add', 'f.txt'); // an added file the picked commit also adds
-  h.write('b.txt', 'b1\nlocal\n');
+test('Cherry-Pick with uncommitted changes in the way stashes them only on request, and restores them', () => withHarness(async h => {
+  h.write('a.txt', A2.replace('a4', 'a4 local'));
   await h.refresh();
-  await act(h, 'cherryPick', ['feature work']);
-  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
-  assert.equal(h.read('b.txt'), 'b1\nlocal\n');
+  const old = h.rev();
+  await act(h, 'cherryPick', ['feature a8']);
+  const failed = ui.last('message')!;
+  assert.equal(failed.title, 'Cherry-pick failed: your local changes to a.txt would be overwritten by cherry-pick. Commit, stash or discard them to proceed.');
+  assert.deepEqual(failed.items, ['Stash Changes and Retry']);
+  assert.equal(h.rev(), old, 'nothing is stashed unasked');
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine');
+
+  ui.answer('Stash Changes and Retry');
+  await act(h, 'cherryPick', ['feature a8']);
+  assert.deepEqual(h.subjects().slice(0, 2), ['feature a8', 'change a']);
+  assert.equal(h.read('a.txt'), A2.replace('a4', 'a4 local').replace('a8', 'a8 feature'));
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine', 'the stash of the user is still the only one');
+  assert.match(ui.messages().at(-1)!, /^Cherry-pick successful/);
+}, {
+  setup: ({ git, write }) => {
+    git('checkout', '-q', 'feature'); write('a.txt', A1.replace('a8', 'a8 feature')); git('commit', '-qam', 'feature a8'); git('checkout', '-q', 'main');
+    write('b.txt', 'b1\nstashed by the user\n'); git('stash', 'push', '-q', '-m', 'mine');
+  },
 }));
+
+test('Cherry-Pick that stops on conflicts keeps the stashed changes and offers Restore once it is over', () => withHarness(async h => {
+  h.write('a.txt', A2.replace('a8', 'a8 local'));
+  await h.refresh();
+  ui.answer('Stash Changes and Retry');
+  await act(h, 'cherryPick', ['feature a']);
+  const stopped = ui.log.find(l => l.title.startsWith('Cherry-pick stopped due to conflicts'))!;
+  assert.equal(stopped.title, 'Cherry-pick stopped due to conflicts. Local changes are stashed.');
+  assert.deepEqual(stopped.items, ['Resolve…', 'Abort', 'View Stash']);
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Cherry-Pick');
+  assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'offer');
+
+  ui.answer('Abort', 'Restore');
+  await h.run('ideaGit.abortOperation', h.root);
+  await settle();
+  const offer = ui.log.find(l => l.title === 'Local changes were saved to the stash before Cherry-Pick.')!;
+  assert.deepEqual(offer.items, ['Restore', 'View Stash']);
+  assert.equal(h.read('a.txt'), A2.replace('a8', 'a8 local'));
+  assert.equal(h.git('stash', 'list'), '');
+  assert.equal(h.exists('.git/idea-git/autostash.json'), false);
+}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
 test('Cherry-Pick that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
   await act(h, 'cherryPick', ['feature a']);
@@ -1030,17 +1065,44 @@ test('Squash Commits… joins the selected commits into one with a combined mess
   await act(h, 'squash', ['local 3', 'local 2']);
   const doc = stub.window.activeTextEditor!.document;
   assert.match(doc.getText(), /^local 2\n\n\nlocal 3\n\n# Squashed Commit Message: Edit message for squashed commit\n/);
+  assert.match(doc.getText(), /you are asked to confirm before anything is changed/);
   fs.writeFileSync(doc.uri.fsPath, 'locals two and three\n');
+  ui.answer('Squash');
   stub.control.closeTab(doc.uri);
   await settle();
+  const confirm = ui.log.find(l => l.title === 'Squash Commits')!;
+  assert.deepEqual([confirm.modal, confirm.items, confirm.detail], [true, ['Squash'], 'Squash 2 commits into one with this message?\n\nlocals two and three']);
   assert.deepEqual(h.subjects(), ['locals two and three', 'local 1', 'change a', 'add c', 'initial']);
   assert.equal(h.git('show', '--name-only', '--format=', 'HEAD'), 'l2.txt\nl3.txt');
   assert.equal(h.status(), '');
   assert.equal(ui.last('message')!.title, 'Commits Squashed');
 }, locals));
 
-test('Squash Commits… of commits that are not adjacent keeps the proposed message when the tab is just closed', () => withHarness(async h => {
+test('Squash Commits… does nothing when the message tab is closed and the squash is not confirmed', () => withHarness(async h => {
+  const old = h.rev();
+  await act(h, 'squash', ['local 3', 'local 2']);
+  stub.control.closeTab(stub.window.activeTextEditor!.document.uri);
+  await settle();
+  assert.equal(ui.last('message')!.title, 'Squash Commits');
+  assert.equal(h.rev(), old);
+}, locals));
+
+test('Squash Commits… is refused when the branch has moved while the message was edited', () => withHarness(async h => {
+  await act(h, 'squash', ['local 3', 'local 2']);
+  h.write('late.txt', 'late\n');
+  h.git('add', '.');
+  h.git('commit', '-q', '-m', 'made meanwhile');
+  const head = h.rev();
+  ui.answer('Squash');
+  stub.control.closeTab(stub.window.activeTextEditor!.document.uri);
+  await settle();
+  assert.equal(h.rev(), head);
+  assert.equal(ui.messages().at(-1), 'Nothing was changed: the repository has changed in the meantime');
+}, locals));
+
+test('Squash Commits… of commits that are not adjacent keeps the proposed message when it is confirmed unchanged', () => withHarness(async h => {
   await act(h, 'squash', ['local 3', 'local 1']);
+  ui.answer('Squash');
   stub.control.closeTab(stub.window.activeTextEditor!.document.uri);
   await settle();
   assert.deepEqual(h.subjects(), ['local 2', 'local 1', 'change a', 'add c', 'initial']);
@@ -1473,3 +1535,80 @@ test('Merging logs keeps the order of each log and stops where a log with more c
   // one log passes through unchanged
   assert.deepEqual(mergeLogs([log('a', [2, 1], true)]), log('a', [2, 1], true));
 });
+
+// =================================================================== local changes around a rewrite, Undo
+
+/** "set x" and "set y" both change the first line of a.txt: dropping the first makes the second conflict. */
+const stacked: Fixture = {
+  setup: ({ git, write }) => {
+    write('a.txt', A2.replace('a1 changed', 'x')); git('commit', '-qam', 'set x');
+    write('a.txt', A2.replace('a1 changed', 'y')); git('commit', '-qam', 'set y');
+  },
+};
+
+test('Drop Commit that stops on conflicts keeps the local changes stashed and restores them after Abort', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nlocal\n');
+  await h.refresh();
+  const old = h.rev();
+  ui.answer('Drop');
+  await act(h, 'drop', ['set x']);
+  const stopped = ui.log.find(l => l.title.startsWith('Rebase stopped due to conflicts'))!;
+  assert.equal(stopped.title, 'Rebase stopped due to conflicts. Local changes are stashed and will be restored afterwards.');
+  assert.deepEqual(stopped.items, ['Resolve…', 'Abort', 'View Stash']);
+  assert.equal(h.read('b.txt'), 'b1\n');
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Dropping commits');
+  assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'auto');
+
+  ui.answer('Abort');
+  await h.run('ideaGit.abortOperation', h.root);
+  await settle();
+  assert.equal(h.rev(), old);
+  assert.equal(h.read('b.txt'), 'b1\nlocal\n');
+  assert.equal(h.git('stash', 'list'), '');
+  assert.equal(h.commit.last('state').state.repos[0].savedChanges, undefined);
+}, stacked));
+
+test('Drop Commit that stops on conflicts restores the local changes after Continue', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nlocal\n');
+  await h.refresh();
+  ui.answer('Drop');
+  await act(h, 'drop', ['set x']);
+  h.write('a.txt', A2.replace('a1 changed', 'y'));
+  h.git('add', 'a.txt');
+  await h.refresh();
+  await h.run('ideaGit.continueOperation', h.root);
+  await settle();
+  assert.deepEqual(h.subjects().slice(0, 2), ['set y', 'change a']);
+  assert.equal(h.status(), ' M b.txt');
+  assert.equal(h.read('b.txt'), 'b1\nlocal\n');
+  assert.equal(h.git('stash', 'list'), '');
+}, stacked));
+
+test('Drop Commit whose local changes cannot be restored says so, without a success message', () => withHarness(async h => {
+  h.write('b.txt', 'bx local\n');
+  await h.refresh();
+  ui.answer('Drop');
+  await act(h, 'drop', ['set bx']);
+  assert.deepEqual(h.subjects().slice(0, 2), ['change a', 'add c']);
+  const warning = ui.log.find(l => l.title.startsWith('Local changes were not restored'))!;
+  assert.match(warning.title, /^Local changes were not restored after Dropping commits: unstashing them left conflicts\. They are still in the stash\./);
+  assert.deepEqual(warning.items, ['Resolve…', 'View Stash']);
+  assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Dropping commits');
+  assert.ok(!ui.messages().some(m => m.startsWith('Dropped')));
+}, { setup: ({ git, write }) => { write('b.txt', 'bx\n'); git('commit', '-qam', 'set bx'); } }));
+
+test('Undo of an old notification is refused once the branch has moved on', () => withHarness(async h => {
+  let undo!: (v: string) => void;
+  ui.answer('Drop', () => new Promise<string>(r => { undo = r; }));
+  await act(h, 'drop', ['local 3']);
+  assert.equal(ui.last('message')!.title, 'Dropped 1 commit');
+  h.write('later.txt', 'later\n');
+  h.git('add', '.');
+  h.git('commit', '-q', '-m', 'made after the drop');
+  const head = h.rev();
+  undo('Undo');
+  await settle();
+  assert.equal(h.rev(), head);
+  assert.deepEqual(h.subjects().slice(0, 2), ['made after the drop', 'local 2']);
+  assert.equal(ui.messages().at(-1), 'Cannot undo: the repository has already been changed');
+}, locals));

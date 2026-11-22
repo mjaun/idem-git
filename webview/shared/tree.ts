@@ -18,7 +18,8 @@ export interface TreeOptions<T> {
   /** Double click or Enter. */
   onActivate?(node: TreeNode<T>): void;
   onContextMenu?(nodes: TreeNode<T>[], x: number, y: number): void;
-  onCheckChange?(node?: TreeNode<T>, value?: boolean): void;
+  /** The nodes whose checkbox the user has just set to `value` (their leaves follow). */
+  onCheckChange?(nodes: TreeNode<T>[], value: boolean): void;
   /** A checked leaf that is only partly included is drawn as mixed. */
   isPartial?(node: TreeNode<T>): boolean;
   onKey?(e: KeyboardEvent, nodes: TreeNode<T>[]): boolean | void;
@@ -117,7 +118,7 @@ export class Tree<T> {
       if (value) this.checked.add(l.id); else this.checked.delete(l.id);
     }
     this.refresh();
-    this.opts.onCheckChange?.(n, value);
+    this.opts.onCheckChange?.([n], value);
   }
 
   expandAll(): void {
@@ -259,7 +260,7 @@ export class Tree<T> {
               if (allOn) this.checked.delete(l.id); else this.checked.add(l.id);
             }
             this.refresh();
-            this.opts.onCheckChange?.(nodes[0], !allOn);
+            this.opts.onCheckChange?.(nodes, !allOn);
           }
           e.preventDefault();
         }

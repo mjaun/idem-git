@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Local changes around an operation** are handled as IDEA does, and a stash of yours is never popped:
+  - Smart Checkout, Drop, Squash, Reword, Fixup and the interactive rebase pop only the stash they made (found by
+    its hash). When the operation stops on conflicts, the changes stay stashed, the notification and the banner
+    of the Commit view say so, and they come back after *Continue* or *Abort* (also after a window reload).
+  - Cherry-Pick and Revert no longer stash unasked: the failure offers **Stash Changes and Retry**. The changes
+    come back when the operation succeeds; after one that stopped, **Restore** is offered.
+  - Changes that cannot be brought back are reported (*Local changes were not restored …*, with *View Stash*)
+    instead of a success message.
+  - A checkout that untracked files block says which files, without offering Smart Checkout.
+- **Undo** of a Drop, Squash, Reword, Fixup or rebase notification is refused once the branch has moved on.
+- **Squash Commits…** asks for confirmation after the message tab is closed; closing the tab alone changes
+  nothing. Squash and Edit Commit Message… are refused when the branch moved while the message was edited.
+- Commit view:
+  - New changes are **not checked by a refresh** any more (IDEA's rule): *Commit…* (`Alt+0`, `Ctrl+K`) checks the
+    new changes of the active changelist, or the whole list when nothing is checked.
+  - Ticking a file no longer resets the partial selection of the *selected* file.
+  - **During a merge, cherry-pick or revert the checkboxes are honoured**: unchecked files and excluded changes
+    stay out of the commit and remain staged. Leaving changes out of a merge commit is asked about (*Changes
+    Excluded from Merge Commit*).
+  - The toolbar **Shelve…** shelves the selected files, else the checked ones (it took the whole active
+    changelist), and asks once, naming the number of files.
 - Branch menus (Git Log and Branches popup): a remote branch has **Set as Upstream for '*current*'** below the
   two *Pull into …* entries, a local branch has **Unset Upstream** below *Push…*. *Checkout and Rebase onto …*
   and *Checkout and Pull* are removed.

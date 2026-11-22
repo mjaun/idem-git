@@ -122,7 +122,7 @@ export type Answer =
   | { value?: string; pick?: string | RegExp; buttons?: number[]; itemButton?: [string | RegExp, number] }
   | ((prompt: any) => unknown);
 
-export interface Shown { kind: 'quickPick' | 'input' | 'message' | 'openDialog' | 'saveDialog'; title: string; items: string[]; detail?: string; modal?: boolean; severity?: string; answer?: unknown; value?: string; /** "2/3" for a numbered step */ step?: string; }
+export interface Shown { kind: 'quickPick' | 'input' | 'message' | 'openDialog' | 'saveDialog'; title: string; items: string[]; detail?: string; modal?: boolean; severity?: string; answer?: unknown; value?: string; /** Text of an input box below its title */ prompt?: string; /** "2/3" for a numbered step */ step?: string; }
 
 const plain = (label: unknown) => String(label ?? '').replace(/\$\([^)]*\)\s*/g, '').trim();
 const matches = (label: unknown, a: string | RegExp) => (typeof a === 'string' ? plain(label) === a || String(label) === a : a.test(plain(label)));
@@ -686,7 +686,7 @@ export const window = {
   },
 
   async showInputBox(options: { title?: string; prompt?: string; value?: string; placeHolder?: string; validateInput?: (s: string) => unknown } = {}): Promise<string | undefined> {
-    const shown = record({ kind: 'input', title: options.title ?? options.prompt ?? options.placeHolder ?? '', items: [], value: options.value });
+    const shown = record({ kind: 'input', title: options.title ?? options.prompt ?? options.placeHolder ?? '', items: [], value: options.value, ...(options.title && options.prompt ? { prompt: options.prompt } : {}) });
     if (!ui.answers.length) return undefined;
     const a = ui.answers.shift();
     shown.answer = a;

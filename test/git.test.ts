@@ -271,3 +271,43 @@ test('hunks: an insertion or deletion that can sit at several places sits where 
   await repo.commit({ message: 'deletion', changes: repo.changes, excludedHunks: new Map([['s.js', ['none#0']]]) });
   assert.equal(sh(repo.root, 'show', 'HEAD:s.js'), deleted.join('\n') + '\n');
 });
+
+test('commit during a merge: unselected staged files and excluded hunks stay out of the merge commit', async () => {
+  const repo = await makeRepo();
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
+  fs.writeFileSync(repo.abs('big.txt'), lines.join('\n') + '\n');
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 'big');
+  // `other` changes line 2 of big.txt and adds o.txt; main changes b.txt, so that the merge is a real one
+  sh(repo.root, 'checkout', '-q', '-b', 'other');
+  const theirs = lines.slice();
+  theirs[1] = 'line 2 theirs';
+  fs.writeFileSync(repo.abs('big.txt'), theirs.join('\n') + '\n');
+  fs.writeFileSync(repo.abs('o.txt'), 'other\n');
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 'other');
+  sh(repo.root, 'checkout', '-q', 'main');
+  fs.writeFileSync(repo.abs('b.txt'), 'two\n');
+  sh(repo.root, 'commit', '-q', '-am', 'main');
+  sh(repo.root, 'merge', '--no-commit', 'other');
+  // an own edit on top of the merge result
+  const edited = theirs.slice();
+  edited[24] = 'line 25 mine';
+  fs.writeFileSync(repo.abs('big.txt'), edited.join('\n') + '\n');
+  await repo.refresh();
+  assert.equal(repo.head.operation, 'merge');
+  const hunks = await repo.hunks('big.txt');
+  assert.equal(hunks.length, 2);
+
+  // big.txt without the own edit; o.txt is not selected
+  await repo.commit({ message: 'merge other', changes: repo.changes.filter(c => c.path === 'big.txt'), excludedHunks: new Map([['big.txt', [hunks[1].key]]]) });
+  await repo.refresh();
+  assert.equal(repo.head.operation, 'none');
+  assert.equal(sh(repo.root, 'rev-parse', 'HEAD^2').trim(), sh(repo.root, 'rev-parse', 'other').trim());
+  assert.equal(sh(repo.root, 'show', 'HEAD:big.txt'), theirs.join('\n') + '\n');
+  assert.throws(() => sh(repo.root, 'cat-file', '-e', 'HEAD:o.txt'));
+  // what was left out is still there: o.txt staged as it was, the own edit in the working tree
+  assert.equal(sh(repo.root, 'status', '--porcelain'), ' M big.txt\nA  o.txt\n');
+  assert.equal(fs.readFileSync(repo.abs('big.txt'), 'utf8'), edited.join('\n') + '\n');
+  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
+});

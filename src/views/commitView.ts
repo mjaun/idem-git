@@ -18,6 +18,7 @@ const HISTORY_KEY = 'ideaGit.messageHistory';
 export class CommitViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'ideaGit.commit';
   private view: vscode.WebviewView | undefined;
+  private pendingInclude = false;
   private pendingMessage: { message: string; amend?: boolean } | undefined;
   private fixup: { repo: Repository; commit: Commit } | undefined;
   /** The webview has loaded and takes messages. */
@@ -52,13 +53,18 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.sendState();
   }
 
-  /** Shows the view with the caret in the message; `only` are the files to check, unchecking all others. */
-  focus(only?: FileRef[]): void {
+  /**
+   * Shows the view with the caret in the message; `only` are the files to check, unchecking all others.
+   * `includeNew` (the Commit… action) also checks the changes of the active changelist that have appeared
+   * since: like in IDEA they are not checked just because the files changed.
+   */
+  focus(only?: FileRef[], includeNew = false): void {
     if (only?.length) this.pendingOnly = only;
+    else if (includeNew) this.pendingInclude = true;
     void vscode.commands.executeCommand('ideaGit.commit.focus').then(() => {
       // a view that is shown for the first time takes the files and the focus once it has loaded
       if (!this.loaded) { this.pendingFocus = true; return; }
-      if (this.pendingOnly) this.sendState();
+      if (this.pendingOnly || this.pendingInclude) this.sendState();
       this.sendFocus();
     });
   }
@@ -83,7 +89,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         return { ...c, changelist: cl.listOf(r.root, c.path) };
       });
       cl.prune(r.root, changed);
-      return { root: r.root, name: r.name, head: r.head, changes };
+      return { root: r.root, name: r.name, head: r.head, changes, savedChanges: r.head.operation === 'none' ? undefined : r.savedChanges?.restore };
     });
     cl.persist();
     // the repository of a pending fixup may have been closed
@@ -102,7 +108,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     void this.view.webview.postMessage({
       type: 'state', state: this.buildState(),
       history: this.ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []),
+      includeNew: this.pendingInclude || undefined,
     });
+    this.pendingInclude = false;
   }
 
   private resolve(refs: FileRef[]): Map<Repository, Change[]> {
@@ -213,6 +221,24 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         return;
       }
     }
+    // The commit that concludes a merge is meant to hold the whole result: leaving changes out is asked about.
+    const left: string[] = [];
+    for (const [repo, changes] of byRepo) {
+      if (repo.head.operation !== 'merge') continue;
+      const chosen = new Set(changes.map(c => c.path));
+      for (const c of repo.changes) {
+        if (c.status === 'untracked') continue;
+        if (!chosen.has(c.path)) left.push(c.path);
+        else if (c.status === 'modified' && this.partial.excludedFor(repo, c.path).length) left.push(`${c.path} (some changes)`);
+      }
+    }
+    if (left.length) {
+      const ok = await vscode.window.showWarningMessage('Changes Excluded from Merge Commit', {
+        modal: true,
+        detail: `Are you sure you want to exclude these changed files from the merge commit?\n\n${left.slice(0, 15).join('\n')}${left.length > 15 ? `\n… and ${left.length - 15} more` : ''}`,
+      }, 'Commit Anyway');
+      if (!ok) return;
+    }
     let committed = 0;
     const done: Repository[] = [];
     const affectedLists = new Set<string>();
@@ -306,12 +332,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (first) files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
         break;
       case 'shelve': {
-        for (const [repo, changes] of byRepo) {
-          const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
-          const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: 'Name of the shelved changes:', value: name });
-          if (v === undefined) return;
-          await this.shelf.shelve(repo, changes, v || name);
-        }
+        const count = [...byRepo.values()].reduce((n, changes) => n + changes.length, 0);
+        if (!count) return;
+        // one question for all files, also when they are of several repositories
+        const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
+        const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: `Name of the shelved changes (${plural(count, 'file')}):`, value: name });
+        if (v === undefined) return;
+        for (const [repo, changes] of byRepo) await this.shelf.shelve(repo, changes, v || name);
         break;
       }
       case 'newChangelist': {
