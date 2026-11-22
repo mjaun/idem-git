@@ -115,35 +115,14 @@ test('Checkout with conflicting local changes › Force Checkout discards them; 
   assert.equal(h.status(), '');
 }));
 
-test('Checkout and Rebase onto \'main\' checks the branch out and rebases it onto the previous branch', () => withHarness(async h => {
-  await act(h, 'checkoutAndRebase', local('feature'));
-  assert.equal(h.branch(), 'feature');
-  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
-  assert.equal(h.rev('HEAD~1'), h.rev('main'));
-  assert.deepEqual(ui.messages(), ['Rebase successful: checked out feature and rebased it on main']);
+test('Set as Upstream makes the remote branch the tracked branch of the current one; Unset Upstream removes it', () => withHarness(async h => {
+  await act(h, 'setAsUpstream', remote('origin/feature'));
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'main@{upstream}').trim(), 'origin/feature');
+  assert.equal(stub.state.statusMessages.at(-1), 'Branch main now tracks origin/feature');
+  await act(h, 'unsetUpstream', local('main'));
+  assert.equal(h.git('for-each-ref', '--format=%(upstream:short)', 'refs/heads/main'), '');
+  assert.equal(stub.state.statusMessages.at(-1), 'Branch main no longer tracks origin/feature');
 }));
-
-test('Checkout and Rebase (remote branch) creates the local branch and rebases it', () => withHarness(async h => {
-  await act(h, 'checkoutAndRebase', remote('origin/topic'));
-  assert.equal(h.branch(), 'topic');
-  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
-}, { setup: ({ git }) => { git('push', '-q', 'origin', 'feature:topic'); } }));
-
-test('Checkout and Pull checks the branch out and pulls its tracked branch', () => withHarness(async h => {
-  ui.answer('View Commits');
-  await act(h, 'checkoutAndUpdate', local('feature'));
-  assert.equal(h.branch(), 'feature');
-  assert.equal(h.rev(), h.rev('origin/feature'));
-  assert.equal(h.read('f2.txt'), 'two\n');
-  const done = ui.last('message')!;
-  assert.equal(done.title, '1 file updated in 1 commit');
-  assert.deepEqual(done.items, ['View Commits']);
-  // View Commits: a tab with what came in
-  const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'Pull Info');
-  assert.equal(tab.kind, 'compare');
-  assert.equal(tab.filter.range, `${h.rev('HEAD~1')}..${h.rev()}`);
-}, featureBehind));
 
 // =================================================================== new branch / tag, rename, delete
 

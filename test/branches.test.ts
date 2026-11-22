@@ -185,15 +185,15 @@ test('Branches popup during a revert → Abort Revert', () => withHarness(async 
 
 test('Local branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
-  // Pull and Checkout and Pull need a tracked branch
-  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Checkout and Rebase onto 'main'", "Compare with 'main'",
+  // Pull needs a tracked branch
+  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
     'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Push…', 'Rename…', 'Delete']);
 }));
 
 test('Local branch with a tracked branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
-  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Checkout and Rebase onto 'main'", 'Checkout and Pull', "Compare with 'main'",
-    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Pull', 'Push…', 'Rename…', 'Delete']);
+  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
+    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete']);
 }, tracking));
 
 test('Branch actions while an operation is in progress: nothing that merges, rebases or pulls into the current branch', () => withHarness(async h => {
@@ -201,7 +201,7 @@ test('Branch actions while an operation is in progress: nothing that merges, reb
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'", 'Show Diff with Working Tree', 'Push…', 'Rename…', 'Delete']);
   await popup(h, 'origin/feature', undefined);
-  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…", "Compare with 'main'", 'Show Diff with Working Tree', 'Delete']);
+  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…", "Compare with 'main'", 'Show Diff with Working Tree', "Set as Upstream for 'main'", 'Delete']);
   await popup(h, 'v1', undefined);
   assert.deepEqual(items("Tag 'v1'"), ['Checkout', 'Show Diff with Working Tree', 'Push to origin', 'Delete']);
 }, conflicting));
@@ -243,22 +243,6 @@ test("Local branch → New Branch from 'feature'…", () => withHarness(async h 
   assert.equal(h.branch(), 'topic');
   assert.equal(h.rev('topic'), h.rev('feature'));
 }));
-
-test("Local branch → Checkout and Rebase onto 'main'", () => withHarness(async h => {
-  await popup(h, 'feature', "Checkout and Rebase onto 'main'");
-  assert.equal(h.branch(), 'feature');
-  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
-  assert.ok(ui.messages().includes('Rebase successful: checked out feature and rebased it on main'));
-}));
-
-test('Local branch → Checkout and Pull (branch with a tracked branch)', () => withHarness(async h => {
-  const incoming = remoteCommit(h, 'feature');
-  await popup(h, 'feature', 'Checkout and Pull');
-  assert.ok(items("Branch 'feature'").includes('Checkout and Pull'));
-  assert.equal(h.branch(), 'feature');
-  assert.equal(h.rev(), incoming);
-  assert.ok(ui.messages().includes('1 file updated in 1 commit'));
-}, tracking));
 
 test("Local branch → Compare with 'main' opens a Log tab with the commits missing in main", () => withHarness(async h => {
   await popup(h, 'feature', "Compare with 'main'");
@@ -381,7 +365,7 @@ test('Local branch → Delete, then Delete Tracked Branch', () => withHarness(as
 
 test('Current branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'main', undefined);
-  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Show Diff with Working Tree', 'Pull', 'Push…', 'Rename…']);
+  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Show Diff with Working Tree', 'Pull', 'Push…', 'Unset Upstream', 'Rename…']);
 }));
 
 test("Current branch → New Branch from 'main'… with the checkout toggle off", () => withHarness(async h => {
@@ -423,9 +407,9 @@ test('Current branch → Rename…', () => withHarness(async h => {
 
 test('Remote branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'origin/feature', undefined);
-  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…", "Checkout and Rebase onto 'main'",
+  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…",
     "Compare with 'main'", 'Show Diff with Working Tree', "Rebase 'main' onto 'origin/feature'", "Merge 'origin/feature' into 'main'",
-    "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", 'Delete']);
+    "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Delete']);
 }));
 
 test('Remote branch → Checkout creates a tracking local branch', () => withHarness(async h => {
@@ -465,11 +449,20 @@ test("Remote branch → New Branch from 'origin/feature'… proposes the branch 
   assert.equal(h.rev(), h.rev('origin/feature'));
 }, noLocalFeature));
 
-test("Remote branch → Checkout and Rebase onto 'main'", () => withHarness(async h => {
-  await popup(h, 'origin/feature', "Checkout and Rebase onto 'main'");
-  assert.equal(h.branch(), 'feature');
-  assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
-}, noLocalFeature));
+test("Remote branch → Set as Upstream for 'main' makes it the tracked branch and is not offered again", () => withHarness(async h => {
+  await popup(h, 'origin/feature', "Set as Upstream for 'main'");
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'main@{upstream}').trim(), 'origin/feature');
+  assert.equal(h.branch(), 'main');
+  await popup(h, 'origin/feature', undefined);
+  assert.equal(items("Branch 'origin/feature'").includes("Set as Upstream for 'main'"), false);
+}));
+
+test('Local branch → Unset Upstream removes the tracked branch and is not offered again', () => withHarness(async h => {
+  await popup(h, 'feature', 'Unset Upstream');
+  assert.equal(h.git('for-each-ref', '--format=%(upstream:short)', 'refs/heads/feature'), '');
+  await popup(h, 'feature', undefined);
+  assert.equal(items("Branch 'feature'").includes('Unset Upstream'), false);
+}, tracking));
 
 test("Remote branch → Compare with 'main'", () => withHarness(async h => {
   await popup(h, 'origin/feature', "Compare with 'main'");

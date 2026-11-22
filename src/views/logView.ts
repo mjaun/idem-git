@@ -283,8 +283,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'newTag': await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'); break;
       // ---- branch actions
       case 'checkout': if (ref) await br.checkout(ctx, repo, ref); break;
-      case 'checkoutAndRebase': if (ref) await br.checkoutAndRebase(ctx, repo, ref); break;
-      case 'checkoutAndUpdate': if (ref) await br.checkoutAndUpdate(ctx, repo, ref); break;
       case 'compare': if (ref) br.compareWithCurrent(ctx, repo, ref.name); break;
       case 'compareBranches': ctx.compareInLog(repo, m.b, m.a); break;
       case 'showFilesDiff': await br.showFilesDiff(ctx, repo, m.a, m.b); break;
@@ -297,6 +295,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'pullMerge':
         if (ref) { const i = ref.name.indexOf('/'); await br.pull(ctx, repo, ref.name.slice(0, i), ref.name.slice(i + 1), m.id === 'pullRebase' ? 'rebase' : 'merge'); }
         break;
+      case 'setAsUpstream': if (ref) await br.setAsUpstream(ctx, repo, ref); break;
+      case 'unsetUpstream': if (ref) await br.unsetUpstream(ctx, repo, ref); break;
       case 'rename': if (ref) await br.renameBranch(ctx, repo, ref); break;
       case 'delete': if (ref) await br.deleteBranch(ctx, repo, ref); break;
       case 'pushTag': if (ref) await br.pushTag(ctx, repo, ref, m.remote); break;

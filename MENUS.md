@@ -250,16 +250,16 @@ Used as the context menu of a branch or tag in the Branches panel and as the *Br
 |---|---|---|
 | Checkout | It is the current branch | – |
 | New Branch from '*x*'… | – | – |
-| Checkout and Rebase onto '*current*' | It is the current branch | HEAD is detached; not idle |
-| Checkout and Pull | It is the current branch; it is a remote branch | It tracks no (existing) upstream branch; not idle |
 | Compare with '*current*' | It is the current branch | – |
 | Show Diff with Working Tree | – | – |
 | Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
 | Merge '*x*' into '*current*' | It is the current branch | Not idle |
 | Pull | It is a remote branch | The repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch | – |
+| Unset Upstream | It is a remote branch | No upstream branch is configured for it |
 | Pull into '*current*' Using Rebase | It is a local branch | HEAD is detached; not idle |
 | Pull into '*current*' Using Merge | It is a local branch | HEAD is detached; not idle |
+| Set as Upstream for '*current*' | It is a local branch | HEAD is detached; it already is the upstream of the current branch |
 | Rename… | It is a remote branch | – |
 | Delete | It is the current branch | – |
 
@@ -396,16 +396,16 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 |---|---|
 | Checkout | It is the current branch |
 | New Branch from '*x*'… | – |
-| Checkout and Rebase onto '*current*' | It is the current branch; HEAD is detached; not idle |
-| Checkout and Pull | It is the current branch; it is a remote branch; it tracks no (existing) upstream branch; not idle |
 | Compare with '*current*' | It is the current branch |
 | Show Diff with Working Tree | – |
 | Rebase '*current*' onto '*x*' | It is the current branch; HEAD is detached; not idle |
 | Merge '*x*' into '*current*' | It is the current branch; not idle |
 | Pull | It is a remote branch; the repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch |
+| Unset Upstream | It is a remote branch; no upstream branch is configured for it |
 | Pull into '*current*' Using Rebase | It is a local branch; HEAD is detached; not idle |
 | Pull into '*current*' Using Merge | It is a local branch; HEAD is detached; not idle |
+| Set as Upstream for '*current*' | It is a local branch; HEAD is detached; it already is the upstream of the current branch |
 | Rename… | It is a remote branch |
 | Delete | It is the current branch |
 

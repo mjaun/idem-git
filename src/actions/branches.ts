@@ -291,13 +291,18 @@ export async function rebaseOnto(ctx: Ctx, repo: Repository, onto: string, optio
   return r.ok;
 }
 
-export async function checkoutAndRebase(ctx: Ctx, repo: Repository, ref: Ref): Promise<void> {
+/** Makes a remote branch the upstream (tracked branch) of the current branch. */
+export async function setAsUpstream(ctx: Ctx, repo: Repository, ref: Ref): Promise<void> {
   const cur = repo.head.branch;
-  if (!cur) return;
-  if (!(await checkout(ctx, repo, ref))) return;
-  const now = repo.head.branch;
-  const r = await run(ctx, repo, `Rebasing ${now} onto ${cur}…`, () => repo.rebase(cur), { failTitle: 'Rebase failed', operation: 'Rebase' });
-  if (r.ok) void vscode.window.showInformationMessage(`Rebase successful: checked out ${now} and rebased it on ${cur}`);
+  if (!cur || ref.type !== 'remote') return;
+  const r = await run(ctx, repo, `Setting upstream of ${cur}…`, () => repo.setUpstream(cur, ref.name), { failTitle: `Couldn't set ${ref.name} as upstream of ${cur}` });
+  if (r.ok) status(`Branch ${cur} now tracks ${ref.name}`);
+}
+
+export async function unsetUpstream(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  if (branch.type !== 'local' || !branch.upstream) return;
+  const r = await run(ctx, repo, `Unsetting upstream of ${branch.name}…`, () => repo.unsetUpstream(branch.name), { failTitle: `Couldn't unset upstream of ${branch.name}` });
+  if (r.ok) status(`Branch ${branch.name} no longer tracks ${branch.upstream}`);
 }
 
 // ------------------------------------------------------------------ compare
@@ -363,13 +368,6 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   return true;
 }
 
-export async function checkoutAndUpdate(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
-  if (await checkout(ctx, repo, branch)) {
-    const cur = repo.currentBranch;
-    if (cur) await updateBranch(ctx, repo, cur);
-  }
-}
-
 // ------------------------------------------------------------------ branches popup
 
 /** `unavailable`: the entry is shown with the reason as its description and does nothing (a quick pick cannot grey out). */
@@ -412,8 +410,6 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   }
   add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
   add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
-  add(`Checkout and Rebase onto ${curQ}`, () => checkoutAndRebase(ctx, repo, ref), !isCurrent && !!cur && idle);
-  add('Checkout and Pull', () => checkoutAndUpdate(ctx, repo, ref), !isCurrent && tracked && idle);
   items.push(sep());
   add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
   add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
@@ -425,12 +421,14 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     // another branch is updated by a fetch; the current one is pulled into
     add('Pull', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0 && tracked && (!isCurrent || idle));
     add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
+    add('Unset Upstream', () => unsetUpstream(ctx, repo, ref), !!ref.upstream);
   } else {
     const i = ref.name.indexOf('/');
     const remote = ref.name.slice(0, i);
     const rb = ref.name.slice(i + 1);
     add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), !!cur && idle);
     add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), !!cur && idle);
+    add(`Set as Upstream for ${curQ}`, () => setAsUpstream(ctx, repo, ref), !!cur && repo.head.upstream !== ref.name);
   }
   items.push(sep());
   add('Rename…', () => renameBranch(ctx, repo, ref), ref.type === 'local');

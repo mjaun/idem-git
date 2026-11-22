@@ -56,13 +56,15 @@ export function refMenuState(info: LogRepoInfo, ref: Ref) {
   return {
     /** A tag the detached HEAD is already at has nothing to check out. */
     checkout: !isCurrent && !(ref.type === 'tag' && !cur && ref.hash === info.head.hash),
-    checkoutAndRebase: !isCurrent && !!cur && idle,
-    checkoutAndUpdate: !isCurrent && tracked && idle,
     rebaseOnto: !isCurrent && !!cur && idle,
     merge: !isCurrent && idle,
     /** Another branch is updated by a fetch; the current one is pulled into. */
     update: hasRemotes && tracked && (!isCurrent || idle),
     pull: !!cur && idle,
+    /** A remote branch that the current branch does not track yet. */
+    setAsUpstream: ref.type === 'remote' && !!cur && info.head.upstream !== ref.name,
+    /** Also when the upstream is gone: the configuration is still there. */
+    unsetUpstream: ref.type === 'local' && !!ref.upstream,
     fetch: hasRemotes,
   };
 }

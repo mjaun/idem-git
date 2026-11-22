@@ -81,18 +81,33 @@ test('Log menu › several commits: no single-commit actions, no revert of a mer
 
 test('Log menu › a branch: what needs a tracked branch, a current branch or an idle repository', () => {
   const tracked = local('feature', { upstream: 'origin/feature' });
-  assert.deepEqual(enabled(refMenuState(info({}), tracked)), ['checkout', 'checkoutAndRebase', 'checkoutAndUpdate', 'fetch', 'merge', 'pull', 'rebaseOnto', 'update']);
+  assert.deepEqual(enabled(refMenuState(info({}), tracked)), ['checkout', 'fetch', 'merge', 'pull', 'rebaseOnto', 'unsetUpstream', 'update']);
   // no tracked branch, or it is gone
   for (const ref of [local('feature'), local('feature', { upstream: 'origin/feature', upstreamGone: true })]) {
     const state = refMenuState(info({}), ref);
-    assert.deepEqual([state.update, state.checkoutAndUpdate, state.merge], [false, false, true]);
+    assert.deepEqual([state.update, state.merge], [false, true]);
   }
   // detached HEAD
   const detached = refMenuState(info({ branch: undefined }), tracked);
-  assert.deepEqual([detached.checkoutAndRebase, detached.rebaseOnto, detached.pull, detached.merge, detached.checkout], [false, false, false, true, true]);
+  assert.deepEqual([detached.rebaseOnto, detached.pull, detached.merge, detached.checkout], [false, false, true, true]);
   // a merge is in progress: another branch can still be checked out or updated by a fetch
   const merging = refMenuState(info({ operation: 'merge' }), tracked);
-  assert.deepEqual(enabled(merging), ['checkout', 'fetch', 'update']);
+  assert.deepEqual(enabled(merging), ['checkout', 'fetch', 'unsetUpstream', 'update']);
+});
+
+test('Log menu › Set as Upstream needs a current branch that does not track the remote branch yet; Unset Upstream a configured upstream', () => {
+  const origin: Ref = { name: 'origin/feature', fullName: 'refs/remotes/origin/feature', type: 'remote', remote: 'origin', hash: 'b1' };
+  assert.equal(refMenuState(info({}), origin).setAsUpstream, true);
+  assert.equal(refMenuState(info({ upstream: 'origin/main' }), origin).setAsUpstream, true);
+  assert.equal(refMenuState(info({ upstream: 'origin/feature' }), origin).setAsUpstream, false);
+  assert.equal(refMenuState(info({ branch: undefined }), origin).setAsUpstream, false);
+  // it does not touch the working tree: possible during a merge
+  assert.equal(refMenuState(info({ operation: 'merge' }), origin).setAsUpstream, true);
+  assert.equal(refMenuState(info({}), origin).unsetUpstream, false);
+  assert.equal(refMenuState(info({}), local('feature')).unsetUpstream, false);
+  assert.equal(refMenuState(info({}), local('feature')).setAsUpstream, false);
+  // a gone upstream is still configured
+  assert.equal(refMenuState(info({}), local('feature', { upstream: 'origin/feature', upstreamGone: true })).unsetUpstream, true);
 });
 
 test('Log menu › the current branch is updated by a pull, which needs an idle repository', () => {

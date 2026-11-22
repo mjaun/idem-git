@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Branch menus (Git Log and Branches popup): a remote branch has **Set as Upstream for '*current*'** below the
+  two *Pull into …* entries, a local branch has **Unset Upstream** below *Push…*. *Checkout and Rebase onto …*
+  and *Checkout and Pull* are removed.
 - Repositories are **registered**, as VCS roots are in IntelliJ IDEA. The registered repositories are stored in
   the workspace settings (`ideaGit.registeredRepositories`, paths relative to the first workspace folder where
   possible). The workspace is scanned like IDEA does: when it is opened and when a `.git` folder appears or

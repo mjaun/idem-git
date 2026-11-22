@@ -786,6 +786,10 @@ export class Repository {
     return this.run(['branch', `--set-upstream-to=${upstream}`, branch]);
   }
 
+  unsetUpstream(branch: string): Promise<ExecResult> {
+    return this.run(['branch', '--unset-upstream', branch]);
+  }
+
   merge(ref: string, options: string[] = []): Promise<ExecResult> {
     return this.run(['merge', ...options, ref]);
   }
