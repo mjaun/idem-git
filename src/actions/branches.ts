@@ -3,6 +3,7 @@ import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
 import { withSavedChanges } from '../autoStash';
+import { GIT_MISSING, noRepository } from './setup';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName } from '../util';
 
 // ------------------------------------------------------------------ checkout
@@ -507,7 +508,7 @@ export async function showBranchActions(ctx: Ctx, repo: Repository, ref: Ref, ba
 export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise<void> {
   const repo = repoArg ?? ctx.repos.active;
   if (!repo) {
-    noRepository();
+    noRepository(ctx);
     return;
   }
   await repo.refresh({ refs: true, status: true });
@@ -628,11 +629,6 @@ export async function selectRepository(ctx: Ctx): Promise<void> {
   else if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
 }
 
-/** Says that no repository is registered and offers the Repositories dialog. */
-export function noRepository(): void {
-  void vscode.window.showInformationMessage('No Git repository is registered in the workspace.', 'Repositories…')
-    .then(c => c && vscode.commands.executeCommand('ideaGit.repositories'));
-}
 
 /**
  * Names the repository the branch item is about, left of it. A click selects a repository when there are
@@ -644,7 +640,10 @@ export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
   const update = () => {
     const repo = ctx.repos.active;
     const tip = new vscode.MarkdownString();
-    if (!repo) {
+    if (ctx.repos.gitMissing) {
+      item.text = '$(warning) Git Not Installed';
+      tip.appendMarkdown(GIT_MISSING);
+    } else if (!repo) {
       item.text = '$(repo) No Repository';
       tip.appendMarkdown('No Git repository is registered\n\nClick to open Repositories…');
     } else if (ctx.repos.repositories.length < 2) {

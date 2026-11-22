@@ -12,6 +12,10 @@ VS Code's built-in Git extension shows the same repositories a second time (Sour
 bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` to `false` in the user settings
 (set it back to `true` to undo), **Don't Ask Again** leaves it on and stops the question.
 
+Without a Git repository in the workspace the Commit view and the Git Log offer **Create Git Repository…** and
+**Clone Repository…** (both also in the Command Palette). When Git itself is missing they say so and link to the
+download and to the `git.path` setting.
+
 ## Features
 
 ### Commit tool window (activity bar → Commit)
@@ -98,7 +102,7 @@ Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notificatio
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
-- Pull (from the tracked branch, by merge or rebase), Pull… (from any remote branch), Merge and Rebase with IDEA's option lists, Stash / Unstash,
+- Pull (from the tracked branch, by merge or rebase), Pull from… (any remote branch, with options), Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
 
 ### Three-pane merge editor (experimental)

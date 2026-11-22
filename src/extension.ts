@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { configureGit } from './git/exec';
+import * as setup from './actions/setup';
 import { Repository } from './git/repository';
-import { RepoManager } from './repoManager';
+import { RepoManager, gitPathSetting } from './repoManager';
 import { ChangelistManager } from './changelists';
 import { Ctx, conflictCount, showError } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
@@ -29,7 +30,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   let env: NodeJS.ProcessEnv = {};
   try { env = await setupAskpass(context); } catch (e) { output.appendLine(`askpass unavailable: ${e}`); }
   configureGit({
-    path: vscode.workspace.getConfiguration('git').get<string | string[] | null>('path')?.toString() || undefined,
+    path: gitPathSetting(),
     logger: line => output.appendLine(line),
     env,
   });
@@ -95,7 +96,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const repoOf = async (arg?: unknown): Promise<Repository | undefined> => {
     const r = givenRepo(arg) ?? await repos.pick();
     // no message when the user dismissed the repository picker
-    if (!r && !repos.repositories.length) br.noRepository();
+    if (!r && !repos.repositories.length) setup.noRepository(ctx);
     return r;
   };
   const withRepo = (fn: (repo: Repository) => unknown) => async (arg?: unknown) => {
@@ -120,6 +121,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
   reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
   reg('ideaGit.repositories', () => showRepositoriesDialog(ctx));
+  reg('ideaGit.init', (arg?: unknown) => setup.createRepository(ctx, arg instanceof vscode.Uri ? arg : undefined));
+  reg('ideaGit.clone', () => setup.cloneRepository(ctx));
   reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
   reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
   reg('ideaGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));
@@ -216,6 +219,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }
+  if (repos.gitMissing) setup.reportGitMissing();
   void offerToDisableBuiltinGit(context).catch(e => output.appendLine(`Could not disable the built-in Git extension: ${e}`));
 }
 

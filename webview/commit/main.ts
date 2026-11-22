@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, splitter, vscode } from '../shared/dom';
+import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, setupEmptyState, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
@@ -20,7 +20,7 @@ type NodeData =
 interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; }
 
 const api = vscode();
-let state: CommitViewState = { repos: [], changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
+let state: CommitViewState = { repos: [], setup: { gitMissing: false, hasFolder: true }, changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
 /** Partially included files by tree node id. */
 let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
@@ -535,9 +535,12 @@ function render(): void {
       linkButton(abort, () => action('abort', [], { repo: r.root })),
     ));
   }
-  if (!state.repos.length) {
+  // without a repository there is nothing to act on: only the ways to get one are shown
+  const none = !state.repos.length;
+  for (const el of [toolbar, tree.el, split, panel]) el.classList.toggle('hidden', none);
+  if (none) {
     clear(banners);
-    banners.append(h('div.empty', 'No Git repository found in the workspace.'));
+    banners.append(setupEmptyState(state.setup, 'To commit changes', id => post({ type: 'setup', id })));
   }
   updateButtons();
 }

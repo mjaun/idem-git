@@ -2,12 +2,19 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Emitter, Repository, RepositoryChange } from './git/repository';
+import { configureGit, gitVersion } from './git/exec';
 import { debounce } from './util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
 
 const SELECTED_KEY = 'ideaGit.selectedRepository';
 const REGISTERED = 'registeredRepositories';
 const AUTO = 'autoRegisterRepositories';
+
+/** The Git executable of the `git.path` setting (the built-in Git extension's); null: the `git` of the PATH. */
+export function gitPathSetting(): string | null {
+  const p = vscode.workspace.getConfiguration('git').get<string | string[] | null>('path');
+  return (Array.isArray(p) ? p[0] : p) || null;
+}
 
 /** A row of the Repositories dialog. */
 export interface RepositoryEntry {
@@ -46,6 +53,8 @@ export class RepoManager implements vscode.Disposable {
 
   /** Root of the repository selected in the status bar; undefined: follow the active editor. */
   private selectedRoot: string | undefined;
+  /** Git cannot be run: not installed, or `git.path` points nowhere. Then no repository can be opened. */
+  gitMissing = false;
 
   constructor(private readonly state?: vscode.Memento) {
     this.selectedRoot = state?.get<string>(SELECTED_KEY);
@@ -58,6 +67,10 @@ export class RepoManager implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(e => {
         if (e.affectsConfiguration(`ideaGit.${AUTO}`) || e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
         else if (e.affectsConfiguration(`ideaGit.${REGISTERED}`)) void this.enqueue(() => this.sync());
+        if (e.affectsConfiguration('git.path')) {
+          configureGit({ path: gitPathSetting() });
+          void this.scan();
+        }
       }),
       vscode.window.onDidChangeWindowState(s => { if (s.focused) this.refreshAll({ status: true, refs: true }); }),
       vscode.workspace.onDidSaveTextDocument(doc => {
@@ -114,8 +127,19 @@ export class RepoManager implements vscode.Disposable {
 
   /** Reads the registered repositories, without looking for others. */
   load(): Promise<void> {
-    return this.enqueue(() => this.sync());
+    return this.enqueue(async () => {
+      await this.checkGit();
+      await this.sync();
+    });
   }
+
+  private async checkGit(): Promise<void> {
+    const missing = !(await gitVersion());
+    if (missing === this.gitMissing) return;
+    this.gitMissing = missing;
+    this.gitChanged = true;
+  }
+  private gitChanged = false;
 
   /**
    * Looks for repositories and registers the new ones, while automatic registration is on. While it is off
@@ -124,6 +148,7 @@ export class RepoManager implements vscode.Disposable {
    */
   scan(forced = false): Promise<void> {
     return this.enqueue(async () => {
+      await this.checkGit();
       const auto = this.auto;
       if (auto || forced) {
         const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', -1);
@@ -148,6 +173,8 @@ export class RepoManager implements vscode.Disposable {
       });
     }
     await this.scan();
+    // the views tell a window without a folder from one without a repository
+    this.emitter.fire({ change: { status: false, refs: false }, listChanged: true });
   }
 
   /** Makes `repositories` the registered ones. */
@@ -156,7 +183,8 @@ export class RepoManager implements vscode.Disposable {
     const found = new Set<Repository>();
     for (const root of this.registeredRoots()) {
       let repo: Repository | undefined;
-      if (await isGitRoot(root)) {
+      // without Git a repository cannot be worked with: it is closed until Git is found again
+      if (!this.gitMissing && await isGitRoot(root)) {
         repo = this.registered.find(r => r.root === root)?.repo ?? await Repository.open(root);
         // the same repository registered twice (through a link)
         if (repo && [...found].some(r => r !== repo && r.root === repo!.root)) continue;
@@ -186,6 +214,8 @@ export class RepoManager implements vscode.Disposable {
     const order = registered.map(r => r.repo);
     this.repositories.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     void vscode.commands.executeCommand('setContext', 'ideaGit.hasRepository', this.repositories.length > 0);
+    void vscode.commands.executeCommand('setContext', 'ideaGit.gitMissing', this.gitMissing);
+    if (this.gitChanged) { this.gitChanged = false; listChanged = true; }
     if (listChanged) this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
     this.registrationEmitter.fire();
     this.reportInvalid();
@@ -193,6 +223,8 @@ export class RepoManager implements vscode.Disposable {
 
   /** Tells the user once about a registered root without a repository. */
   private reportInvalid(): void {
+    // without Git every root looks like it has no repository
+    if (this.gitMissing) return;
     const invalid = this.registered.filter(r => !r.repo).map(r => r.root);
     for (const root of [...this.reportedInvalid]) if (!invalid.includes(root)) this.reportedInvalid.delete(root);
     const fresh = invalid.filter(root => !this.reportedInvalid.has(root));

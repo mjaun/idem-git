@@ -89,8 +89,8 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
-| Toolbar | Refresh | – | – |
-| Repository node (several repositories): inline button and context menu | Clear | – | The repository has no stash |
+| Toolbar | Refresh Stashes | – | – |
+| Repository node (several repositories): inline button and context menu | Clear Stashes… | – | The repository has no stash |
 | Context menu | Pop | Not opened on a stash entry (e.g. on a file inside it) | – |
 | Context menu | Apply | Not opened on a stash entry | – |
 | Context menu | Drop | Not opened on a stash entry | – |
@@ -423,6 +423,8 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 
 All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git Merge**). The "disabled" conditions of the menus above come from the commands themselves, so they apply here too; a disabled command is not listed in the palette.
 
+While **no repository** is registered, the palette lists only *Create Git Repository…*, *Clone Repository…*, *Repositories…*, *Show Git Log* and *Show Git Console*; every other command is hidden. While **Git is not installed** (or `git.path` points nowhere), *Create Git Repository…* and *Clone Repository…* are hidden too. The tables below say what else hides a command once there is a repository.
+
 ### Commands that are only in the palette
 
 | Command | Hidden when |
@@ -434,7 +436,7 @@ All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git 
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
 | Pull | No repository is idle, on a branch and has a remote |
-| Pull… | No repository has a remote |
+| Pull from… | No repository has a remote |
 | Push… | – |
 | Fetch | No repository has a remote |
 | Manage Remotes… | – |
@@ -446,6 +448,8 @@ All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git 
 | Shelve Silently | The active changelist has no tracked changes |
 | Unshelve Silently | Nothing is shelved |
 | Repositories… | – |
+| Create Git Repository… | Git is not installed |
+| Clone Repository… | Git is not installed |
 | Show Git Console | – |
 | Split Hunk and Include Current Line into Commit | No line at the caret or in the selection can be included |
 | Split Hunk and Exclude Current Line from Commit | No line at the caret or in the selection can be excluded |
@@ -458,7 +462,7 @@ All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git 
 | Command | Hidden when |
 |---|---|
 | The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
-| Stash view: Refresh, Clear | *Clear*: no repository has a stash (with several repositories it asks which one) |
+| Stash view: Refresh Stashes, Clear Stashes… | *Clear Stashes…*: no repository has a stash (with several repositories it asks which one) |
 | Include/Exclude Changes in Commit | – |
 | Merge editor: Previous Change, Next Change, Apply All Non-Conflicting Changes, Apply Non-Conflicting Changes from Yours (Left) / Theirs (Right), Apply (Save and Mark as Resolved), Cancel Merge of This File | The three-pane merge editor is not active |
 

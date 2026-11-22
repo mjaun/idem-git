@@ -55,8 +55,9 @@ let gitPath = 'git';
 let logger: GitLogger | undefined;
 let baseEnv: NodeJS.ProcessEnv = {};
 
-export function configureGit(opts: { path?: string; logger?: GitLogger; env?: NodeJS.ProcessEnv }): void {
-  if (opts.path) gitPath = opts.path;
+export function configureGit(opts: { path?: string | null; logger?: GitLogger; env?: NodeJS.ProcessEnv }): void {
+  // null: back to the `git` of the PATH
+  if (opts.path !== undefined) gitPath = opts.path || 'git';
   if (opts.logger) logger = opts.logger;
   if (opts.env) baseEnv = opts.env;
 }
@@ -69,6 +70,21 @@ function timestamp(): string {
 
 function quote(arg: string): string {
   return /[\s"'\\$]/.test(arg) ? `"${arg.replace(/(["\\$])/g, '\\$1')}"` : arg;
+}
+
+/** The version of the Git executable ("2.43.0"); undefined when Git cannot be run at all. */
+export function gitVersion(): Promise<string | undefined> {
+  return new Promise(resolve => {
+    let out = '';
+    try {
+      const child = spawn(gitPath, ['--version'], { env: { ...process.env, ...baseEnv }, windowsHide: true });
+      child.stdout.on('data', d => { out += d; });
+      child.on('error', () => resolve(undefined));
+      child.on('close', code => resolve(code === 0 ? /(\d+(\.\d+)+)/.exec(out)?.[1] ?? out.trim() : undefined));
+    } catch {
+      resolve(undefined);
+    }
+  });
 }
 
 /** Runs git and resolves with the result; rejects with GitError on a non-zero exit code. */

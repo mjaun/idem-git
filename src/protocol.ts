@@ -17,8 +17,17 @@ export interface RepoState {
   savedChanges?: 'auto' | 'offer';
 }
 
+/** What the views say instead of their content while there is no repository. */
+export interface SetupState {
+  /** Git cannot be run. */
+  gitMissing: boolean;
+  /** A folder is open in the window. */
+  hasFolder: boolean;
+}
+
 export interface CommitViewState {
   repos: RepoState[];
+  setup: SetupState;
   changelists: Changelist[];
   groupBy: 'directory' | 'none';
   /** Show a node per repository when there are several. */

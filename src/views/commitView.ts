@@ -10,6 +10,7 @@ import { PartialCommit } from '../partial';
 import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
 import { Shelf } from '../actions/stash';
+import { runSetupAction, setupState } from '../actions/setup';
 import { abortOperation, continueOperation } from '../actions/remote';
 import { fixupCommit } from '../actions/history';
 
@@ -100,7 +101,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const unversioned = all.filter(c => c.status === 'untracked').length;
     const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
     if (this.view) this.view.badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
-    return { repos, changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
+    return { repos, setup: setupState(this.ctx), changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
   }
 
   private sendState(): void {
@@ -134,6 +135,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.sendState();
         if (this.pendingFocus) this.sendFocus();
         if (this.pendingMessage) { this.setMessage(this.pendingMessage.message, this.pendingMessage.amend); this.pendingMessage = undefined; }
+        break;
+      case 'setup':
+        await runSetupAction(ctx, m.id);
         break;
       case 'refresh':
         await Promise.all(ctx.repos.repositories.map(r => r.refresh()));

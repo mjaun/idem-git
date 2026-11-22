@@ -47,7 +47,18 @@
   - Git Log: while commits are loaded anew a stripe runs above the rows, which are dimmed when the filter
     changed; when more commits cannot be loaded, the list ends with *Error loading commits … Retry* instead
     of looking complete.
-
+- **Without a repository** the Commit view and the Git Log show the ways to get one instead of an inactive
+  toolbar and commit form, as IDEA's Commit tool window does: **Create Git Repository…** (`git init` in a
+  folder you select), **Clone Repository…** (URL, parent directory, directory name), *Open Folder…* without a
+  folder, *Repositories…* to register an existing repository. Both are commands too, and the message of a
+  command that finds no repository offers them. A repository created or cloned inside the workspace is
+  registered; elsewhere opening its folder is offered.
+- **Git is not installed** (or `git.path` points nowhere) is told apart from "no repository": a notification
+  at startup, the views and the status bar say so, with *Download Git*, *Open Setting* and *Retry*. A changed
+  `git.path` is picked up without a reload.
+- Command Palette: while there is no repository only the commands that need none are listed. *Pull…* is now
+  **Pull from…** (next to the one-step *Pull*), the Stash view's *Refresh* and *Clear* are **Refresh Stashes**
+  and **Clear Stashes…**.
 - **Local changes around an operation** are handled as IDEA does, and a stash of yours is never popped:
   - Smart Checkout, Drop, Squash, Reword, Fixup and the interactive rebase pop only the stash they made (found by
     its hash). When the operation stops on conflicts, the changes stay stashed, the notification and the banner

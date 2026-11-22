@@ -9,6 +9,7 @@ import { debounce, mergeLogs } from '../util';
 import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revUri } from '../content';
 import * as br from '../actions/branches';
+import { runSetupAction, setupState } from '../actions/setup';
 import * as hist from '../actions/history';
 import * as files from '../actions/files';
 import { fetch, manageRemotes } from '../actions/remote';
@@ -68,7 +69,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private async sendRepos(): Promise<void> {
     if (!this.view) return;
     const repos = await Promise.all(this.ctx.repos.repositories.map(r => this.repoInfo(r)));
-    this.postMessage({ type: 'repos', repos });
+    this.postMessage({ type: 'repos', repos, setup: setupState(this.ctx) });
   }
 
   /** One repository's share of a page of the log. */
@@ -161,12 +162,15 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         this.ready = true;
         const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
         void this.view?.webview.postMessage({
-          type: 'init', repos, tabs: this.tabs, active: ctx.repos.active?.root,
+          type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
           config: { pageSize: cfg('log.pageSize', 2000) },
         });
         for (const q of this.queue.splice(0)) void this.view?.webview.postMessage(q);
         break;
       }
+      case 'setup':
+        await runSetupAction(ctx, m.id);
+        break;
       case 'load': {
         try {
           // A branch or revision of the filter may exist in some of the repositories only: the others have

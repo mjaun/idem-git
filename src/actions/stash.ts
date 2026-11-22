@@ -304,7 +304,7 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
     reg('ideaGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
     reg('ideaGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),
     reg('ideaGit.stash.drop', (n: any) => dropStash(ctx, n.repo, n.entry)),
-    // from the menu of a repository node; from the "…" menu (one repository) and the palette there is no node
+    // from the menu of a repository node; from the palette there is no node
     reg('ideaGit.stash.clear', async (n?: any) => { const r: Repository | undefined = n?.repo ?? await ctx.repos.pick(); if (r) await clearStashes(ctx, r); }),
     reg('ideaGit.shelf.unshelve', (n: any) => shelf.unshelve(n.repo, n.entry, false)),
     reg('ideaGit.shelf.unshelveAndRemove', (n: any) => shelf.unshelve(n.repo, n.entry, true)),

@@ -81,7 +81,7 @@
       },
       {
         "command": "ideaGit.pull",
-        "title": "Pull…",
+        "title": "Pull from…",
         "category": "IDEA Git",
         "enablement": "ideaGit.hasRemotes"
       },
@@ -160,6 +160,18 @@
         "title": "Repositories…",
         "category": "IDEA Git",
         "icon": "$(repo)"
+      },
+      {
+        "command": "ideaGit.init",
+        "title": "Create Git Repository…",
+        "category": "IDEA Git",
+        "enablement": "!ideaGit.gitMissing"
+      },
+      {
+        "command": "ideaGit.clone",
+        "title": "Clone Repository…",
+        "category": "IDEA Git",
+        "enablement": "!ideaGit.gitMissing"
       },
       {
         "command": "ideaGit.showConsole",
@@ -328,7 +340,7 @@
       },
       {
         "command": "ideaGit.stash.refresh",
-        "title": "Refresh",
+        "title": "Refresh Stashes",
         "category": "IDEA Git",
         "icon": "$(refresh)"
       },
@@ -349,7 +361,7 @@
       },
       {
         "command": "ideaGit.stash.clear",
-        "title": "Clear",
+        "title": "Clear Stashes…",
         "category": "IDEA Git",
         "icon": "$(clear-all)",
         "enablement": "ideaGit.hasStashes && viewItem != stashRepoEmpty"
@@ -709,51 +721,51 @@
         },
         {
           "command": "ideaGit.push",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.push",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.updateProject",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.updateProject",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.branches",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.branches",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.shelveSilently",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.shelveSilently",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.shelf.unshelveSilently",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.shelf.unshelveSilently",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.commit",
-          "when": "!config.ideaGit.ideaKeymap"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.keymap.commit",
-          "when": "config.ideaGit.ideaKeymap"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
           "command": "ideaGit.showLog",
@@ -762,6 +774,134 @@
         {
           "command": "ideaGit.keymap.showLog",
           "when": "config.ideaGit.ideaKeymap"
+        },
+        {
+          "command": "ideaGit.pull",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.fetch",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.merge",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.rebase",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.newBranch",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.newTag",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.checkoutRevision",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.resetHead",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.refresh",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.stash",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.unstash",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.rollback",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.createPatch",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.applyPatch",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.manageRemotes",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.resolveConflicts",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.continueOperation",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.abortOperation",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.skipCommit",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.commitFile",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.add",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.annotate",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.compareWithSame",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.compareWithRevision",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.compareWithBranch",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.showHistory",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.showHistoryForSelection",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.stash.refresh",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.stash.clear",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.toggleHunk",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.includeLines",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.excludeLines",
+          "when": "ideaGit.hasRepository"
         }
       ],
       "editor/context": [

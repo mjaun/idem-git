@@ -143,6 +143,10 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .split-h:hover, .split-v:hover { background: var(--vscode-sash-hoverBorder); transition: background .1s .2s; }
 
 .empty { color: var(--muted); padding: 12px 16px; white-space: normal; user-select: text; }
+.empty.setup { line-height: 1.7; }
+.empty > .empty.setup { padding: 0; }
+.empty.setup .setup-link::before { content: '— '; }
+.empty.setup .link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 .banner {
   display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex: none; flex-wrap: wrap;
   background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder);

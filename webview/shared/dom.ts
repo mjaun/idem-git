@@ -113,3 +113,26 @@ export function splitter(handle: HTMLElement, target: HTMLElement, opts: { verti
     document.addEventListener('mouseup', up);
   });
 }
+
+/**
+ * What a view shows while there is no repository: the ways to get one, as IDEA's Commit tool window does
+ * ("To commit changes, Create Git repository…"), or that Git itself is missing. `run` gets the id of a link.
+ */
+export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean }, purpose: string, run: (id: string) => void): HTMLElement {
+  const link = (text: string, id: string, note = '') => h('div.setup-link',
+    linkButton(text, () => run(id)),
+    note && h('span.muted', ` ${note}`));
+  if (setup.gitMissing) {
+    return h('div.empty.setup',
+      h('div', icon('warning'), ' Git is not installed.'),
+      h('div', 'Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.'),
+      link('Download Git', 'downloadGit'), link('Open Setting', 'gitPath'), link('Retry', 'retry'));
+  }
+  return h('div.empty.setup',
+    h('div', 'No Git repository found in the workspace.'),
+    h('div', `${purpose}:`),
+    link('Create Git Repository…', 'init'),
+    link('Clone Repository…', 'clone'),
+    !setup.hasFolder && link('Open Folder…', 'openFolder'),
+    setup.hasFolder && link('Repositories…', 'repositories', 'to register an existing repository'));
+}

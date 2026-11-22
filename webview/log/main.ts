@@ -1,5 +1,5 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, cmdKey, h, icon, iconButton, isDark, kb, linkButton, splitter, vscode } from '../shared/dom';
+import { clear, cmdKey, h, icon, iconButton, isDark, kb, linkButton, setupEmptyState, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { VirtualList } from '../shared/list';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -73,6 +73,9 @@ const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: t
 const saveUi = () => api.setState(ui);
 
 let repos: LogRepoInfo[] = [];
+let setup = { gitMissing: false, hasFolder: true };
+/** The first message with the repositories has arrived. */
+let initialized = false;
 let tabs: TabState[] = [];
 let active: TabState | undefined;
 let pageSize = 2000;
@@ -603,6 +606,13 @@ function renderHead(): void {
 
 function renderEmpty(): void {
   const t = active;
+  if (!repos.length && initialized) {
+    emptyMsg.classList.remove('hidden');
+    table.el.classList.add('hidden');
+    clear(emptyMsg);
+    emptyMsg.append(setupEmptyState(setup, 'To see the history', id => post({ type: 'setup', id })));
+    return;
+  }
   if (!t) { emptyMsg.classList.remove('hidden'); emptyMsg.textContent = repos.length ? '' : 'No Git repository found in the workspace.'; table.el.classList.add('hidden'); return; }
   const empty = t.commits.length === 0;
   emptyMsg.classList.toggle('hidden', !empty);
@@ -1380,6 +1390,8 @@ window.addEventListener('message', e => {
   switch (m.type) {
     case 'init': {
       repos = m.repos;
+      setup = m.setup;
+      initialized = true;
       pageSize = m.config.pageSize;
       refMap = refsByCommit();
       tabs = [makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }), ...(m.tabs as LogTab[]).map(makeTab)];
@@ -1389,6 +1401,7 @@ window.addEventListener('message', e => {
     }
     case 'repos': {
       repos = m.repos;
+      setup = m.setup;
       refMap = refsByCommit();
       for (const t of tabs) {
         // repositories that are gone leave the filter
