@@ -275,7 +275,7 @@ Used as the context menu of a branch or tag in the Branches panel and as the *Br
 
 ### Context menu of the Branches panel
 
-What the menu holds depends on the selection. The *HEAD (Current Branch)* node counts as the current branch. The *Remote* group is always shown, also while the repository has no remote branches.
+What the menu holds depends on the selection. The *HEAD (Current Branch)* node counts as the current branch. The *Remote* group is shown when the repository has a remote, also while it has no remote branches.
 
 | Selection | Entry | Hidden when | Disabled when |
 |---|---|---|---|
@@ -363,30 +363,30 @@ No menu opens without a selected file. With files of several commits selected, t
 
 ## 8. Branches popup
 
-The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, which cannot grey out entries: entries that cannot be used are **left out** instead.
+The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, which cannot grey out entries. At the top level an entry that cannot be used stays in place, shows the reason as its description and does nothing when chosen (*Unavailable when*); in the actions of a branch such entries are **left out** instead.
 
 ### Top level
 
-| Entry | Hidden when |
-|---|---|
-| Pull | – |
-| Commit… | – |
-| Push… | – |
-| Fetch | – |
-| Continue Rebase | No rebase is in progress |
-| Skip Commit | No rebase is in progress |
-| Abort Rebase | No rebase is in progress |
-| Abort Merge | No merge is in progress |
-| Continue Cherry-Pick | No cherry-pick is in progress |
-| Abort Cherry-Pick | No cherry-pick is in progress |
-| Abort Revert | No revert is in progress |
-| New Branch… | – |
-| Checkout Tag or Commit… | – |
-| Manage Remotes… | – |
-| *Recent* branches | There are none, or `ideaGit.branches.showRecent` is off |
-| *Local* branches | – |
-| *Remote* branches | The repository has no remote branches |
-| *Tags* (the newest 200) | There are none, or `ideaGit.branches.showTags` is off |
+| Entry | Hidden when | Unavailable when |
+|---|---|---|
+| Pull | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
+| Commit… | – | – |
+| Push… | – | HEAD is detached, or the repository has no remote |
+| Fetch | – | The repository has no remote |
+| Manage Remotes… | – | – |
+| Continue Rebase | No rebase is in progress | – |
+| Skip Commit | No rebase is in progress | – |
+| Abort Rebase | No rebase is in progress | – |
+| Abort Merge | No merge is in progress | – |
+| Continue Cherry-Pick | No cherry-pick is in progress | – |
+| Abort Cherry-Pick | No cherry-pick is in progress | – |
+| Abort Revert | No revert is in progress | – |
+| New Branch… | – | – |
+| Checkout Tag or Commit… | – | – |
+| *Recent* branches | There are none, or `ideaGit.branches.showRecent` is off | – |
+| *Local* branches | – | – |
+| *Remote* branches | The repository has no remote branches | – |
+| *Tags* (the newest 200) | There are none, or `ideaGit.branches.showTags` is off | – |
 
 ### Actions of a branch
 

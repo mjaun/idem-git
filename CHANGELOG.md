@@ -20,8 +20,10 @@
 - The **…** menu in the title of the Git Log has *Repositories…* and *Show Git Console*.
 - Changed: opening a file no longer registers the repository it is in. Use *Repositories… › Add…* for a
   repository outside the workspace.
-- The Branches popup (status bar branch widget) has a **Fetch** entry below *Push…* and a
-  **Manage Remotes…** entry below *Checkout Tag or Commit…*.
+- The Branches pane of the Git Log hides the *Remote* group while the repository has no remote.
+- The Branches popup (status bar branch widget) has a **Fetch** and a **Manage Remotes…** entry below
+  *Push…*. *Pull*, *Push…* and *Fetch* tell when they cannot be used (no remote, detached HEAD, unfinished
+  operation) and then do nothing.
 - The Push, Rebase and Conflicts dialogs behave more like dialogs. A file selected in the Push or the Rebase
   dialog opens its diff beside the dialog instead of on top of it, and the diff closes with the dialog. While a
   push, a fetch or a commit runs, the dialog (the Commit view) shows it and its buttons are disabled, so a

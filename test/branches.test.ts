@@ -20,7 +20,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Pull', 'Commit…', 'Push…', 'Fetch', 'New Branch…', 'Checkout Tag or Commit…', 'Manage Remotes…',
+  assert.deepEqual(items('Git Branches'), ['Pull', 'Commit…', 'Push…', 'Fetch', 'Manage Remotes…', 'New Branch…', 'Checkout Tag or Commit…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
@@ -83,6 +83,44 @@ test('Branches popup → Manage Remotes…', () => withHarness(async h => {
   assert.equal(ui.last('quickPick')?.title, 'Git Remotes');
 }));
 
+/** The descriptions of the command entries that carry one. */
+async function unavailable(h: Harness): Promise<Record<string, string>> {
+  let rows: { label: string; description?: string }[] = [];
+  await popup(h, (qp: any) => { rows = qp.items; qp.hide(); });
+  return Object.fromEntries(rows.filter(r => r.description && !/git-branch|target|tag\)/.test(r.label)).map(r => [r.label.replace(/^\$\(.*?\) /, ''), r.description!]));
+}
+
+test('Branches popup: nothing is unavailable in an idle repository with a remote', () => withHarness(async h => {
+  assert.deepEqual(await unavailable(h), {});
+}));
+
+test('Branches popup: Pull, Push… and Fetch are unavailable without a remote and do nothing', () => withHarness(async h => {
+  const why = 'No remotes are defined';
+  assert.deepEqual(await unavailable(h), { Pull: why, 'Push…': why, Fetch: why });
+  for (const entry of ['Pull', 'Push…', 'Fetch']) {
+    let open = false;
+    await popup(h, (qp: any) => {
+      qp.selectedItems = [qp.items.find((i: any) => i.label.endsWith(entry))];
+      qp.accept.fire();
+      open = qp.visible;
+      qp.hide();
+    });
+    assert.equal(open, true, `${entry} keeps the popup open`);
+  }
+  assert.deepEqual(ui.log.map(l => `${l.kind} ${l.title}`), Array(4).fill('quickPick Git Branches'));
+}, { noRemote: true }));
+
+test('Branches popup: Pull and Push… are unavailable on a detached HEAD', () => withHarness(async h => {
+  h.git('checkout', '-q', '--detach');
+  await h.refresh();
+  assert.deepEqual(await unavailable(h), { Pull: 'Detached HEAD', 'Push…': 'Detached HEAD' });
+}));
+
+test('Branches popup: Pull is unavailable during a merge', () => withHarness(async h => {
+  await pause(h, 'merge');
+  assert.deepEqual(await unavailable(h), { Pull: 'Unfinished merge' });
+}, conflicting));
+
 test('Branches popup → New Branch…', () => withHarness(async h => {
   await popup(h, 'New Branch…', 'topic');
   assert.equal(h.branch(), 'topic');
@@ -98,7 +136,7 @@ test('Branches popup → Checkout Tag or Commit…', () => withHarness(async h =
 test('Branches popup during a rebase → Continue Rebase / Skip Commit / Abort Rebase', () => withHarness(async h => {
   await pause(h, 'rebase');
   await popup(h, 'Abort Rebase', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(4, 7), ['Continue Rebase', 'Skip Commit', 'Abort Rebase']);
+  assert.deepEqual(items('Git Branches').slice(5, 8), ['Continue Rebase', 'Skip Commit', 'Abort Rebase']);
   assert.equal(h.branch(), 'main');
   assert.equal(h.status(), '');
 
@@ -117,7 +155,7 @@ test('Branches popup during a rebase → Continue Rebase / Skip Commit / Abort R
 test('Branches popup during a merge → Abort Merge', () => withHarness(async h => {
   await pause(h, 'merge');
   await popup(h, 'Abort Merge', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(4, 6), ['Abort Merge', 'New Branch…']);
+  assert.deepEqual(items('Git Branches').slice(5, 7), ['Abort Merge', 'New Branch…']);
   assert.equal(h.status(), '');
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
 }, conflicting));
@@ -125,7 +163,7 @@ test('Branches popup during a merge → Abort Merge', () => withHarness(async h 
 test('Branches popup during a cherry-pick → Continue Cherry-Pick / Abort Cherry-Pick', () => withHarness(async h => {
   await pause(h, 'cherry-pick');
   await popup(h, 'Abort Cherry-Pick', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(4, 6), ['Continue Cherry-Pick', 'Abort Cherry-Pick']);
+  assert.deepEqual(items('Git Branches').slice(5, 7), ['Continue Cherry-Pick', 'Abort Cherry-Pick']);
   assert.equal(h.status(), '');
 
   await pause(h, 'cherry-pick');
@@ -138,7 +176,7 @@ test('Branches popup during a cherry-pick → Continue Cherry-Pick / Abort Cherr
 test('Branches popup during a revert → Abort Revert', () => withHarness(async h => {
   await pause(h, 'revert');
   await popup(h, 'Abort Revert', 'Abort');
-  assert.deepEqual(items('Git Branches').slice(4, 6), ['Abort Revert', 'New Branch…']);
+  assert.deepEqual(items('Git Branches').slice(5, 7), ['Abort Revert', 'New Branch…']);
   assert.equal(h.status(), '');
   assert.equal(h.exists('.git/REVERT_HEAD'), false);
 }, conflicting));

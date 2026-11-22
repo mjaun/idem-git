@@ -372,7 +372,8 @@ export async function checkoutAndUpdate(ctx: Ctx, repo: Repository, branch: Ref)
 
 // ------------------------------------------------------------------ branches popup
 
-type Item = vscode.QuickPickItem & { run?: () => unknown; ref?: Ref };
+/** `unavailable`: the entry is shown with the reason as its description and does nothing (a quick pick cannot grey out). */
+type Item = vscode.QuickPickItem & { run?: () => unknown; ref?: Ref; unavailable?: boolean };
 
 const sep = (label = ''): Item => ({ label, kind: vscode.QuickPickItemKind.Separator });
 
@@ -473,20 +474,25 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const recent = await repo.recentBranches();
   const cur = repo.head.branch;
   const op = repo.head.operation;
-  const cmd = (label: string, command: string, description?: string): Item =>
-    ({ label, description, alwaysShow: false, run: () => vscode.commands.executeCommand(command, repo.root) });
+  /** `why`: the reason the entry cannot be used now. */
+  const cmd = (label: string, command: string, why?: string | false): Item => (why
+    ? { label, description: why, unavailable: true }
+    : { label, run: () => vscode.commands.executeCommand(command, repo.root) });
+  const noRemote = !repo.remotes.length && 'No remotes are defined';
+  const detached = !cur && 'Detached HEAD';
   const items: Item[] = [
-    cmd('$(arrow-down) Pull', 'ideaGit.updateProject'),
+    cmd('$(arrow-down) Pull', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
-    cmd('$(arrow-up) Push…', 'ideaGit.push'),
-    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch'),
+    cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
+    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
+    cmd('Manage Remotes…', 'ideaGit.manageRemotes'),
     sep(),
   ];
   if (op === 'rebase') items.push(cmd('Continue Rebase', 'ideaGit.continueOperation'), cmd('Skip Commit', 'ideaGit.skipCommit'), cmd('Abort Rebase', 'ideaGit.abortOperation'));
   if (op === 'merge') items.push(cmd('Abort Merge', 'ideaGit.abortOperation'));
   if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'ideaGit.continueOperation'), cmd('Abort Cherry-Pick', 'ideaGit.abortOperation'));
   if (op === 'revert') items.push(cmd('Abort Revert', 'ideaGit.abortOperation'));
-  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'), cmd('Manage Remotes…', 'ideaGit.manageRemotes'));
+  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'));
 
   const branchItem = (b: Ref): Item => {
     const isCur = b.type === 'local' && b.name === cur;
@@ -526,7 +532,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   });
   qp.onDidAccept(() => {
     const it = qp.selectedItems[0];
-    if (!it) return;
+    if (!it || it.unavailable) return;
     qp.hide();
     if (it.ref) void showBranchActions(ctx, repo, it.ref, reopen);
     else void it.run?.();

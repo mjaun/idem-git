@@ -918,8 +918,8 @@ function repoBranchNodes(info: LogRepoInfo, pre: string): TreeNode<BranchNode>[]
   const roots: TreeNode<BranchNode>[] = [];
   if (!branchSearch) roots.push({ id: `${pre}head`, data: { repo, kind: 'head' } });
   roots.push({ id: `${pre}g:local`, data: { repo, kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, `${pre}l:`, 0, info) });
-  // Always there, like Local: its menu is where remotes are added.
-  roots.push({
+  // Hidden while the repository has no remote; shown for a remote without (matching) branches, for its menu.
+  if (info.remotes.length) roots.push({
     id: `${pre}g:remote`, data: { repo, kind: 'group', label: 'Remote', type: 'remote' },
     children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
       id: `${pre}g:remote:${name}`, data: { repo, kind: 'group' as const, label: name, type: 'remoteName' as const },
