@@ -74,7 +74,7 @@ grouped by directory or shown as a list, a comparison with the working tree foll
 
 ### Branches popup (status bar branch widget)
 
-Pull, Commit…, Push…, Fetch, Manage Remotes…, New Branch…, Checkout Tag or Commit…,
+Pull, Push…, Commit…, Fetch, Manage Remotes…, New Branch…, Checkout Tag or Commit…,
 then Recent / Local / Remote / Tags. Pull, Push… and Fetch tell when they cannot be used.
 Each branch offers IDEA's actions: Checkout, New Branch from…, Checkout and Rebase onto…, Compare with…,
 Show Diff with Working Tree, Rebase … onto …, Merge … into …, Pull, Push…, Pull into … Using Rebase/Merge,

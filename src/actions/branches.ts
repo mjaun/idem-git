@@ -482,8 +482,8 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const detached = !cur && 'Detached HEAD';
   const items: Item[] = [
     cmd('$(arrow-down) Pull', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
-    cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
+    cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
     cmd('Manage Remotes…', 'ideaGit.manageRemotes'),
     sep(),
@@ -579,11 +579,11 @@ export async function selectRepository(ctx: Ctx): Promise<void> {
   const items: RepoItem[] = [
     { label: `${mark(!selected)}Auto`, description: 'the repository of the active editor', auto: true },
     { label: '', kind: vscode.QuickPickItemKind.Separator },
-    ...repos.map((r): RepoItem => ({ label: mark(r === selected) + r.name, description: r.head.branch ?? 'detached HEAD', detail: r.root, repo: r })),
+    ...repos.map((r): RepoItem => ({ label: mark(r === selected) + r.name, description: `${r.head.branch ?? 'detached HEAD'}  ·  ${r.root}`, repo: r })),
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     { label: '$(blank) Repositories…', description: 'register and unregister repositories', configure: true },
   ];
-  const sel = await vscode.window.showQuickPick(items, { title: 'Select Repository', placeHolder: 'Repository of the status bar and the Branches popup', matchOnDescription: true, matchOnDetail: true });
+  const sel = await vscode.window.showQuickPick(items, { title: 'Select Repository', placeHolder: 'Repository of the status bar and the Branches popup', matchOnDescription: true });
   if (sel?.configure) await vscode.commands.executeCommand('ideaGit.repositories');
   else if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
 }

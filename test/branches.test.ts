@@ -20,7 +20,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Pull', 'Commit…', 'Push…', 'Fetch', 'Manage Remotes…', 'New Branch…', 'Checkout Tag or Commit…',
+  assert.deepEqual(items('Git Branches'), ['Pull', 'Push…', 'Commit…', 'Fetch', 'Manage Remotes…', 'New Branch…', 'Checkout Tag or Commit…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
