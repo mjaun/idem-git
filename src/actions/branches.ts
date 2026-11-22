@@ -189,7 +189,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const tip = branch.hash;
   const upstream = branch.upstream && !branch.upstreamGone ? branch.upstream : undefined;
   let unmerged = false;
-  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
+  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
     try {
       await repo.deleteBranch(branch.name, false);
     } catch (e) {
@@ -232,10 +232,10 @@ export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
     if (!choice) return;
     alsoLocal = choice !== 'Delete';
   }
-  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
-    await repo.deleteRemoteBranch(remote, name);
+  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
+    await repo.deleteRemoteBranch(remote, name, io);
     if (alsoLocal) for (const b of tracking) await repo.deleteBranch(b.name, true);
-  }, { failTitle: `Failed to delete remote branch ${branch.name}` });
+  }, { failTitle: `Failed to delete remote branch ${branch.name}`, cancellable: true });
   if (r.ok) void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}${alsoLocal ? `. Also deleted local branch: ${tracking.map(b => b.name).join(', ')}` : ''}`);
 }
 
@@ -249,12 +249,12 @@ export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<v
     await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.createTag(tag.name, tag.hash));
   } else if (choice === 'Delete on Remote') {
     const remote = repo.remotes.length === 1 ? repo.remotes[0] : await vscode.window.showQuickPick(repo.remotes, { placeHolder: 'Select remote' });
-    if (remote) await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, () => repo.run(['push', remote, '--delete', `refs/tags/${tag.name}`]));
+    if (remote) await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io), { cancellable: true });
   }
 }
 
 export async function pushTag(ctx: Ctx, repo: Repository, tag: Ref, remote: string): Promise<void> {
-  const r = await run(ctx, repo, `Pushing tag ${tag.name}…`, () => repo.pushTag(remote, tag.name), { failTitle: 'Push failed' });
+  const r = await run(ctx, repo, `Pushing tag ${tag.name}…`, io => repo.pushTag(remote, tag.name, io), { failTitle: 'Push failed', cancellable: true });
   if (r.ok) void vscode.window.showInformationMessage(`Pushed tag ${tag.name} to ${remote}`);
 }
 
@@ -345,11 +345,34 @@ export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   }
 }
 
+/** Git refused to merge because it would overwrite local changes to tracked files (untracked ones cannot be stashed away). */
+function localChangesInTheWay(e: unknown): boolean {
+  if (!isGitError(e)) return false;
+  const text = `${e.stdout}\n${e.stderr}`;
+  return /would be overwritten by merge|commit your changes or stash them/i.test(text) && !/untracked working tree files/i.test(text);
+}
+
 export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<boolean> {
   const before = repo.head.hash;
-  const r = await run(ctx, repo, `Pulling ${repo.name}…`, () => repo.pull(remote, branch, mode, options),
-    { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge' });
+  // Like IDEA's update, local changes that are in the way are stashed and come back afterwards (when the
+  // pull stops on conflicts: once it is continued or aborted). A rebase refuses to start with any change to
+  // a tracked file; a merge only when it would overwrite one, which git tells before it touches anything.
+  const dirty = repo.changes.some(c => c.status !== 'untracked');
+  const r = await run(ctx, repo, `Pulling ${repo.name}…`, async io => {
+    const doPull = () => repo.pull(remote, branch, mode, options, io);
+    const saving = () => withSavedChanges(ctx, repo, 'Update', 'auto', doPull);
+    if (mode === 'rebase') return dirty ? saving() : { value: await doPull(), restored: undefined };
+    try {
+      return { value: await doPull(), restored: undefined };
+    } catch (e) {
+      if (!localChangesInTheWay(e)) throw e;
+      return saving();
+    }
+  }, { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge', cancellable: true });
   if (!r.ok) return false;
+  // the changes could not be brought back: that has been told, and is not to be followed by a success message
+  if (r.value.restored === false) return true;
+  if (r.value.restored === true) status('Local changes were stashed for the update and restored');
   const after = repo.head.hash;
   if (before === after || !before || !after) {
     void vscode.window.showInformationMessage('All files are up to date');

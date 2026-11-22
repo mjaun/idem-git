@@ -55,7 +55,12 @@ export interface LogRepoInfo {
 }
 
 /** A commit in the log, with the root of the repository it belongs to. */
-export type LogCommit = Commit & { repo: string };
+/**
+ * `inHead`: the commit is in the current branch (reachable from HEAD). `rewritable`: it lies on HEAD's line of
+ * history before its first merge commit, so it can be reworded, dropped or squashed. Both come from the
+ * repository, not from the commits the page happens to show: a filter does not change them.
+ */
+export type LogCommit = Commit & { repo: string; inHead?: boolean; rewritable?: boolean };
 
 /** What the log page asks of one repository when it loads commits. */
 export interface LogLoadPart {

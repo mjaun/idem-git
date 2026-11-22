@@ -37,7 +37,8 @@ const fileId = (repo: string, c: Change) => `${c.status === 'untracked' ? 'u' : 
 
 const root = document.getElementById('root')!;
 const banners = h('div');
-const status = h('div.muted.ellipsis', { style: 'flex:1;min-width:0' });
+// a line of its own above the buttons, so that what it says is never cut: it wraps in a narrow sidebar
+const status = h('div.commit-status.muted', { role: 'status' });
 const message = h('textarea', { placeholder: 'Commit Message', spellcheck: 'false' }) as HTMLTextAreaElement;
 message.value = saved.message;
 const amendBox = h('span.checkbox');
@@ -130,7 +131,8 @@ const panel = h('div.commit-panel',
   message,
   authorRow,
   fixupTarget,
-  h('div.commit-buttons', commitBtn, commitPushBtn, fixupBtn, cancelFixupBtn, status),
+  status,
+  h('div.commit-buttons', commitBtn, commitPushBtn, fixupBtn, cancelFixupBtn),
 );
 const split = h('div.split-v');
 root.append(h('div.commit-root', toolbar, banners, tree.el, split, panel));
@@ -262,8 +264,32 @@ function updateButtons(): void {
   commitPushBtn.textContent = amend ? 'Amend Commit and Push…' : 'Commit and Push…';
   reportInclusion(files);
   if (busy) return; // the status line shows the progress
-  status.textContent = files.length ? `${plural(files.length, 'file')} selected` : '';
-  status.classList.remove('st-conflict');
+  // what a refused Commit complained about stays until it is put right (the state is sent anew all the time)
+  const problem = complained === 'commit' ? commitProblem() : complained === 'fixup' && state.fixup ? fixupProblem() : '';
+  if (!problem) complained = undefined;
+  setStatus(problem || (files.length ? `${plural(files.length, 'file')} selected` : ''), !!problem);
+}
+
+/** The button whose press was refused, while the reason is shown. */
+let complained: 'commit' | 'fixup' | undefined;
+
+function setStatus(text: string, error: boolean): void {
+  status.textContent = text;
+  status.title = text;
+  status.classList.toggle('error', error);
+  status.classList.toggle('hidden', !text);
+  // read out when it appears, like IDEA's commit error label
+  status.setAttribute('role', error ? 'alert' : 'status');
+}
+
+function commitProblem(): string {
+  const hasMsg = !!message.value.trim();
+  const needFiles = !saved.amend && checkedFiles().length === 0;
+  return needFiles && !hasMsg ? 'Select files to commit and specify commit message' : needFiles ? 'Select files to commit' : !hasMsg ? 'Specify commit message' : '';
+}
+
+function fixupProblem(): string {
+  return fixupFiles().length ? '' : 'Select changes to fold into the commit';
 }
 
 let reported = '';
@@ -297,13 +323,12 @@ function fixupFiles(): FileRef[] {
 
 function fixup(): void {
   if (busy) return;
-  const files = fixupFiles();
-  if (!files.length) {
-    status.textContent = 'Select changes to fold into the commit';
-    status.classList.add('st-conflict');
+  if (fixupProblem()) {
+    complained = 'fixup';
+    updateButtons();
     return;
   }
-  post({ type: 'fixup', files, noVerify: !saved.runHooks });
+  post({ type: 'fixup', files: fixupFiles(), noVerify: !saved.runHooks });
 }
 fixupBtn.addEventListener('click', fixup);
 cancelFixupBtn.addEventListener('click', () => post({ type: 'cancelFixup' }));
@@ -313,17 +338,11 @@ document.addEventListener('keydown', e => {
 });
 
 function validate(): boolean {
-  const files = checkedFiles();
-  const hasMsg = !!message.value.trim();
-  const needFiles = !saved.amend && files.length === 0;
-  const text = needFiles && !hasMsg ? 'Select files to commit and specify commit message' : needFiles ? 'Select files to commit' : !hasMsg ? 'Specify commit message' : '';
-  if (text) {
-    status.textContent = text;
-    status.classList.add('st-conflict');
-    if (!hasMsg) message.focus();
-    return false;
-  }
-  return true;
+  if (!commitProblem()) return true;
+  complained = 'commit';
+  updateButtons();
+  if (!message.value.trim()) message.focus();
+  return false;
 }
 
 /** Set while the extension commits: a second commit cannot be started. */
@@ -331,8 +350,9 @@ let busy = false;
 function renderBusy(): void {
   commitBtn.disabled = commitPushBtn.disabled = fixupBtn.disabled = cancelFixupBtn.disabled = busy;
   if (busy) {
-    clear(status);
-    status.classList.remove('st-conflict');
+    complained = undefined;
+    setStatus('', false);
+    status.classList.remove('hidden');
     status.append(icon('loading', 'codicon-modifier-spin'), ' Committing…');
   } else {
     updateButtons();

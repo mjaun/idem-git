@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { RepoManager } from './repoManager';
 import { ChangelistManager } from './changelists';
 import { Repository } from './git/repository';
-import { GitError } from './git/exec';
+import { ExecIo, GitError, isCancelled } from './git/exec';
 import { Commit, LogFilter } from './git/types';
 import { MergeRequest } from './merge/mergeEditor';
 import type { CommitChange } from './views/changesView';
@@ -47,36 +47,89 @@ export function status(text: string): void {
   vscode.window.setStatusBarMessage(text, 6000);
 }
 
-export async function showError(ctx: Ctx, title: string, e: unknown): Promise<void> {
+/** Reports a failure; `actions` are further buttons, and the one that was pressed is answered. */
+export async function showError(ctx: Ctx, title: string, e: unknown, ...actions: string[]): Promise<string | undefined> {
   const msg = e instanceof Error ? e.message : String(e);
-  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg.trim() : ''}`, 'Show Console');
-  if (choice) ctx.output.show(true);
+  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg.trim() : ''}`, ...actions, 'Show Console');
+  if (choice === 'Show Console') ctx.output.show(true);
+  return choice;
+}
+
+export interface RunOptions {
+  failTitle?: string;
+  operation?: string;
+  quietError?: boolean;
+  /**
+   * The operation talks to a remote: it is shown as a notification that follows what git reports and has a
+   * Cancel button, which stops the git process. Aborting the signal given here cancels it as well.
+   */
+  cancellable?: boolean | AbortSignal;
+}
+
+export type RunResult<T> = { ok: true; value: T } | { ok: false; error: unknown; conflicts: boolean; cancelled?: boolean };
+
+/** What git prints when it stops on conflicts (its messages are not localized: LC_ALL=C). */
+const CONFLICT_OUTPUT = /^CONFLICT \(|Automatic merge failed|Merge conflict in |^(error: )?could not apply [0-9a-f]+|Resolve all conflicts manually|after resolving the conflicts/m;
+
+/**
+ * Whether a failed command stopped on conflicts, as opposed to failing for another reason while conflicts
+ * (of an operation that is stopped already) happen to exist: only the former is reported as conflicts.
+ */
+function stoppedOnConflicts(e: unknown, before: { operation: string; conflicts: number }, repo: Repository): boolean {
+  const now = conflictCount(repo);
+  if (!now) return false;
+  if (now > before.conflicts || (before.operation === 'none' && repo.head.operation !== 'none')) return true;
+  return e instanceof GitError && CONFLICT_OUTPUT.test(`${e.stdout}\n${e.stderr}`);
 }
 
 /**
- * Runs a git operation with progress in the status bar, refreshes the repository afterwards
- * and reports failures. Returns undefined when the operation failed.
+ * Runs a git operation with progress in the status bar (`cancellable`: in a notification), refreshes the
+ * repository afterwards and reports failures. `fn` hands `io` to the git command that is to be followed
+ * and stopped.
  */
 export async function run<T>(
-  ctx: Ctx, repo: Repository, progressTitle: string, fn: () => Promise<T>,
-  opts: { failTitle?: string; operation?: string; quietError?: boolean } = {},
-): Promise<{ ok: true; value: T } | { ok: false; error: unknown; conflicts: boolean }> {
+  ctx: Ctx, repo: Repository, progressTitle: string, fn: (io: ExecIo) => Promise<T>, opts: RunOptions = {},
+): Promise<RunResult<T>> {
+  const name = progressTitle.replace(/…$/, '');
+  const before = { operation: repo.head.operation, conflicts: conflictCount(repo) };
+  const abort = new AbortController();
+  const outer = typeof opts.cancellable === 'object' ? opts.cancellable : undefined;
+  const onOuter = () => abort.abort();
+  outer?.addEventListener('abort', onOuter);
   try {
     const value = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: progressTitle },
-      fn,
+      opts.cancellable
+        ? { location: vscode.ProgressLocation.Notification, title: progressTitle, cancellable: true }
+        : { location: vscode.ProgressLocation.Window, title: progressTitle },
+      (progress, token) => {
+        if (!opts.cancellable) return fn({});
+        if (outer?.aborted) abort.abort();
+        token.onCancellationRequested(() => abort.abort());
+        return fn({ signal: abort.signal, onProgress: line => progress.report({ message: line }) });
+      },
     );
     await repo.refresh();
     return { ok: true, value };
   } catch (e) {
     await repo.refresh();
-    const conflicts = conflictCount(repo) > 0;
+    if (abort.signal.aborted && isCancelled(e)) {
+      status(`${name} cancelled`);
+      // a pull that was stopped half way may have left a merge or rebase with conflicts behind
+      const conflicts = stoppedOnConflicts(e, before, repo);
+      if (conflicts) void conflictNotification(ctx, repo, opts.operation ?? name);
+      return { ok: false, error: e, conflicts, cancelled: true };
+    }
+    const conflicts = stoppedOnConflicts(e, before, repo);
     if (conflicts) {
-      void conflictNotification(ctx, repo, opts.operation ?? progressTitle.replace(/…$/, ''));
+      void conflictNotification(ctx, repo, opts.operation ?? name);
     } else if (!opts.quietError) {
-      void showError(ctx, opts.failTitle ?? `${progressTitle.replace(/…$/, '')} failed`, e);
+      // the real reason, also when conflicts of an earlier stop are still there
+      const unresolved = conflictCount(repo) > 0;
+      void showError(ctx, opts.failTitle ?? `${name} failed`, e, ...(unresolved ? ['Resolve…'] : [])).then(c => { if (c === 'Resolve…') ctx.showConflicts(repo); });
     }
     return { ok: false, error: e, conflicts };
+  } finally {
+    outer?.removeEventListener('abort', onOuter);
   }
 }
 

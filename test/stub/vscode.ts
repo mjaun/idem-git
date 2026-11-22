@@ -397,13 +397,16 @@ interface State {
   statusMessages: string[];
   clipboard: string;
   output: string[];
+  progress: ShownProgress[];
   folders: { uri: Uri; name: string; index: number }[];
 }
+
+export interface ShownProgress { title: string; location?: number; cancellable: boolean; reports: string[]; done: boolean; cancel(): void; }
 
 function freshState(): State {
   return {
     config: new Map(), configTargets: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
-    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], folders: [],
+    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], progress: [], folders: [],
   };
 }
 
@@ -657,8 +660,14 @@ export const window = {
   },
   setStatusBarMessage: (text: string) => { state.statusMessages.push(text); return new Disposable(() => undefined); },
   createTextEditorDecorationType: (options: unknown) => ({ key: `decoration-${++decorationKey}`, options, dispose: () => undefined }),
-  withProgress: <T>(_o: unknown, fn: (progress: { report(v: unknown): void }, token: { isCancellationRequested: boolean; onCancellationRequested: unknown }) => Promise<T>) =>
-    fn({ report: () => undefined }, { isCancellationRequested: false, onCancellationRequested: () => new Disposable(() => undefined) }),
+  // every progress is recorded, with what it reported; `cancel()` presses the Cancel button of a notification
+  withProgress: <T>(o: { location?: number; title?: string; cancellable?: boolean }, fn: (progress: { report(v: { message?: string }): void }, token: { isCancellationRequested: boolean; onCancellationRequested: (l: () => void) => Disposable }) => Promise<T>) => {
+    const listeners: (() => void)[] = [];
+    const token = { isCancellationRequested: false, onCancellationRequested: (l: () => void) => { listeners.push(l); return new Disposable(() => undefined); } };
+    const shown: ShownProgress = { title: o.title ?? '', location: o.location, cancellable: !!o.cancellable, reports: [], done: false, cancel: () => { token.isCancellationRequested = true; for (const l of listeners) l(); } };
+    state.progress.push(shown);
+    return fn({ report: v => { if (v?.message) shown.reports.push(v.message); } }, token).finally(() => { shown.done = true; });
+  },
 
   showInformationMessage: (text: string, ...rest: unknown[]) => message('info', text, rest),
   showWarningMessage: (text: string, ...rest: unknown[]) => message('warning', text, rest),

@@ -8,7 +8,7 @@ import { showDatePopup } from './datePopup';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import { PathSel, ROOT } from '../paths/tree';
-import { commitMenuState, fileMenuState, refMenuState } from './menuState';
+import { commitMenuState, commitMenuWhy, fileMenuState, refMenuWhy } from './menuState';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
@@ -52,6 +52,12 @@ interface TabState {
   /** Commits on a HEAD's line of history before its first merge commit: a rebase can rewrite them. */
   rewritable: Set<string>;
   error?: string;
+  /** Loading more commits failed: the list goes on, and the row at its end says so. */
+  moreError?: string;
+  /** The commits are loaded anew (not: more of them). */
+  reloading?: boolean;
+  /** The rows belong to another filter than the one that is being loaded. */
+  stale?: boolean;
   pendingReveal?: { repo: string; hash: string; tries: number };
   refsSig: string;
 }
@@ -104,7 +110,9 @@ const toolbar = h('div.toolbar.log-toolbar');
 const head = h('div.log-table-head');
 const table = new VirtualList(ROW, renderRow, 'log-table');
 const emptyMsg = h('div.empty.hidden');
-mainPane.append(toolbar, head, emptyMsg, table.el);
+/** Runs along the top of the table while its commits are loaded anew, like IDEA's progress stripe. */
+const loadingBar = h('div.log-progress', { role: 'progressbar', 'aria-label': 'Loading commits' });
+mainPane.append(toolbar, head, loadingBar, emptyMsg, table.el);
 root.append(h('div.log-root', tabsBar, h('div.log-body', branchesPane, splitL, mainPane, splitR, detailsPane)));
 if (ui.branchesW) branchesPane.style.flexBasis = ui.branchesW + 'px';
 if (ui.detailsW) detailsPane.style.flexBasis = ui.detailsW + 'px';
@@ -164,11 +172,14 @@ function isLinear(t: TabState): boolean {
 }
 
 /** Loads a page of a tab; with `to`, all the commits up to that one in a single request. */
-function load(t: TabState, reset: boolean, to?: { repo: string; hash: string }): void {
+function load(t: TabState, reset: boolean, to?: { repo: string; hash: string }, filterChanged = false): void {
   const shown = shownRepos(t);
   if (!shown.length) return;
   t.req++;
   t.loading = true;
+  t.moreError = undefined;
+  t.reloading = reset;
+  t.stale = reset && (filterChanged || !!t.stale);
   const have = new Map<string, number>();
   for (const c of t.commits) have.set(c.repo, (have.get(c.repo) ?? 0) + 1);
   const parts: LogLoadPart[] = [];
@@ -178,7 +189,32 @@ function load(t: TabState, reset: boolean, to?: { repo: string; hash: string }):
     if (filter) parts.push({ repo: info.root, filter, skip: reset ? 0 : n, count: reset ? Math.max(pageSize, Math.min(n, 20000)) : pageSize });
   }
   post({ type: 'load', tab: t.tab.id, req: t.req, append: !reset, parts, reveal: to });
-  if (t === active) renderEmpty();
+  if (t === active) { renderEmpty(); renderLoading(); }
+}
+
+let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * While the shown tab loads its commits anew, the rows of before stay: a stripe tells that they are being
+ * replaced, and they are dimmed when they belong to another filter. Not for a load that is over at once.
+ */
+function renderLoading(): void {
+  const t = active;
+  const on = !!t && t.loading && !!t.reloading && t.commits.length > 0;
+  if (!on) {
+    clearTimeout(loadingTimer);
+    loadingTimer = undefined;
+    loadingBar.classList.remove('on');
+    table.el.classList.remove('stale');
+    return;
+  }
+  if (loadingBar.classList.contains('on')) { table.el.classList.toggle('stale', !!t.stale); return; }
+  loadingTimer ??= setTimeout(() => {
+    loadingTimer = undefined;
+    const now = active;
+    if (!now || !now.loading || !now.reloading || !now.commits.length) return;
+    loadingBar.classList.add('on');
+    table.el.classList.toggle('stale', !!now.stale);
+  }, 200);
 }
 
 /** Refs of all repositories by commit id. */
@@ -221,28 +257,14 @@ function rebuild(t: TabState): void {
     ? ids.map((id, i) => ({ hash: id, parents: i + 1 < ids.length ? [ids[i + 1]] : [] }))
     : t.commits.map((c, i) => ({ hash: ids[i], parents: c.parents.map(p => key(c.repo, p)) }));
   t.graph = new Graph(input, t.linear ? new Map() : graphRefs);
-  // commits reachable from a HEAD (for bold current-branch rows and action enablement)
+  // What is in the current branch and what of it can be rewritten is told by the repository with each
+  // commit: the rows of a filtered list are not connected, and HEAD need not be among the loaded ones.
   t.inHead = new Set();
   t.rewritable = new Set();
-  if (t.linear) return;
-  for (const info of shown) {
-    const headId = info.head.hash && key(info.root, info.head.hash);
-    if (!headId || !t.rowOf.has(headId)) continue;
-    for (let id: string | undefined = headId; id && t.rowOf.has(id);) {
-      const c: LogCommit = t.commits[t.rowOf.get(id)!];
-      if (c.parents.length > 1) break;
-      t.rewritable.add(id);
-      id = c.parents.length ? key(c.repo, c.parents[0]) : undefined;
-    }
-    const stack = [headId];
-    while (stack.length) {
-      const id = stack.pop()!;
-      if (t.inHead.has(id)) continue;
-      t.inHead.add(id);
-      const c = t.commits[t.rowOf.get(id)!];
-      for (const p of c.parents) { const pid = key(c.repo, p); if (t.rowOf.has(pid) && !t.inHead.has(pid)) stack.push(pid); }
-    }
-  }
+  t.commits.forEach((c, i) => {
+    if (c.inHead) t.inHead.add(ids[i]);
+    if (c.rewritable) t.rewritable.add(ids[i]);
+  });
 }
 
 const parentRowOf = (t: TabState, c: LogCommit) => c.parents.map(p => t.rowOf.get(key(c.repo, p))).find(x => x !== undefined);
@@ -304,6 +326,7 @@ function activate(t: TabState | undefined): void {
   renderToolbar();
   renderHead();
   renderBranches();
+  renderLoading();
   table.setCount(rowCount(t));
   table.el.scrollTop = t.scrollTop;
   renderEmpty();
@@ -318,7 +341,7 @@ function setFilter(patch: Partial<UserFilter>): void {
   active.selected.clear();
   renderToolbar();
   if ('repos' in patch || 'paths' in patch) renderBranches(); // the panel lists the shown repositories
-  load(active, true);
+  load(active, true, undefined, true);
 }
 
 /** `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. */
@@ -467,7 +490,7 @@ function renderEmpty(): void {
   if (t.loading) emptyMsg.append(icon('loading', 'spin'), ' Loading…');
   else if (t.error) emptyMsg.append(t.error);
   else {
-    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true); } } }, 'Reset filters'));
+    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', h('a.link', { onclick: () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true, undefined, true); } } }, 'Reset filters'));
     else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}.` : 'No commits.');
   }
 }
@@ -521,6 +544,11 @@ function graphSvg(t: TabState, row: number, isHeadCommit: boolean): { html: stri
 function renderRow(i: number): HTMLElement {
   const t = active!;
   if (i >= t.commits.length) {
+    if (t.moreError) {
+      // the history does not end here: it could not be read on
+      const retry = h('a.link', { onclick: () => { if (!t.loading) load(t, false); } }, 'Retry');
+      return h('div.loading-row.error', { title: t.moreError }, icon('error'), h('span.ellipsis', `Error loading commits: ${t.moreError.split('\n')[0]}`), retry);
+    }
     return h('div.loading-row', icon('loading', 'spin'), 'Loading more commits…');
   }
   const c = t.commits[i];
@@ -553,7 +581,7 @@ function renderRow(i: number): HTMLElement {
     if (arrow && e.button === 0) {
       const target = Number(arrow.dataset.target);
       if (target >= 0) selectRow(t, target, undefined, true);
-      else if (t.hasMore && !t.loading) load(t, false);
+      else if (t.hasMore && !t.loading && !t.moreError) load(t, false);
       e.preventDefault();
       return;
     }
@@ -610,7 +638,7 @@ function selectedCommits(t: TabState): LogCommit[] {
 
 table.onRangeChange = (_first, last) => {
   const t = active;
-  if (t && t.hasMore && !t.loading && last >= t.commits.length - 50) load(t, false);
+  if (t && t.hasMore && !t.loading && !t.moreError && last >= t.commits.length - 50) load(t, false);
 };
 
 table.el.addEventListener('keydown', e => {
@@ -640,9 +668,8 @@ table.el.addEventListener('keydown', e => {
     case 'c': if (e.ctrlKey || e.metaKey) { commitAction('copyRevision'); e.preventDefault(); } break;
     case 'F2': { // Edit Commit Message…, by the rule of its menu entry
       const commits = selectedCommits(t);
-      const info = commits.length === 1 ? repoInfo(commits[0].repo) : undefined;
-      const can = info && commitMenuState(info, { commits, allInHead: t.inHead.has(idOf(commits[0])), rewritable: t.rewritable.has(idOf(commits[0])) });
-      if (can?.reword) commitAction('reword');
+      // a commit whose message cannot be edited: the extension checks again and tells why
+      if (commits.length === 1) commitAction('reword');
       e.preventDefault();
       break;
     }
@@ -676,14 +703,15 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   const act = (id: string, extra: Record<string, unknown> = {}) => () => post({ type: 'action', id, repo: repo.root, ref: ref.fullName, ...extra });
-  const can = refMenuState(repo, ref);
+  const why = refMenuWhy(repo, ref);
+  const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
   if (ref.type === 'tag') {
     return [
-      { label: 'Checkout', enabled: can.checkout, run: act('checkout') },
+      { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
       { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
       { separator: true },
-      { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
+      { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
       { separator: true },
       ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
       { separator: true },
@@ -698,15 +726,15 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
     { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
     { separator: true },
-    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, enabled: can.rebaseOnto, run: act('rebaseOnto') },
-    !isCurrent && { label: `Merge ${x} into ${curQ}`, enabled: can.merge, run: act('merge') },
+    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },
+    !isCurrent && { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
     { separator: true },
-    local && { label: 'Pull', enabled: can.update, run: act('update') },
+    local && { label: 'Pull', ...on('update'), run: act('update') },
     local && { label: 'Push…', run: act('push') },
-    local && { label: 'Unset Upstream', enabled: can.unsetUpstream, run: act('unsetUpstream') },
-    !local && { label: `Pull into ${curQ} Using Rebase`, enabled: can.pull, run: act('pullRebase') },
-    !local && { label: `Pull into ${curQ} Using Merge`, enabled: can.pull, run: act('pullMerge') },
-    !local && { label: `Set as Upstream for ${curQ}`, enabled: can.setAsUpstream, run: act('setAsUpstream') },
+    local && { label: 'Unset Upstream', ...on('unsetUpstream'), run: act('unsetUpstream') },
+    !local && { label: `Pull into ${curQ} Using Rebase`, ...on('pull'), run: act('pullRebase') },
+    !local && { label: `Pull into ${curQ} Using Merge`, ...on('pull'), run: act('pullMerge') },
+    !local && { label: `Set as Upstream for ${curQ}`, ...on('setAsUpstream'), run: act('setAsUpstream') },
     { separator: true },
     local && { label: 'Rename…', run: act('rename') },
     !isCurrent && { label: 'Delete', run: act('delete') },
@@ -726,12 +754,14 @@ function commitMenu(t: TabState): MenuItem[] {
   const otherLocals = refs.filter(r => r.type === 'local' && r.name !== cur);
   const branchRefs = refs.filter(r => r.type !== 'tag' && !(r.type === 'local' && r.name === cur));
   const tagRefs = refs.filter(r => r.type === 'tag');
-  const can = commitMenuState(info, {
+  const why = commitMenuWhy(info, {
     commits,
     allInHead: commits.every(x => t.inHead.has(idOf(x))),
     rewritable: commits.every(x => t.rewritable.has(idOf(x))),
   });
-  const revision: MenuItem = { label: `Commit '${shortHash(c.hash)}'`, enabled: can.checkoutRevision, run: a('checkoutRevision') };
+  /** Whether the entry can be used, and if not, why: told with the entry. */
+  const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
+  const revision: MenuItem = { label: `Commit '${shortHash(c.hash)}'`, ...on('checkoutRevision'), run: a('checkoutRevision') };
 
   // names the commit, so there is no entry for several of them
   const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
@@ -744,7 +774,7 @@ function commitMenu(t: TabState): MenuItem[] {
       const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r) }));
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
     } else if (!t.inHead.has(idOf(c))) {
-      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, enabled: can.rebaseOnto, run: a('rebaseOntoCommit') });
+      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
     }
     if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
     else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });
@@ -756,26 +786,26 @@ function commitMenu(t: TabState): MenuItem[] {
   return [
     { label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') },
     { label: 'Create Patch…', run: a('createPatch') },
-    { label: 'Cherry-Pick', icon: 'debug-step-into', enabled: can.cherryPick, run: a('cherryPick') },
+    { label: 'Cherry-Pick', icon: 'debug-step-into', ...on('cherryPick'), run: a('cherryPick') },
     { separator: true },
     checkout,
     commits.length === 2 ? { label: 'Compare Versions', run: a('compareVersions') } : undefined,
-    { label: 'Compare with Local', enabled: can.compareWithLocal, run: a('compareWithLocal') },
+    { label: 'Compare with Local', ...on('compareWithLocal'), run: a('compareWithLocal') },
     { separator: true },
-    { label: 'Reset Current Branch to Here…', icon: 'discard', enabled: can.reset, run: a('reset') },
-    { label: single ? 'Revert Commit' : 'Revert Commits', enabled: can.revert, run: a('revert') },
-    { label: 'Soft Reset to Parent Commit', enabled: can.undoCommit, run: a('undoCommit') },
+    { label: 'Reset Current Branch to Here…', icon: 'discard', ...on('reset'), run: a('reset') },
+    { label: single ? 'Revert Commit' : 'Revert Commits', ...on('revert'), run: a('revert') },
+    { label: 'Soft Reset to Parent Commit', ...on('undoCommit'), run: a('undoCommit') },
     { separator: true },
-    { label: 'Edit Commit Message…', hint: 'F2', enabled: can.reword, run: a('reword') },
-    { label: 'Fixup…', enabled: can.fixup, run: a('fixup') },
-    { label: single ? 'Drop Commit' : 'Drop Commits', enabled: can.drop, run: a('drop') },
-    commits.length >= 2 ? { label: 'Squash Commits…', enabled: can.squash, run: a('squash') } : undefined,
-    { label: 'Interactively Rebase from Here…', enabled: can.interactiveRebase, run: a('interactiveRebase') },
-    { label: 'Push All up to Here…', enabled: can.pushUpTo, run: a('pushUpTo') },
+    { label: 'Edit Commit Message…', hint: 'F2', ...on('reword'), run: a('reword') },
+    { label: 'Fixup…', ...on('fixup'), run: a('fixup') },
+    { label: single ? 'Drop Commit' : 'Drop Commits', ...on('drop'), run: a('drop') },
+    commits.length >= 2 ? { label: 'Squash Commits…', ...on('squash'), run: a('squash') } : undefined,
+    { label: 'Interactively Rebase from Here…', ...on('interactiveRebase'), run: a('interactiveRebase') },
+    { label: 'Push All up to Here…', ...on('pushUpTo'), run: a('pushUpTo') },
     { separator: true },
     ...branchOps,
-    { label: 'New Branch…', enabled: can.newBranch, run: a('newBranch') },
-    { label: 'New Tag…', enabled: can.newTag, run: a('newTag') },
+    { label: 'New Branch…', ...on('newBranch'), run: a('newBranch') },
+    { label: 'New Tag…', ...on('newTag'), run: a('newTag') },
     { separator: true },
     { label: 'Go to Child Commit', hint: 'Left', enabled: single && childRow !== undefined, run: () => selectRow(t, childRow!) },
     { label: 'Go to Parent Commit', hint: 'Right', enabled: single && parentRow !== undefined, run: () => selectRow(t, parentRow!) },
@@ -971,7 +1001,7 @@ function updateBranchToolbar(): void {
   if (!b.update || !b.delete || !b.compare || !b.fetch || !b.favorite || !b.navigate) return;
   const r = selectedRefs()[0];
   const isCurrent = !!r && r.ref.type === 'local' && r.ref.name === r.info.head.branch;
-  b.update.disabled = !r || r.ref.type !== 'local' || !refMenuState(r.info, r.ref).update;
+  b.update.disabled = !r || r.ref.type !== 'local' || !!refMenuWhy(r.info, r.ref).update;
   b.delete.disabled = !r || isCurrent;
   b.compare.disabled = !r || isCurrent;
   b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);
@@ -1177,7 +1207,7 @@ function reveal(repo: string, hash: string): void {
     renderToolbar();
     renderBranches();
     t.pendingReveal = { repo, hash, tries: 0 };
-    load(t, true, { repo, hash });
+    load(t, true, { repo, hash }, true);
     return;
   }
   // The extension finds out how far down the commit is and answers with all the commits up to it. Only with
@@ -1238,6 +1268,14 @@ window.addEventListener('message', e => {
       const t = tabs.find(x => x.tab.id === m.tab);
       if (!t || m.req !== t.req) break;
       t.loading = false;
+      if (m.append && m.error) {
+        // more commits could not be loaded: what is shown stays, with the error in place of "Loading more commits…"
+        t.moreError = m.error;
+        t.pendingReveal = undefined;
+        if (t === active) { table.setCount(rowCount(t)); table.invalidate(); renderLoading(); }
+        break;
+      }
+      t.stale = false;
       t.error = m.error;
       t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
       t.hasMore = m.hasMore;
@@ -1247,6 +1285,7 @@ window.addEventListener('message', e => {
       if (t === active) {
         table.setCount(rowCount(t));
         renderEmpty();
+        renderLoading();
         if (t.pendingReveal) reveal(t.pendingReveal.repo, t.pendingReveal.hash);
         else if (!t.selected.size && t.commits.length && t.tab.kind !== 'log') selectRow(t, 0);
         scheduleDetails();

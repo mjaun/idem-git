@@ -197,9 +197,12 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
    * another one (a second click, Ctrl+Enter) is not started.
    */
   let busy = false;
+  /** Stops the push or fetch that is running: what Cancel does meanwhile. */
+  let abort = new AbortController();
   const exclusive = async (label: string, fn: () => Promise<void>) => {
     if (busy) return;
     busy = true;
+    abort = new AbortController();
     void panel.webview.postMessage({ type: 'busy', label });
     try {
       await fn();
@@ -219,7 +222,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     const isNew = !repo.findRef(`${remote}/${target}`);
     const setUpstream = !!branch && !req.upTo && (!(local?.upstream && !local.upstreamGone) || isNew);
     const n = commits.length;
-    const r = await run(ctx, repo, 'Pushing…', () => repo.push({ remote, branch: source, target, force: o.force, setUpstream, tags: o.tags, noVerify: o.noVerify }), { quietError: true });
+    const r = await run(ctx, repo, 'Pushing…', io => repo.push({ remote, branch: source, target, force: o.force, setUpstream, tags: o.tags, noVerify: o.noVerify }, io), { quietError: true, cancellable: abort.signal });
     if (r.ok) {
       panel.dispose();
       const where = `${remote}/${target}`;
@@ -230,6 +233,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       void vscode.window.showInformationMessage(msg);
       return;
     }
+    if (r.cancelled) return;
     const err = isGitError(r.error) ? r.error.stdout + r.error.stderr : String(r.error);
     if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
       const choice = await vscode.window.showWarningMessage('Push Rejected', {
@@ -295,12 +299,12 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
         }
         case 'fetch':
           await exclusive('Fetching…', async () => {
-            await run(ctx, repo, 'Fetching…', () => repo.fetch(remote), { failTitle: 'Fetch failed' });
+            await run(ctx, repo, 'Fetching…', io => repo.fetch(remote, {}, io), { failTitle: 'Fetch failed', cancellable: abort.signal });
             await sendState();
           });
           break;
         case 'push': await exclusive('Pushing…', () => doPush(m)); break;
-        case 'cancel': panel.dispose(); break;
+        case 'cancel': if (busy) abort.abort(); else panel.dispose(); break;
       }
     } catch (e) {
       void showError(ctx, 'Push failed', e);

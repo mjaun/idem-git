@@ -7,7 +7,21 @@ export interface ExecOptions {
   okCodes?: number[];
   /** Do not write the command to the console log. */
   silent?: boolean;
+  /** Aborting it kills the git process: the call rejects with an error that `isCancelled` tells. */
   signal?: AbortSignal;
+  /**
+   * Gets what git writes to stderr while it runs, line by line (a progress line that git keeps rewriting
+   * comes with each rewrite). Such a command is also written to the console log as it goes, not when it is over.
+   */
+  onProgress?: (line: string) => void;
+}
+
+/** What a caller hands down to a git command that may take long: the way to stop it and to follow it. */
+export type ExecIo = Pick<ExecOptions, 'signal' | 'onProgress'>;
+
+/** The error of a git process that was stopped through its `signal`. */
+export function isCancelled(e: unknown): boolean {
+  return e instanceof Error && (e.name === 'AbortError' || (e as NodeJS.ErrnoException).code === 'ABORT_ERR');
 }
 
 export interface ExecResult {
@@ -70,17 +84,41 @@ export function git(cwd: string, args: string[], options: ExecOptions = {}): Pro
     });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
+    const command = `[${cwd}] git ${args.map(quote).join(' ')}`;
+    // a command that reports its progress is logged while it runs: its lines follow the command
+    const live = !!options.onProgress && !options.silent;
+    if (live) logger?.(`${timestamp()} ${command}`);
+    let pending = '';
     child.stdout.on('data', d => out.push(d));
-    child.stderr.on('data', d => err.push(d));
+    child.stderr.on('data', (d: Buffer) => {
+      err.push(d);
+      if (!options.onProgress) return;
+      // "\r" ends a state of a progress line that git rewrites, "\n" ends a line for good
+      const parts = (pending + d.toString('utf8')).split(/(\r\n|\r|\n)/);
+      pending = parts.pop() ?? '';
+      for (let i = 0; i + 1 < parts.length; i += 2) {
+        const text = parts[i].trim();
+        if (!text) continue;
+        options.onProgress(text);
+        if (live && parts[i + 1] !== '\r') logger?.('  ' + text);
+      }
+    });
+    let failed = false;
     child.on('error', e => {
-      if (!options.silent) logger?.(`${timestamp()} [${cwd}] git ${args.map(quote).join(' ')}\n  ${e.message}`);
+      if (failed) return;
+      failed = true;
+      if (!options.silent) logger?.(live ? `  ${isCancelled(e) ? 'cancelled' : e.message}` : `${timestamp()} ${command}\n  ${e.message}`);
       reject(e);
     });
     child.on('close', code => {
       const stdout = Buffer.concat(out).toString('utf8');
       const stderr = Buffer.concat(err).toString('utf8');
       const exit = code ?? -1;
-      if (!options.silent) {
+      if (failed) return; // stopped, or not started: reported already
+      if (live) {
+        if (pending.trim()) logger?.('  ' + pending.trim());
+        logger?.(`  (${Date.now() - started} ms${exit !== 0 && !options.okCodes?.includes(exit) ? `, exit code ${exit}` : ''})`);
+      } else if (!options.silent) {
         let line = `${timestamp()} [${cwd}] git ${args.map(quote).join(' ')}  (${Date.now() - started} ms)`;
         const failed = exit !== 0 && !options.okCodes?.includes(exit);
         if (stderr.trim() && (failed || !/^\s*$/.test(stderr))) {

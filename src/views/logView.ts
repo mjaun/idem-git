@@ -86,7 +86,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         if (c) commits = [c, ...commits];
       }
     }
-    return { commits: commits.map(c => ({ ...c, repo: repo.root })), hasMore };
+    const { inHead, rewritable } = await repo.headMembership(commits.map(c => c.hash));
+    return { commits: commits.map(c => ({ ...c, repo: repo.root, inHead: inHead.has(c.hash) || undefined, rewritable: rewritable.has(c.hash) || undefined })), hasMore };
   }
 
   /**
@@ -160,7 +161,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
           const { commits, hasMore } = mergeLogs(logs);
           this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits, hasMore, revealMissing: missing });
         } catch (e) {
-          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: false, error: e instanceof Error ? e.message : String(e) });
+          // the page keeps what it shows when more commits could not be loaded
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: !!m.append, error: e instanceof Error ? e.message : String(e) });
         }
         break;
       }

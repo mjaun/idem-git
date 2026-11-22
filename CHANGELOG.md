@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Feedback while git works and when it fails**:
+  - **Fetch, Pull and Push** (also of a tag, and deleting a remote branch or tag) run as a notification that
+    shows what git reports and has **Cancel**, which stops git; the Git Console is written while the command
+    runs. In the Push dialog, *Cancel* (and `Escape`) stops a running push or fetch and keeps the dialog.
+  - A command that fails while conflicts of a stopped merge, rebase, cherry-pick or revert are unresolved is
+    reported with **its own error** (and a *Resolve…* button), not as *… stopped due to conflicts*.
+  - **Pull with local changes**: as IDEA's update does, the changes are stashed and come back afterwards — for a
+    rebase always, for a merge only when they are in the way. When the pull stops on conflicts they stay
+    stashed until *Continue* or *Abort*.
+  - Commit view: what a refused Commit complains about (*Specify commit message*, …) has a **line of its own**
+    above the buttons that wraps instead of being cut, and stays until it is put right.
+  - Git Log: a **disabled menu entry tells why** when the pointer is on it (*The commit is not in the current
+    branch*, *Cannot drop during merge*, …). Whether a commit is in the current branch and can be rewritten
+    comes from the repository, so *Edit Commit Message…*, *Fixup…*, *Drop* and *Interactively Rebase from
+    Here…* also work with a text, user, date or path filter. `F2` on a commit that cannot be reworded says why.
+  - Git Log: while commits are loaded anew a stripe runs above the rows, which are dimmed when the filter
+    changed; when more commits cannot be loaded, the list ends with *Error loading commits … Retry* instead
+    of looking complete.
+
 - **Local changes around an operation** are handled as IDEA does, and a stash of yours is never popped:
   - Smart Checkout, Drop, Squash, Reword, Fixup and the interactive rebase pop only the stash they made (found by
     its hash). When the operation stops on conflicts, the changes stay stashed, the notification and the banner

@@ -63,6 +63,7 @@ const tagsSelect = h('select', { disabled: true }, h('option', { value: 'all' },
 const pushBtn = h('button.button.primary', 'Push') as HTMLButtonElement;
 const pushMore = h('button.button.primary', { title: 'More push actions' }, icon('chevron-down')) as HTMLButtonElement;
 const progress = h('span.progress.hidden');
+const cancelBtn = h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel') as HTMLButtonElement;
 
 document.getElementById('root')!.append(h('div.dialog',
   title, banner,
@@ -76,13 +77,15 @@ document.getElementById('root')!.append(h('div.dialog',
     h('span.spacer'),
     progress,
     h('span.button-group', pushBtn, pushMore),
-    h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel'))));
+    cancelBtn)));
 
 tagsSelect.addEventListener('change', () => { tagsMode = tagsSelect.value as 'all' | 'follow'; });
 const push = (force: boolean) => { if (!busy) post({ type: 'push', force, tags: pushTags ? tagsMode : undefined, noVerify: !runHooks }); };
 
 function renderBusy(): void {
   pushBtn.disabled = pushMore.disabled = !!busy;
+  // while git runs, Cancel (and Escape) stops it and the dialog stays
+  cancelBtn.title = busy ? `Stop ${busy.replace(/…$/, '').toLowerCase()}` : '';
   document.body.classList.toggle('busy', !!busy);
   progress.classList.toggle('hidden', !busy);
   clear(progress);

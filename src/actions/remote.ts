@@ -12,7 +12,7 @@ export function noRemotes(repo: Repository, verb: 'fetch' | 'pull' | 'push'): vo
 
 export async function fetch(ctx: Ctx, repo: Repository): Promise<void> {
   if (!repo.remotes.length) { noRemotes(repo, 'fetch'); return; }
-  const r = await run(ctx, repo, 'Fetching…', () => repo.fetch(), { failTitle: 'Fetch failed' });
+  const r = await run(ctx, repo, 'Fetching…', io => repo.fetch(undefined, {}, io), { failTitle: 'Fetch failed', cancellable: true });
   if (r.ok) status('Fetch successful');
 }
 

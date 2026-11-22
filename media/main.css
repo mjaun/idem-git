@@ -117,6 +117,11 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .menu-check .codicon { font-size: 14px; }
 .menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .menu-hint { margin-left: 24px; opacity: .7; font-size: .92em; }
+.menu-tip {
+  position: fixed; z-index: 1001; max-width: 260px; padding: 3px 8px; white-space: normal; pointer-events: none;
+  background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--border)); border-radius: 3px; box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
 .menu-arrow { margin-left: 12px; margin-right: -4px; font-size: 14px; }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--border)); }
 
@@ -154,6 +159,9 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .commit-panel textarea { flex: 1 1 auto; resize: none; min-height: 40px; line-height: 1.4; user-select: text; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
 .commit-options { display: flex; align-items: center; gap: 8px; }
 .commit-buttons { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.commit-status { flex: none; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; user-select: text; }
+.commit-status.error { color: var(--vscode-errorForeground); }
+.commit-status .codicon { vertical-align: text-bottom; }
 .commit-author { color: var(--muted); font-size: .92em; }
 .fixup-target { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 
@@ -210,6 +218,14 @@ label.check { display: inline-flex; align-items: center; cursor: pointer; white-
 .ref-label.detached { color: var(--vscode-editorWarning-foreground); }
 .graph-arrow { cursor: pointer; }
 .loading-row { padding: 0 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.loading-row.error { color: var(--vscode-errorForeground); }
+.loading-row.error .link { flex: none; }
+/* the commits are loaded anew: a stripe above the rows of before, which are dimmed when the filter changed */
+.log-progress { flex: none; height: 2px; margin-bottom: -2px; position: relative; z-index: 1; overflow: hidden; visibility: hidden; }
+.log-progress.on { visibility: visible; }
+.log-progress.on::before { content: ''; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--vscode-progressBar-background); animation: log-progress 1.4s ease-in-out infinite; }
+@keyframes log-progress { from { left: -30%; } to { left: 100%; } }
+.log-table.stale { opacity: .5; transition: opacity .15s; }
 .info .subject { font-weight: 600; white-space: pre-wrap; margin-bottom: 4px; }
 .info .body { white-space: pre-wrap; margin-bottom: 10px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
 .info .meta { color: var(--muted); }

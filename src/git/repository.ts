@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import { ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
+import { ExecIo, ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
   BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, Hunk, LogFilter, OperationState, Ref, StashEntry,
 } from './types';
@@ -516,6 +516,26 @@ export class Repository {
     return r.code === 0;
   }
 
+  /**
+   * Which of the commits are in the current branch (`inHead`), and which of those lie on HEAD's first-parent
+   * line before its first merge commit (`rewritable`: a rebase can rewrite them without replaying a merge).
+   */
+  async headMembership(hashes: Iterable<string>): Promise<{ inHead: Set<string>; rewritable: Set<string> }> {
+    const wanted = new Set(hashes);
+    const list = async (args: string[]): Promise<Set<string>> => {
+      const r = await this.run(['rev-list', ...args], { silent: true, okCodes: [128, 129] });
+      const out = new Set<string>();
+      if (r.code === 0) for (const h of r.stdout.split('\n')) if (wanted.has(h)) out.add(h);
+      return out;
+    };
+    if (!wanted.size || !this.head.hash) return { inHead: new Set(), rewritable: new Set() };
+    const merge = (await this.run(['rev-list', '--first-parent', '--min-parents=2', '--max-count=1', 'HEAD'], { silent: true, okCodes: [128, 129] })).stdout.trim();
+    const inHead = await list(['HEAD']);
+    // without a merge commit on the way, HEAD's line is all of its history
+    const rewritable = merge ? await list(['--first-parent', `${merge}..HEAD`]) : inHead;
+    return { inHead, rewritable };
+  }
+
   async mergeBase(a: string, b: string): Promise<string | undefined> {
     const r = await this.run(['merge-base', a, b], { okCodes: [1, 128], silent: true });
     return r.code === 0 ? r.stdout.trim() : undefined;
@@ -810,8 +830,8 @@ export class Repository {
     return this.run(['branch', force ? '-D' : '-d', name]);
   }
 
-  deleteRemoteBranch(remote: string, branch: string): Promise<ExecResult> {
-    return this.run(['push', remote, '--delete', branch]);
+  deleteRemoteBranch(remote: string, branch: string, io: ExecIo = {}): Promise<ExecResult> {
+    return this.run(['push', '--progress', remote, '--delete', branch], io);
   }
 
   setUpstream(branch: string, upstream: string): Promise<ExecResult> {
@@ -874,20 +894,20 @@ export class Repository {
 
   // ---------------------------------------------------------------- remote operations
 
-  fetch(remote?: string, opts: { prune?: boolean; all?: boolean } = {}): Promise<ExecResult> {
+  fetch(remote?: string, opts: { prune?: boolean; all?: boolean } = {}, io: ExecIo = {}): Promise<ExecResult> {
     const args = ['fetch', '--progress', '--recurse-submodules=no'];
     if (opts.prune !== false) args.push('--prune');
     if (remote) args.push(remote);
     else if (opts.all !== false) args.push('--all');
-    return this.run(args);
+    return this.run(args, io);
   }
 
-  pull(remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<ExecResult> {
-    const args = ['pull', mode === 'rebase' ? '--rebase' : '--no-rebase', ...options, remote, branch];
-    return this.run(args, { env: { GIT_EDITOR: 'true' } });
+  pull(remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = [], io: ExecIo = {}): Promise<ExecResult> {
+    const args = ['pull', '--progress', mode === 'rebase' ? '--rebase' : '--no-rebase', ...options, remote, branch];
+    return this.run(args, { env: { GIT_EDITOR: 'true' }, ...io });
   }
 
-  push(o: PushOptions): Promise<ExecResult> {
+  push(o: PushOptions, io: ExecIo = {}): Promise<ExecResult> {
     const args = ['push', '--porcelain', '--progress'];
     if (o.force) args.push('--force-with-lease');
     if (o.setUpstream) args.push('--set-upstream');
@@ -895,11 +915,11 @@ export class Repository {
     else if (o.tags === 'follow') args.push('--follow-tags');
     if (o.noVerify) args.push('--no-verify');
     args.push(o.remote, `${o.branch}:refs/heads/${o.target}`);
-    return this.run(args);
+    return this.run(args, io);
   }
 
-  pushTag(remote: string, tag: string): Promise<ExecResult> {
-    return this.run(['push', remote, `refs/tags/${tag}`]);
+  pushTag(remote: string, tag: string, io: ExecIo = {}): Promise<ExecResult> {
+    return this.run(['push', '--progress', remote, `refs/tags/${tag}`], io);
   }
 
   async remoteUrls(): Promise<{ name: string; fetchUrl: string; pushUrl: string }[]> {

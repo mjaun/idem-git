@@ -15,58 +15,99 @@ export interface CommitSelection {
   rewritable: boolean;
 }
 
-export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
+/** Why an entry cannot be used; undefined when it can. The words are IDEA's where it has some. */
+type Why = string | undefined;
+
+const NOT_IN_HEAD = 'The commit is not in the current branch';
+const SINGLE = 'Select a single commit';
+const DETACHED = 'Rebase is not possible in the detached HEAD state';
+const NO_REMOTES = 'No remotes are defined';
+const CURRENT = 'It is the current branch';
+
+function usable<T extends Record<string, Why>>(why: T): { [K in keyof T]: boolean } {
+  return Object.fromEntries(Object.entries(why).map(([k, v]) => [k, !v])) as { [K in keyof T]: boolean };
+}
+
+/** For every entry of the commit menu that is disabled: the reason, shown with the entry. */
+export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
   const { commits, allInHead, rewritable } = sel;
   const op = info.head.operation;
   const idle = op === 'none';
+  const during = (what: string): Why => (idle ? undefined : `Cannot ${what} during ${op}`);
   // commits can be applied while a rebase is stopped; a merge, cherry-pick or revert has to be finished first
   const canApply = idle || op === 'rebase';
   const single = commits.length === 1;
+  const one: Why = single ? undefined : SINGLE;
   const c = commits[0];
   const isHead = single && c.hash === info.head.hash;
-  const editable = rewritable && idle;
+  const merge = commits.find(x => x.parents.length > 1);
+  const parents = (x: Commit): string => `Selected commit has ${x.parents.length} parents`;
+  const notRewritable: Why = rewritable ? undefined
+    : !allInHead ? NOT_IN_HEAD
+    : merge ? parents(merge)
+    : 'There are merge commits between the selected commit and HEAD, which cannot be rewritten';
+  const rewrite = (what: string): Why => during(what) ?? notRewritable;
   return {
-    cherryPick: canApply,
+    cherryPick: canApply ? undefined : `Cannot cherry-pick during ${op}`,
     /** Checking out the commit a detached HEAD is already at does nothing. */
-    checkoutRevision: single && !(isHead && !info.head.branch),
-    compareWithLocal: single,
-    reset: single,
-    revert: canApply && !commits.some(x => x.parents.length > 1),
-    undoCommit: isHead && c.parents.length === 1 && idle,
+    checkoutRevision: one ?? (isHead && !info.head.branch ? 'HEAD is already at this commit' : undefined),
+    compareWithLocal: one,
+    reset: one,
+    revert: !canApply ? `Cannot revert during ${op}` : merge ? 'A merge commit cannot be reverted here' : undefined,
+    undoCommit: one
+      ?? (!isHead ? 'Only the last commit of the current branch can be reset to its parent' : undefined)
+      ?? (c.parents.length === 0 ? 'The commit has no parent' : c.parents.length > 1 ? parents(c) : undefined)
+      ?? during('reset'),
     // the last commit is amended, so it may be a merge commit
-    reword: single && idle && (rewritable || isHead),
+    reword: one ?? during('reword') ?? (isHead ? undefined : notRewritable),
     /** Fixup… folds local changes into the commit. */
-    fixup: single && editable && info.hasChanges,
-    drop: editable,
-    squash: editable,
-    interactiveRebase: single && editable,
-    pushUpTo: single && allInHead && info.remotes.length > 0,
-    rebaseOnto: !!info.head.branch && idle,
-    newBranch: single,
-    newTag: single,
-  };
+    fixup: one ?? rewrite('fixup') ?? (info.hasChanges ? undefined : 'There are no local changes to fold into the commit'),
+    drop: rewrite('drop'),
+    squash: rewrite('squash'),
+    interactiveRebase: one ?? rewrite('rebase'),
+    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.remotes.length ? undefined : NO_REMOTES),
+    rebaseOnto: info.head.branch ? during('rebase') : DETACHED,
+    newBranch: one,
+    newTag: one,
+  } satisfies Record<string, Why>;
+}
+
+export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
+  return usable(commitMenuWhy(info, sel));
+}
+
+/** For every entry of a branch's or tag's menu that is disabled: the reason. */
+export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
+  const cur = info.head.branch;
+  const op = info.head.operation;
+  const idle = op === 'none';
+  const during = (what: string): Why => (idle ? undefined : `Cannot ${what} during ${op}`);
+  const isCurrent = ref.type === 'local' && ref.name === cur;
+  const current: Why = isCurrent ? CURRENT : undefined;
+  const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
+  const noRemotes: Why = info.remotes.length ? undefined : NO_REMOTES;
+  return {
+    /** A tag the detached HEAD is already at has nothing to check out. */
+    checkout: current ?? (ref.type === 'tag' && !cur && ref.hash === info.head.hash ? 'HEAD is already at this tag' : undefined),
+    rebaseOnto: current ?? (cur ? undefined : DETACHED) ?? during('rebase'),
+    merge: current ?? during('merge'),
+    /** Another branch is updated by a fetch; the current one is pulled into. */
+    update: noRemotes
+      ?? (tracked ? undefined : ref.type === 'local' && ref.upstream ? `The tracked branch ${ref.upstream} no longer exists` : 'The branch has no tracked branch')
+      ?? (isCurrent ? during('pull') : undefined),
+    pull: (cur ? undefined : 'Pull is not possible in the detached HEAD state') ?? during('pull'),
+    /** A remote branch that the current branch does not track yet. */
+    setAsUpstream: ref.type !== 'remote' ? 'Only a remote branch can be an upstream'
+      : !cur ? 'There is no current branch (detached HEAD)'
+      : info.head.upstream === ref.name ? `It is the upstream of ${cur} already` : undefined,
+    /** Also when the upstream is gone: the configuration is still there. */
+    unsetUpstream: ref.type === 'local' && ref.upstream ? undefined : 'The branch has no upstream',
+    fetch: noRemotes,
+  } satisfies Record<string, Why>;
 }
 
 export function refMenuState(info: LogRepoInfo, ref: Ref) {
-  const cur = info.head.branch;
-  const idle = info.head.operation === 'none';
-  const isCurrent = ref.type === 'local' && ref.name === cur;
-  const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
-  const hasRemotes = info.remotes.length > 0;
-  return {
-    /** A tag the detached HEAD is already at has nothing to check out. */
-    checkout: !isCurrent && !(ref.type === 'tag' && !cur && ref.hash === info.head.hash),
-    rebaseOnto: !isCurrent && !!cur && idle,
-    merge: !isCurrent && idle,
-    /** Another branch is updated by a fetch; the current one is pulled into. */
-    update: hasRemotes && tracked && (!isCurrent || idle),
-    pull: !!cur && idle,
-    /** A remote branch that the current branch does not track yet. */
-    setAsUpstream: ref.type === 'remote' && !!cur && info.head.upstream !== ref.name,
-    /** Also when the upstream is gone: the configuration is still there. */
-    unsetUpstream: ref.type === 'local' && !!ref.upstream,
-    fetch: hasRemotes,
-  };
+  return usable(refMenuWhy(info, ref));
 }
 
 /**

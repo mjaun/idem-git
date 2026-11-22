@@ -6,6 +6,8 @@ export interface MenuItem {
   hint?: string;
   icon?: string;
   enabled?: boolean;
+  /** Why the entry is disabled: shown next to it while the pointer is on it. */
+  reason?: string;
   /** Check mark. A function is evaluated again whenever an item of the open menu is toggled. */
   checked?: boolean | (() => boolean);
   separator?: boolean;
@@ -17,8 +19,35 @@ export interface MenuItem {
 
 let openMenus: HTMLElement[] = [];
 let cleanup: (() => void) | undefined;
+let tip: HTMLElement | undefined;
+
+function hideTip(): void {
+  tip?.remove();
+  tip = undefined;
+}
+
+/** Tells beside a disabled entry why it is disabled: at once, a native tooltip takes its time. */
+function showTip(row: HTMLElement, text: string): void {
+  hideTip();
+  tip = h('div.menu-tip', { role: 'tooltip' }, text);
+  document.body.append(tip);
+  const r = row.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const w = tip.offsetWidth;
+  // to the right of the menu, else to its left, else below the entry
+  const menu = row.parentElement!.getBoundingClientRect();
+  let left = menu.right + 4;
+  let top = r.top;
+  if (left + w > vw) left = menu.left - w - 4;
+  if (left < 0) { left = Math.max(0, Math.min(r.left + 20, vw - w - 2)); top = r.bottom + 2; }
+  if (top + tip.offsetHeight > vh) top = Math.max(0, (left >= menu.right || left + w <= menu.left ? vh : r.top) - tip.offsetHeight - 2);
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
 
 export function closeMenu(): void {
+  hideTip();
   for (const m of openMenus) m.remove();
   openMenus = [];
   cleanup?.();
@@ -75,9 +104,13 @@ function build(items: MenuItem[], level: number): HTMLElement {
       row.classList.add('open');
       openSub = { el: sub, row };
     };
+    const reason = enabled ? undefined : item.reason;
+    if (reason) { row.setAttribute('aria-description', reason); row.setAttribute('aria-disabled', 'true'); }
+    row.addEventListener('mouseleave', hideTip);
     row.addEventListener('mouseenter', () => {
       menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
       row.classList.add('focused');
+      if (reason) showTip(row, reason); else hideTip();
       if (item.submenu) showSub(); else closeSub();
     });
     row.addEventListener('click', e => {
