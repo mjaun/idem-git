@@ -25,7 +25,7 @@ function setFocused(menu: HTMLElement, row: Element | undefined, byKey = false):
   menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
   row?.classList.add('focused');
   // a menu that scrolls keeps the entry the keyboard is on in sight: Enter must not run one that is not seen
-  if (byKey && row) { row.scrollIntoView({ block: 'nearest' }); updateScrollCues(menu); }
+  if (byKey && row) row.scrollIntoView({ block: 'nearest' });
   if (row) menu.setAttribute('aria-activedescendant', row.id); else menu.removeAttribute('aria-activedescendant');
 }
 let cleanup: (() => void) | undefined;
@@ -189,48 +189,17 @@ function place(menu: HTMLElement, x: number, y: number, flipX?: number): void {
   menu.style.top = top + 'px';
   if (hgt <= vh) return;
   // The menu is higher than the view (the Git Log is a panel of little height, and a menu cannot leave its
-  // webview). It is laid out in columns then, so that every entry is in sight at once…
-  for (let n = 2; n <= 4; n++) {
-    menu.classList.add('columns');
-    menu.style.columnCount = String(n);
-    if (menu.offsetHeight <= vh - 2) {
-      if (menu.offsetWidth > vw - 2) break;
-      const mw = menu.offsetWidth;
-      left = x;
-      if (left + mw > vw) left = flipX !== undefined && flipX - mw >= 0 ? flipX - mw : Math.max(0, vw - mw - 2);
-      menu.style.left = left + 'px';
-      menu.style.top = Math.max(0, Math.min(y, vh - menu.offsetHeight - 2)) + 'px';
-      return;
-    }
-  }
-  // …and where there is no room for that either, it scrolls, and shows that there is more above or below.
-  menu.classList.remove('columns');
-  menu.style.columnCount = '';
-  menu.style.left = left + 'px';
+  // webview): it takes the height there is and scrolls, with a scrollbar, as the menus of VS Code do.
   menu.style.top = '2px';
   menu.style.maxHeight = vh - 4 + 'px';
+  const inner = menu.clientWidth;
   menu.classList.add('scrolls');
-  const cue = (dir: 'up' | 'down') => {
-    const el = h(`div.menu-more.${dir}`, { 'aria-hidden': 'true' }, icon(dir === 'up' ? 'chevron-up' : 'chevron-down'));
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const stop = () => { clearInterval(timer); timer = undefined; };
-    // the pointer on it scrolls, as on the arrows of a native menu
-    el.addEventListener('mouseenter', () => { stop(); timer = setInterval(() => { menu.scrollTop += dir === 'up' ? -12 : 12; }, 30); });
-    el.addEventListener('mouseleave', stop);
-    el.addEventListener('click', e => e.stopPropagation());
-    return el;
-  };
-  menu.prepend(cue('up'));
-  menu.append(cue('down'));
-  menu.addEventListener('scroll', () => updateScrollCues(menu));
-  updateScrollCues(menu);
-}
-
-/** Shows the arrows of a scrolling menu at the ends that have more entries. */
-function updateScrollCues(menu: HTMLElement): void {
-  if (!menu.classList.contains('scrolls')) return;
-  menu.querySelector('.menu-more.up')?.classList.toggle('on', menu.scrollTop > 1);
-  menu.querySelector('.menu-more.down')?.classList.toggle('on', menu.scrollTop + menu.clientHeight < menu.scrollHeight - 1);
+  // the scrollbar is beside the entries, not over their ends
+  const bar = inner - menu.clientWidth;
+  if (bar > 0) {
+    menu.style.width = w + bar + 'px';
+    if (left + menu.offsetWidth > vw) menu.style.left = Math.max(0, vw - menu.offsetWidth - 2) + 'px';
+  }
 }
 
 export function showMenu(items: (MenuItem | undefined | false)[], x: number, y: number): void {

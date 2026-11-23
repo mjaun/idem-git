@@ -127,21 +127,13 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 }
 .menu-arrow { margin-left: 12px; margin-right: -4px; font-size: 14px; }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--border)); }
-/* a menu that is higher than the view: columns, so that all its entries are in sight */
-.menu.columns { max-width: none; column-gap: 0; column-rule: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
-.menu.columns .menu-item { break-inside: avoid; }
-.menu.columns .menu-separator { break-after: avoid; }
-/* …or, without room for columns, scrolling with arrows at the ends that have more */
-.menu.scrolls { overflow-y: auto; scrollbar-width: none; padding-top: 0; padding-bottom: 0; }
-.menu.scrolls::-webkit-scrollbar { display: none; }
-.menu-more {
-  position: sticky; z-index: 1; height: 16px; display: flex; align-items: center; justify-content: center;
-  background: var(--vscode-menu-background); visibility: hidden; cursor: default;
-}
-.menu-more.on { visibility: visible; }
-.menu-more.up { top: 0; border-bottom: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
-.menu-more.down { bottom: 0; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
-.menu-more .codicon { font-size: 12px; }
+/* a menu that is higher than the view scrolls, with a scrollbar, as the menus of VS Code do */
+.menu.scrolls { overflow-y: auto; scrollbar-width: auto; scrollbar-color: auto; }
+.menu.scrolls::-webkit-scrollbar { width: 10px; }
+.menu.scrolls::-webkit-scrollbar-track { background: transparent; }
+.menu.scrolls::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
+.menu.scrolls::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
+.menu.scrolls::-webkit-scrollbar-thumb:active { background: var(--vscode-scrollbarSlider-activeBackground); }
 
 /* ---- Date filter dropdown of the Git Log ---- */
 .date-popup { display: flex; max-width: none; overflow-y: auto; }

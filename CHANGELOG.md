@@ -74,8 +74,8 @@
   *New Changelist…* has *Set active* as a toggle button of its input box; Escape at the comment of *Edit
   Changelist…* cancels the edit.
 - Git Log:
-  - A context menu that is higher than the panel is laid out in **columns**; where there is no room for that it
-    scrolls with arrows at its ends and keeps the entry of the keyboard in sight (`Home` / `End` work).
+  - A context menu that is higher than the panel **scrolls** and has a scrollbar, as the menus of VS Code do
+    (it is no longer split into columns), and keeps the entry of the keyboard in sight (`Home` / `End` work).
   - Typing into *Text or hash* is no longer wiped by a refresh; *In branches* is asked for again after the refs
     changed, and says when it cannot be determined.
   - After *Edit Commit Message…*, *Fixup*, *Squash* or *Drop* the selection stays on the rewritten row.

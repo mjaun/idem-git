@@ -76,7 +76,7 @@ download and to the `git.path` setting.
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
 - With several commits selected the details pane lists the changes of all of them; a file that several of
   them changed is listed once, with what they did to it together.
-- A context menu that is higher than the panel is laid out in columns, so that all its entries are in sight.
+- A context menu that is higher than the panel scrolls and has a scrollbar, as the menus of VS Code do.
 - The filters, the extra tabs and the layout of the panes come back after a reload of the window; a date preset
   such as *Today* is the period of now, not of when it was chosen.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
