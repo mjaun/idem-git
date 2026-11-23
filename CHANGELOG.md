@@ -8,6 +8,17 @@
   open the diff as before, arrow keys and a right click only select. *View Options → Preview Diff* is gone:
   the setting takes its place.
 
+- **Three-pane merge editor**, closer to IDEA's merge window:
+  - The words that differ are highlighted within the lines of a modified or conflicting change.
+  - A change that is accepted or ignored stays visible as a dotted outline.
+  - The actions of a change are also in the hover of its lines, so they work with CodeLens switched off; an
+    arrow in the gutter of the side panes shows which way a change goes. Keys for the change at the caret:
+    `Ctrl+Alt+R` (Accept Yours), `Ctrl+Alt+A` (Accept Theirs), `Ctrl+Alt+X` (Ignore).
+  - Undo stops at the start of the merge (it went on to the file with its conflict markers, which the
+    changes did not fit), and no longer keeps a copy of the file for every step.
+  - Closing the window of the merge no longer leaves the result behind as a tab of the main window with a
+    merge that is half open: a merge nothing was done in is cancelled, otherwise it is asked whether to apply
+    the result, cancel the merge or continue merging in the main window.
 - **Failures and conflicts are told once, and in plain words**:
   - Known failures (no connection, wrong credentials, SSH key not accepted, repository not found, a rejected
     push, a lock file, local changes or untracked files in the way, an unfinished operation, no user name) are a

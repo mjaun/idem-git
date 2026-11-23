@@ -69,6 +69,47 @@ export function diffLines(a: readonly string[], b: readonly string[]): LineChang
   return out;
 }
 
+/** A changed part of a line; `line` counts from the first line of the compared lines. */
+export interface InnerRange { line: number; start: number; end: number; }
+
+/** Above this many words the changed words of two texts are not looked for. */
+const MAX_WORDS = 20000;
+
+interface Word { text: string; line: number; start: number; }
+
+function words(lines: readonly string[]): Word[] {
+  const out: Word[] = [];
+  lines.forEach((text, line) => {
+    // a word, or a single character that is neither part of a word nor white space
+    for (const m of text.matchAll(/[\p{L}\p{N}_]+|[^\s]/gu)) out.push({ text: m[0], line, start: m.index });
+  });
+  return out;
+}
+
+/**
+ * The words that differ between two blocks of lines, as ranges within their lines (white space alone is no
+ * difference). Nothing is returned for blocks that have no word in common: they differ as a whole.
+ */
+export function diffWords(a: readonly string[], b: readonly string[]): { a: InnerRange[]; b: InnerRange[] } {
+  const wa = words(a), wb = words(b);
+  const out = { a: [] as InnerRange[], b: [] as InnerRange[] };
+  if (!wa.length || !wb.length || wa.length + wb.length > MAX_WORDS) return out;
+  const changes = diffLines(wa.map(w => w.text), wb.map(w => w.text));
+  const same = (list: Word[], side: 'a' | 'b') => list.length - changes.reduce((n, c) => n + len(c[side]), 0);
+  if (!same(wa, 'a') && !same(wb, 'b')) return out;
+  const add = (to: InnerRange[], list: Word[], r: LineRange) => {
+    for (let i = r.start; i < r.end; i++) {
+      const w = list[i];
+      const last = to[to.length - 1];
+      // changed words that follow each other in a line are one range
+      if (last && i > r.start && last.line === w.line) last.end = w.start + w.text.length;
+      else to.push({ line: w.line, start: w.start, end: w.start + w.text.length });
+    }
+  };
+  for (const c of changes) { add(out.a, wa, c.a); add(out.b, wb, c.b); }
+  return out;
+}
+
 export type Side = 'left' | 'right';
 export type Pane = Side | 'result';
 export type ChunkKind = 'modified' | 'inserted' | 'deleted' | 'conflict';
@@ -142,6 +183,27 @@ export class MergeModel {
   }
 
   resolved(c: Chunk): boolean { return !c.pending.left && !c.pending.right; }
+
+  private readonly innerCache = new Map<string, { base: InnerRange[]; side: InnerRange[] }>();
+
+  /** The words a side changed in a chunk: where they are in the base lines and in the side's lines. */
+  inner(c: Chunk, side: Side): { base: InnerRange[]; side: InnerRange[] } {
+    const key = `${c.index}:${side}`;
+    let r = this.innerCache.get(key);
+    if (!r) {
+      // lines that were only added or only removed have no counterpart to compare with
+      const d = c.changed[side] && len(c.base) && len(c[side]) ? diffWords(this.base.slice(c.base.start, c.base.end), this.lines(c, side)) : { a: [], b: [] };
+      this.innerCache.set(key, r = { base: d.a, side: d.b });
+    }
+    return r;
+  }
+
+  /** The result still has the lines of the common ancestor for the chunk. */
+  untouched(c: Chunk, resultLine: (line: number) => string | undefined): boolean {
+    if (c.applied || len(c.result) !== len(c.base)) return false;
+    for (let i = 0; i < len(c.base); i++) if (resultLine(c.result.start + i) !== this.base[c.base.start + i]) return false;
+    return true;
+  }
 
   /** How a pane shows the chunk; undefined when the pane's side did not change it. */
   kind(c: Chunk, pane: Pane): ChunkKind | undefined {

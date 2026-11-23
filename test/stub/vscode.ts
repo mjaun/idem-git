@@ -433,7 +433,7 @@ function editDocument(doc: StubDocument, changes: { range: Range; text: string }
 }
 
 const tabOf = (e: StubEditor) => ({
-  label: nodePath.basename(e.document.uri.path),
+  label: nodePath.basename(e.document.uri.path), group: { viewColumn: e.viewColumn },
   input: e.diffOriginal ? new TabInputTextDiff(e.diffOriginal, e.document.uri) : new TabInputText(e.document.uri),
 });
 
@@ -628,6 +628,8 @@ export const workspace = {
 };
 
 let decorationKey = 0;
+/** The options of the decoration types, by the key the decorations of an editor are listed under. */
+export const decorationTypes = new Map<string, Record<string, any>>();
 
 export const window = {
   activeTextEditor: undefined as StubEditor | undefined,
@@ -664,7 +666,11 @@ export const window = {
     return item;
   },
   setStatusBarMessage: (text: string) => { state.statusMessages.push(text); return new Disposable(() => undefined); },
-  createTextEditorDecorationType: (options: unknown) => ({ key: `decoration-${++decorationKey}`, options, dispose: () => undefined }),
+  createTextEditorDecorationType: (options: unknown) => {
+    const type = { key: `decoration-${++decorationKey}`, options, dispose: () => undefined };
+    decorationTypes.set(type.key, options as Record<string, any>);
+    return type;
+  },
   // every progress is recorded, with what it reported; `cancel()` presses the Cancel button of a notification
   withProgress: <T>(o: { location?: number; title?: string; cancellable?: boolean }, fn: (progress: { report(v: { message?: string }): void }, token: { isCancellationRequested: boolean; onCancellationRequested: (l: () => void) => Disposable }) => Promise<T>) => {
     const listeners: (() => void)[] = [];

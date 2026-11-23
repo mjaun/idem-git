@@ -128,15 +128,23 @@ editor extensions work while merging.
 
 - The result starts as the common ancestor. Changes are highlighted in IDEA's colours (blue: modified,
   green: added, grey: deleted, red: conflict) in the panes and the overview ruler.
-- Every change has **Accept** / **Ignore** actions (CodeLens) in the pane of its side and in the result. In a
-  conflict the first accepted side replaces the lines, a second one is appended below it.
+- The words that differ are highlighted within the lines of a modified or conflicting change. A change that
+  is done stays visible as a dotted outline.
+- Every change has **Accept** / **Ignore** actions in the pane of its side and in the result: as CodeLens, and
+  in the hover of its lines (which works with `editor.codeLens` off). An arrow in the gutter of the side panes
+  shows which way a change goes. In a conflict the first accepted side replaces the lines, a second one is
+  appended below it (the arrow points down).
 - Title bar: Previous / Next Change (`Shift+F7` / `F7`), Apply All Non-Conflicting Changes (and from one side
   only, in the side panes), Apply (save and mark as resolved), Cancel. To bind them to keys, the same commands
-  are in the Command Palette under *IDEA Git Merge* (`ideaGit.mergeEditor.*`), with `acceptLeft`,
-  `acceptRight` and `ignore` for the change at the caret.
-- The panes scroll together; undo and redo in the result bring changes back to pending or resolved.
+  are in the Command Palette under *IDEA Git Merge* (`ideaGit.mergeEditor.*`).
+- For the change at the caret: Accept Yours `Ctrl+Alt+R`, Accept Theirs `Ctrl+Alt+A` (IDEA's keys), Ignore
+  `Ctrl+Alt+X`.
+- The panes scroll together; undo and redo in the result bring changes back to pending or resolved. Undo stops
+  at the start of the merge.
 - `ideaGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
   get the focus, or the setting is off, they temporarily replace the editor layout of the current window.
+- Closing the window of the merge (or both side panes) closes the merge: one nothing was done in is cancelled,
+  otherwise it is asked whether to apply the result, cancel the merge or continue merging in the main window.
 
 ### Editor
 

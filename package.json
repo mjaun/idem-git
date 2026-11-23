@@ -1351,6 +1351,21 @@
         "when": "config.ideaGit.ideaKeymap"
       },
       {
+        "command": "ideaGit.mergeEditor.acceptLeft",
+        "key": "ctrl+alt+r",
+        "when": "ideaGit.inMergeEditor && editorTextFocus"
+      },
+      {
+        "command": "ideaGit.mergeEditor.acceptRight",
+        "key": "ctrl+alt+a",
+        "when": "ideaGit.inMergeEditor && editorTextFocus"
+      },
+      {
+        "command": "ideaGit.mergeEditor.ignore",
+        "key": "ctrl+alt+x",
+        "when": "ideaGit.inMergeEditor && editorTextFocus"
+      },
+      {
         "command": "ideaGit.mergeEditor.next",
         "key": "f7",
         "when": "ideaGit.inMergeEditor && editorTextFocus"

@@ -65,7 +65,31 @@ async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow
   return m;
 }
 
-const decorated = (e: stub.StubEditor) => [...e.decorations.values()].flat().map(r => (r as stub.Range).start.line).sort((a, b) => a - b);
+type Mark = 'pending' | 'done' | 'inner' | 'arrow';
+/** The decorations of an editor of one sort, in the order of their lines. */
+function marks(e: stub.StubEditor, mark: Mark): { range: stub.Range; hoverMessage?: stub.MarkdownString; icon?: string }[] {
+  const sort = (o: Record<string, any>): Mark =>
+    o.gutterIconPath ? 'arrow' : o.borderStyle === 'dotted' ? 'done' : o.isWholeLine ? 'pending' : 'inner';
+  const icon = (o: Record<string, any>) => o.gutterIconPath ? Buffer.from((o.gutterIconPath as stub.Uri).path.split('base64,')[1], 'base64').toString() : undefined;
+  return [...e.decorations].filter(([key]) => sort(stub.decorationTypes.get(key)!) === mark)
+    .flatMap(([key, list]) => (list as { range: stub.Range; hoverMessage?: stub.MarkdownString }[]).map(d => ({ ...d, icon: icon(stub.decorationTypes.get(key)!) })))
+    .sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+}
+/** The lines of the changes a pane highlights (those that are not done). */
+const decorated = (e: stub.StubEditor) => marks(e, 'pending').map(d => d.range.start.line);
+/** The lines with the dotted outline of a change that is done. */
+const outlined = (e: stub.StubEditor) => [...new Set(marks(e, 'done').map(d => d.range.start.line))];
+/** The highlighted words of a pane as "line: word". */
+const words = (e: stub.StubEditor) => marks(e, 'inner').map(d => `${d.range.start.line}: ${e.document.lineAt(d.range.start.line).text.slice(d.range.start.character, d.range.end.character)}`);
+/** The links of the hover of the change at a line: title -> click. */
+function hoverLinks(e: stub.StubEditor, line: number): Map<string, () => Promise<unknown>> {
+  const d = marks(e, 'pending').find(x => x.range.start.line <= line && line <= x.range.end.line);
+  const out = new Map<string, () => Promise<unknown>>();
+  for (const m of (d?.hoverMessage?.value ?? '').matchAll(/\[([^\]]+)\]\(command:([\w.]+)\?(\S+) "[^"]*"\)/g)) {
+    out.set(m[1], () => stub.commands.executeCommand(m[2], ...JSON.parse(decodeURIComponent(m[3]))));
+  }
+  return out;
+}
 const open = () => stub.window.visibleTextEditors.map(e => e.document.uri.scheme).sort();
 
 test('Merge… opens Yours | Result | Theirs; the result starts as the common ancestor', () => withHarness(async h => {
@@ -312,4 +336,174 @@ test('With the built-in merge editor configured (default) the three panes are no
   await page.send({ type: 'merge', path: 'm.txt' });
   assert.equal(stub.control.executed('_open.mergeEditor').length, 1);
   assert.deepEqual(open(), []);
+}, threeWay));
+
+// ------------------------------------------------------------------ closer to IDEA's merge window
+
+// main changes a word of "alpha" and of "gamma", topic another word of "gamma" and rewrites "delta"
+const WORDS_BASE = lines('alpha(one, two)', 'beta', 'gamma(one, two)', 'beta', 'delta');
+const WORDS_MAIN = lines('alpha(one, 2)', 'beta', 'gamma(1, two)', 'beta', 'delta');
+const WORDS_TOPIC = lines('alpha(one, two)', 'beta', 'gamma(one, 2)', 'beta', 'something else entirely');
+const wordChanges: Fixture = {
+  setup: ({ git, write }) => {
+    write('m.txt', WORDS_BASE); git('add', '.'); git('commit', '-q', '-m', 'add m');
+    git('checkout', '-q', '-b', 'topic'); write('m.txt', WORDS_TOPIC); git('commit', '-q', '-am', 'topic m');
+    git('checkout', '-q', 'main'); write('m.txt', WORDS_MAIN); git('commit', '-q', '-am', 'main m');
+  },
+};
+
+test('The changed words are highlighted within the lines of a change', () => withHarness(async h => {
+  const m = await openMerge(h);
+  // a side shows its words, the result the words of the common ancestor either side changes
+  assert.deepEqual([words(m.left), words(m.right)], [['0: 2', '2: 1'], ['2: 2']]);
+  assert.deepEqual(words(m.result), ['0: two', '2: one', '2: two']);
+  // a line rewritten as a whole has no words to point at
+  assert.deepEqual(decorated(m.right), [2, 4]);
+  // typing in the lines of a change: the result does not have the ancestor's words there any more
+  stub.control.edit(m.result.document, new stub.Range(0, 0, 0, 0), 'x');
+  assert.deepEqual(words(m.result), ['2: one', '2: two']);
+  // an accepted side is in the result: nothing left to compare with
+  await m.click('result', 2, 'Accept Yours');
+  assert.deepEqual(words(m.result), []);
+  assert.deepEqual([words(m.left), words(m.right)], [['0: 2'], ['2: 2']]);
+}, wordChanges));
+
+test('A change that is done stays visible as an outline', () => withHarness(async h => {
+  const m = await openMerge(h);
+  assert.deepEqual([outlined(m.left), outlined(m.result), outlined(m.right)], [[], [], []]);
+  await m.run('applyNonConflicting');
+  assert.deepEqual([decorated(m.left), decorated(m.result), decorated(m.right)], [[8], [9], [9]]);
+  assert.deepEqual([outlined(m.left), outlined(m.result), outlined(m.right)], [[1], [1, 4, 7], [4, 7]]);
+  // one side of the conflict is done, the result is not
+  await m.click('result', 9, 'Accept Yours');
+  assert.deepEqual([outlined(m.left), outlined(m.result), outlined(m.right)], [[1, 8], [1, 4, 7], [4, 7]]);
+  await m.click('right', 9, 'Ignore');
+  assert.deepEqual([outlined(m.left), outlined(m.result), outlined(m.right)], [[1, 8], [1, 4, 7, 9], [4, 7, 9]]);
+}, threeWay));
+
+test('The actions of a change are in its hover too, and an arrow in the gutter of the side panes says so', () => withHarness(async h => {
+  const m = await openMerge(h);
+  assert.deepEqual([...hoverLinks(m.left, 1).keys()], ['Accept »', 'Ignore']);
+  assert.deepEqual([...hoverLinks(m.right, 4).keys()], ['« Accept', 'Ignore']);
+  assert.deepEqual([...hoverLinks(m.result, 8).keys()], ['Accept Yours', 'Accept Theirs', 'Ignore']);
+  assert.deepEqual([...hoverLinks(m.result, 0).keys()], [], 'no change at this line');
+  const trusted = marks(m.left, 'pending')[0].hoverMessage!.isTrusted;
+  assert.deepEqual(trusted, { enabledCommands: ['ideaGit.mergeEditor.chunk'] });
+  const arrows = (e: stub.StubEditor) => marks(e, 'arrow').map(d => `${d.range.start.line}: ${/M3 4l4 4/.test(d.icon!) ? '»' : /M13 4L9 8/.test(d.icon!) ? '«' : '↓'}`);
+  assert.deepEqual([arrows(m.left), arrows(m.result), arrows(m.right)], [['1: »', '8: »'], [], ['4: «', '7: «', '9: «']]);
+  // the links do what the CodeLens actions do
+  await hoverLinks(m.right, 4).get('« Accept')!();
+  await settle();
+  assert.equal(m.text().split('\n')[4], 'five topic');
+  await hoverLinks(m.result, 8).get('Accept Theirs')!();
+  await settle();
+  assert.deepEqual([...hoverLinks(m.result, 8).keys()], ['Append Yours', 'Ignore']);
+  assert.deepEqual(arrows(m.left), ['1: »', '8: ↓'], 'the other side of the conflict would be appended');
+  await hoverLinks(m.left, 8).get('Ignore')!();
+  await settle();
+  assert.deepEqual([...hoverLinks(m.left, 8).keys()], []);
+}, threeWay));
+
+test('Accept and Ignore at the caret have keys', () => {
+  const pkg = JSON.parse(require('node:fs').readFileSync('package.json', 'utf8'));
+  const keys = Object.fromEntries(pkg.contributes.keybindings.filter((k: any) => /mergeEditor/.test(k.command)).map((k: any) => [k.command.split('.').pop(), `${k.key} @ ${k.when}`]));
+  const when = 'ideaGit.inMergeEditor && editorTextFocus';
+  assert.deepEqual(keys, {
+    acceptLeft: `ctrl+alt+r @ ${when}`, acceptRight: `ctrl+alt+a @ ${when}`, ignore: `ctrl+alt+x @ ${when}`,
+    next: `f7 @ ${when}`, previous: `shift+f7 @ ${when}`,
+  });
+});
+
+test('Undo does not go back behind the start of the merge', () => withHarness(async h => {
+  const m = await openMerge(h);
+  const conflicted = h.read('m.txt');
+  assert.match(conflicted, /^<<<<<<< HEAD$/m);
+  const doc = m.result.document;
+  await m.click('left', 1, 'Accept »');
+  // undo of the accepted change, then of the edit that put the common ancestor into the result
+  stub.control.edit(doc, new stub.Range(1, 0, 1, 8), 'two', stub.TextDocumentChangeReason.Undo);
+  assert.equal(m.status(), '$(git-merge) Merge: 3 changes, 1 conflict');
+  stub.control.edit(doc, new stub.Range(0, 0, doc.lineCount - 1, 0), conflicted, stub.TextDocumentChangeReason.Undo);
+  await settle();
+  assert.equal(stub.control.executed('redo').length, 1);
+  assert.equal(m.text(), BASE, 'the result is the common ancestor again');
+  assert.ok(stub.state.statusMessages.includes('The merge starts here: there is nothing more to undo'));
+  assert.equal(m.status(), '$(git-merge) Merge: 3 changes, 1 conflict');
+  assert.deepEqual(decorated(m.result), [1, 4, 7, 8]);
+  // and the merge goes on
+  await m.click('left', 1, 'Accept »');
+  assert.equal(m.text().split('\n')[1], 'two main');
+}, threeWay));
+
+// Closing the window of the merge: VS Code closes the side panes and moves the result, which has unsaved
+// changes, into the main window.
+async function closeWindow(m: Merge): Promise<void> {
+  stub.control.closeTab(m.left.document.uri);
+  stub.control.closeTab(m.right.document.uri);
+  await new Promise(r => setTimeout(r, 400));
+  await settle();
+}
+
+test('Closing the window of a merge nothing was done in cancels it: the result does not stay behind', () => withHarness(async h => {
+  const m = await openMerge(h);
+  const conflicted = h.read('m.txt');
+  await closeWindow(m);
+  assert.deepEqual(open(), []);
+  assert.equal(ui.messages().some(t => /was closed/.test(t)), false, 'nothing is asked');
+  assert.equal(h.read('m.txt'), conflicted);
+  assert.equal(h.status(), 'UU m.txt');
+  assert.equal(m.status(), '');
+  assert.match(stub.state.statusMessages.at(-1)!, /^The merge of m\.txt was cancelled/);
+}, threeWay));
+
+test('Closing the window of a merge with resolved changes asks: Cancel Merge puts the file back', () => withHarness(async h => {
+  const m = await openMerge(h);
+  const conflicted = h.read('m.txt');
+  await m.run('applyNonConflicting');
+  ui.answer('Cancel Merge');
+  await closeWindow(m);
+  const asked = ui.last('message')!;
+  assert.deepEqual([asked.title, asked.modal, asked.items], ['The merge of m.txt was closed', true, ['Apply', 'Continue Merging', 'Cancel Merge']]);
+  assert.equal(asked.detail, '1 change is not resolved. Apply saves the result and marks the file as resolved; Cancel Merge puts the file back as it was, with its conflict markers.');
+  assert.deepEqual(open(), []);
+  assert.equal(h.read('m.txt'), conflicted);
+  assert.equal(h.status(), 'UU m.txt');
+}, threeWay));
+
+test('Closing the window of a merge with resolved changes asks: Apply marks the file as resolved', () => withHarness(async h => {
+  const m = await openMerge(h);
+  await m.run('applyNonConflicting');
+  ui.answer('Apply');
+  await closeWindow(m);
+  assert.deepEqual(open(), []);
+  assert.equal(h.read('m.txt'), lines('one', 'two main', 'three', 'four', 'five topic', 'six', 'seven', 'seven and a half', 'eight', 'nine', 'ten'));
+  assert.equal(h.status(), 'M  m.txt');
+}, threeWay));
+
+test('Closing the window of a merge with resolved changes asks: without an answer the merge goes on in the main window', () => withHarness(async h => {
+  const m = await openMerge(h);
+  await m.run('applyNonConflicting');
+  const text = m.text();
+  for (const answer of [undefined, 'Continue Merging']) {
+    ui.answer(answer);
+    await closeWindow(m);
+    assert.deepEqual(open(), ['file', 'idea-git-merge-left', 'idea-git-merge-right']);
+    assert.equal(stub.control.executed('workbench.action.newEmptyEditorWindow').length, 0);
+    assert.equal(m.text(), text);
+    assert.equal(m.status(), '$(git-merge) Merge: No changes, 1 conflict');
+    m.left = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idea-git-merge-left')!;
+    m.right = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idea-git-merge-right')!;
+    assert.deepEqual([decorated(m.left), decorated(m.right)], [[8], [9]]);
+  }
+  // the merge works as before
+  await m.click('left', 8, 'Accept »');
+  assert.equal(m.text().split('\n')[9], 'nine main');
+}, threeWay));
+
+test('Closing one side pane leaves the merge alone', () => withHarness(async h => {
+  const m = await openMerge(h);
+  stub.control.closeTab(m.left.document.uri);
+  await new Promise(r => setTimeout(r, 400));
+  assert.deepEqual(open(), ['file', 'idea-git-merge-right']);
+  assert.equal(m.status(), '$(git-merge) Merge: 3 changes, 1 conflict');
 }, threeWay));
