@@ -209,8 +209,12 @@ export async function continueOperation(ctx: Ctx, repo: Repository): Promise<voi
     return;
   }
   const r = await run(ctx, repo, op === 'merge' ? 'Committing merge…' : `Continuing ${op}…`, async () => {
-    // stage everything that was resolved in the working tree
-    await repo.run(['add', '-u']);
+    // A file of the operation that was edited again after it was resolved is taken as it is now. Local changes
+    // of other files are not part of the operation: they stay uncommitted.
+    const names = async (...args: string[]) => (await repo.run(['diff', '--name-only', '-z', ...args], { silent: true })).stdout.split('\0').filter(Boolean);
+    const staged = new Set(await names('--cached'));
+    const edited = (await names()).filter(p => staged.has(p));
+    if (edited.length) await repo.run(['add', '--', ...edited]);
     return repo.continueOperation();
   }, { failTitle: `Continue ${op} failed`, operation: OP_NAMES[op] });
   if (r.ok && repo.head.operation === 'none') void vscode.window.showInformationMessage(`${OP_NAMES[op]} successful`);

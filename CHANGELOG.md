@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+- **Work is not lost or changed unasked** (second round):
+  - *Commit Merge* and *Continue Rebase / Cherry-Pick / Revert* commit what belongs to the operation: local
+    changes of other files stay uncommitted (everything tracked was staged, `git add -u`). A resolved file that
+    was edited again is taken as it is now.
+  - *Edit Commit Message…* and *Squash Commits…* in the editor tab: the message is everything above the
+    scissors line, so a line that starts with `#` (`#123 …`) is part of it, and closing the tab untouched
+    changes nothing. Every edit has a file of its own: two that are open at once no longer get each other's
+    text. The input box of a one-line message has a button that opens the editor, to add a description.
+  - *Delete* of a **tag** asks first (also *Delete on Remote*), writes what the tag was to the Git console, and
+    *Restore* brings an annotated or signed tag back as it was (it came back as a lightweight tag).
+  - Commit view: on a changelist the menu entry that deletes its files is *Delete N Files from Disk…* (it was
+    *Delete* with the `Del` hint, while `Del` deletes the changelist). The confirmation says *from Disk*, lists
+    the files, is one for all repositories, and deleting for good where there is no trash is asked separately.
+  - **Partial commits**: a block that is left out stays left out when it, or a line beside it, is edited.
+  - **Commit** and **Fixup Commit** save the unsaved editors of the repositories first, as IDEA does.
+  - The checked files survive a reload of the window (everything of the active changelist was checked again).
+  - **Changelists**: a file whose changes were stashed or shelved (by hand, or for a pull, checkout or rebase)
+    is back in its changelist when they return, not in the active one.
+  - *Push Rejected → Merge / Rebase* pushes as soon as the pull is done (it waited until the notification of
+    the pull was closed), and *Cancel* of the Push dialog stops that pull.
+  - *Push All up to Here…* is not offered on a detached HEAD (its target defaulted to `origin : main`).
+  - Pushing a branch that has an upstream to another branch name leaves its upstream alone.
+  - *Soft Reset to Parent Commit* keeps a message that is being written (the message of the commit is then in
+    the Commit Message History) and ends with a notification that has **Undo**.
+  - Three-pane merge editor: closing the *Result* tab after the result was saved asks whether to *Apply* or to
+    *Cancel Merge*, which puts the file back with its conflict markers. A merge that a reload of the window
+    interrupts is put back the same way.
+- While the workspace is looked through for the first time the views and the status bar say *Looking for Git
+  repositories…* instead of offering to create one.
+- The **Git** submenu on a file at a revision (left side of a diff, a blamed commit) acts on that file (it said
+  that the file is not under version control).
+- *Close Blame* closes the blame in every editor of the file; in the Explorer and on a tab *Blame* / *Close
+  Blame* follow the file the menu is opened on, not the active editor.
+- Checkboxes have a border that is visible in dark themes.
+- A failed pull, fetch or push tells its failure without the progress of the transfer and the list of
+  updated refs (they are in the Git console).
+- A merge that waits to be committed (`--no-commit`, resolved conflicts) and a squash put the message Git
+  prepared into the Commit view.
+- *Go To Hash/Branch/Tag* in a history or comparison tab searches that tab (it jumped to the Log tab).
+- Branches pane: the search shows what it found (Tags and collapsed groups are expanded, groups without a
+  match are hidden), says when nothing matches, and `Escape` clears it.
 - **Work is not lost or rewritten unasked**:
   - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:
     commits that nothing else contains are asked about first, *Restore* is offered and the tip goes to the Git

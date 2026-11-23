@@ -258,7 +258,7 @@ test('Branch filter › Select… takes branch names and ranges', () => withHarn
 test('Go To Hash/Branch/Tag selects the commit in the log', () => withHarness(async h => {
   ui.answer('v1');
   await pick(h, 'goto');
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
   ui.answer(h.rev('feature').slice(0, 9));
   await pick(h, 'goto');
   assert.equal(h.log.last('reveal').hash, h.rev('feature'));
@@ -279,7 +279,7 @@ test('Go To a commit that the filters hide: the filters stay, the message offers
 
   ui.answer('View and Reset Filters');
   await h.log.send(failed);
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash, label: failed.label, resetFilters: true });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: h.root, hash, label: failed.label, resetFilters: true });
 
   h.log.clear();
   ui.answer('View in New Tab');
@@ -848,8 +848,9 @@ test('Soft Reset to Parent Commit takes the last commit back and keeps its chang
   assert.deepEqual(h.subjects(), ['add c', 'initial']);
   assert.equal(h.status(), 'M  a.txt');
   assert.equal(h.read('a.txt'), A2);
-  assert.equal(h.commit.last('setMessage').message, 'change a');
-  assert.equal(stub.state.statusMessages.at(-1), 'Soft reset successful');
+  assert.deepEqual(h.commit.last('setMessage'), { type: 'setMessage', message: 'change a', keepDraft: true });
+  assert.match(ui.last('message')!.title, /^Soft reset: the changes of \w{8} are in the Commit view again$/);
+  assert.deepEqual(ui.last('message')!.items, ['Undo']);
 }));
 
 test('Soft Reset to Parent Commit is refused for a commit that is not the last one, and for the initial commit', () => withHarness(async h => {
@@ -915,20 +916,22 @@ test('Edit Commit Message… of a multi-line message opens an editor and applies
   await act(h, 'reword', ['long one']);
   assert.equal(ui.last('input'), undefined);
   const doc = stub.window.activeTextEditor!.document;
-  assert.equal(doc.uri.fsPath, path.join(h.root, '.git', 'idea-git', 'COMMIT_EDITMSG'));
-  assert.match(doc.getText(), /^long one\n\nfirst line\nsecond line\n\n# Edit Commit Message: Edit message for commit \w{8} by Tester\n/);
+  assert.match(doc.uri.fsPath, /[\\/]\.git[\\/]idea-git[\\/]message-[\w-]+[\\/]COMMIT_EDITMSG$/);
+  assert.match(doc.getText(), /^long one\n\nfirst line\nsecond line\n\n# -+ >8 -+\n# Edit Commit Message: Edit message for commit \w{8} by Tester\n/);
   assert.deepEqual(h.subjects().slice(0, 1), ['long one']); // nothing happens while the tab is open
-  fs.writeFileSync(doc.uri.fsPath, 'long one, reworded\n\nother body\n# a comment line\n');
+  // a line that starts with # is part of the message: only what is below the scissors line is not
+  fs.writeFileSync(doc.uri.fsPath, doc.getText().replace('long one\n\nfirst line\nsecond line', 'long one, reworded\n\n#123 other body'));
   stub.control.closeTab(doc.uri);
   await settle();
-  assert.equal(messageBody(h), 'long one, reworded\n\nother body');
+  assert.equal(messageBody(h), 'long one, reworded\n\n#123 other body');
+  assert.equal(fs.existsSync(path.dirname(doc.uri.fsPath)), false, 'the temporary file is gone');
   assert.equal(h.read('b.txt'), 'b1\nlong\n');
   assert.equal(ui.last('message')!.title, 'Commit message changed');
 }, { setup: ({ git, write }) => { write('b.txt', 'b1\nlong\n'); git('commit', '-qam', 'long one\n\nfirst line\nsecond line'); } }));
 
 test('Edit Commit Message… in the editor: an emptied or untouched message changes nothing', () => withHarness(async h => {
   const old = h.rev();
-  for (const text of ['# only comments\n', undefined]) {
+  for (const text of ['\n# ------------------------ >8 ------------------------\n# nothing above\n', undefined]) {
     await act(h, 'reword', ['long one']);
     const doc = stub.window.activeTextEditor!.document;
     if (text !== undefined) fs.writeFileSync(doc.uri.fsPath, text);
@@ -1111,7 +1114,7 @@ test('Drop Commit does nothing when not confirmed, and is refused outside the cu
 test('Squash Commits… joins the selected commits into one with a combined message', () => withHarness(async h => {
   await act(h, 'squash', ['local 3', 'local 2']);
   const doc = stub.window.activeTextEditor!.document;
-  assert.match(doc.getText(), /^local 2\n\n\nlocal 3\n\n# Squashed Commit Message: Edit message for squashed commit\n/);
+  assert.match(doc.getText(), /^local 2\n\n\nlocal 3\n\n# -+ >8 -+\n# Squashed Commit Message: Edit message for squashed commit\n/);
   assert.match(doc.getText(), /you are asked to confirm before anything is changed/);
   fs.writeFileSync(doc.uri.fsPath, 'locals two and three\n');
   ui.answer('Squash');
@@ -1558,10 +1561,10 @@ test('With several repositories the filter popups and Go To look in all of them'
   const libHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: libOf(h), encoding: 'utf8' }).trim();
   ui.answer(libHead.slice(0, 10));
   await pick(h, 'goto', { repos });
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: libOf(h), hash: libHead, label: `Commit or reference '${libHead.slice(0, 10)}'` });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: libOf(h), hash: libHead, label: `Commit or reference '${libHead.slice(0, 10)}'` });
   ui.answer('v1');
   await pick(h, 'goto', { repos });
-  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
 }, twoRepos));
 
 test('Merging logs keeps the order of each log and stops where a log with more commits runs out', () => {

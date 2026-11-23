@@ -6,7 +6,16 @@ interface Stored {
   lists: Changelist[];
   /** key: `${repoRoot}\n${path}` -> changelist id */
   files: Record<string, string>;
+  /**
+   * Files of a non-active list whose changes went away without being committed or discarded here (they were
+   * stashed or shelved, by hand or for a pull or checkout): when they are changed again they are back in
+   * their list instead of the active one.
+   */
+  parked?: Record<string, string>;
 }
+
+/** More parked files than this are not remembered (the oldest go first). */
+const MAX_PARKED = 2000;
 
 const KEY = 'ideaGit.changelists';
 export const DEFAULT_LIST_NAME = 'Changes';
@@ -43,8 +52,19 @@ export class ChangelistManager {
     const k = this.key(repo, path);
     const id = this.data.files[k];
     if (id && this.data.lists.some(l => l.id === id)) return id;
-    this.data.files[k] = this.active.id;
-    return this.active.id;
+    const parked = this.data.parked?.[k];
+    if (parked) delete this.data.parked![k];
+    return (this.data.files[k] = parked && this.data.lists.some(l => l.id === parked) ? parked : this.active.id);
+  }
+
+  /** Files whose changes were committed or discarded: they are in no list any more, also when they change again. */
+  private readonly settled = new Set<string>();
+  forget(repo: string, paths: Iterable<string>): void {
+    for (const p of paths) {
+      const k = this.key(repo, p);
+      this.settled.add(k);
+      if (this.data.parked?.[k]) { delete this.data.parked[k]; this.save(false); }
+    }
   }
 
   /** Forgets files of a repository that are no longer changed. */
@@ -53,10 +73,19 @@ export class ChangelistManager {
     const prefix = repo + '\n';
     for (const k of Object.keys(this.data.files)) {
       if (k.startsWith(prefix) && !changedPaths.has(k.slice(prefix.length))) {
+        const id = this.data.files[k];
         delete this.data.files[k];
+        if (id !== this.active.id && !this.settled.has(k) && this.data.lists.some(l => l.id === id)) {
+          const parked = (this.data.parked ??= {});
+          delete parked[k]; // the newest last
+          parked[k] = id;
+          const keys = Object.keys(parked);
+          for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PARKED))) delete parked[old];
+        }
         dirty = true;
       }
     }
+    for (const k of [...this.settled]) if (k.startsWith(prefix)) this.settled.delete(k);
     if (dirty) this.save(false);
   }
 
@@ -91,11 +120,15 @@ export class ChangelistManager {
     if (wasActive) this.data.lists[0].active = true;
     const target = this.active.id;
     for (const [k, v] of Object.entries(this.data.files)) if (v === id) this.data.files[k] = target;
+    for (const [k, v] of Object.entries(this.data.parked ?? {})) if (v === id) delete this.data.parked![k];
     this.save();
   }
 
   move(files: { repo: string; path: string }[], id: string): void {
-    for (const f of files) this.data.files[this.key(f.repo, f.path)] = id;
+    for (const f of files) {
+      this.data.files[this.key(f.repo, f.path)] = id;
+      delete this.data.parked?.[this.key(f.repo, f.path)];
+    }
     this.save();
   }
 

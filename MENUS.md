@@ -153,7 +153,7 @@ The view itself only exists while a comparison is open; it is in the Git panel, 
 | Show Diff | – | No file is selected |
 | Jump to Source | – | No file is selected, or all selected files are deleted |
 | Copy Path | – | No file is selected |
-| Delete (`Del`) | – | No file is selected, or one of them is a deleted file |
+| Delete… (`Del`); on a changelist: Delete N Files from Disk… | – | No file is selected, or one of them is a deleted file |
 | Add | – | No untracked file is selected |
 | Add to .gitignore ▸ .gitignore / .git/info/exclude | – | No untracked file is selected (the submenu does not open) |
 | New Changelist… | – | – |
@@ -233,7 +233,7 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 | Drop Commit / Drop Commits | – | Not rewritable; not idle |
 | Squash Commits… | Fewer than two commits selected | Not rewritable; not idle |
 | Interactively Rebase from Here… | – | Several commits selected; not rewritable; not idle |
-| Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the repository has no remote |
+| Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the HEAD is detached; the repository has no remote |
 | Branch '*name*' ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; no branch other than the current one points at the commit; more than two do (see next row) | – |
 | Branches ▸ *name* ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; two or fewer other branches point at the commit | – |
 | Rebase '*current*' onto Selected Commit | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |

@@ -172,7 +172,9 @@ and regular fetching in the background (`ideaGit.autoFetch`, which never asks fo
   a command or the hover rather than by clicking them (VS Code does not let extensions handle gutter clicks).
 - Small dialogs are VS Code Quick Picks / input boxes; the "Checkout branch" checkbox of *New Branch* is a toggle
   button in the input box.
-- Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is read on close; a squash is then confirmed in a dialog.
+- Multi-line commit messages (Edit Commit Message, Squash) are edited in an editor tab that is read on close (the
+  message is what is above the scissors line; closing the tab untouched changes nothing); a squash is then
+  confirmed in a dialog. The input box of a one-line message has a button that opens that editor.
 - *Fixup…* turns the Commit view into a fixup of the selected commit: *Fixup Commit* folds the checked changes
   into that commit right away (the commit keeps its message), *Cancel Fixup* returns to committing. There is no
   *Squash Into…*.

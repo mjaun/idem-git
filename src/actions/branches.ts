@@ -279,16 +279,31 @@ export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
 }
 
 export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<void> {
+  // the object the tag names: for an annotated or signed tag that is the tag object, which Restore brings back
+  const object = (await repo.run(['rev-parse', '--verify', '--quiet', `refs/tags/${tag.name}`], { silent: true }).then(o => o.stdout.trim(), () => '')) || tag.hash;
+  const annotated = object !== tag.hash;
+  const ok = await vscode.window.showWarningMessage(`Delete Tag ${tag.name}?`, {
+    modal: true,
+    detail: `The ${annotated ? 'annotated tag' : 'tag'} is deleted in this repository${repo.remotes.length ? ', not on the remote' : ''}.`,
+  }, 'Delete');
+  if (!ok) return;
   const r = await run(ctx, repo, `Deleting tag ${tag.name}…`, () => repo.deleteTag(tag.name), { failTitle: 'Tag was not deleted' });
   if (!r.ok) return;
+  // what the tag was stays in the Git console, from where it can be restored when the notification is gone
+  ctx.output.appendLine(`Deleted tag ${tag.name} (was ${object.slice(0, 8)})`);
   const actions = ['Restore'];
   if (repo.remotes.length) actions.push('Delete on Remote');
   const choice = await vscode.window.showInformationMessage(`Deleted Tag: ${tag.name}`, ...actions);
   if (choice === 'Restore') {
-    await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.createTag(tag.name, tag.hash));
+    const rr = await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.run(['update-ref', `refs/tags/${tag.name}`, object, '']), { failTitle: 'Tag was not restored' });
+    if (rr.ok) status(`Restored tag ${tag.name}`);
   } else if (choice === 'Delete on Remote') {
     const remote = repo.remotes.length === 1 ? repo.remotes[0] : await vscode.window.showQuickPick(repo.remotes, { placeHolder: 'Select remote' });
-    if (remote) await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io), { cancellable: true });
+    if (!remote) return;
+    const sure = await vscode.window.showWarningMessage(`Delete Tag ${tag.name} on ${remote}?`, { modal: true, detail: 'The tag is deleted for everyone who uses the remote.' }, 'Delete');
+    if (!sure) return;
+    const rr = await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io), { failTitle: `Failed to delete tag ${tag.name} on ${remote}`, cancellable: true });
+    if (rr.ok) void vscode.window.showInformationMessage(`Deleted tag ${tag.name} on ${remote}`);
   }
 }
 
@@ -404,7 +419,8 @@ function localChangesInTheWay(e: unknown): boolean {
   return /would be overwritten by merge|commit your changes or stash them/i.test(text) && !/untracked working tree files/i.test(text);
 }
 
-export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = []): Promise<boolean> {
+/** `signal`: aborting it stops the pull, as its own Cancel button does. Answers once the pull is over; its summary does not hold it up. */
+export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = [], signal?: AbortSignal): Promise<boolean> {
   const before = repo.head.hash;
   // Like IDEA's update, local changes that are in the way are stashed and come back afterwards (when the
   // pull stops on conflicts: once it is continued or aborted). A rebase refuses to start with any change to
@@ -420,7 +436,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
       if (!localChangesInTheWay(e)) throw e;
       return saving();
     }
-  }, { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge', cancellable: true });
+  }, { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge', cancellable: signal ?? true });
   if (!r.ok) return false;
   // the changes could not be brought back: that has been told, and is not to be followed by a success message
   if (r.value.restored === false) return true;
@@ -440,8 +456,10 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
     const commits = (await repo.run(['rev-list', '--count', `${before}..${incoming}`], { silent: true })).stdout.trim();
     summary = `${files} ${files === 1 ? 'file' : 'files'} changed in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
   } catch { /* keep generic summary */ }
-  const choice = await vscode.window.showInformationMessage(summary, 'View Commits');
-  if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${after}` }, 'compare');
+  // not awaited: the notification stays until it is closed, and what follows a pull (the push that was rejected) does not wait for that
+  void vscode.window.showInformationMessage(summary, 'View Commits').then(choice => {
+    if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${after}` }, 'compare');
+  });
   return true;
 }
 
@@ -677,6 +695,9 @@ export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
     if (ctx.repos.gitMissing) {
       item.text = '$(warning) Git Not Installed';
       tip.appendMarkdown(`${GIT_MISSING}\n\nClick for the download and the setting`);
+    } else if (!repo && ctx.repos.searching && vscode.workspace.workspaceFolders?.length) {
+      item.text = '$(loading~spin) Looking for Repositories…';
+      tip.appendMarkdown('The workspace is being looked through for Git repositories');
     } else if (!repo) {
       item.text = '$(repo) No Repository';
       tip.appendMarkdown('No Git repository is registered\n\nClick to open Repositories…');

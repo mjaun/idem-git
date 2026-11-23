@@ -22,6 +22,7 @@ const NOT_IN_HEAD = 'The commit is not in the current branch';
 const SINGLE = 'Select a single commit';
 const DETACHED = 'Rebase is not possible in the detached HEAD state';
 const NO_REMOTES = 'No remotes are defined';
+const DETACHED_PUSH = 'Check out a branch to push: the HEAD is detached';
 const CURRENT = 'It is the current branch';
 
 function usable<T extends Record<string, Why>>(why: T): { [K in keyof T]: boolean } {
@@ -66,7 +67,7 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     drop: rewrite('drop'),
     squash: rewrite('squash'),
     interactiveRebase: one ?? rewrite('rebase'),
-    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.remotes.length ? undefined : NO_REMOTES),
+    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES),
     rebaseOnto: info.head.branch ? during('rebase') : DETACHED,
     newBranch: one,
     newTag: one,

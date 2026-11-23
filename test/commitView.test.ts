@@ -381,10 +381,12 @@ test('Delete removes the files after confirmation', () => withHarness(async h =>
   await edit(h, { 'new.txt': 'n\n', 'a.txt': 'x\n' });
   await act(h, 'delete', ['new.txt']);
   assert.equal(h.exists('new.txt'), true, 'cancelled');
-  assert.equal(ui.last('message')!.detail, 'Delete file "new.txt"?');
+  assert.equal(ui.last('message')!.title, 'Delete "new.txt" from Disk?');
+  assert.equal(ui.last('message')!.detail, 'new.txt\n\nThe file is moved to the trash.');
   ui.answer('Delete');
   await act(h, 'delete', ['new.txt', 'a.txt']);
-  assert.equal(ui.last('message')!.detail, 'Delete 2 files?');
+  assert.equal(ui.last('message')!.title, 'Delete 2 Files from Disk?');
+  assert.equal(ui.last('message')!.detail, 'new.txt\na.txt\n\nThe files are moved to the trash.');
   assert.equal(h.exists('new.txt'), false);
   assert.deepEqual(h.changes(), ['deleted a.txt']);
 }));

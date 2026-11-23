@@ -38,6 +38,8 @@ export interface Ctx {
   /** `onto`: plan the rebase of the current branch onto that upstream instead of one of its own commits. */
   showRebaseDialog(repo: Repository, baseHash: string | undefined, onto?: { name: string; options: string[] }): void;
   setCommitMessage(message: string, amend?: boolean): void;
+  /** Puts the message into the Commit view unless one is being written there; then it goes to the message history only. */
+  offerCommitMessage(message: string): void;
   focusCommit(): void;
   /** Turns the Commit view into a fixup of `commit` until it is done or cancelled. */
   startFixup(repo: Repository, commit: Commit): void;

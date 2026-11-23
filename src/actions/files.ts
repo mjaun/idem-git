@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { Ctx, run, status } from '../ctx';
-import { openChangeDiff, revUri } from '../content';
+import { SCHEME, openChangeDiff, revUri } from '../content';
 import { plural, shortHash } from '../util';
 import { savePatch } from './history';
 
@@ -12,6 +12,14 @@ export interface FileTarget { repo: Repository; path: string; }
 
 export function targetOf(ctx: Ctx, uri?: vscode.Uri): FileTarget | undefined {
   const u = uri ?? vscode.window.activeTextEditor?.document.uri;
+  if (u?.scheme === SCHEME) {
+    // a file at a revision (the left side of a diff, a blamed revision): the commands are about that file
+    try {
+      const q = JSON.parse(u.query) as { repo: string; path: string };
+      const of = ctx.repos.byRoot(q.repo);
+      return of && q.path ? { repo: of, path: q.path } : undefined;
+    } catch { return undefined; }
+  }
   if (!u || u.scheme !== 'file') return undefined;
   const repo = ctx.repos.forUri(u);
   const rel = repo?.rel(u.fsPath);
@@ -43,7 +51,7 @@ export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]
   let done = 0;
   for (const [repo, changes] of tracked) {
     const r = await run(ctx, repo, 'Discarding changes…', () => repo.rollback(changes, choice !== 'Discard'), { failTitle: 'Discard failed' });
-    if (r.ok) done += changes.length;
+    if (r.ok) { done += changes.length; ctx.changelists.forget(repo.root, changes.map(c => c.path)); }
   }
   if (done) status(`Discarded the changes of ${plural(done, 'file')}`);
 }
@@ -63,17 +71,35 @@ export async function addToGitignore(ctx: Ctx, repo: Repository, paths: string[]
   await repo.refresh({ status: true });
 }
 
-export async function deleteFiles(ctx: Ctx, repo: Repository, paths: string[]): Promise<void> {
-  const ok = await vscode.window.showWarningMessage('Delete', { modal: true, detail: `Delete ${paths.length === 1 ? `file "${path.basename(paths[0])}"` : plural(paths.length, 'file')}?` }, 'Delete');
+/**
+ * Deletes files from disk after one confirmation that says so and names them, whichever number of
+ * repositories they are in. They go to the trash; where there is none, deleting them for good is asked first.
+ */
+export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string[]]>): Promise<void> {
+  const all = [...groups].filter(g => g[1].length);
+  const names = all.flatMap(([repo, paths]) => paths.map(p => (all.length > 1 ? `${repo.name}/${p}` : p)));
+  if (!names.length) return;
+  const title = names.length === 1 ? `Delete "${path.basename(names[0])}" from Disk?` : `Delete ${names.length} Files from Disk?`;
+  const listed = `${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
+  const ok = await vscode.window.showWarningMessage(title, { modal: true, detail: `${listed}\n\n${names.length === 1 ? 'The file is' : 'The files are'} moved to the trash.` }, 'Delete');
   if (!ok) return;
-  for (const p of paths) {
-    try {
-      await vscode.workspace.fs.delete(vscode.Uri.file(repo.abs(p)), { useTrash: true, recursive: true });
-    } catch {
-      await vscode.workspace.fs.delete(vscode.Uri.file(repo.abs(p)), { useTrash: false, recursive: true }).then(undefined, () => undefined);
+  const files = all.flatMap(([repo, paths]) => paths.map(p => ({ uri: vscode.Uri.file(repo.abs(p)), name: p })));
+  const noTrash: typeof files = [];
+  for (const f of files) {
+    try { await vscode.workspace.fs.delete(f.uri, { useTrash: true, recursive: true }); } catch { noTrash.push(f); }
+  }
+  const failed: string[] = [];
+  if (noTrash.length) {
+    const what = noTrash.length === 1 ? `"${path.basename(noTrash[0].name)}"` : plural(noTrash.length, 'file');
+    const forGood = await vscode.window.showWarningMessage(`Delete ${what} Permanently?`, {
+      modal: true, detail: `${what} could not be moved to the trash. Deleting ${noTrash.length === 1 ? 'it' : 'them'} permanently cannot be undone.`,
+    }, 'Delete Permanently');
+    for (const f of forGood ? noTrash : []) {
+      try { await vscode.workspace.fs.delete(f.uri, { useTrash: false, recursive: true }); } catch { failed.push(f.name); }
     }
   }
-  await repo.refresh({ status: true });
+  for (const [repo] of all) await repo.refresh({ status: true });
+  if (failed.length) void vscode.window.showErrorMessage(`Could not delete ${failed.length === 1 ? failed[0] : plural(failed.length, 'file')}`);
 }
 
 export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {

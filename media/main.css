@@ -58,12 +58,13 @@ input[type=text], input[type=date], textarea, select {
 input[type=text]:focus, input[type=date]:focus, textarea:focus, select:focus { border-color: var(--vscode-focusBorder); }
 input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
 .checkbox {
-  width: 16px; height: 16px; flex: none; border: 1px solid var(--vscode-checkbox-border); border-radius: 3px;
+  /* the border of the theme alone is nearly the background in dark themes: an empty box has to be seen */
+  width: 16px; height: 16px; flex: none; border: 1px solid color-mix(in srgb, var(--vscode-checkbox-border, var(--vscode-foreground)) 50%, var(--vscode-foreground)); border-radius: 3px;
   background: var(--vscode-checkbox-background); color: var(--vscode-checkbox-foreground);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin-right: 5px;
 }
 .checkbox .codicon { font-size: 13px; }
-.checkbox.checked, .checkbox.mixed { background: var(--vscode-checkbox-selectBackground, var(--vscode-checkbox-background)); border-color: var(--vscode-checkbox-selectBorder, var(--vscode-checkbox-border)); }
+.checkbox.checked, .checkbox.mixed { background: var(--vscode-checkbox-selectBackground, var(--vscode-checkbox-background)); border-color: color-mix(in srgb, var(--vscode-checkbox-selectBorder, var(--vscode-checkbox-border, var(--vscode-foreground))) 50%, var(--vscode-foreground)); }
 label.check { display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap; }
 .link { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; }
 .link:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline; }

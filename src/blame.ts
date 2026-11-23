@@ -67,7 +67,7 @@ export class Annotator implements vscode.Disposable {
       vscode.window.onDidChangeVisibleTextEditors(eds => eds.forEach(e => this.apply(e))),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateContext()),
       vscode.workspace.onDidChangeTextDocument(e => { if (this.annotations.has(e.document.uri.toString())) reblame(e.document); }),
-      vscode.workspace.onDidCloseTextDocument(d => this.annotations.delete(d.uri.toString())),
+      vscode.workspace.onDidCloseTextDocument(d => { if (this.annotations.delete(d.uri.toString())) this.updateContext(); }),
       vscode.workspace.onDidChangeConfiguration(e => {
         if (e.affectsConfiguration('ideaGit.blame') || e.affectsConfiguration('ideaGit.annotate')) {
           for (const ed of vscode.window.visibleTextEditors) if (this.annotations.has(ed.document.uri.toString())) void this.reload(ed.document);
@@ -82,6 +82,8 @@ export class Annotator implements vscode.Disposable {
     const lines = (ed && this.annotations.get(ed.document.uri.toString()))?.lines;
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
     set('ideaGit.annotated', !!lines);
+    // for the menus of the Explorer and of the tabs, which are about a file that need not be the one in the editor
+    set('ideaGit.annotatedPaths', [...this.annotations.keys()].map(k => vscode.Uri.parse(k).fsPath));
     // for the gutter menu, which knows the line (1-based) it was opened on: lines without a commit, or without an earlier one
     const numbers = (test: (l: BlameLine) => boolean) => (lines ?? []).flatMap((l, i) => (test(l) ? [i + 1] : []));
     set('ideaGit.annotate.uncommittedLines', numbers(l => ZERO.test(l.hash)));
@@ -104,7 +106,7 @@ export class Annotator implements vscode.Disposable {
 
   async toggle(editor = vscode.window.activeTextEditor): Promise<void> {
     if (!editor) return;
-    if (this.isAnnotated(editor.document)) this.close(editor);
+    if (this.isAnnotated(editor.document)) this.close(editor.document.uri);
     else await this.annotate(editor);
   }
 
@@ -141,10 +143,12 @@ export class Annotator implements vscode.Disposable {
     this.updateContext();
   }
 
-  close(editor = vscode.window.activeTextEditor): void {
-    if (!editor) return;
-    this.annotations.delete(editor.document.uri.toString());
-    editor.setDecorations(this.decoration, []);
+  /** Closes the blame of a document, in every editor that shows it. */
+  close(doc = vscode.window.activeTextEditor?.document.uri): void {
+    if (!doc) return;
+    const key = doc.toString();
+    this.annotations.delete(key);
+    for (const ed of vscode.window.visibleTextEditors) if (ed.document.uri.toString() === key) ed.setDecorations(this.decoration, []);
     this.updateContext();
   }
 
@@ -266,7 +270,8 @@ export class Annotator implements vscode.Disposable {
         const other = arg instanceof vscode.Uri && arg.toString() !== active?.document.uri.toString();
         await this.toggle(other ? await vscode.window.showTextDocument(arg, { preview: false }) : active);
       }),
-      reg('ideaGit.closeAnnotations', () => this.close()),
+      // from the Explorer or a tab: the blame of the file the menu was opened on
+      reg('ideaGit.closeAnnotations', (arg?: unknown) => this.close(arg instanceof vscode.Uri && this.annotations.has(arg.toString()) ? arg : undefined)),
       reg('ideaGit.annotate.copyRevision', async (arg?: Arg) => {
         const r = resolve(arg);
         if (r) { await vscode.env.clipboard.writeText(r.l.hash); status(`Copied ${shortHash(r.l.hash)}`); }

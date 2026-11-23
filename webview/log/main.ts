@@ -82,7 +82,7 @@ const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: t
 const saveUi = () => api.setState(ui);
 
 let repos: LogRepoInfo[] = [];
-let setup = { gitMissing: false, hasFolder: true };
+let setup: { gitMissing: boolean; hasFolder: boolean; searching?: boolean } = { gitMissing: false, hasFolder: true };
 /** The first message with the repositories has arrived. */
 let initialized = false;
 let tabs: TabState[] = [];
@@ -1049,6 +1049,8 @@ const branchTree = new Tree<BranchNode>({
     return false;
   },
   defaultExpanded: n => n.data.kind !== 'group' || n.data.type !== 'tags',
+  // what the search found is in sight, also in Tags and in the groups that were collapsed
+  forceExpanded: () => !!branchSearch,
 });
 
 function selectedRefs(): RepoRef[] {
@@ -1157,9 +1159,9 @@ function repoBranchNodes(info: LogRepoInfo, pre: string): TreeNode<BranchNode>[]
   const tags = info.refs.filter(r => r.type === 'tag' && match(r));
   const roots: TreeNode<BranchNode>[] = [];
   if (!branchSearch) roots.push({ id: `${pre}head`, data: { repo, kind: 'head' } });
-  roots.push({ id: `${pre}g:local`, data: { repo, kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, `${pre}l:`, 0, info) });
+  if (!branchSearch || locals.length) roots.push({ id: `${pre}g:local`, data: { repo, kind: 'group', label: 'Local', type: 'local' }, children: refTree(locals, `${pre}l:`, 0, info) });
   // Hidden while the repository has no remote; shown for a remote without (matching) branches, for its menu.
-  if (info.remotes.length) roots.push({
+  if (info.remotes.length && (!branchSearch || remotes.length)) roots.push({
     id: `${pre}g:remote`, data: { repo, kind: 'group', label: 'Remote', type: 'remote' },
     children: info.remotes.filter(n => remotes.some(r => r.remote === n)).map(name => ({
       id: `${pre}g:remote:${name}`, data: { repo, kind: 'group' as const, label: name, type: 'remoteName' as const },
@@ -1170,13 +1172,19 @@ function repoBranchNodes(info: LogRepoInfo, pre: string): TreeNode<BranchNode>[]
   return roots;
 }
 
+const branchNoMatch = h('div.empty.hidden', { role: 'status' }, 'No branch or tag matches');
+
 function renderBranches(): void {
   const t = active;
   if (!t || t.tab.kind !== 'log') return;
   if (!branchesPane.firstChild) {
-    const search = h('input.search', { type: 'text', placeholder: 'Branch or tag' }) as HTMLInputElement;
+    const search = h('input.search', { type: 'text', placeholder: 'Branch or tag', title: 'Search branches and tags (Escape clears)', 'aria-label': 'Search branches and tags' }) as HTMLInputElement;
     search.addEventListener('input', () => { branchSearch = search.value.trim().toLowerCase(); renderBranches(); });
-    search.addEventListener('keydown', e => e.stopPropagation());
+    search.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Escape' && search.value) { search.value = ''; branchSearch = ''; renderBranches(); e.preventDefault(); }
+      else if (e.key === 'ArrowDown' || e.key === 'Enter') { branchTree.el.focus(); e.preventDefault(); }
+    });
     const one = (fn: (r: RepoRef) => void) => () => { const r = selectedRefs()[0]; if (r) fn(r); };
     const act = (id: string) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
     branchesPane.append(
@@ -1193,13 +1201,16 @@ function renderBranches(): void {
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),
         iconButton('collapse-all', 'Collapse All', () => branchTree.collapseAll()),
       ),
-      search, branchTree.el);
+      search, branchNoMatch, branchTree.el);
   }
   const shown = shownRepos(t);
   // one repository: its branches directly; several: a node per repository
   branchTree.setRoots(shown.length === 1 ? repoBranchNodes(shown[0], '') : shown.map(info => ({
     id: `repo:${info.root}`, data: { repo: info.root, kind: 'repo' as const, label: info.name }, children: repoBranchNodes(info, `${info.root}|`),
   })));
+  const found = shown.some(info => info.refs.some(r => r.name.toLowerCase().includes(branchSearch)));
+  branchNoMatch.classList.toggle('hidden', !branchSearch || found);
+  branchTree.el.classList.toggle('hidden', !!branchSearch && !found);
   updateBranchToolbar();
 }
 

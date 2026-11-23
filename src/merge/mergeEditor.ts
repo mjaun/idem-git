@@ -62,6 +62,11 @@ const COLORS: Record<ChunkKind, [number, number, number]> = {
   conflict: [224, 86, 72],
 };
 
+const BACKUP_KEY = 'ideaGit.merge.interrupted';
+/** Larger files are not kept for `recover`. */
+const MAX_BACKUP = 2 * 1024 * 1024;
+const plural = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
+
 interface KindDecorations { block: vscode.TextEditorDecorationType; above: vscode.TextEditorDecorationType; below: vscode.TextEditorDecorationType; }
 
 function decorations(kind: ChunkKind): KindDecorations {
@@ -96,7 +101,12 @@ export class MergeEditor implements vscode.Disposable {
   private readonly statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   private readonly disposables: vscode.Disposable[] = [];
 
-  constructor() {
+  /**
+   * `memento`: where the files as they were before their merge are kept while it is open. The result on disk
+   * is not the file with its conflict markers any more once it is saved (auto save does that unasked): a merge
+   * that a reload of the window interrupts is undone from here (`recover`).
+   */
+  constructor(private readonly memento?: vscode.Memento) {
     const content: vscode.TextDocumentContentProvider = {
       provideTextDocumentContent: uri => {
         const t = this.byUri.get(uri.toString());
@@ -172,6 +182,7 @@ export class MergeEditor implements vscode.Disposable {
     };
     this.sessions.set(key, session);
     for (const p of PANES) this.byUri.set(session.uris[p].toString(), { session, pane: p });
+    this.backup(key, original);
 
     try {
       for (const side of SIDES) {
@@ -553,7 +564,64 @@ export class MergeEditor implements vscode.Disposable {
     }
   }
 
+  private backup(key: string, original: Uint8Array | undefined): void {
+    if (!this.memento) return;
+    const all = { ...this.memento.get<Record<string, string>>(BACKUP_KEY, {}) };
+    if (original && original.length <= MAX_BACKUP) all[key] = Buffer.from(original).toString('base64');
+    else delete all[key];
+    void this.memento.update(BACKUP_KEY, all);
+  }
+
+  /**
+   * Merges that were open when the window was closed or reloaded: their files may have been saved half
+   * merged, without conflict markers. A file that is still in conflict is put back as it was before its merge.
+   */
+  async recover(inConflict: (uri: vscode.Uri) => boolean): Promise<void> {
+    const all = this.memento?.get<Record<string, string>>(BACKUP_KEY, {}) ?? {};
+    const restored: string[] = [];
+    for (const [key, text] of Object.entries(all)) {
+      if (this.sessions.has(key)) continue;
+      this.backup(key, undefined);
+      try {
+        const uri = vscode.Uri.parse(key);
+        const original = Buffer.from(text, 'base64');
+        if (!inConflict(uri) || original.equals(Buffer.from(await vscode.workspace.fs.readFile(uri)))) continue;
+        await vscode.workspace.fs.writeFile(uri, original);
+        restored.push(path.posix.basename(uri.path));
+      } catch { /* the file is gone */ }
+    }
+    if (restored.length) void vscode.window.showInformationMessage(`The merge of ${restored.join(', ')} was interrupted: ${restored.length === 1 ? 'the file is' : 'the files are'} in conflict as before, with ${restored.length === 1 ? 'its' : 'their'} conflict markers.`);
+  }
+
+  /**
+   * The result pane was closed by hand, which is neither Apply nor Cancel. When the file was saved meanwhile
+   * it is no longer the file with the conflict markers, yet still in conflict for git: it is asked what
+   * is meant, and without an answer the file is put back as it was.
+   */
+  private async closedByUser(s: Session): Promise<void> {
+    s.closing = true;
+    let saved = false;
+    try { saved = !Buffer.from(await vscode.workspace.fs.readFile(s.req.result)).equals(Buffer.from(s.original)); } catch { /* the file is gone */ }
+    const name = path.posix.basename(s.req.result.path);
+    let apply = false;
+    if (saved) {
+      const { changes, conflicts } = s.model.counts();
+      const left = changes + conflicts ? ` ${plural(changes + conflicts)} of it ${changes + conflicts === 1 ? 'is' : 'are'} not resolved.` : '';
+      apply = await vscode.window.showWarningMessage(`The merge of ${name} was closed`, {
+        modal: true,
+        detail: `The result was saved, but the file is still in conflict.${left}\nApply the result and mark the file as resolved, or cancel the merge and get the file back as it was, with its conflict markers?`,
+      }, 'Apply', 'Cancel Merge') === 'Apply';
+      if (!apply) {
+        try { await vscode.workspace.fs.writeFile(s.req.result, s.original); } catch { /* the file is gone */ }
+      }
+    }
+    await this.close(s);
+    if (apply) await s.req.onApply();
+    else if (saved) vscode.window.setStatusBarMessage(`The merge of ${name} was cancelled: the file is in conflict as before`, 6000);
+  }
+
   private end(s: Session): void {
+    this.backup(s.key, undefined);
     // the result may stay open: it is an ordinary editor again
     for (const { editor } of this.editors(s)) for (const type of this.decorationTypes()) editor.setDecorations(type, []);
     this.sessions.delete(s.key);
@@ -565,7 +633,7 @@ export class MergeEditor implements vscode.Disposable {
     for (const tab of e.closed) {
       const s = this.sessions.get(this.tabUri(tab) ?? '');
       // the user closed the result pane: the merge of the file is over (the file stays in conflict)
-      if (s && !s.closing && !vscode.window.tabGroups.all.some(g => g.tabs.some(t => this.tabUri(t) === s.key))) void this.close(s);
+      if (s && !s.closing && !vscode.window.tabGroups.all.some(g => g.tabs.some(t => this.tabUri(t) === s.key))) void this.closedByUser(s);
     }
   }
 }

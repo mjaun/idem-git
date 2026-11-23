@@ -275,6 +275,10 @@ test('Delete (remote branch) › Delete with Local Branch deletes both, asking b
 test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(async h => {
   const at = h.rev('v1');
   await act(h, 'delete', tag('v1'));
+  assert.equal(h.rev('v1'), at, 'not confirmed');
+  assert.equal(ui.last('message')!.title, 'Delete Tag v1?');
+  ui.answer('Delete');
+  await act(h, 'delete', tag('v1'));
   assert.equal(h.git('tag'), '');
   const info = ui.last('message')!;
   assert.equal(info.title, 'Deleted Tag: v1');
@@ -283,14 +287,14 @@ test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(a
 
   h.git('tag', 'v1', at);
   await h.refresh();
-  ui.answer('Restore');
+  ui.answer('Delete', 'Restore');
   await act(h, 'delete', tag('v1'));
   assert.equal(h.rev('v1'), at);
 }));
 
 test('Delete (tag) › Delete on Remote removes the tag from the remote too', () => withHarness(async h => {
   assert.equal(originHas(h, 'refs/tags/v1'), true);
-  ui.answer('Delete on Remote');
+  ui.answer('Delete', 'Delete on Remote', 'Delete');
   await act(h, 'delete', tag('v1'));
   assert.equal(h.git('tag'), '');
   assert.equal(originHas(h, 'refs/tags/v1'), false);

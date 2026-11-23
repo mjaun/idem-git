@@ -17,7 +17,7 @@ type NodeData =
   | { kind: 'dir'; name: string; count: number }
   | { kind: 'file'; repo: RepoState; change: FileChange; display?: string };
 
-interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; }
+interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; /** The checked files (and those that were checked once): a reload of the window does not check everything again. */ inclusion?: { checked: string[]; known: string[] }; }
 
 const api = vscode();
 let state: CommitViewState = { repos: [], setup: { gitMissing: false, hasFolder: true }, changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
@@ -26,7 +26,10 @@ let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
 const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', previewDiff: false, ...(api.getState() ?? {}) };
 /** Changes of the active changelist that have been checked at some time (see inclusion.ts). */
-const known = new Set<string>();
+const known = new Set<string>(saved.inclusion?.known ?? []);
+/** What was checked before the page was loaded anew; taken over with the first list of changes. */
+let restored: string[] | undefined = saved.inclusion?.checked;
+let inclusionSaved = '';
 let firstState = true;
 /** The Commit… action was invoked: the state that comes with it checks the new changes. */
 let includeNew = false;
@@ -313,6 +316,11 @@ function updateButtons(): void {
   commitBtn.textContent = saved.amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = saved.amend ? 'Amend Commit and Push…' : 'Commit and Push…';
   reportInclusion(files);
+  if (!firstState) {
+    const inclusion = { checked: [...tree.checked], known: [...known] };
+    const sig = JSON.stringify(inclusion);
+    if (sig !== inclusionSaved) { inclusionSaved = sig; saved.inclusion = inclusion; persist(); }
+  }
   syncAmend();
   if (busy) return; // the status line shows the progress
   // what a refused Commit complained about stays until it is put right (the state is sent anew all the time)
@@ -577,7 +585,10 @@ function render(): void {
   const ids = listIds();
   tree.setRoots(roots);
   for (const [id, c] of all) if (c.status === 'conflict') tree.checked.delete(id);
-  syncInclusion({ checked: tree.checked, known }, ids.active, ids.other, firstState && state.repos.length ? 'first' : includeNew ? 'commit' : 'refresh');
+  const first = firstState && state.repos.length > 0;
+  if (first && restored) for (const id of restored) if (all.has(id) && all.get(id)!.status !== 'conflict') tree.checked.add(id);
+  syncInclusion({ checked: tree.checked, known }, ids.active, ids.other, first ? (restored ? 'refresh' : 'first') : includeNew ? 'commit' : 'refresh');
+  if (first) restored = undefined;
   includeNew = false;
   // files that moved between changelists must not make the selection span several lists
   const checkedLists = new Set([...tree.checked].map(id => all.get(id)?.changelist).filter(Boolean) as string[]);
@@ -653,7 +664,10 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
     { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
     { separator: true },
-    { label: 'Delete', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
+    // on a changelist Del deletes the list: its files are deleted by this entry only, which says how many
+    nodes.length === 1 && nodes[0].data.kind === 'changelist'
+      ? { label: `Delete ${files.length === 1 ? 'File' : `${files.length} Files`} from Disk…`, enabled: canDelete(files), run: () => action('delete', refs) }
+      : { label: 'Delete…', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
     { label: 'Add', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
     {
       label: 'Add to .gitignore', enabled: untracked.length > 0, submenu: [
@@ -714,6 +728,12 @@ window.addEventListener('message', e => {
       render();
       break;
     case 'setMessage':
+      // a message that is offered leaves the one that is being written alone: it is in the history then
+      if (m.keepDraft && message.value.trim() && message.value !== m.message) {
+        history = [m.message, ...history.filter(x => x !== m.message)];
+        setStatus('Your message was kept: the prepared one is in the Commit Message History', false);
+        break;
+      }
       setMessage(m.message);
       if (m.amend !== undefined) { saved.draft = undefined; setAmend(m.amend); }
       break;

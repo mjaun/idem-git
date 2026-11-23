@@ -620,13 +620,13 @@ test('Tag → Push to origin', () => withHarness(async h => {
 
 test('Tag → Delete, then Restore', () => withHarness(async h => {
   const v1 = h.rev('v1');
-  await popup(h, 'v1', 'Delete', 'Restore');
+  await popup(h, 'v1', 'Delete', 'Delete', 'Restore');
   assert.deepEqual(buttons('Deleted Tag: v1'), ['Restore', 'Delete on Remote']);
   assert.equal(h.rev('v1'), v1);
 }));
 
 test('Tag → Delete, then Delete on Remote', () => withHarness(async h => {
-  await popup(h, 'v2', 'Delete', 'Delete on Remote');
+  await popup(h, 'v2', 'Delete', 'Delete', 'Delete on Remote', 'Delete');
   assert.equal(h.git('tag', '--list', 'v2'), '');
   assert.equal(originRef(h, 'refs/tags/v2'), undefined);
 }, tagV2));

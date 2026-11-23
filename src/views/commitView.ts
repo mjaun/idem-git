@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
+import * as fs from 'node:fs';
 import { Ctx, cfg, conflictCount, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
@@ -20,7 +21,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'ideaGit.commit';
   private view: vscode.WebviewView | undefined;
   private pendingInclude = false;
-  private pendingMessage: { message: string; amend?: boolean } | undefined;
+  private pendingMessage: { message: string; amend?: boolean; keepDraft?: boolean } | undefined;
   private fixup: { repo: Repository; commit: Commit } | undefined;
   /** The webview has loaded and takes messages. */
   private loaded = false;
@@ -44,9 +45,21 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.loaded = false; });
   }
 
-  setMessage(message: string, amend?: boolean): void {
-    if (this.view) void this.view.webview.postMessage({ type: 'setMessage', message, amend });
-    else this.pendingMessage = { message, amend };
+  setMessage(message: string, amend?: boolean, keepDraft = false): void {
+    if (this.view) void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft });
+    else this.pendingMessage = { message, amend, keepDraft };
+  }
+
+  /** Offers a message (of a commit that was taken back): it does not replace one that is being written, and is in the history either way. */
+  offerMessage(message: string): void {
+    void this.remember(message).then(() => this.setMessage(message, undefined, true));
+  }
+
+  private async remember(message: string): Promise<void> {
+    if (!message.trim()) return;
+    const history = this.ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []).filter(x => x !== message);
+    history.unshift(message);
+    await this.ctx.context.workspaceState.update(HISTORY_KEY, history.slice(0, 25));
   }
 
   startFixup(repo: Repository, commit: Commit): void {
@@ -104,7 +117,30 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     return { repos, activeRepo: this.ctx.repos.active?.root, setup: setupState(this.ctx), changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
   }
 
+  /** The message git prepared (root → text) that was offered already. */
+  private readonly prepared = new Map<string, string>();
+
+  /**
+   * A merge that waits to be committed (conflicts, `--no-commit`) and a squash come with a message that git
+   * prepared: it is put into the message box, once, unless something is being written there.
+   */
+  private async offerPreparedMessages(): Promise<void> {
+    for (const repo of this.ctx.repos.repositories) {
+      let text = '';
+      for (const name of repo.head.operation === 'merge' ? ['MERGE_MSG'] : repo.head.operation === 'none' ? ['SQUASH_MSG'] : []) {
+        try {
+          text = (await fs.promises.readFile(path.join(repo.gitDir, name), 'utf8')).split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
+        } catch { /* nothing prepared */ }
+      }
+      if (!text) { this.prepared.delete(repo.root); continue; }
+      if (this.prepared.get(repo.root) === text) continue;
+      this.prepared.set(repo.root, text);
+      this.offerMessage(text);
+    }
+  }
+
   private sendState(): void {
+    void this.offerPreparedMessages();
     if (!this.view) return;
     void this.view.webview.postMessage({
       type: 'state', state: this.buildState(),
@@ -134,7 +170,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.loaded = true;
         this.sendState();
         if (this.pendingFocus) this.sendFocus();
-        if (this.pendingMessage) { this.setMessage(this.pendingMessage.message, this.pendingMessage.amend); this.pendingMessage = undefined; }
+        if (this.pendingMessage) { const p = this.pendingMessage; this.pendingMessage = undefined; this.setMessage(p.message, p.amend, p.keepDraft); }
         break;
       case 'setup':
         await runSetupAction(ctx, m.id);
@@ -183,10 +219,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.partial.clear(m.files ?? []);
         break;
       case 'commit':
-        await this.exclusive(() => this.commit(m));
+        await this.exclusive(async () => { if (await this.saveEditors()) await this.commit(m); });
         break;
       case 'fixup':
-        await this.exclusive(() => this.fixupCommit(m));
+        await this.exclusive(async () => { if (await this.saveEditors()) await this.fixupCommit(m); });
         break;
       case 'cancelFixup':
         this.fixup = undefined;
@@ -215,6 +251,27 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
     if (!refs.length) { void vscode.window.showInformationMessage('There are no changes to shelve: check the files to shelve in the Commit view.'); return; }
     await this.action('shelve', refs);
+  }
+
+  /**
+   * A commit takes the files as they are on disk: what is edited but not saved in the repositories is saved
+   * first, as IDEA does, so that it is not left out without a word. False when a file could not be saved.
+   */
+  private async saveEditors(): Promise<boolean> {
+    const repos = this.ctx.repos.repositories;
+    const dirty = vscode.workspace.textDocuments.filter(d => d.isDirty && !d.isUntitled && d.uri.scheme === 'file'
+      && repos.some(r => { const rel = path.relative(r.root, d.uri.fsPath); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); }));
+    if (!dirty.length) return true;
+    for (const d of dirty) {
+      if (!(await d.save())) {
+        void vscode.window.showErrorMessage(`Nothing was committed: ${path.basename(d.uri.fsPath)} could not be saved`);
+        return false;
+      }
+    }
+    // the blocks that are left out of the commit are those of the saved files
+    await Promise.all(repos.map(r => r.refresh({ status: true })));
+    await this.partial.sync();
+    return true;
   }
 
   private committing = false;
@@ -285,6 +342,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
           committed += changes.length;
           done.push(repo);
           await repo.refresh();
+          ctx.changelists.forget(repo.root, changes.map(c => c.path));
         }
       });
     } catch (e) {
@@ -293,9 +351,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       if (!done.length) return;
     }
     // remember the message
-    const history = ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []).filter(x => x !== m.message);
-    history.unshift(m.message);
-    await ctx.context.workspaceState.update(HISTORY_KEY, history.slice(0, 25));
+    await this.remember(m.message);
     void this.view?.webview.postMessage({ type: 'committed' });
     this.removeEmptyLists(affectedLists);
     this.sendState();
@@ -335,6 +391,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
     if (await fixupCommit(ctx, repo, commit, changes, { excludedHunks, noVerify: m.noVerify })) {
       this.fixup = undefined;
+      ctx.changelists.forget(repo.root, changes.map(c => c.path));
       this.removeEmptyLists(affectedLists);
     }
     this.sendState();
@@ -357,7 +414,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         for (const [repo, changes] of byRepo) await files.addToGitignore(ctx, repo, changes.map(c => c.path), id === 'exclude');
         break;
       case 'delete':
-        for (const [repo, changes] of byRepo) await files.deleteFiles(ctx, repo, changes.map(c => c.path));
+        await files.deleteFiles(ctx, [...byRepo].map(([repo, changes]): [Repository, string[]] => [repo, changes.map(c => c.path)]));
         break;
       case 'createPatch':
         if (first) await files.createPatchFromChanges(ctx, first[0], first[1]);

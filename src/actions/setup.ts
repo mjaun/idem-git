@@ -142,7 +142,9 @@ export async function cloneRepository(ctx: Ctx): Promise<void> {
 }
 
 export function setupState(ctx: Ctx): SetupState {
-  return { gitMissing: ctx.repos.gitMissing, hasFolder: !!vscode.workspace.workspaceFolders?.length };
+  const hasFolder = !!vscode.workspace.workspaceFolders?.length;
+  const searching = hasFolder && ctx.repos.searching && !ctx.repos.repositories.length;
+  return { gitMissing: ctx.repos.gitMissing, hasFolder, ...(searching ? { searching } : {}) };
 }
 
 /** The links of the views' empty state. */

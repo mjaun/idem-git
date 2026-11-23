@@ -174,10 +174,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * The log could not go to a commit. As in IDEA its filters are not dropped silently: the message offers to
    * reset them, or to look in a log tab without filters.
    */
-  private async revealFailed(repo: Repository, m: { hash: string; label?: string; filtered?: boolean }): Promise<void> {
+  private async revealFailed(repo: Repository, m: { tab?: string; hash: string; label?: string; filtered?: boolean }): Promise<void> {
     const what = m.label ?? `Commit '${m.hash.slice(0, 8)}'`;
     if (!m.filtered) { void vscode.window.showWarningMessage(`${what} not found`); return; }
-    const again = { type: 'reveal', repo: repo.root, hash: m.hash, label: m.label };
+    const again = { type: 'reveal', tab: m.tab, repo: repo.root, hash: m.hash, label: m.label };
     const choice = await vscode.window.showWarningMessage(`${what} doesn't match the filters`, 'View and Reset Filters', 'View in New Tab');
     if (choice === 'View and Reset Filters') this.postMessage({ ...again, resetFilters: true });
     else if (choice === 'View in New Tab') {
@@ -316,7 +316,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       if (!v?.trim()) return;
       for (const r of shown) {
         const hash = await r.resolve(v.trim());
-        if (hash) { this.postMessage({ type: 'reveal', repo: r.root, hash, label: `Commit or reference '${v.trim()}'` }); return; }
+        // in the tab that asked: a history or a comparison is searched itself, not left for the Log tab
+        if (hash) { this.postMessage({ type: 'reveal', tab: m.tab, repo: r.root, hash, label: `Commit or reference '${v.trim()}'` }); return; }
       }
       void vscode.window.showWarningMessage(`Commit or reference '${v.trim()}' not found`);
     }

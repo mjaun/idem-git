@@ -41,12 +41,28 @@ export class GitError extends Error {
   }
 
   private static describe(stdout: string, stderr: string, code: number): string {
-    const text = (stderr.trim() || stdout.trim() || `git exited with code ${code}`)
-      .split('\n')
-      .filter(l => !/^hint:/.test(l))
-      .join('\n');
+    const text = failureText(stderr) || failureText(stdout) || stderr.trim() || stdout.trim() || `git exited with code ${code}`;
     return text.replace(/^(error|fatal): /gm, '');
   }
+}
+
+/** What git reports while it transfers objects: "remote: Counting objects: 20% (1/5)", "Receiving objects: …", "Rebasing (2/5)". */
+const PROGRESS_LINE = /^(remote: )?(Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Unpacking|Checking out|Updating) [\w ]+: +\d+|^(remote: )?Total \d+ \(delta \d+\)|^Delta compression using|^Rebasing \(\d+\/\d+\)|^remote:\s*$/;
+/** The list of refs a fetch or push updated (" * [new branch] a -> origin/a", "   1a2b3c4..5d6e7f8  main -> origin/main"), not the rejected ones (" ! "). */
+const REF_UPDATE_LINE = /^ [ *+\-t=] .* -> /;
+
+/**
+ * What a failed command says about its failure: its output without the hints, the progress of a transfer
+ * (`--progress` rewrites one line over and over) and the refs that were updated before it failed. All of that
+ * is in the console.
+ */
+export function failureText(output: string): string {
+  return output.split('\n')
+    // a line that was rewritten in place counts as what it was last
+    .map(l => l.replace(/\r$/, '').split('\r').pop()!.trimEnd())
+    .filter(l => l.trim() && !/^hint:/.test(l) && !PROGRESS_LINE.test(l) && !REF_UPDATE_LINE.test(l) && !/^From \S+$/.test(l))
+    .join('\n')
+    .trim();
 }
 
 export type GitLogger = (line: string) => void;

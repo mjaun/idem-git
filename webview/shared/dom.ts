@@ -118,7 +118,7 @@ export function splitter(handle: HTMLElement, target: HTMLElement, opts: { verti
  * What a view shows while there is no repository: the ways to get one, as IDEA's Commit tool window does
  * ("To commit changes, Create Git repository…"), or that Git itself is missing. `run` gets the id of a link.
  */
-export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean }, purpose: string, run: (id: string) => void): HTMLElement {
+export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean; searching?: boolean }, purpose: string, run: (id: string) => void): HTMLElement {
   const link = (text: string, id: string, note = '') => h('div.setup-link',
     linkButton(text, () => run(id)),
     note && h('span.muted', ` ${note}`));
@@ -128,6 +128,8 @@ export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean
       h('div', 'Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.'),
       link('Download Git', 'downloadGit'), link('Open Setting', 'gitPath'), link('Retry', 'retry'));
   }
+  // not known yet: offering to create a repository would be wrong for a project that has one
+  if (setup.searching) return h('div.empty.setup', { role: 'status' }, h('div', 'Looking for Git repositories in the workspace…'));
   return h('div.empty.setup',
     h('div', 'No Git repository found in the workspace.'),
     h('div', `${purpose}:`),

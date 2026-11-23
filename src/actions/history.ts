@@ -8,30 +8,63 @@ import { savedChangesSettled, withSavedChanges } from '../autoStash';
 import { plural, shortHash } from '../util';
 import { BACK, Back, StepPos, inputStep, pickStep, runSteps } from '../steps';
 
+/** Everything from this line on is not part of a message that is edited in an editor tab (as `git commit --cleanup=scissors`). */
+const SCISSORS = '# ------------------------ >8 ------------------------';
+let messageEdits = 0;
+
+/** The message in the text of the editor tab: what is above the scissors line. A `#` line above it is part of the message. */
+export function editedMessage(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const cut = lines.indexOf(SCISSORS);
+  return (cut < 0 ? lines : lines.slice(0, cut)).join('\n').trim();
+}
+
+/** The single-line input box: the message, `EDITOR` for its "Open in Editor" button, undefined when cancelled. */
+const EDITOR = Symbol('editor');
+function inputMessage(title: string, prompt: string, initial: string): Promise<string | typeof EDITOR | undefined> {
+  const input = vscode.window.createInputBox();
+  input.title = title;
+  input.prompt = `${prompt} (the button opens an editor, for a message of several lines)`;
+  input.value = initial;
+  input.ignoreFocusOut = true;
+  const editor: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('edit'), tooltip: 'Open in Editor (to add a description)' };
+  input.buttons = [editor];
+  return new Promise(resolve => {
+    const invalid = (): boolean => { input.validationMessage = input.value.trim() ? undefined : 'Specify commit message'; return !!input.validationMessage; };
+    input.onDidChangeValue(() => void invalid());
+    input.onDidAccept(() => { if (invalid()) return; resolve(input.value.trim()); input.hide(); });
+    input.onDidTriggerButton(b => { if (b === editor) { resolve(EDITOR); input.hide(); } });
+    input.onDidHide(() => { resolve(undefined); input.dispose(); });
+    input.show();
+  });
+}
+
 /**
- * Lets the user edit a (possibly multi-line) commit message. Single-line messages use an input box;
- * longer ones open a temporary file that is read when its editor tab is closed.
+ * Lets the user edit a commit message. A single-line message is edited in an input box, whose button moves it
+ * to an editor tab; a longer one opens in that tab at once. The tab shows a temporary file of its own (two
+ * edits never share one) that is read when the tab is closed.
  *
- * Closing a tab is not a decision: with `confirm` the user is asked whether to go on with the message (the
- * button is `confirm.button`). Undefined means cancelled.
+ * Returns undefined when the edit was cancelled, the message is empty or it is the `initial` one: closing the
+ * tab untouched changes nothing. Closing a tab is not a decision either: with `confirm` the user is asked
+ * whether to go on with the message (the button is `confirm.button`).
  */
 export async function editMessage(
   repo: Repository, title: string, prompt: string, initial: string,
   confirm?: { title: string; question: string; button: string },
 ): Promise<string | undefined> {
+  let text = initial;
   if (!initial.includes('\n')) {
-    const v = await vscode.window.showInputBox({
-      title, prompt, value: initial,
-      validateInput: s => (s.trim() ? undefined : 'Specify commit message'),
-    });
-    return v?.trim() || undefined;
+    const v = await inputMessage(title, prompt, initial);
+    if (v === undefined) return undefined;
+    if (v !== EDITOR) return v;
+    text = initial + '\n\n';
   }
-  const dir = path.join(repo.gitDir, 'idea-git');
+  const dir = path.join(repo.gitDir, 'idea-git', `message-${Date.now().toString(36)}-${++messageEdits}`);
   await fs.promises.mkdir(dir, { recursive: true });
   const file = path.join(dir, 'COMMIT_EDITMSG');
-  const how = confirm ? 'Edit the message, save and close this tab: you are asked to confirm before anything is changed.' : 'Edit the message, save and close this tab to apply. An unchanged or empty message changes nothing.';
-  const header = `\n# ${title}: ${prompt}\n# ${how}\n# Lines starting with '#' are ignored.\n`;
-  await fs.promises.writeFile(file, initial + '\n' + header);
+  const how = confirm ? 'Edit the message above, save and close this tab: you are asked to confirm before anything is changed.' : 'Edit the message above, save and close this tab to apply. An unchanged or empty message changes nothing.';
+  const footer = `\n${SCISSORS}\n# ${title}: ${prompt}\n# ${how}\n# This line and everything below it is ignored.\n`;
+  await fs.promises.writeFile(file, text + '\n' + footer);
   const uri = vscode.Uri.file(file);
   const doc = await vscode.workspace.openTextDocument(uri);
   await vscode.window.showTextDocument(doc, { preview: false });
@@ -40,13 +73,14 @@ export async function editMessage(
       const closed = e.closed.some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString());
       if (!closed) return;
       sub.dispose();
-      let text = '';
-      try { text = await fs.promises.readFile(file, 'utf8'); } catch { /* cancelled */ }
-      resolve(text.split('\n').filter(l => !l.startsWith('#')).join('\n').trim());
+      let edited = '';
+      try { edited = await fs.promises.readFile(file, 'utf8'); } catch { /* cancelled */ }
+      await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      resolve(editedMessage(edited));
     });
   });
   if (!msg) return undefined;
-  if (!confirm) return msg;
+  if (!confirm) return msg === initial.trim() ? undefined : msg;
   const subject = msg.split('\n')[0];
   const ok = await vscode.window.showWarningMessage(confirm.title, { modal: true, detail: `${confirm.question}\n\n${subject.length > 100 ? subject.slice(0, 100) + '…' : subject}` }, confirm.button);
   return ok ? msg : undefined;
@@ -250,11 +284,12 @@ export async function undoCommit(ctx: Ctx, repo: Repository, commit: Commit): Pr
     return;
   }
   const message = await repo.commitMessage(commit.hash);
+  const oldHead = commit.hash;
   const r = await run(ctx, repo, 'Resetting to Parent Commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Soft reset failed' });
-  if (r.ok) {
-    ctx.setCommitMessage(message);
-    status('Soft reset successful');
-  }
+  if (!r.ok) return;
+  // a message that is being written in the Commit view stays; the one of the commit is then in its history
+  ctx.offerCommitMessage(message);
+  void undoable(ctx, repo, `Soft reset: the changes of ${shortHash(oldHead)} are in the Commit view again`, oldHead, [], 'soft');
 }
 
 export async function dropCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {

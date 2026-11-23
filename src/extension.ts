@@ -57,6 +57,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto);
   ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
+  ctx.offerCommitMessage = m => commitView.offerMessage(m);
   ctx.focusCommit = () => commitView.focus();
   ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
 
@@ -76,7 +77,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     trackMenuContext(ctx, shelf),
   );
 
-  const mergeEditor = new MergeEditor();
+  const mergeEditor = new MergeEditor(context.workspaceState);
   context.subscriptions.push(mergeEditor);
   ctx.openMerge = req => mergeEditor.open(req);
   // a merge of a file ends when its conflict is gone behind its back (e.g. `git merge --abort`)
@@ -219,6 +220,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // the registered repositories are there at once; scanning a large workspace takes a while
   await repos.load();
+  // a merge in the three-pane editor that a reload of the window interrupted leaves its file half merged
+  void Promise.all(repos.repositories.map(r => r.refresh({ status: true }).catch(() => undefined))).then(() => mergeEditor.recover(uri => {
+    const repo = repos.forUri(uri);
+    return !!repo?.changes.some(c => c.status === 'conflict' && repo.abs(c.path) === uri.fsPath);
+  })).catch(e => output.appendLine(`Could not check for interrupted merges: ${e}`));
   if (repos.repositories.length) void repos.scan().catch(e => output.appendLine(`Scanning for repositories failed: ${e}`));
   else await repos.scan();
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {

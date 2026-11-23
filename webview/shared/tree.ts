@@ -26,6 +26,8 @@ export interface TreeOptions<T> {
   onKey?(e: KeyboardEvent, nodes: TreeNode<T>[]): boolean | void;
   /** Initially collapsed node ids are expanded unless this returns false. */
   defaultExpanded?(node: TreeNode<T>): boolean;
+  /** While it answers true every node is shown expanded, whatever was collapsed (a tree that is searched shows what was found). */
+  forceExpanded?(): boolean;
   /** What a screen reader calls the tree. */
   label?: string;
 }
@@ -74,6 +76,7 @@ export class Tree<T> {
   }
 
   private isExpanded(n: TreeNode<T>): boolean {
+    if (this.opts.forceExpanded?.()) return true;
     if (this.collapsed.has(n.id)) return false;
     if (this.expandedExplicit.has(n.id)) return true;
     return this.opts.defaultExpanded ? this.opts.defaultExpanded(n) : true;

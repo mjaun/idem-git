@@ -154,7 +154,8 @@ export function showRepositoriesDialog(ctx: Ctx): void {
 
 export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}): void {
   const branch = req.branch ?? repo.head.branch;
-  if (!branch && !req.upTo) { void vscode.window.showWarningMessage('Cannot push: detached HEAD. Check out a branch first.'); return; }
+  // a commit is pushed as (part of) a branch: without one there is no target that is meant, also for "Push All up to Here…"
+  if (!branch) { void vscode.window.showWarningMessage('Cannot push: detached HEAD. Check out a branch first.'); return; }
   if (!repo.remotes.length) {
     noRemotes(repo, 'push');
     return;
@@ -225,7 +226,8 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       if (!ok) return;
     }
     const isNew = !repo.findRef(`${remote}/${target}`);
-    const setUpstream = !!branch && !req.upTo && (!(local?.upstream && !local.upstreamGone) || isNew);
+    // a branch that has an upstream keeps it, also when it is pushed to another name this once
+    const setUpstream = !!branch && !req.upTo && !(local?.upstream && !local.upstreamGone);
     const n = commits.length;
     const r = await run(ctx, repo, 'Pushing…', io => repo.push({ remote, branch: source, target, force: o.force, setUpstream, tags: o.tags, noVerify: o.noVerify }, io), { quietError: true, cancellable: abort.signal });
     if (r.ok) {
@@ -260,7 +262,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       if (choice === 'Force Push') return doPush({ ...o, force: true });
       if (choice === 'Merge' || choice === 'Rebase') {
         if (branch !== repo.head.branch) { void vscode.window.showWarningMessage(`Check out ${branch} to pull into it before pushing.`); return; }
-        const ok = await pull(ctx, repo, remote, target, choice === 'Merge' ? 'merge' : 'rebase');
+        const ok = await pull(ctx, repo, remote, target, choice === 'Merge' ? 'merge' : 'rebase', [], abort.signal);
         if (ok) { await sendState(); return doPush({ ...o, force: false }); }
         panel.dispose();
       }

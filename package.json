@@ -993,12 +993,12 @@
         {
           "command": "ideaGit.annotate",
           "group": "2_file@1",
-          "when": "!ideaGit.annotated"
+          "when": "!(resourcePath in ideaGit.annotatedPaths)"
         },
         {
           "command": "ideaGit.closeAnnotations",
           "group": "2_file@1",
-          "when": "ideaGit.annotated"
+          "when": "resourcePath in ideaGit.annotatedPaths"
         },
         {
           "command": "ideaGit.compareWithSame",

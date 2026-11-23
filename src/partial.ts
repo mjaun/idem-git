@@ -85,6 +85,46 @@ function selectedLines(e: vscode.TextEditor): [number, number] {
   return [sel.start.line, sel.end.line > sel.start.line && sel.end.character === 0 ? sel.end.line - 1 : sel.end.line];
 }
 
+/** The lines of HEAD a hunk replaces, as an interval; an insertion sits between two lines. */
+function oldSpan(h: Hunk): [number, number] {
+  return h.oldLines === 0 ? [h.oldStart + 0.5, h.oldStart + 0.5] : [h.oldStart - 0.5, h.oldStart + h.oldLines - 0.5];
+}
+
+/**
+ * A block is known by its content, so editing it (or a line beside it) makes it another block. What was left
+ * out of the commit stays left out: the exclusions of blocks that are gone (`before` has them) move to the new
+ * blocks at the same place in HEAD. Excluded lines keep their position when the block still has as many
+ * lines; otherwise the whole block is left out, which never commits more than was meant. Exclusions that
+ * cannot be placed are dropped. Returns whether `ex` changed.
+ */
+export function carryOver(ex: Set<string>, before: readonly Hunk[], now: readonly Hunk[]): boolean {
+  const present = new Set(now.map(h => h.key));
+  const gone = new Set([...ex].map(x => x.split('#')[0]).filter(x => !present.has(x)));
+  if (!gone.size) return false;
+  const was = new Map(before.map(h => [h.key, h]));
+  const fresh = now.filter(h => !was.has(h.key));
+  const moved: { to: Hunk; lines: boolean[] }[] = [];
+  for (const oldKey of gone) {
+    const o = was.get(oldKey);
+    if (!o) continue;
+    const lines = linesOf(ex, o);
+    const [a, b] = oldSpan(o);
+    for (const n of fresh) {
+      const [c, d] = oldSpan(n);
+      if (c > b || d < a) continue;
+      const same = Math.max(1, n.newLines) === lines.length;
+      moved.push({ to: n, lines: same ? lines : new Array<boolean>(Math.max(1, n.newLines)).fill(false) });
+    }
+  }
+  for (const x of [...ex]) if (gone.has(x.split('#')[0])) ex.delete(x);
+  for (const m of moved) {
+    // several old blocks can end in one new block: a line is committed only when all of them say so
+    const current = linesOf(ex, m.to);
+    store(ex, m.to, current.map((on, i) => on && m.lines[i]));
+  }
+  return true;
+}
+
 export class PartialCommit implements vscode.Disposable {
   private readonly excluded = new Map<string, Set<string>>();
   private readonly hunks = new Map<string, Hunk[]>();
@@ -183,6 +223,9 @@ export class PartialCommit implements vscode.Disposable {
   }
 
   /** Re-reads the hunks of partially included and visible files and drops stale state. */
+  /** Brings the blocks up to date with the files on disk now (a commit that follows a save does not wait for the debounce). */
+  sync(): Promise<void> { return this.refresh(); }
+
   private async refresh(): Promise<void> {
     const wanted = new Map<string, { repo: Repository; path: string }>();
     // what was restored after a reload is not judged before its repository and the status of it are there
@@ -202,12 +245,12 @@ export class PartialCommit implements vscode.Disposable {
     for (const k of [...this.excluded.keys()]) if (!wanted.has(k) && !unknown.has(k)) { this.excluded.delete(k); changed = true; }
     const uncheck: FileRef[] = [];
     await Promise.all([...wanted].map(async ([k, t]) => {
+      const before = this.hunks.get(k) ?? [];
       const hunks = await t.repo.hunks(t.path);
       this.hunks.set(k, hunks);
       const ex = this.excluded.get(k);
       if (!ex) return;
-      const present = new Set(hunks.map(h => h.key));
-      for (const x of [...ex]) if (!present.has(x.split('#')[0])) { ex.delete(x); changed = true; }
+      if (carryOver(ex, before, hunks)) changed = true;
       if (ex.size === 0) { this.excluded.delete(k); changed = true; }
       else if (hunks.every(h => ex.has(h.key))) {
         // nothing of the file is included any more: it is simply unchecked

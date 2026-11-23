@@ -23,6 +23,8 @@ export interface SetupState {
   gitMissing: boolean;
   /** A folder is open in the window. */
   hasFolder: boolean;
+  /** The workspace is being looked through for repositories for the first time: none is known yet. */
+  searching?: boolean;
 }
 
 export interface CommitViewState {

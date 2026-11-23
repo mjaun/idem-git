@@ -55,6 +55,8 @@ export class RepoManager implements vscode.Disposable {
   private selectedRoot: string | undefined;
   /** Git cannot be run: not installed, or `git.path` points nowhere. Then no repository can be opened. */
   gitMissing = false;
+  /** The workspace has not been looked through yet: that there is no repository is not known before. */
+  searching = true;
 
   constructor(private readonly state?: vscode.Memento) {
     this.selectedRoot = state?.get<string>(SELECTED_KEY);
@@ -158,6 +160,11 @@ export class RepoManager implements vscode.Disposable {
         if (auto && found.length) await this.writeRegistered([...known, ...found]);
       }
       await this.sync();
+    }).finally(() => {
+      if (!this.searching) return;
+      this.searching = false;
+      // the views said that they are looking for repositories: now they say what was found
+      this.emitter.fire({ change: { status: false, refs: false }, listChanged: true });
     });
   }
 
