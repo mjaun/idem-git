@@ -599,8 +599,7 @@
       {
         "view": "ideaGit.shelf",
         "when": "ideaGit.hasRepository",
-        "contents": "No shelved changes.\n[Shelve Changes…](command:ideaGit.shelveChanges)\nShelving sets changes aside without committing them.",
-        "enablement": "ideaGit.hasTrackedChanges"
+        "contents": "No shelved changes.\nShelving sets changes aside without committing them."
       },
       {
         "view": "ideaGit.shelf",
@@ -615,8 +614,7 @@
       {
         "view": "ideaGit.stash",
         "when": "ideaGit.hasRepository",
-        "contents": "No stashes.\n[Stash Changes…](command:ideaGit.stash)",
-        "enablement": "ideaGit.hasChanges"
+        "contents": "No stashes."
       },
       {
         "view": "ideaGit.stash",

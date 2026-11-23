@@ -45,6 +45,8 @@
   match are hidden), says when nothing matches, and `Escape` clears it.
 - The Branches popup (status bar branch widget) starts with **Fetch**, so opening it and pressing `Enter`
   fetches; *Pull*, *Push…* and *Commit…* follow.
+- The empty **Shelf** and **Stash** views no longer have a *Shelve Changes…* / *Stash Changes…* button below
+  "No shelved changes." / "No stashes."; the actions stay in the toolbars of the views.
 
 - **Work is not lost or rewritten unasked**:
   - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:
