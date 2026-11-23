@@ -70,7 +70,7 @@ export async function clearStashes(ctx: Ctx, repo: Repository): Promise<void> {
 
 export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const list = await repo.stashList();
-  if (!list.length) { void vscode.window.showInformationMessage('No stashes or shelves added.'); return; }
+  if (!list.length) { void vscode.window.showInformationMessage('There are no stashes.'); return; }
   type Item = vscode.QuickPickItem & { entry: StashEntry };
   const view: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('eye'), tooltip: 'View' };
   const drop: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('trash'), tooltip: 'Drop' };
@@ -315,7 +315,23 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
         const [first] = await shelf.list(repo);
         if (first) { await shelf.unshelve(repo, first, true); return; }
       }
-      void vscode.window.showInformationMessage('No stashes or shelves added.');
+      void vscode.window.showInformationMessage('There are no shelved changes.');
+    }),
+    // Unshelve… of the Shelf view's title and the palette: asks which of the shelved changes
+    reg('ideaGit.unshelve', async () => {
+      const several = ctx.repos.repositories.length > 1;
+      const items: (vscode.QuickPickItem & { repo: Repository; entry: ShelfEntry })[] = [];
+      for (const repo of ctx.repos.repositories) {
+        for (const entry of await shelf.list(repo)) {
+          items.push({ label: entry.name, description: `${plural(entry.changes.length, 'file')}  ${new Date(entry.date).toLocaleString()}${several ? `  ·  ${repo.name}` : ''}`, repo, entry });
+        }
+      }
+      if (!items.length) { void vscode.window.showInformationMessage('There are no shelved changes.'); return; }
+      const keep: vscode.QuickPickItem = { label: 'Unshelve and Keep on the Shelf' };
+      const sel = await vscode.window.showQuickPick(items, { title: 'Unshelve Changes', placeHolder: 'Select the shelved changes to bring back into the working tree', matchOnDescription: true });
+      if (!sel) return;
+      const how = await vscode.window.showQuickPick([{ label: 'Unshelve and Remove from the Shelf' }, keep], { title: `Unshelve '${sel.label}'` });
+      if (how) await shelf.unshelve(sel.repo, sel.entry, how !== keep);
     }),
     reg('ideaGit.stash.showFileDiff', async (n: any) => {
       if (n.stash) {

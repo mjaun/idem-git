@@ -32,7 +32,8 @@ download and to the `git.path` setting.
   (commands; *Include Line* / *Exclude Line* in the hover) do
   the same for the line at the caret or the selected lines of a block; the split block then has a checkbox on
   every line.
-- Commit message editor with history, **Amend**, author, sign-off and "Run Git hooks" options,
+- Commit message editor with history, **Amend** (loads the message of the commit it rewrites and names that
+  commit; unticking brings the draft back), author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`).
 - Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete,
   Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch…, Shelve Changes….
@@ -42,7 +43,10 @@ download and to the `git.path` setting.
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
-- **Shelf** and **Stash** views below the commit panel.
+- **Shelf** and **Stash** views below the commit panel, with *Shelve Changes…* / *Unshelve…* and *Stash Changes…* /
+  *Unstash Changes…* in their title bars.
+- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* on the checked ones. When a
+  Commit finds nothing checked, *Check All* in its message checks the changes of the active changelist.
 
 ### Git Log (panel → Git)
 
@@ -70,6 +74,11 @@ download and to the `git.path` setting.
   Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to Parent Commit,
   Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
+- With several commits selected the details pane lists the changes of all of them; a file that several of
+  them changed is listed once, with what they did to it together.
+- A context menu that is higher than the panel is laid out in columns, so that all its entries are in sight.
+- The filters, the extra tabs and the layout of the panes come back after a reload of the window; a date preset
+  such as *Today* is the period of now, not of when it was chosen.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
   *Swap Branches* in the toolbar of a comparison shows the commits of the other branch.
 
@@ -91,7 +100,7 @@ then Recent / Local / Remote / Tags. Pull, Push… and Fetch tell when they cann
 Each branch offers IDEA's actions: Checkout, New Branch from…, Compare with…,
 Show Diff with Working Tree, Rebase … onto …, Merge … into …, Pull, Push…, Unset Upstream,
 Pull into … Using Rebase/Merge, Set as Upstream for …,
-Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notification). Checkout offers
+Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the notification). Checkout offers
 **Smart Checkout** / **Force Checkout** when local changes are in the way.
 
 ### Dialogs
@@ -102,7 +111,7 @@ Rename…, Delete (with *Restore* and *Delete Tracked Branch* in the notificatio
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
-- Pull (from the tracked branch, by merge or rebase), Pull from… (any remote branch, with options), Merge and Rebase with IDEA's option lists, Stash / Unstash,
+- Pull (from the upstream branch, by merge or rebase), Pull from… (any remote branch, with options), Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
 
 ### Three-pane merge editor (experimental)
@@ -144,11 +153,16 @@ editor extensions work while merging.
 | Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
 
 The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord prefix), so they are opt-in.
+In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
+
+IDEA Git runs Git, and with it the hooks and filters a repository configures: in a workspace that is not
+trusted (Restricted Mode) it is switched off, and VS Code says why.
 
 ## Settings
 
-All settings live under `ideaGit.*`: update method, blame columns and colours, log page size,
-commit view grouping, fetch on startup. Every git command is logged to the **Git (IDEA Git Console)** output channel.
+All settings live under `ideaGit.*`, in sections (Commit View, Git Log and Branches, Blame, Merge,
+Repositories): pull method, blame columns and colours, log page size, commit view grouping, fetch on startup
+and regular fetching in the background (`ideaGit.autoFetch`, which never asks for a password). Every git command is logged to the **Git (IDEA Git Console)** output channel.
 
 ## Differences from IDEA
 

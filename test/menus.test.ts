@@ -189,7 +189,8 @@ test('Menus › a shortcut that a setting switches on is shown only while it wor
     const twin = k.command.replace('ideaGit.keymap.', 'ideaGit.');
     const { command: _a, ...shown } = commands.find((c: any) => c.command === k.command);
     const { command: _b, ...original } = commands.find((c: any) => c.command === twin);
-    assert.deepEqual(shown, original);
+    // …but a category of its own, so that Keyboard Shortcuts lists the two as different rows
+    assert.deepEqual(shown, { ...original, category: 'IDEA Git Keymap' });
     assert.ok(!keybindings.some((o: any) => o.command === twin), `${twin} has a shortcut of its own`);
     const twins = Object.values(menus).flat().filter((m: any) => m.command === twin) as any[];
     assert.equal(twins.length, listed.length);

@@ -101,7 +101,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const unversioned = all.filter(c => c.status === 'untracked').length;
     const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
     if (this.view) this.view.badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
-    return { repos, setup: setupState(this.ctx), changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
+    return { repos, activeRepo: this.ctx.repos.active?.root, setup: setupState(this.ctx), changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
   }
 
   private sendState(): void {
@@ -160,7 +160,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       }
       case 'amendMessage': {
         const repo = ctx.repos.byRoot(m.repo) ?? ctx.repos.active;
-        if (repo?.head.hash) void this.view?.webview.postMessage({ type: 'amendMessage', message: await repo.commitMessage('HEAD') });
+        if (repo?.head.hash) {
+          const hash = repo.head.hash;
+          const message = await repo.commitMessage(hash);
+          void this.view?.webview.postMessage({ type: 'amendMessage', repo: repo.root, hash, subject: message.split('\n')[0], message });
+        }
         break;
       }
       case 'setGroupBy':
@@ -172,6 +176,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.sendState();
         break;
       case 'inclusion':
+        this.checked = m.files ?? [];
         this.partial.setChecked(m.files ?? []);
         break;
       case 'clearPartial':
@@ -193,6 +198,25 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  /** The files that are checked in the view, as it reported them. */
+  private checked: FileRef[] | undefined;
+
+  /**
+   * Shelve Changes… of the Shelf view and the palette: shelves what the view has checked, as its toolbar
+   * button does; before the view was shown, the changes of the active changelist.
+   */
+  async shelveChanges(): Promise<void> {
+    const cl = this.ctx.changelists;
+    let refs = (this.checked ?? []).filter(f => this.ctx.repos.byRoot(f.repo)?.changes.some(c => c.path === f.path && c.status !== 'conflict'));
+    if (!refs.length) {
+      refs = this.ctx.repos.repositories.flatMap(r => r.changes
+        .filter(c => c.status !== 'untracked' && c.status !== 'conflict' && cl.listOf(r.root, c.path) === cl.active.id)
+        .map(c => ({ repo: r.root, path: c.path })));
+    }
+    if (!refs.length) { void vscode.window.showInformationMessage('There are no changes to shelve: check the files to shelve in the Commit view.'); return; }
+    await this.action('shelve', refs);
+  }
+
   private committing = false;
 
   /**
@@ -211,12 +235,17 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async commit(m: { message: string; files: FileRef[]; amend: boolean; push: boolean; signOff?: boolean; noVerify?: boolean; author?: string }): Promise<void> {
+  private async commit(m: { message: string; files: FileRef[]; amend: boolean; amendRepo?: string; push: boolean; signOff?: boolean; noVerify?: boolean; author?: string }): Promise<void> {
     const ctx = this.ctx;
     const byRepo = this.resolve(m.files);
     if (m.amend && byRepo.size === 0) {
-      const repo = ctx.repos.active;
+      // the repository whose commit the view names and whose message it loaded
+      const repo = (m.amendRepo ? ctx.repos.byRoot(m.amendRepo) : undefined) ?? ctx.repos.active;
       if (repo) byRepo.set(repo, []);
+    }
+    if (m.amend && byRepo.size > 1) {
+      void vscode.window.showWarningMessage('Amend changes one commit: check the files of one repository only.');
+      return;
     }
     if (byRepo.size === 0) return;
     for (const repo of byRepo.keys()) {
@@ -347,14 +376,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       }
       case 'newChangelist': {
-        const name = await vscode.window.showInputBox({
-          title: 'New Changelist', prompt: 'Name:', value: uniqueName(cl.lists.map(l => l.name)),
-          validateInput: v => (!v.trim() ? 'Cannot create new changelist with empty name' : cl.lists.some(l => l.name === v.trim()) ? 'A changelist with that name already exists' : undefined),
-        });
-        if (!name) return;
-        const active = await vscode.window.showQuickPick([{ label: 'Set active', picked: false }], { title: 'New Changelist', canPickMany: true, placeHolder: 'Options' });
-        if (!active) return;
-        const list = cl.create(name.trim(), undefined, active.length > 0);
+        const res = await newChangelistInput(cl.lists.map(l => l.name));
+        if (!res) return;
+        const list = cl.create(res.name, undefined, res.active);
         if (refs.length) cl.move(refs, list.id);
         break;
       }
@@ -366,8 +390,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
           validateInput: v => (!v.trim() ? 'Cannot create new changelist with empty name' : cl.lists.some(l => l !== list && l.name === v.trim()) ? `A changelist named '${v.trim()}' already exists` : undefined),
         });
         if (!name) return;
-        const comment = await vscode.window.showInputBox({ title: 'Edit Changelist', prompt: 'Comment:', value: list.comment ?? '' });
-        cl.edit(list.id, name.trim(), comment || undefined);
+        const comment = await vscode.window.showInputBox({ title: 'Edit Changelist', prompt: 'Comment (optional):', value: list.comment ?? '' });
+        // Escape cancels the edit: neither the name nor the comment is changed
+        if (comment === undefined) return;
+        cl.edit(list.id, name.trim(), comment.trim() || undefined);
         break;
       }
       case 'setActiveChangelist':
@@ -379,7 +405,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         const hasChanges = ctx.repos.repositories.some(r => r.changes.some(c => c.status !== 'untracked' && cl.listOf(r.root, c.path) === list.id));
         if (hasChanges) {
           const ok = await vscode.window.showWarningMessage('Delete Changelist',
-            { modal: true, detail: `Are you sure you want to remove changelist '${list.name}'?\nAll changes will be moved to the active changelist.` }, 'Yes');
+            { modal: true, detail: `Are you sure you want to remove changelist '${list.name}'?\n${list.active
+              ? (cl.lists.length === 2 ? `All changes will be moved to '${cl.lists.find(l => l !== list)!.name}', which becomes the active changelist.` : 'All changes will be moved to the changelist you select next, which becomes the active one.')
+              : 'All changes will be moved to the active changelist.'}` }, 'Yes');
           if (!ok) return;
         }
         if (list.active) {
@@ -436,6 +464,36 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
     this.post();
   }
+}
+
+/** The name of a new changelist; IDEA's "Set active" checkbox is a toggle button in the input box, as "Checkout branch" of New Branch is. */
+function newChangelistInput(existing: string[]): Promise<{ name: string; active: boolean } | undefined> {
+  return new Promise(resolve => {
+    const input = vscode.window.createInputBox();
+    let active = false;
+    const refresh = () => {
+      input.buttons = [{ iconPath: new vscode.ThemeIcon(active ? 'pass-filled' : 'circle-large-outline'), tooltip: `Set active: ${active ? 'on' : 'off'} (click to toggle)` }];
+      input.prompt = `Name of the changelist. Press Enter to create it${active ? ' and make it the active changelist' : ''}`;
+    };
+    input.title = 'New Changelist';
+    input.value = uniqueName(existing);
+    refresh();
+    const problem = () => {
+      const v = input.value.trim();
+      return !v ? 'Cannot create new changelist with empty name' : existing.includes(v) ? 'A changelist with that name already exists' : undefined;
+    };
+    let result: { name: string; active: boolean } | undefined;
+    input.onDidChangeValue(() => { input.validationMessage = problem(); });
+    input.onDidTriggerButton(() => { active = !active; refresh(); });
+    input.onDidAccept(() => {
+      input.validationMessage = problem();
+      if (input.validationMessage) return;
+      result = { name: input.value.trim(), active };
+      input.hide();
+    });
+    input.onDidHide(() => { input.dispose(); resolve(result); });
+    input.show();
+  });
 }
 
 function uniqueName(existing: string[]): string {

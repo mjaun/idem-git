@@ -406,6 +406,28 @@ test('Show History opens a history tab for the file, once', () => withHarness(as
   assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['History: a.txt', 'History: c.ts']);
 }));
 
+test('Show History: two files of the same name have a tab each, told apart by their paths', () => withHarness(async h => {
+  await h.run('ideaGit.showHistory', h.uri('a.txt'));
+  const first = h.log.last('openTab').tab;
+  await h.run('ideaGit.showHistory', h.uri('src/a.txt'));
+  const second = h.log.last('openTab').tab;
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual([second.title, second.tooltip], ['History: src/a.txt', 'History of src/a.txt']);
+  await h.log.send({ type: 'ready' });
+  assert.deepEqual(h.log.last('init').tabs.map((t: any) => [t.title, t.tooltip]), [['History: a.txt', 'History of a.txt'], ['History: src/a.txt', 'History of src/a.txt']]);
+  // the tabs are kept for the next time the window opens
+  assert.deepEqual(h.context.workspaceState.get('ideaGit.logTabs').map((t: any) => t.title), ['History: a.txt', 'History: src/a.txt']);
+  await h.log.send({ type: 'closeTab', id: first.id });
+  assert.deepEqual(h.context.workspaceState.get('ideaGit.logTabs').map((t: any) => t.title), ['History: src/a.txt']);
+}, { setup: ({ git, write }) => { write('src/a.txt', 'another a\n'); git('add', '.'); git('commit', '-qm', 'add src/a.txt'); } }));
+
+test('The branches that contain a commit are told again when asked for (after the refs changed)', () => withHarness(async h => {
+  await h.log.send({ type: 'contained', repo: h.root, hash: h.rev('v1') });
+  assert.deepEqual(h.log.last('contained'), { type: 'contained', repo: h.root, hash: h.rev('v1'), containedIn: ['feature', 'main', 'origin/feature', 'origin/main'] });
+  await h.log.send({ type: 'contained', repo: h.root, hash: '0123456789012345678901234567890123456789' });
+  assert.deepEqual(h.log.last('contained'), { type: 'contained', repo: h.root, hash: '0123456789012345678901234567890123456789', failed: true });
+}));
+
 test('Show History of the root folder shows the history of the whole repository', () => withHarness(async h => {
   await h.run('ideaGit.showHistory', h.uri(''));
   const { tab } = h.log.last('openTab');
@@ -795,7 +817,10 @@ for (const [label, mode, expected] of [
     assert.equal(h.status(), expected.status);
     assert.equal(h.read('a.txt'), expected.a);
     assert.equal(h.read('b.txt'), expected.b);
-    assert.equal(stub.state.statusMessages.at(-1), `Reset successful: main → ${short(c.hash)}`);
+    // the reset can be undone from its notification
+    const done = ui.last('message')!;
+    assert.match(done.title, new RegExp(`^Reset main to ${short(c.hash)}: \\d commits? left the branch$`));
+    assert.deepEqual(done.items, ['Undo']);
     assert.equal(h.rev('origin/main'), old); // the remote is untouched
     assert.equal(h.context.workspaceState.get('ideaGit.resetMode'), mode);
   }));

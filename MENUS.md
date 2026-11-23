@@ -23,7 +23,7 @@ Sources: `package.json` (`contributes.menus`, `enablement`), `src/menuContext.ts
 
 ## 1. Git submenu (editor, editor tab, Explorer)
 
-The **Git** submenu appears in the editor context menu, the editor tab context menu and the Explorer context menu. The whole submenu is **hidden** when the workspace has no Git repository.
+The **Git** submenu appears in the editor context menu, the editor tab context menu and the Explorer context menu. The whole submenu is **hidden** when the workspace has no Git repository, and on anything that is not a file or folder of the disk or a revision of one (an untitled editor, the settings, an output channel).
 
 "The file" is the file or folder the menu was opened on.
 
@@ -51,18 +51,18 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 
 ## 2. Blame entries (editor and line-number context menus)
 
-### Editor context menu (next to the Git submenu)
+### Editor context menu: the *Blame* submenu (below the Git submenu)
 
-All of these are **hidden** unless blame is shown in the active editor. They are never disabled here: the editor's context menu does not know the line it was opened on, so the commands resolve the caret line when they run.
+The submenu is **hidden** unless blame is shown in the active editor. Its entries are never disabled here: the editor's context menu does not know the line it was opened on, so the commands resolve the caret line when they run.
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Close Blame | Blame is not shown | – |
-| Blame: Show Diff | Blame is not shown | – |
-| Blame: Copy Commit Hash | Blame is not shown | – |
-| Blame: Blame Commit | Blame is not shown | – |
-| Blame: Blame Previous Commit | Blame is not shown | – |
-| Blame: Show in Git Log | Blame is not shown | – |
+| Close Blame | – | – |
+| Show Diff | – | – |
+| Copy Commit Hash | – | – |
+| Blame Commit | – | – |
+| Blame Previous Commit | – | – |
+| Show in Git Log | – | – |
 
 ### Line-number (gutter) context menu
 
@@ -70,11 +70,11 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 |---|---|---|
 | Blame | No repository; blame is already shown | The file is untracked |
 | Close Blame | Blame is not shown | – |
-| Blame: Show Diff | Blame is not shown | The line is not committed yet |
-| Blame: Copy Commit Hash | Blame is not shown | The line is not committed yet |
-| Blame: Blame Commit | Blame is not shown | The line is not committed yet |
-| Blame: Blame Previous Commit | Blame is not shown | The line is not committed yet, or its commit has no earlier revision of the file |
-| Blame: Show in Git Log | Blame is not shown | The line is not committed yet |
+| Show Diff | Blame is not shown | The line is not committed yet |
+| Copy Commit Hash | Blame is not shown | The line is not committed yet |
+| Blame Commit | Blame is not shown | The line is not committed yet |
+| Blame Previous Commit | Blame is not shown | The line is not committed yet, or its commit has no earlier revision of the file |
+| Show in Git Log | Blame is not shown | The line is not committed yet |
 
 ## 3. View title bars and tree views
 
@@ -89,6 +89,8 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
+| Toolbar | Stash Changes… | No repository | There are no changes |
+| Toolbar | Unstash Changes… | No repository | No repository has a stash |
 | Toolbar | Refresh Stashes | – | – |
 | Repository node (several repositories): inline button and context menu | Clear Stashes… | – | The repository has no stash |
 | Context menu | Pop | Not opened on a stash entry (e.g. on a file inside it) | – |
@@ -99,6 +101,8 @@ All of these are **hidden** unless blame is shown in the active editor. They are
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
+| Toolbar | Shelve Changes… (the files checked in the Commit view) | No repository | There are no tracked changes |
+| Toolbar | Unshelve… (asks which) | No repository | Nothing is shelved |
 | Context menu | Unshelve | Not opened on a shelf entry (e.g. on a file inside it) | – |
 | Context menu | Unshelve and Remove | Not opened on a shelf entry | – |
 | Context menu | Rename… | Not opened on a shelf entry | – |
@@ -215,7 +219,7 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 |---|---|---|
 | Copy Commit Hash | – | – |
 | Create Patch… | – | – |
-| Cherry-Pick | – | A merge, cherry-pick or revert is in progress (allowed while a rebase is stopped) |
+| Cherry-Pick | – | A merge, cherry-pick or revert is in progress (allowed while a rebase is stopped); a merge commit is selected |
 | Checkout ▸ *branch* | Several commits selected; no local branch other than the current one points at the commit | – |
 | Checkout ▸ Commit '*hash*' | Several commits selected; no other local branch points at the commit (the entry below is shown instead) | HEAD is detached at this commit |
 | Checkout Commit '*hash*' | Several commits selected; another local branch points at the commit (the submenu above is shown instead) | HEAD is detached at this commit |
@@ -302,8 +306,8 @@ No menu opens without a selected file. With files of several commits selected, t
 | Compare Before with Local | – | The commit has no parent; every selected file was added by the commit |
 | Edit Source | – | The (first) file does not exist in the working tree |
 | Open File at Commit | – | – |
-| Revert Selected Changes | – | – |
-| Cherry-Pick Selected Changes | – | – |
+| Revert Selected Changes | – | Several of the selected commits changed the file |
+| Cherry-Pick Selected Changes | – | Several of the selected commits changed the file |
 | Restore from Commit | – | – |
 | History Up to Here | – | Not exactly one file is selected |
 | Blame | – | Not exactly one file is selected; the commit deleted the file |
@@ -445,6 +449,8 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Continue Rebase / Commit Merge / Continue Cherry-Pick | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Abort Rebase / Merge / Cherry-Pick / Revert | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Skip Commit (Rebase) | No rebase is in progress in any repository |
+| Shelve Changes… | There are no tracked changes |
+| Unshelve… | Nothing is shelved |
 | Shelve Silently | The active changelist has no tracked changes |
 | Unshelve Silently | Nothing is shelved |
 | Repositories… | – |
@@ -472,7 +478,7 @@ They need the item they were invoked on.
 
 | Group | Commands |
 |---|---|
-| Blame | Blame: Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, Show in Git Log |
+| Blame | Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, Show in Git Log |
 | Stash view | Apply, Pop, Drop, Show Diff (of a file) |
 | Shelf view | Unshelve, Unshelve and Remove, Rename…, Delete |
 | Changes view | Show Diff, Jump to Source, Restore from Commit, Group by Directory, View as List, Refresh, Close |

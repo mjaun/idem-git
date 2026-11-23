@@ -12,6 +12,7 @@ import { debounce } from './util';
 import { SCHEME } from './content';
 
 const key = (root: string, path: string) => `${root}\n${path}`;
+const STATE_KEY = 'ideaGit.partialCommit';
 
 function checkbox(checked: boolean, color: string): vscode.Uri {
   const mark = checked ? `<path d="M4 8.2l2.6 2.6L12 5.4" fill="none" stroke="${color}" stroke-width="1.6"/>` : '';
@@ -101,7 +102,12 @@ export class PartialCommit implements vscode.Disposable {
   private includable: number[] = [];
   private excludable: number[] = [];
 
-  constructor(private readonly repos: RepoManager) {
+  /** `memento`: where the exclusions are kept, so that a window reload does not turn a partial commit into a whole one. */
+  constructor(private readonly repos: RepoManager, private readonly memento?: vscode.Memento) {
+    for (const [k, ex] of Object.entries(memento?.get<Record<string, string[]>>(STATE_KEY, {}) ?? {})) {
+      if (Array.isArray(ex) && ex.length) this.excluded.set(k, new Set(ex));
+    }
+    this.onDidChange(() => this.save());
     const refresh = debounce(() => void this.refresh(), 250);
     this.disposables.push(
       this.included, this.excludedDeco, this.emitter,
@@ -117,6 +123,15 @@ export class PartialCommit implements vscode.Disposable {
   }
 
   dispose(): void { this.disposables.forEach(d => d.dispose()); }
+
+  private saved = '';
+  private save(): void {
+    const state = Object.fromEntries([...this.excluded].filter(([, ex]) => ex.size).map(([k, ex]) => [k, [...ex]]));
+    const text = JSON.stringify(state);
+    if (text === this.saved) return;
+    this.saved = text;
+    void this.memento?.update(STATE_KEY, Object.keys(state).length ? state : undefined);
+  }
 
   private target(uri: vscode.Uri | undefined): { repo: Repository; path: string; k: string } | undefined {
     if (!uri || uri.scheme !== 'file') return undefined;
@@ -170,10 +185,13 @@ export class PartialCommit implements vscode.Disposable {
   /** Re-reads the hunks of partially included and visible files and drops stale state. */
   private async refresh(): Promise<void> {
     const wanted = new Map<string, { repo: Repository; path: string }>();
+    // what was restored after a reload is not judged before its repository and the status of it are there
+    const unknown = new Set<string>();
     for (const k of this.excluded.keys()) {
       const [root, path] = k.split('\n');
       const repo = this.repos.byRoot(root);
-      if (repo?.changes.some(c => c.path === path && c.status === 'modified')) wanted.set(k, { repo, path });
+      if (!repo?.statusLoaded) { unknown.add(k); continue; }
+      if (repo.changes.some(c => c.path === path && c.status === 'modified')) wanted.set(k, { repo, path });
     }
     for (const e of vscode.window.visibleTextEditors) {
       const t = inHeadDiff(e) ? this.target(e.document.uri) : undefined;
@@ -181,7 +199,7 @@ export class PartialCommit implements vscode.Disposable {
     }
     let changed = false;
     for (const k of [...this.hunks.keys()]) if (!wanted.has(k)) this.hunks.delete(k);
-    for (const k of [...this.excluded.keys()]) if (!wanted.has(k)) { this.excluded.delete(k); changed = true; }
+    for (const k of [...this.excluded.keys()]) if (!wanted.has(k) && !unknown.has(k)) { this.excluded.delete(k); changed = true; }
     const uncheck: FileRef[] = [];
     await Promise.all([...wanted].map(async ([k, t]) => {
       const hunks = await t.repo.hunks(t.path);

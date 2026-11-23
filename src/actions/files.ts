@@ -33,7 +33,10 @@ export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]
   if (!all.length) { void vscode.window.showInformationMessage('Nothing to discard'); return; }
   const hasAdded = all.some(c => c.status === 'added');
   const what = all.length === 1 ? all[0].path : plural(all.length, 'file') + (tracked.length > 1 ? ` in ${tracked.length} repositories` : '');
-  const detail = `${what} will be reverted to the last committed state. This cannot be undone.`;
+  // which files: a number alone does not tell whether it is the ones that were meant
+  const names = tracked.flatMap(([repo, changes]) => changes.map(c => (tracked.length > 1 ? `${repo.name}/${c.path}` : c.path)));
+  const listed = all.length === 1 ? '' : `\n\n${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
+  const detail = `${what} will be reverted to the last committed state. This cannot be undone.${listed}`;
   const buttons = hasAdded ? ['Discard', 'Discard and Delete Added Files'] : ['Discard'];
   const choice = await vscode.window.showWarningMessage('Discard Changes', { modal: true, detail }, ...buttons);
   if (!choice) return;

@@ -48,7 +48,8 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     : 'There are merge commits between the selected commit and HEAD, which cannot be rewritten';
   const rewrite = (what: string): Why => during(what) ?? notRewritable;
   return {
-    cherryPick: canApply ? undefined : `Cannot cherry-pick during ${op}`,
+    // git needs to be told which parent a merge commit is taken against, which there is no saying here
+    cherryPick: !canApply ? `Cannot cherry-pick during ${op}` : merge ? 'A merge commit cannot be cherry-picked here' : undefined,
     /** Checking out the commit a detached HEAD is already at does nothing. */
     checkoutRevision: one ?? (isHead && !info.head.branch ? 'HEAD is already at this commit' : undefined),
     compareWithLocal: one,
@@ -93,7 +94,7 @@ export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
     merge: current ?? during('merge'),
     /** Another branch is updated by a fetch; the current one is pulled into. */
     update: noRemotes
-      ?? (tracked ? undefined : ref.type === 'local' && ref.upstream ? `The tracked branch ${ref.upstream} no longer exists` : 'The branch has no tracked branch')
+      ?? (tracked ? undefined : ref.type === 'local' && ref.upstream ? `The upstream branch ${ref.upstream} no longer exists` : 'The branch has no upstream branch')
       ?? (isCurrent ? during('pull') : undefined),
     pull: (cur ? undefined : 'Pull is not possible in the detached HEAD state') ?? during('pull'),
     /** A remote branch that the current branch does not track yet. */

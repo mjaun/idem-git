@@ -228,10 +228,10 @@ test('Delete (local branch with unmerged commits) › Restore recreates it with 
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
 }, { setup: ({ git }) => { git('branch', '-q', '-u', 'origin/feature', 'feature'); git('branch', '-q', '-f', 'feature', 'feature~1'); git('commit', '-q', '--allow-empty', '-m', 'x'); git('branch', '-q', '-f', 'feature', 'HEAD'); git('reset', '-q', '--hard', 'HEAD~1'); } }));
 
-test('Delete (local branch) › Delete Tracked Branch also deletes the branch on the remote', () => withHarness(async h => {
-  ui.answer('Delete Tracked Branch');
+test('Delete (local branch) › Delete Upstream Branch also deletes the branch on the remote', () => withHarness(async h => {
+  ui.answer('Delete Upstream Branch');
   await act(h, 'delete', local('feature'));
-  assert.deepEqual(ui.log.find(l => l.title.startsWith('Deleted Branch: feature'))!.items.slice(-1), ['Delete Tracked Branch']);
+  assert.deepEqual(ui.log.find(l => l.title.startsWith('Deleted Branch: feature'))!.items.slice(-1), ['Delete Upstream Branch']);
   assert.deepEqual(branches(h), ['main']);
   assert.equal(originHas(h, 'refs/heads/feature'), false);
   assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature');
@@ -261,13 +261,15 @@ test('Delete (remote branch) deletes the branch on the remote after confirmation
   assert.deepEqual(refNames(h, 'remote'), ['origin/main']);
 }));
 
-test('Delete (remote branch) › Delete with Tracking Local Branch deletes both', () => withHarness(async h => {
-  ui.answer(/^Delete with Tracking Local Branch/);
+test('Delete (remote branch) › Delete with Local Branch deletes both, asking before commits are lost', () => withHarness(async h => {
+  ui.answer(/^Delete with Local Branch/, 'Delete Anyway');
   await act(h, 'delete', remote('origin/feature'));
-  assert.deepEqual(ui.log[0].items, ['Delete', 'Delete with Tracking Local Branch feature']);
+  assert.deepEqual(ui.log[0].items, ['Delete', 'Delete with Local Branch feature']);
   assert.equal(originHas(h, 'refs/heads/feature'), false);
   assert.deepEqual(branches(h), ['main']);
-  assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature. Also deleted local branch: feature');
+  // the local branch goes like any local branch: its commits are on no other branch now
+  assert.deepEqual(ui.messages().slice(1), ['Deleted remote branch origin/feature', 'Delete Branch feature?', 'Deleted Branch: feature. Unmerged commits were discarded']);
+  assert.deepEqual(ui.last('message')!.items, ['Restore', 'View Commits']);
 }, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
 
 test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(async h => {
@@ -442,25 +444,27 @@ test('Pull (branch that is not checked out) fast-forwards it to its tracked bran
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('feature'), h.rev('origin/feature'));
   assert.deepEqual(h.subjects('feature').slice(0, 2), ['feature 2', 'feature work']);
-  assert.equal(stub.state.statusMessages.at(-1), 'Updated feature');
+  assert.equal(stub.state.statusMessages.at(-1), 'Pulled feature');
   assert.deepEqual(ui.log, []);
 }, featureBehind));
 
 test('Pull (current branch) pulls the tracked branch', () => withHarness(async h => {
+  // as the Pull command does: by the configured method
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
   await act(h, 'update', local('main'));
   assert.equal(h.rev(), h.rev('origin/main'));
   assert.equal(h.read('r1.txt'), 'r1\n');
-  assert.equal(ui.last('message')!.title, '1 file updated in 1 commit');
+  assert.equal(ui.last('message')!.title, '1 file changed in 1 commit');
   await act(h, 'update', local('main'));
   assert.equal(ui.last('message')!.title, 'All files are up to date');
 }, mainBehind));
 
 test('Pull of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
   await act(h, 'update', local('plain'));
-  assert.deepEqual(ui.messages(), ["Tracked branch is not configured for 'plain'"]);
+  assert.deepEqual(ui.messages(), ["Branch 'plain' has no upstream branch"]);
   const before = h.rev('feature');
   await act(h, 'update', local('feature'));
-  assert.equal(ui.messages().at(-1), "Couldn't update feature: it has diverged from origin/feature. Check out the branch and update it.");
+  assert.equal(ui.messages().at(-1), "Couldn't pull feature: it has diverged from origin/feature. Check out the branch and pull.");
   assert.equal(h.rev('feature'), before);
 }, {
   setup: ({ git, write }) => {
@@ -476,7 +480,7 @@ test('Pull into \'main\' Using Merge merges the remote branch into the current o
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('origin/feature')]);
   assert.equal(h.read('f.txt'), 'feature\n');
-  assert.match(ui.last('message')!.title, /^1 file updated in \d commits?$/);
+  assert.match(ui.last('message')!.title, /^1 file changed in \d commits?$/);
 }));
 
 test('Pull into \'main\' Using Rebase rebases the current branch onto the remote branch', () => withHarness(async h => {

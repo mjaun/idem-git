@@ -21,9 +21,11 @@ let openMenus: HTMLElement[] = [];
 let rowCount = 0;
 
 /** Marks the row the keyboard or the mouse is on, also for assistive technology (the menu keeps the focus). */
-function setFocused(menu: HTMLElement, row: Element | undefined): void {
+function setFocused(menu: HTMLElement, row: Element | undefined, byKey = false): void {
   menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
   row?.classList.add('focused');
+  // a menu that scrolls keeps the entry the keyboard is on in sight: Enter must not run one that is not seen
+  if (byKey && row) { row.scrollIntoView({ block: 'nearest' }); updateScrollCues(menu); }
   if (row) menu.setAttribute('aria-activedescendant', row.id); else menu.removeAttribute('aria-activedescendant');
 }
 let cleanup: (() => void) | undefined;
@@ -145,8 +147,10 @@ function build(items: MenuItem[], level: number): HTMLElement {
   menu.addEventListener('keydown', e => {
     const rows = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(.disabled)')];
     const cur = rows.findIndex(r => r.classList.contains('focused'));
-    const focus = (i: number) => setFocused(menu, rows[(i + rows.length) % rows.length]);
-    if (e.key === 'ArrowDown') { focus(cur + 1); e.preventDefault(); }
+    const focus = (i: number) => setFocused(menu, rows[(i + rows.length) % rows.length], true);
+    if (e.key === 'Home' || e.key === 'PageUp') { focus(0); e.preventDefault(); }
+    else if (e.key === 'End' || e.key === 'PageDown') { focus(rows.length - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { focus(cur + 1); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { focus(cur < 0 ? rows.length - 1 : cur - 1); e.preventDefault(); }
     else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
       const row = rows[cur] as any;
@@ -183,7 +187,50 @@ function place(menu: HTMLElement, x: number, y: number, flipX?: number): void {
   if (top + hgt > vh) top = Math.max(0, vh - hgt - 2);
   menu.style.left = left + 'px';
   menu.style.top = top + 'px';
-  if (hgt > vh) { menu.style.maxHeight = vh - 4 + 'px'; menu.style.overflowY = 'auto'; }
+  if (hgt <= vh) return;
+  // The menu is higher than the view (the Git Log is a panel of little height, and a menu cannot leave its
+  // webview). It is laid out in columns then, so that every entry is in sight at once…
+  for (let n = 2; n <= 4; n++) {
+    menu.classList.add('columns');
+    menu.style.columnCount = String(n);
+    if (menu.offsetHeight <= vh - 2) {
+      if (menu.offsetWidth > vw - 2) break;
+      const mw = menu.offsetWidth;
+      left = x;
+      if (left + mw > vw) left = flipX !== undefined && flipX - mw >= 0 ? flipX - mw : Math.max(0, vw - mw - 2);
+      menu.style.left = left + 'px';
+      menu.style.top = Math.max(0, Math.min(y, vh - menu.offsetHeight - 2)) + 'px';
+      return;
+    }
+  }
+  // …and where there is no room for that either, it scrolls, and shows that there is more above or below.
+  menu.classList.remove('columns');
+  menu.style.columnCount = '';
+  menu.style.left = left + 'px';
+  menu.style.top = '2px';
+  menu.style.maxHeight = vh - 4 + 'px';
+  menu.classList.add('scrolls');
+  const cue = (dir: 'up' | 'down') => {
+    const el = h(`div.menu-more.${dir}`, { 'aria-hidden': 'true' }, icon(dir === 'up' ? 'chevron-up' : 'chevron-down'));
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => { clearInterval(timer); timer = undefined; };
+    // the pointer on it scrolls, as on the arrows of a native menu
+    el.addEventListener('mouseenter', () => { stop(); timer = setInterval(() => { menu.scrollTop += dir === 'up' ? -12 : 12; }, 30); });
+    el.addEventListener('mouseleave', stop);
+    el.addEventListener('click', e => e.stopPropagation());
+    return el;
+  };
+  menu.prepend(cue('up'));
+  menu.append(cue('down'));
+  menu.addEventListener('scroll', () => updateScrollCues(menu));
+  updateScrollCues(menu);
+}
+
+/** Shows the arrows of a scrolling menu at the ends that have more entries. */
+function updateScrollCues(menu: HTMLElement): void {
+  if (!menu.classList.contains('scrolls')) return;
+  menu.querySelector('.menu-more.up')?.classList.toggle('on', menu.scrollTop > 1);
+  menu.querySelector('.menu-more.down')?.classList.toggle('on', menu.scrollTop + menu.clientHeight < menu.scrollHeight - 1);
 }
 
 export function showMenu(items: (MenuItem | undefined | false)[], x: number, y: number): void {

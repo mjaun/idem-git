@@ -4,6 +4,7 @@ import { Ref } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
 import { withSavedChanges } from '../autoStash';
 import { GIT_MISSING, noRepository } from './setup';
+import { updateProject } from './remote';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName } from '../util';
 
 // ------------------------------------------------------------------ checkout
@@ -50,13 +51,24 @@ export async function checkout(ctx: Ctx, repo: Repository, ref: Ref): Promise<bo
     const existing = repo.localBranches.find(b => b.name === localName);
     if (existing) {
       if (existing.hash !== ref.hash) {
+        // what resetting the local branch costs: the commits that only it has
+        const count = (range: string) => repo.run(['rev-list', '--count', range], { silent: true }).then(o => Number(o.stdout.trim()) || 0, () => 0);
+        const ahead = await count(`${ref.hash}..${existing.hash}`);
+        const behind = await count(`${existing.hash}..${ref.hash}`);
+        const differs = ahead
+          ? `has ${plural(ahead, 'commit')} that '${ref.name}' does not have${behind ? ` and is ${plural(behind, 'commit')} behind it` : ''}.\n\n` +
+            `Reset Local Branch and Checkout makes '${localName}' the same as '${ref.name}': ${ahead === 1 ? 'that commit is' : `these ${ahead} commits are`} dropped from the branch.`
+          : `is ${plural(behind, 'commit')} behind '${ref.name}' and has no commits of its own.\n\n` +
+            `Reset Local Branch and Checkout moves '${localName}' forward to '${ref.name}'; no commit is lost.`;
         const choice = await vscode.window.showWarningMessage(
           `Checkout ${ref.name}`,
-          { modal: true, detail: `Local branch '${localName}' already exists and points to a different commit than '${ref.name}'.` },
+          { modal: true, detail: `Local branch '${localName}' already exists and ${differs}` },
           'Checkout Local Branch', 'Reset Local Branch and Checkout',
         );
         if (!choice) return false;
         if (choice.startsWith('Reset')) {
+          // the old tip stays in the Git console, from where the commits can be brought back
+          if (ahead) ctx.output.appendLine(`Reset branch ${localName} to ${ref.name} (was ${existing.hash.slice(0, 8)})`);
           const ok = await smartCheckout(ctx, repo, `Checking out ${ref.name}…`, async force => {
             await repo.run(['checkout', ...(force ? ['-f'] : []), '-B', localName, '--track', ref.name]);
           });
@@ -222,7 +234,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const actions = ['Restore'];
   if (unmerged) actions.push('View Commits');
   const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
-  if (upstream && !trackedByOthers) actions.push('Delete Tracked Branch');
+  if (upstream && !trackedByOthers) actions.push('Delete Upstream Branch');
   const choice = await vscode.window.showInformationMessage(
     `Deleted Branch: ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
   if (choice === 'Restore') {
@@ -233,7 +245,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
     if (rr.ok) status(`Restored branch ${branch.name}`);
   } else if (choice === 'View Commits') {
     viewCommits();
-  } else if (choice === 'Delete Tracked Branch' && upstream) {
+  } else if (choice === 'Delete Upstream Branch' && upstream) {
     const remoteRef = repo.findRef(upstream);
     if (remoteRef) await deleteRemoteBranch(ctx, repo, remoteRef, true);
   }
@@ -246,16 +258,24 @@ export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
   let alsoLocal = false;
   if (!skipConfirm) {
     const items = ['Delete'];
-    if (tracking.length) items.push(`Delete with Tracking Local Branch ${tracking.map(b => b.name).join(', ')}`);
+    if (tracking.length) items.push(`Delete with Local ${tracking.length === 1 ? 'Branch' : 'Branches'} ${tracking.map(b => b.name).join(', ')}`);
     const choice = await vscode.window.showWarningMessage('Delete Remote Branch', { modal: true, detail: `Delete remote branch ${branch.name}?` }, ...items);
     if (!choice) return;
     alsoLocal = choice !== 'Delete';
   }
   const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
     await repo.deleteRemoteBranch(remote, name, io);
-    if (alsoLocal) for (const b of tracking) await repo.deleteBranch(b.name, true);
   }, { failTitle: `Failed to delete remote branch ${branch.name}`, cancellable: true });
-  if (r.ok) void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}${alsoLocal ? `. Also deleted local branch: ${tracking.map(b => b.name).join(', ')}` : ''}`);
+  if (!r.ok) return;
+  void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}`);
+  // The local branches go the way every local branch is deleted: commits that nothing else contains are
+  // asked about first, and the branch can be restored.
+  if (alsoLocal) {
+    for (const b of tracking) {
+      const local = repo.localBranches.find(x => x.name === b.name);
+      if (local) await deleteBranch(ctx, repo, local);
+    }
+  }
 }
 
 export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<void> {
@@ -291,12 +311,24 @@ export async function newTag(ctx: Ctx, repo: Repository, target = 'HEAD'): Promi
 
 // ------------------------------------------------------------------ merge / rebase
 
+/** `--squash` and `--no-commit` leave the merged changes in the working tree: nothing is merged before they are committed. */
+const notCommitted = (options: string[]) => options.includes('--squash') || options.includes('--no-commit');
+
+async function mergedNotCommitted(ctx: Ctx, repo: Repository, from: string, into: string): Promise<void> {
+  const n = repo.changes.filter(c => c.status !== 'untracked').length;
+  if (!n && repo.head.operation === 'none') { void vscode.window.showInformationMessage('Already up to date'); return; }
+  const choice = await vscode.window.showInformationMessage(
+    `The changes of ${from} are in the working tree${n ? ` (${plural(n, 'file')})` : ''}, but not committed. Commit them to finish the merge into ${into}.`, 'Commit…');
+  if (choice) ctx.focusCommit();
+}
+
 export async function merge(ctx: Ctx, repo: Repository, refName: string, options: string[] = []): Promise<void> {
   const cur = repo.head.branch ?? 'HEAD';
   const r = await run(ctx, repo, `Merging ${refName}…`, () => repo.merge(refName, options), { failTitle: `Merge of ${refName} failed`, operation: 'Merge' });
   if (!r.ok) return;
   const out = r.value.stdout;
   if (/Already up to date/i.test(out)) { void vscode.window.showInformationMessage('Already up to date'); return; }
+  if (notCommitted(options)) { void mergedNotCommitted(ctx, repo, refName, cur); return; }
   const ref = repo.findRef(refName);
   const actions = ref?.type === 'local' && ref.name !== cur ? [`Delete ${refName}`] : [];
   const choice = await vscode.window.showInformationMessage(`Merged ${refName} to ${cur}`, ...actions);
@@ -344,23 +376,24 @@ export async function showFilesDiff(ctx: Ctx, repo: Repository, a: string, b: st
 
 export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
   if (!branch.upstream || branch.upstreamGone) {
-    void vscode.window.showWarningMessage(`Tracked branch is not configured for ${q(branch.name)}`);
+    void vscode.window.showWarningMessage(`Branch ${q(branch.name)} has no upstream branch`);
     return;
   }
   const i = branch.upstream.indexOf('/');
   const remote = branch.upstream.slice(0, i);
   const remoteBranch = branch.upstream.slice(i + 1);
   if (branch.name === repo.head.branch) {
-    await pull(ctx, repo, remote, remoteBranch, cfg<'merge' | 'rebase'>('updateMethod', 'merge'));
+    // the current branch is pulled into, the way Pull does it: by the configured method, or asking for it
+    await updateProject(ctx, repo);
     return;
   }
-  const r = await run(ctx, repo, `Updating ${branch.name}…`, () => repo.run(['fetch', remote, `${remoteBranch}:${branch.name}`]), { quietError: true });
-  if (r.ok) status(`Updated ${branch.name}`);
+  const r = await run(ctx, repo, `Pulling ${branch.name}…`, () => repo.run(['fetch', remote, `${remoteBranch}:${branch.name}`]), { quietError: true });
+  if (r.ok) status(`Pulled ${branch.name}`);
   else {
     const msg = isGitError(r.error) ? r.error.stderr : '';
     if (/non-fast-forward|rejected/.test(msg)) {
-      void vscode.window.showWarningMessage(`Couldn't update ${branch.name}: it has diverged from ${branch.upstream}. Check out the branch and update it.`);
-    } else void showError(ctx, `Update of ${branch.name} failed`, r.error);
+      void vscode.window.showWarningMessage(`Couldn't pull ${branch.name}: it has diverged from ${branch.upstream}. Check out the branch and pull.`);
+    } else void showError(ctx, `Pull of ${branch.name} failed`, r.error);
   }
 }
 
@@ -379,7 +412,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   const dirty = repo.changes.some(c => c.status !== 'untracked');
   const r = await run(ctx, repo, `Pulling ${repo.name}…`, async io => {
     const doPull = () => repo.pull(remote, branch, mode, options, io);
-    const saving = () => withSavedChanges(ctx, repo, 'Update', 'auto', doPull);
+    const saving = () => withSavedChanges(ctx, repo, 'Pull', 'auto', doPull);
     if (mode === 'rebase') return dirty ? saving() : { value: await doPull(), restored: undefined };
     try {
       return { value: await doPull(), restored: undefined };
@@ -391,8 +424,9 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   if (!r.ok) return false;
   // the changes could not be brought back: that has been told, and is not to be followed by a success message
   if (r.value.restored === false) return true;
-  if (r.value.restored === true) status('Local changes were stashed for the update and restored');
+  if (r.value.restored === true) status('Local changes were stashed for the pull and restored');
   const after = repo.head.hash;
+  if (notCommitted(options) && before === after) { void mergedNotCommitted(ctx, repo, `${remote}/${branch}`, repo.head.branch ?? 'HEAD'); return true; }
   if (before === after || !before || !after) {
     void vscode.window.showInformationMessage('All files are up to date');
     return true;
@@ -404,7 +438,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
     const parents = (await repo.run(['rev-list', '--parents', '-n', '1', after], { silent: true })).stdout.trim().split(' ').slice(1);
     const incoming = parents.length === 2 && parents[0] === before ? parents[1] : after;
     const commits = (await repo.run(['rev-list', '--count', `${before}..${incoming}`], { silent: true })).stdout.trim();
-    summary = `${files} ${files === 1 ? 'file' : 'files'} updated in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
+    summary = `${files} ${files === 1 ? 'file' : 'files'} changed in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
   } catch { /* keep generic summary */ }
   const choice = await vscode.window.showInformationMessage(summary, 'View Commits');
   if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${after}` }, 'compare');
@@ -642,7 +676,7 @@ export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
     const tip = new vscode.MarkdownString();
     if (ctx.repos.gitMissing) {
       item.text = '$(warning) Git Not Installed';
-      tip.appendMarkdown(GIT_MISSING);
+      tip.appendMarkdown(`${GIT_MISSING}\n\nClick for the download and the setting`);
     } else if (!repo) {
       item.text = '$(repo) No Repository';
       tip.appendMarkdown('No Git repository is registered\n\nClick to open Repositories…');
@@ -654,7 +688,8 @@ export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
       item.text = `$(repo) ${repo.name}${pinned ? ' $(pinned)' : ''}`;
       tip.appendMarkdown(`Git Repository: **${repo.name}**\n\n${pinned ? 'Selected manually' : 'Auto: follows the active editor'}\n\nClick to select a repository or open Repositories…`);
     }
-    item.command = ctx.repos.repositories.length < 2 ? 'ideaGit.repositories' : 'ideaGit.selectRepository';
+    // without Git the click leads to what helps: the download and the git.path setting
+    item.command = ctx.repos.gitMissing ? 'ideaGit.gitMissing' : ctx.repos.repositories.length < 2 ? 'ideaGit.repositories' : 'ideaGit.selectRepository';
     item.tooltip = tip;
     item.show();
   };

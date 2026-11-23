@@ -116,20 +116,30 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
   });
   if (sel === BACK) return BACK;
   if (!sel) return;
+  // the commits the reset takes off the branch
+  const leaving = Number((await repo.run(['rev-list', '--count', `${target}..HEAD`], { silent: true }).then(o => o.stdout, () => '0')).trim()) || 0;
   if (sel.mode === 'hard') {
     await repo.refresh({ status: true });
     const lost = repo.changes.filter(c => c.status !== 'untracked');
     if (lost.length) {
       const ok = await vscode.window.showWarningMessage('Hard Reset', {
         modal: true,
-        detail: `The uncommitted changes of ${lost.length === 1 ? lost[0].path : plural(lost.length, 'file')} will be lost. This cannot be undone.`,
+        detail: `The uncommitted changes of ${lost.length === 1 ? lost[0].path : plural(lost.length, 'file')} will be lost. This cannot be undone.` +
+          (leaving ? `\n\n${plural(leaving, 'commit')} will leave ${cur}; Undo in the notification brings ${leaving === 1 ? 'it' : 'them'} back, the uncommitted changes not.` : ''),
       }, 'Reset');
       if (!ok) return;
     }
   }
   await ctx.context.workspaceState.update('ideaGit.resetMode', sel.mode);
+  const oldHead = repo.head.hash;
   const r = await run(ctx, repo, 'Git Reset…', () => repo.reset(target, sel.mode), { failTitle: 'Reset failed' });
-  if (r.ok) status(`Reset successful: ${cur} → ${label}`);
+  if (!r.ok) return;
+  if (!oldHead || repo.head.hash === oldHead) { status(`Reset successful: ${cur} → ${label}`); return; }
+  // Undo moves the branch back in the same mode (what a hard reset discarded stays discarded). The old tip
+  // is in the Git console as well, for when the notification is gone.
+  ctx.output.appendLine(`Reset ${cur} to ${label} (was ${oldHead.slice(0, 8)})`);
+  const undoMode: ResetMode = sel.mode === 'hard' ? 'keep' : sel.mode;
+  void undoable(ctx, repo, `Reset ${cur} to ${label}${leaving ? `: ${plural(leaving, 'commit')} left the branch` : ''}`, oldHead, [], undoMode);
 }
 
 export async function resetHead(ctx: Ctx, repo: Repository): Promise<void> {

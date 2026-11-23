@@ -7,6 +7,7 @@ import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { plural, shortHash } from '../util';
 import { setupWebview } from '../iconTheme';
+import { runSetupAction as runSetupLink } from '../actions/setup';
 import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
 import { continueOperation, noRemotes } from '../actions/remote';
@@ -103,7 +104,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
   const send = () => {
     if (disposed) return;
     void panel.webview.postMessage({
-      type: 'state', auto: repos.auto, scanning,
+      type: 'state', auto: repos.auto, scanning, gitMissing: repos.gitMissing,
       entries: repos.entries().map(e => ({ ...e, name: path.basename(e.root), path: display(e.root) })),
     });
   };
@@ -113,7 +114,10 @@ export function showRepositoriesDialog(ctx: Ctx): void {
     try { await repos.scan(true); } finally { scanning = false; send(); }
   };
   const sub = repos.onDidChangeRegistration(send);
-  panel.onDidDispose(() => { disposed = true; sub.dispose(); if (repositoriesPanel === panel) repositoriesPanel = undefined; });
+  // Git being found or lost changes what the list can tell
+  let gitMissing = repos.gitMissing;
+  const sub2 = repos.onDidChange(() => { if (repos.gitMissing !== gitMissing) { gitMissing = repos.gitMissing; send(); } });
+  panel.onDidDispose(() => { disposed = true; sub.dispose(); sub2.dispose(); if (repositoriesPanel === panel) repositoriesPanel = undefined; });
   panel.webview.onDidReceiveMessage(async (m: any) => {
     try {
       switch (m.type) {
@@ -136,6 +140,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
           else if (!disposed) void panel.webview.postMessage({ type: 'select', root });
           break;
         }
+        case 'setup': await runSetupLink(ctx, m.id); if (m.id === 'retry') send(); break;
         case 'close': panel.dispose(); break;
       }
     } catch (e) {
@@ -235,6 +240,18 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     }
     if (r.cancelled) return;
     const err = isGitError(r.error) ? r.error.stdout + r.error.stderr : String(r.error);
+    if (o.force && /stale info/.test(err)) {
+      // --force-with-lease: the remote branch is not where the last fetch saw it, so it is not overwritten blindly
+      const choice = await vscode.window.showWarningMessage('Force Push Rejected', {
+        modal: true,
+        detail: `${remote}/${target} has changed since the last fetch, so the force push did not overwrite it.\nFetch to see the commits a force push would replace, then push again.`,
+      }, 'Fetch');
+      if (choice) {
+        await run(ctx, repo, 'Fetching…', io => repo.fetch(remote, {}, io), { failTitle: 'Fetch failed', cancellable: abort.signal });
+        if (!disposed) await sendState();
+      }
+      return;
+    }
     if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
       const choice = await vscode.window.showWarningMessage('Push Rejected', {
         modal: true,
@@ -242,7 +259,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       }, 'Merge', 'Rebase', 'Force Push');
       if (choice === 'Force Push') return doPush({ ...o, force: true });
       if (choice === 'Merge' || choice === 'Rebase') {
-        if (branch !== repo.head.branch) { void vscode.window.showWarningMessage(`Check out ${branch} to update it before pushing.`); return; }
+        if (branch !== repo.head.branch) { void vscode.window.showWarningMessage(`Check out ${branch} to pull into it before pushing.`); return; }
         const ok = await pull(ctx, repo, remote, target, choice === 'Merge' ? 'merge' : 'rebase');
         if (ok) { await sendState(); return doPush({ ...o, force: false }); }
         panel.dispose();
@@ -314,7 +331,14 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
 
 // ================================================================== Interactive rebase
 
-export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string | undefined): Promise<void> {
+/** The plan of a rebase dialog that was closed with its tab (which cannot ask): offered again for the same commits. */
+const closedPlans = new Map<string, { base: string | undefined; tip: string; entries: unknown[] }>();
+
+/**
+ * `onto`: the dialog plans the rebase of the current branch onto that upstream (Rebase… with --interactive);
+ * nothing is rebased before Start Rebasing.
+ */
+export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string | undefined, onto?: { name: string; options: string[] }): Promise<void> {
   let commits = await repo.commitsSince(base);
   if (!commits.length) { void vscode.window.showInformationMessage('There are no commits to rebase'); return; }
   if (commits.some(c => c.parents.length > 1)) {
@@ -326,7 +350,12 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
   const panel = createPanel(ctx, 'ideaGit.rebase', 'Rebasing Commits', 'rebase');
   const openDiff = dialogDiffs(panel);
   let disposed = false;
-  const sendState = (changed = false) => void panel.webview.postMessage({ type: 'state', branch: repo.head.branch ?? 'HEAD', commits, messages, changed });
+  /** Git is rebasing by the plan: HEAD moves, and the dialog stays as it is until that is over. */
+  let starting = false;
+  /** Whether the tab was closed by the dialog itself (Cancel, a rebase that started) rather than with its X. */
+  let finished = false;
+  let plan: unknown[] | undefined;
+  const sendState = (changed = false, restored?: unknown[]) => void panel.webview.postMessage({ type: 'state', branch: repo.head.branch ?? 'HEAD', onto: onto?.name, commits, messages, changed, plan: restored });
 
   // The dialog lists the commits up to HEAD as it was. When HEAD moves (a commit, a checkout, a reset, …)
   // the list is read again; the page keeps the planned actions if commits were only added on top.
@@ -354,13 +383,24 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
     } while (!disposed && repo.head.hash !== head); // HEAD moved on while reading
   };
   const headMoved = () => reloading ??= reload().finally(() => { reloading = undefined; });
-  const sub = repo.onDidChange(() => { if (repo.head.hash !== tip()) void headMoved(); });
-  panel.onDidDispose(() => { disposed = true; sub.dispose(); });
+  const sub = repo.onDidChange(() => { if (!starting && repo.head.hash !== tip()) void headMoved(); });
+  panel.onDidDispose(() => {
+    disposed = true;
+    sub.dispose();
+    // closing the tab cannot ask whether to discard the plan: it is kept for the next time the dialog opens
+    if (!finished && plan?.length) closedPlans.set(repo.root, { base, tip: tip(), entries: plan });
+  });
 
   panel.webview.onDidReceiveMessage(async (m: any) => {
     switch (m.type) {
-      case 'ready':
-        sendState();
+      case 'ready': {
+        const closed = closedPlans.get(repo.root);
+        closedPlans.delete(repo.root);
+        sendState(false, closed && closed.base === base && closed.tip === tip() ? closed.entries : undefined);
+        break;
+      }
+      case 'plan':
+        plan = m.entries;
         break;
       case 'details': {
         const d = await repo.commitDetails(m.hash);
@@ -373,13 +413,16 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
         break;
       }
       case 'cancel':
+        if (starting) break;
         if (m.dirty) {
           const choice = await vscode.window.showWarningMessage('Cancel Rebase', { modal: true, detail: 'Discard changes and cancel rebase?' }, 'Discard');
           if (!choice) return;
         }
+        finished = true;
         panel.dispose();
         break;
       case 'start': {
+        if (starting) break;
         const entries = m.entries as RebaseTodoEntry[];
         // never rebase by a plan made for another HEAD
         await repo.refresh({ status: true });
@@ -388,13 +431,29 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
           if (!disposed) void vscode.window.showWarningMessage(`The rebase was not started: ${repo.head.branch ?? 'HEAD'} has changed. Check the commits and start again.`);
           return;
         }
-        panel.dispose();
+        starting = true;
+        void panel.webview.postMessage({ type: 'busy', label: 'Rebasing…' });
         const oldHead = repo.head.hash;
         const dirty = repo.changes.some(c => c.status !== 'untracked');
+        const extra = onto?.options ?? [];
         const r = await run(ctx, repo, 'Rebasing…', async () => {
-          if (!dirty) { await repo.rebaseWithTodo(base, entries); return true; }
-          return (await withSavedChanges(ctx, repo, 'rebase', 'auto', () => repo.rebaseWithTodo(base, entries))).restored !== false;
-        }, { failTitle: 'Rebase failed', operation: 'Rebase' });
+          if (!dirty) { await repo.rebaseWithTodo(base, entries, extra); return true; }
+          return (await withSavedChanges(ctx, repo, 'rebase', 'auto', () => repo.rebaseWithTodo(base, entries, extra))).restored !== false;
+        }, { failTitle: 'Rebase failed', operation: 'Rebase', quietError: true });
+        starting = false;
+        if (!r.ok && !r.conflicts && repo.head.operation === 'none') {
+          // nothing was rebased: the plan stays, with what git said
+          if (disposed) { void showError(ctx, 'Rebase failed', r.error); break; }
+          const text = isGitError(r.error) ? (r.error.stderr || r.error.stdout || r.error.message) : String(r.error);
+          void panel.webview.postMessage({ type: 'busy' });
+          void panel.webview.postMessage({ type: 'failed', message: text.trim().split('\n').slice(0, 6).join('\n') });
+          ctx.output.appendLine(`Rebase failed: ${text.trim()}`);
+          if (repo.head.hash !== tip()) void headMoved();
+          break;
+        }
+        finished = true;
+        panel.dispose();
+        if (!r.ok && !r.conflicts) void showError(ctx, 'Rebase failed', r.error);
         if (r.ok && repo.head.operation === 'rebase') {
           void vscode.window.showInformationMessage(`Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`, 'Continue', 'Abort').then(c => {
             if (c === 'Continue') void vscode.commands.executeCommand('ideaGit.continueOperation', repo.root);

@@ -84,14 +84,14 @@ test('Pull asks for the method; Merge merges the incoming commits', () => withHa
   assert.deepEqual(parents(h), [local, incoming]);
   assert.equal(ui.messages()[0], 'Pull method: merge.');
   assert.deepEqual(buttons('Pull method: merge.'), ['Always Merge']);
-  assert.deepEqual(buttons(/^1 file updated in/), ['View Commits']);
+  assert.deepEqual(buttons(/^1 file changed in/), ['View Commits']);
 }));
 
 test('Pull reports the number of updated files and incoming commits', () => withHarness(async h => {
   remoteCommit(h); remoteCommit(h, 'main', 'remote2.txt', 'two\n', 'second remote change');
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(ui.messages(), ['2 files updated in 2 commits']);
+  assert.deepEqual(ui.messages(), ['2 files changed in 2 commits']);
 }));
 
 test('Pull by merge does not count its own merge commit as incoming', () => withHarness(async h => {
@@ -99,7 +99,7 @@ test('Pull by merge does not count its own merge commit as incoming', () => with
     await localCommit(h);
     stub.control.setConfig('ideaGit.updateMethod', 'merge');
     await h.run('ideaGit.updateProject', h.root);
-    assert.deepEqual(ui.messages(), ['1 file updated in 1 commit']);
+    assert.deepEqual(ui.messages(), ['1 file changed in 1 commit']);
   }));
 
 test('Pull → Rebase puts the local commits on top of the incoming ones', () => withHarness(async h => {
@@ -230,6 +230,8 @@ test('Pull… with --squash and --no-commit leaves the result uncommitted', () =
   await h.run('ideaGit.pull', h.root);
   assert.equal(h.rev(), before);
   assert.equal(h.status(), 'A  remote.txt');
+  // not "All files are up to date": the pulled changes wait to be committed
+  assert.deepEqual(ui.messages(), ['The changes of origin/main are in the working tree (1 file), but not committed. Commit them to finish the merge into main.']);
 }));
 
 test('Pull… refuses incompatible options', () => withHarness(async h => {
@@ -510,13 +512,30 @@ test('Reset HEAD… → Hard moves the branch and discards local changes', () =>
   ui.answer('HEAD~1', 'Hard', 'Reset');
   await h.run('ideaGit.resetHead', h.root);
   assert.equal(ui.log[2].title, 'Hard Reset');
-  assert.equal(ui.log[2].detail, 'The uncommitted changes of b.txt will be lost. This cannot be undone.');
+  assert.equal(ui.log[2].detail, 'The uncommitted changes of b.txt will be lost. This cannot be undone.\n\n1 commit will leave main; Undo in the notification brings it back, the uncommitted changes not.');
   assert.equal(ui.log[0].value, 'HEAD');
   assert.equal(ui.log[1].title, 'Git Reset: main → HEAD~1');
   assert.deepEqual(ui.log[1].items, ['Soft', 'Mixed', 'Hard', 'Keep']);
   assert.equal(h.rev(), h.rev('v1'));
   assert.equal(h.status(), '');
-  assert.deepEqual(stub.state.statusMessages, ['Reset successful: main → HEAD~1']);
+  assert.deepEqual(buttons('Reset main to HEAD~1: 1 commit left the branch'), ['Undo']);
+}));
+
+test('Reset HEAD… → Undo puts the branch back where it was; the old tip is in the Git console', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('HEAD~1', 'Mixed', 'Undo');
+  await h.run('ideaGit.resetHead', h.root);
+  assert.equal(h.rev(), before);
+  assert.equal(h.status(), '');
+  assert.ok(stub.state.output.some((l: string) => l === `Reset main to HEAD~1 (was ${before.slice(0, 8)})`));
+  assert.deepEqual(stub.state.statusMessages, ['Undone']);
+}));
+
+test('Reset HEAD… → Undo is refused once the branch has moved on', () => withHarness(async h => {
+  ui.answer('HEAD~1', 'Mixed', () => { h.git('commit', '-q', '--allow-empty', '-m', 'local change'); return 'Undo'; });
+  await h.run('ideaGit.resetHead', h.root);
+  assert.ok(ui.messages().includes('Cannot undo: the repository has already been changed'));
+  assert.deepEqual(h.subjects('HEAD', 1), ['local change']);
 }));
 
 test('Reset HEAD… → Soft keeps the differences staged', () => withHarness(async h => {
@@ -695,10 +714,22 @@ for (const op of ['merge', 'rebase', 'cherry-pick', 'revert'] as const) {
 
 test('Skip Commit (Rebase) drops the conflicting commit and finishes the rebase', () => withHarness(async h => {
   await pause(h, 'rebase');
+  ui.answer('Skip Commit');
   await h.run('ideaGit.skipCommit', h.root);
+  // it names the commit that is given up, and says what became of the rebase
+  assert.equal(ui.log[0].title, 'Skip Commit');
+  assert.match(ui.log[0].detail!, /^Skip commit [0-9a-f]{7,} change a\?/);
   assert.equal(h.exists('.git/rebase-merge'), false);
   assert.equal(h.rev('main'), h.rev('feature'));
   assert.equal(h.status(), '');
+  assert.match(ui.messages().at(-1)!, /^Rebase successful; skipped commit [0-9a-f]{7,} change a$/);
+}, conflicting));
+
+test('Skip Commit (Rebase) asks first: cancelling leaves the rebase where it stopped', () => withHarness(async h => {
+  await pause(h, 'rebase');
+  await h.run('ideaGit.skipCommit', h.root);
+  assert.equal(h.exists('.git/rebase-merge'), true);
+  assert.match(h.status(), /^UU a\.txt/m);
 }, conflicting));
 
 test('Continue, Abort and Skip Commit do nothing when no operation is in progress', () => withHarness(async h => {

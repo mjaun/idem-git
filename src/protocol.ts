@@ -27,6 +27,8 @@ export interface SetupState {
 
 export interface CommitViewState {
   repos: RepoState[];
+  /** Root of the repository the status bar names: what Amend is about while no file is checked. */
+  activeRepo?: string;
   setup: SetupState;
   changelists: Changelist[];
   groupBy: 'directory' | 'none';
@@ -88,6 +90,10 @@ export interface LogTab {
   /** Fixed filter of the tab (file history, branch comparison). */
   filter: LogFilter;
   kind: 'log' | 'history' | 'compare';
+  /** What the tab says about itself beyond its title: the whole path of a file history. */
+  tooltip?: string;
+  /** The short title of a history tab that had to be told apart from one of another file of the same name. */
+  plainTitle?: string;
   /** The opposite direction of a comparison of two branches: what the tab shows after Swap Branches. */
   swap?: { title: string; filter: LogFilter };
   closable: boolean;

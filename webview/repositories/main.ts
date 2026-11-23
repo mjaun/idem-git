@@ -1,4 +1,4 @@
-import { clear, h, icon, vscode } from '../shared/dom';
+import { clear, h, icon, linkButton, vscode } from '../shared/dom';
 
 const api = vscode();
 const post = (m: unknown) => api.postMessage(m);
@@ -7,6 +7,8 @@ interface Entry { root: string; name: string; path: string; registered: boolean;
 let entries: Entry[] = [];
 let auto = true;
 let scanning = false;
+/** Git cannot be run: whether a folder holds a repository is not known then. */
+let gitMissing = false;
 let selected = new Set<string>();
 let anchor = 0;
 
@@ -22,8 +24,9 @@ const autoRow = h('label.repo-auto', { tabindex: 0, role: 'checkbox', onclick: (
   autoBox, h('span', 'Enable automatic registration'),
   h('span.muted', 'Register the repositories found in the workspace as they appear'));
 const progress = h('span.progress');
+const banner = h('div.banner.hidden');
 
-document.getElementById('root')!.append(h('div.dialog', h('h2', 'Repositories'),
+document.getElementById('root')!.append(h('div.dialog', h('h2', 'Repositories'), banner,
   h('div', { style: 'display:flex;gap:12px;flex:1;min-height:0' },
     h('div.panes', { style: 'flex:1' }, h('div.pane', { style: 'flex:1' }, box)),
     h('div.side-buttons', btnAdd, btnRegister, btnUnregister, btnRescan)),
@@ -34,7 +37,7 @@ document.getElementById('root')!.append(h('div.dialog', h('h2', 'Repositories'),
 const rows = () => [...entries.filter(e => e.registered), ...entries.filter(e => !e.registered)];
 const picked = () => entries.filter(e => selected.has(e.root));
 /** A registered root can go while automatic registration is off, or when there is no repository in it. */
-const removable = (e: Entry) => e.registered && (!auto || !e.valid);
+const removable = (e: Entry) => !gitMissing && e.registered && (!auto || !e.valid);
 
 function register(): void {
   const roots = picked().filter(e => !e.registered).map(e => e.root);
@@ -52,9 +55,11 @@ function render(): void {
   if (!list.length) tbody.append(h('tr.repo-group', h('td', { colspan: 2 }, scanning ? 'Looking for repositories…' : 'No repositories found. Use Add… to register one.')));
   list.forEach((e, i) => {
     if (!e.registered && (i === 0 || list[i - 1].registered)) group('Unregistered repositories:');
-    const note = !e.registered ? (e.ignored ? 'ignored by the repository around it' : '') : e.valid ? '' : 'no Git repository found';
-    const tr = h('tr', { className: (selected.has(e.root) ? 'selected' : '') + (e.registered && !e.valid ? ' repo-invalid' : '') + (e.registered ? '' : ' repo-unregistered'), title: e.root },
-      h('td', icon(e.registered && !e.valid ? 'warning' : 'repo'), ' ', h('span', e.name),
+    // without Git a registered folder is not known to be broken
+    const invalid = e.registered && !e.valid && !gitMissing;
+    const note = !e.registered ? (e.ignored ? 'ignored by the repository around it' : '') : e.valid || gitMissing ? '' : 'no Git repository found';
+    const tr = h('tr', { className: (selected.has(e.root) ? 'selected' : '') + (invalid ? ' repo-invalid' : '') + (e.registered ? '' : ' repo-unregistered'), title: e.root },
+      h('td', icon(invalid ? 'warning' : 'repo'), ' ', h('span', e.name),
         h('span.muted', { style: 'margin-left:6px;font-size:.92em' }, e.path)),
       h('td', e.registered && e.valid ? e.branch ?? '' : h('span.muted', note)));
     tr.dataset.root = e.root;
@@ -72,6 +77,13 @@ function render(): void {
   clear(autoBox);
   if (auto) autoBox.append(icon('check'));
   autoRow.setAttribute('aria-checked', String(auto));
+  clear(banner);
+  banner.classList.toggle('hidden', !gitMissing);
+  if (gitMissing) {
+    const link = (text: string, id: string) => linkButton(text, () => post({ type: 'setup', id }));
+    banner.append(icon('warning'), h('span.banner-text', 'Git is not installed, so the repositories cannot be read. Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.'),
+      link('Download Git', 'downloadGit'), link('Open Setting', 'gitPath'), link('Retry', 'retry'));
+  }
   clear(progress);
   if (scanning) progress.append(icon('loading', 'codicon-modifier-spin'), 'Looking for repositories…');
   updateButtons();
@@ -81,9 +93,10 @@ function updateButtons(): void {
   const sel = picked();
   btnRegister.disabled = !sel.some(e => !e.registered);
   btnUnregister.disabled = !sel.some(removable);
-  btnUnregister.title = auto && sel.some(e => e.registered && e.valid)
-    ? 'Switch off automatic registration to unregister a repository' : '';
+  btnUnregister.title = gitMissing ? 'Git is not installed: the repositories cannot be checked'
+    : auto && sel.some(e => e.registered && e.valid) ? 'Switch off automatic registration to unregister a repository' : '';
   btnRescan.disabled = scanning;
+  btnAdd.disabled = gitMissing;
 }
 
 autoRow.addEventListener('keydown', e => {
@@ -115,6 +128,7 @@ window.addEventListener('message', e => {
   entries = m.entries;
   auto = m.auto;
   scanning = m.scanning;
+  gitMissing = !!m.gitMissing;
   selected = new Set([...selected].filter(r => entries.some(x => x.root === r)));
   render();
 });

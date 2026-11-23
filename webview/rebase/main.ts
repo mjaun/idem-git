@@ -66,16 +66,34 @@ function updateToolbar(): void {
   buttons.squash.disabled = buttons.fixup.disabled = !squashable;
 }
 
+const startButton = h('button.button.primary', { onclick: () => start() }, 'Start Rebasing') as HTMLButtonElement;
+const cancelButton = h('button.button', { onclick: () => post({ type: 'cancel', dirty: isDirty() }) }, 'Cancel') as HTMLButtonElement;
+
 document.getElementById('root')!.append(h('div.dialog', title, banner, toolbar,
   h('div.panes',
     h('div.pane', { style: 'flex:1 1 58%;border-right:1px solid var(--border)' }, tableBox),
     h('div.pane', { style: 'flex:1 1 42%' }, filesTree.el, infoBox)),
   h('div.footer', h('span.spacer'),
-    h('button.button.primary', { onclick: () => start() }, 'Start Rebasing'),
-    h('button.button', { onclick: () => post({ type: 'cancel', dirty: isDirty() }) }, 'Cancel'))));
+    startButton, cancelButton)));
 
 function isDirty(): boolean {
   return entries.some((e, i) => e.action !== 'pick' || e.commit.hash !== original[i]);
+}
+
+/** While git rebases by the plan the dialog only shows that. */
+let busy = false;
+function setBusy(label?: string): void {
+  busy = !!label;
+  startButton.disabled = cancelButton.disabled = busy;
+  startButton.textContent = label ?? 'Start Rebasing';
+  document.querySelector('.dialog')?.classList.toggle('busy', busy);
+}
+
+function showBanner(kind: 'warning' | 'error', text: string): void {
+  clear(banner);
+  banner.classList.remove('hidden');
+  banner.classList.toggle('error', kind === 'error');
+  banner.append(icon(kind), h('span', { style: 'white-space:pre-wrap' }, text));
 }
 
 function reset(): void {
@@ -172,6 +190,8 @@ function render(): void {
     tbody.append(tr);
   });
   resetLink.classList.toggle('hidden', !isDirty());
+  // the host keeps the plan, for the case that the tab is closed without Cancel
+  post({ type: 'plan', entries: isDirty() ? entries.map(e => ({ hash: e.commit.hash, action: e.action, message: e.message })) : undefined });
   renderDetails();
 }
 
@@ -196,6 +216,7 @@ function renderDetails(): void {
 
 /** Converts the table into todo entries; squash groups get a combined message on their last member. */
 function start(): void {
+  if (busy) return;
   const out: { action: Action; hash: string; message?: string }[] = [];
   let group: { parts: string[]; custom: boolean } | undefined;
   for (let i = 0; i < entries.length; i++) {
@@ -224,6 +245,7 @@ function start(): void {
 }
 
 tableBox.addEventListener('keydown', e => {
+  if (busy) return;
   const cur = [...selected].sort((a, b) => a - b);
   const sel = (i: number) => { i = Math.max(0, Math.min(entries.length - 1, i)); if (e.shiftKey) { selected = new Set(); for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) selected.add(k); } else { selected = new Set([i]); anchor = i; } render(); tbody.children[i]?.scrollIntoView({ block: 'nearest' }); };
   const k = e.key.toLowerCase();
@@ -248,16 +270,14 @@ window.addEventListener('message', e => {
   if (m.type === 'state') {
     messages = m.messages;
     const commits = m.commits as Commit[];
-    title.textContent = `Rebasing Commits (${m.branch})`;
+    title.textContent = m.onto ? `Rebasing ${m.branch} onto ${m.onto}` : `Rebasing Commits (${m.branch})`;
     if (m.changed) {
       // HEAD moved while the dialog was open
       const added = commits.slice(original.length);
       const onTop = commits.length > original.length && original.every((hash, i) => commits[i].hash === hash);
-      clear(banner);
-      banner.classList.remove('hidden');
-      banner.append(icon('warning'), h('span', onTop
+      showBanner('warning', onTop
         ? `${m.branch} has changed: ${plural(added.length, 'new commit')} ${added.length === 1 ? 'was' : 'were'} added to the list.`
-        : `${m.branch} has changed: the commits were read again${isDirty() ? ' and the planned actions were discarded' : ''}.`));
+        : `${m.branch} has changed: the commits were read again${isDirty() ? ' and the planned actions were discarded' : ''}.`);
       if (onTop) {
         // what was planned so far still applies: the new commits are picked after it
         entries.push(...added.map(c => ({ commit: c, action: 'pick' as Action })));
@@ -268,9 +288,21 @@ window.addEventListener('message', e => {
     }
     entries = commits.map(c => ({ commit: c, action: 'pick' as Action }));
     original = entries.map(x => x.commit.hash);
+    const plan = m.plan as { hash: string; action: Action; message?: string }[] | undefined;
+    if (plan && plan.length === commits.length && plan.every(p => commits.some(c => c.hash === p.hash))) {
+      // the dialog was closed with its tab while it had a plan: here it is again
+      const byHash = new Map(commits.map(c => [c.hash, c]));
+      entries = plan.map(p => ({ commit: byHash.get(p.hash)!, action: p.action, message: p.message }));
+      showBanner('warning', 'The actions planned when the dialog was closed are back. Reset returns to the commits as they are.');
+    }
     selected = new Set([entries.length - 1]);
     anchor = entries.length - 1;
     render();
+    tableBox.focus();
+  } else if (m.type === 'busy') {
+    setBusy(m.label);
+  } else if (m.type === 'failed') {
+    showBanner('error', `The rebase was not started: ${m.message}`);
     tableBox.focus();
   } else if (m.type === 'details') {
     details.set(m.details.hash, m.details);

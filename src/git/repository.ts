@@ -211,6 +211,8 @@ export class Repository {
   private pending: RepositoryChange | undefined;
   private refsSignature = '';
   private statusSignature = '';
+  /** Whether the working tree status has been read: before that `changes` is empty whatever the tree holds. */
+  get statusLoaded(): boolean { return this.statusSignature !== ''; }
 
   constructor(root: string, gitDir: string, commonDir: string) {
     this.root = root;
@@ -1014,7 +1016,7 @@ export class Repository {
    * Runs a non-interactive "interactive rebase" using a prepared todo list.
    * `entries` are ordered oldest first; `base` is the parent of the oldest entry (undefined = --root).
    */
-  async rebaseWithTodo(base: string | undefined, entries: RebaseTodoEntry[]): Promise<ExecResult> {
+  async rebaseWithTodo(base: string | undefined, entries: RebaseTodoEntry[], options: string[] = []): Promise<ExecResult> {
     const dir = path.join(this.gitDir, 'idea-git');
     await fs.promises.mkdir(dir, { recursive: true });
     const lines: string[] = [];
@@ -1032,7 +1034,7 @@ export class Repository {
     }
     const todo = path.join(dir, 'rebase-todo');
     await fs.promises.writeFile(todo, lines.join('\n') + '\n');
-    const args = ['rebase', '-i', '--no-autosquash', '--keep-empty'];
+    const args = ['rebase', '-i', '--no-autosquash', '--keep-empty', ...options];
     if (base) args.push(base); else args.push('--root');
     return this.run(args, {
       env: { GIT_SEQUENCE_EDITOR: `cp ${shq(todo.split(path.sep).join('/'))}`, GIT_EDITOR: 'true' },

@@ -5,6 +5,7 @@ import { VirtualList } from '../shared/list';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { fullDate, plural, prettyDate, shortHash } from '../shared/format';
 import { showDatePopup } from './datePopup';
+import { DATE_PRESETS } from './dateFilter';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
 import { PathSel, ROOT } from '../paths/tree';
@@ -26,6 +27,8 @@ interface UserFilter {
   after?: number;
   before?: number;
   dateLabel?: string;
+  /** The label of the preset period the dates were taken from: the period is worked out anew with every load. */
+  datePreset?: string;
   /** The paths to show commits of, per repository: the log shows these repositories only. */
   paths: PathSel[];
   text: string;
@@ -68,6 +71,12 @@ interface Persisted { branchesW?: number; detailsW?: number; showBranches: boole
   colW: { author?: number; date?: number };
   /** Selecting a file of a commit shows its diff in a preview tab. */
   previewDiff: boolean;
+  /** Height of the changed files above the commit details. */
+  filesH?: number;
+  /** The filters of the tabs, by tab id: they outlive a reload of the window, like the tabs themselves. */
+  filters?: Record<string, UserFilter>;
+  /** Id of the tab that was shown last. */
+  activeTab?: string;
 }
 const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: true, date: true, hash: false }, compactRefs: true, tagNames: false, colW: {}, previewDiff: false, ...(api.getState() ?? {}) };
 const saveUi = () => api.setState(ui);
@@ -80,9 +89,18 @@ let tabs: TabState[] = [];
 let active: TabState | undefined;
 let pageSize = 2000;
 const detailsCache = new Map<string, CommitDetails>();
+/** Commits whose branches are being asked for, and those for which that failed. */
+const containedAsked = new Set<string>();
+const containedFailed = new Set<string>();
 const rangeCache = new Map<string, Change[]>();
 
 const repoInfo = (root: string) => repos.find(r => r.root === root);
+/** Keeps the filters of the tabs that exist. */
+function saveFilters(): void {
+  ui.filters = Object.fromEntries(tabs.filter(t => isFiltered(t.filter)).map(t => [t.tab.id, t.filter]));
+  ui.activeTab = active?.tab.id;
+  saveUi();
+}
 const emptyFilter = (): UserFilter => ({ repos: [], branches: [], users: [], paths: [], text: '', regex: false, matchCase: false });
 const isFiltered = (f: UserFilter) => !!(f.repos.length || f.text || f.users.length || f.branches.length || f.after || f.before || f.paths.length);
 /** Identifies a commit of a repository. */
@@ -159,7 +177,8 @@ const info = h('div.info');
 const splitV = h('div.split-v');
 const filesBox = h('div.files', filesToolbar, filesEmpty, filesTree.el);
 detailsPane.append(filesBox, splitV, info);
-splitter(splitV, filesBox, { vertical: true, min: 60 });
+if (ui.filesH) filesBox.style.flexBasis = Math.max(60, Math.min(ui.filesH, window.innerHeight - 110)) + 'px';
+splitter(splitV, filesBox, { vertical: true, min: 60, onDone: s => { ui.filesH = s; saveUi(); } });
 
 // =================================================================== loading
 
@@ -180,10 +199,20 @@ function gitFilter(t: TabState, info: LogRepoInfo): LogFilter | undefined {
     branches: fixed.range || range ? undefined : branchSel.length ? branchSel : undefined,
     range: fixed.range ?? range,
     users: f.users.length ? f.users.map(u => (u === 'me' ? info.userName ?? 'me' : u)) : undefined,
-    after: f.after, before: f.before,
+    ...datesOf(f),
     text: f.text || undefined, regex: f.regex, matchCase: f.matchCase,
     paths: fixed.paths ?? f.paths.find(p => p.repo === info.root)?.paths,
   };
+}
+
+/** The period of the Date filter: a preset ("Today", "Last 7 days") is the period of now, not of when it was chosen. */
+function datesOf(f: UserFilter): { after?: number; before?: number } {
+  const preset = f.datePreset ? DATE_PRESETS.find(p => p.label === f.datePreset) : undefined;
+  if (!preset) return { after: f.after, before: f.before };
+  const r = preset.range(new Date());
+  f.after = r.after;
+  f.before = r.before;
+  return { after: r.after, before: r.before };
 }
 
 function isLinear(t: TabState): boolean {
@@ -300,7 +329,7 @@ function childRowOf(t: TabState, row: number, limit = Infinity): number | undefi
 
 function makeTab(tab: LogTab): TabState {
   return {
-    tab, filter: emptyFilter(), commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
+    tab, filter: { ...emptyFilter(), ...ui.filters?.[tab.id] }, commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
     graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), rewritable: new Set(), refsSig: '',
   };
 }
@@ -318,7 +347,7 @@ function renderTabs(): void {
     // one tab stop for the bar: the arrow keys go from tab to tab
     const el = h('div.tab', {
       role: 'tab', 'aria-selected': String(t === active), tabindex: t === active ? 0 : -1,
-      className: t === active ? 'active' : '', title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.title, onclick: () => activate(t),
+      className: t === active ? 'active' : '', title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.tooltip ?? t.tab.title, onclick: () => activate(t),
     },
       icon(t.tab.kind === 'history' ? 'history' : t.tab.kind === 'compare' ? 'git-compare' : 'git-commit'), h('span', t.tab.title));
     if (t.tab.closable) {
@@ -345,6 +374,7 @@ function closeTab(t: TabState): void {
   const i = tabs.indexOf(t);
   tabs.splice(i, 1);
   post({ type: 'closeTab', id: t.tab.id });
+  saveFilters();
   if (active === t) activate(tabs[Math.max(0, i - 1)]);
   else renderTabs();
 }
@@ -352,6 +382,7 @@ function closeTab(t: TabState): void {
 function activate(t: TabState | undefined): void {
   if (active) active.scrollTop = table.el.scrollTop;
   active = t;
+  if (initialized && ui.activeTab !== t?.tab.id) { ui.activeTab = t?.tab.id; saveUi(); }
   renderTabs();
   if (!t) return;
   const isMain = t.tab.kind === 'log';
@@ -374,6 +405,7 @@ function activate(t: TabState | undefined): void {
 function setFilter(patch: Partial<UserFilter>): void {
   if (!active) return;
   Object.assign(active.filter, patch);
+  saveFilters();
   active.selected.clear();
   renderToolbar();
   if ('repos' in patch || 'paths' in patch) renderBranches(); // the panel lists the shown repositories
@@ -431,6 +463,11 @@ function branchFilterMenu(t: TabState): MenuItem[] {
 }
 
 function renderToolbar(): void {
+  // The toolbar is built anew whenever the repositories change (a file is saved, a fetch ends, …): what is
+  // being typed into the text filter, with the caret and the focus, stays.
+  const before = document.getElementById('text-filter') as HTMLInputElement | null;
+  const hadFocus = !!before && document.activeElement === before;
+  const caret = before ? { start: before.selectionStart, end: before.selectionEnd } : undefined;
   clear(toolbar);
   const t = active;
   if (!t) return;
@@ -442,6 +479,11 @@ function renderToolbar(): void {
   // text filter
   const input = h('input', { type: 'text', placeholder: 'Text or hash', value: f.text, title: `Filter by Commit Message or Hashes (${kb('Ctrl+L')})`, 'aria-label': 'Filter by commit message or hash' }) as HTMLInputElement;
   input.id = 'text-filter';
+  input.dataset.applied = f.text;
+  input.dataset.tab = t.tab.id;
+  const sameTab = before?.dataset.tab === t.tab.id;
+  if (before && sameTab && before.value !== before.dataset.applied && f.text === before.dataset.applied) input.value = before.value;
+  if (hadFocus && sameTab) queueMicrotask(() => { if (!input.isConnected) return; input.focus(); try { input.setSelectionRange(caret!.start, caret!.end); } catch { /* not a text selection */ } });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') setFilter({ text: input.value.trim() });
     if (e.key === 'Escape') { if (input.value) { input.value = ''; setFilter({ text: '' }); } table.el.focus(); }
@@ -472,7 +514,7 @@ function renderToolbar(): void {
         { label: 'Select…', run: () => pick(t, 'users', { current: f.users }) },
         ...['me', ...f.users.filter(u => u !== 'me')].map(u => ({ label: u, checked: () => f.users.includes(u), toggle: () => setFilter({ users: toggled(f.users, u) }) })),
       ], () => setFilter({ users: [] })),
-      filterButton('Date', f.dateLabel, anchor => showDatePopup(anchor, f, setFilter), () => setFilter({ after: undefined, before: undefined, dateLabel: undefined })),
+      filterButton('Date', f.dateLabel, anchor => showDatePopup(anchor, f, setFilter), () => setFilter({ after: undefined, before: undefined, dateLabel: undefined, datePreset: undefined })),
       filterButton('Paths', f.paths.length ? joinValues(f.paths.flatMap(s => s.paths.map(p => (p === ROOT ? repoInfo(s.repo)?.name : p.split('/').pop()) || p))) : undefined, () => [
         // every repository the log could show: a path filter narrows the log to the repositories of its paths
         { label: 'Select in Tree…', run: () => { const roots = pathRoots(t); post({ type: 'pick', key: 'paths', tab: t.tab.id, repo: roots[0], repos: roots, current: f.paths }); } },
@@ -620,11 +662,22 @@ function renderEmpty(): void {
   if (!empty) return;
   clear(emptyMsg);
   if (t.loading) emptyMsg.append(icon('loading', 'spin'), ' Loading…');
-  else if (t.error) emptyMsg.append(t.error);
-  else {
-    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', linkButton('Reset filters', () => { if (active) { active.filter = emptyFilter(); renderToolbar(); load(active, true, undefined, true); } }));
+  else if (t.error) {
+    // e.g. a branch of the filter that does not exist (any more): the way out is next to what git says
+    emptyMsg.append(t.error);
+    if (isFiltered(t.filter)) emptyMsg.append(' ', linkButton('Reset filters', resetFilters));
+  } else {
+    if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', linkButton('Reset filters', resetFilters));
     else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}.` : 'No commits.');
   }
+}
+
+function resetFilters(): void {
+  if (!active) return;
+  active.filter = emptyFilter();
+  saveFilters();
+  renderToolbar();
+  load(active, true, undefined, true);
 }
 
 // =================================================================== table
@@ -1168,7 +1221,14 @@ function updateBranchToolbar(): void {
 
 // =================================================================== details pane
 
-type FileNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; commit: LogCommit };
+/**
+ * A changed file of the selected commits. `commit` is the newest of them that changed it; when several did,
+ * `commits` are all of these (newest first) and `change` is what they did together: the diff goes from
+ * before the oldest (`from`) to the newest.
+ */
+type FileNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; commit: LogCommit; from?: string; commits?: LogCommit[] };
+type FileData = Extract<FileNode, { kind: 'file' }>;
+const SEVERAL = 'Several of the selected commits changed the file: select one commit';
 let detailsTimer: number | undefined;
 
 function scheduleDetails(): void {
@@ -1189,11 +1249,15 @@ function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement, expanded: boo
   el.classList.add(`st-${c.status}`, 'st');
   el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
   el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
+  if (d.commits) {
+    el.title += `\nChanged by ${d.commits.length} of the selected commits: the diff shows what they did together`;
+    el.append(h('span.count', `${d.commits.length} commits`));
+  }
 }
 
 function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): void {
   if (!active) return;
-  post({ type: 'diff', repo: d.commit.repo, change: d.change, from: d.commit.parents[0], to: d.commit.hash, preview });
+  post({ type: 'diff', repo: d.commit.repo, change: d.change, from: d.commits ? d.from : d.commit.parents[0], to: d.commit.hash, preview });
 }
 
 function fileAction(id: string, datas: Extract<FileNode, { kind: 'file' }>[]): void {
@@ -1218,6 +1282,8 @@ function showFileMenu(nodes: TreeNode<FileNode>[], x: number, y: number): void {
 function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<string>): MenuItem[] {
   const a = (id: string) => () => fileAction(id, f);
   const can = fileMenuState(f[0].commit, actedOn(f).map(d => d.change), local);
+  // what one commit did to a file can be reverted or cherry-picked, not what several did together
+  const oneCommit = actedOn(f).some(d => d.commits) ? { enabled: false, reason: SEVERAL } : {};
   return [
     { label: 'Show Diff', hint: 'Ctrl+D', icon: 'diff', run: () => openDiff(f[0], false) },
     { label: 'Compare with Local', run: a('compareFileWithLocal') },
@@ -1225,8 +1291,8 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
     { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
     { label: 'Open File at Commit', run: a('openRepositoryVersion') },
     { separator: true },
-    { label: 'Revert Selected Changes', icon: 'discard', run: a('revertChanges') },
-    { label: 'Cherry-Pick Selected Changes', run: a('cherryPickChanges') },
+    { label: 'Revert Selected Changes', icon: 'discard', ...oneCommit, run: a('revertChanges') },
+    { label: 'Cherry-Pick Selected Changes', ...oneCommit, run: a('cherryPickChanges') },
     { label: 'Restore from Commit', run: a('getFromRevision') },
     { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
     { label: 'Blame', enabled: can.annotate, run: a('annotate') },
@@ -1244,13 +1310,14 @@ const fileButtons = {
 };
 
 /** What the files tree lists: the changes of the selected commits. `repo` is unset when they are of several repositories. */
-let shownChanges: { repo?: string; commits: LogCommit[]; files: { change: Change; commit: LogCommit }[] } = { commits: [], files: [] };
+let shownChanges: { repo?: string; commits: LogCommit[]; files: { change: Change; commit: LogCommit; from?: string }[] } = { commits: [], files: [] };
 
 /** The buttons act on the selected files; the tree drops its selection silently when its files change. */
 function updateFilesToolbar(): void {
   const f = fileDatas(filesTree.selectedNodes());
   fileButtons.diff.disabled = !f.length;
-  fileButtons.revert.disabled = !f.length;
+  fileButtons.revert.disabled = !f.length || actedOn(f).some(d => d.commits);
+  fileButtons.revert.title = f.length && fileButtons.revert.disabled ? `Revert Selected Changes (${SEVERAL})` : 'Revert Selected Changes';
   fileButtons.history.disabled = !f.length || !fileMenuState(f[0].commit, actedOn(f).map(d => d.change), new Set()).fileHistory;
   // the Changes view lists the files of one repository
   fileButtons.changes.disabled = !shownChanges.repo || !shownChanges.files.length;
@@ -1281,25 +1348,40 @@ function renderDetails(): void {
   }
   const shown = commits.slice(0, 50);
   const missing = new Map<string, string[]>();
-  for (const c of shown) if (!detailsCache.has(idOf(c))) missing.set(c.repo, [...(missing.get(c.repo) ?? []), c.hash]);
+  for (const c of shown) if (!detailsCache.has(idOf(c))) { missing.set(c.repo, [...(missing.get(c.repo) ?? []), c.hash]); containedAsked.add(idOf(c)); }
   for (const [repo, hashes] of missing) post({ type: 'details', repo, hashes });
 
-  // ---- files: union of the selected commits' changes (newest commit wins per path)
-  const byPath = new Map<string, { change: Change; commit: LogCommit }>();
+  // ---- files: the changes of all selected commits. A file that several of them changed is listed once,
+  // with what they did to it together (as IDEA merges the changes of the selected commits).
+  const touched = new Map<string, { change: Change; commit: LogCommit }[]>();
   let loaded = true;
-  for (const c of shown) {
+  for (const c of shown) { // newest first
     const d = detailsCache.get(idOf(c));
     if (!d) { loaded = false; continue; }
-    for (const ch of d.changes) if (!byPath.has(key(c.repo, ch.path))) byPath.set(key(c.repo, ch.path), { change: ch, commit: c });
+    for (const ch of d.changes) {
+      const k = key(c.repo, ch.path);
+      const list = touched.get(k);
+      if (list) list.push({ change: ch, commit: c }); else touched.set(k, [{ change: ch, commit: c }]);
+    }
   }
+  const combined = [...touched.values()].map((list): FileData => {
+    const newest = list[0];
+    if (list.length === 1) return { kind: 'file', ...newest };
+    const oldest = list[list.length - 1];
+    const status: Change['status'] = newest.change.status === 'deleted' ? 'deleted' : oldest.change.status === 'added' ? 'added' : 'modified';
+    return {
+      kind: 'file', commit: newest.commit, commits: list.map(x => x.commit), from: oldest.commit.parents[0],
+      change: { ...newest.change, status, oldPath: oldest.change.oldPath ?? newest.change.oldPath },
+    };
+  });
   // commits of several repositories: a folder per repository
   const mixed = shown.some(c => c.repo !== shown[0].repo);
-  const items = [...byPath.values()].map(v => ({ path: mixed ? `${repoInfo(v.commit.repo)?.name ?? v.commit.repo}/${v.change.path}` : v.change.path, ...v }));
+  const items = combined.map(v => ({ path: mixed ? `${repoInfo(v.commit.repo)?.name ?? v.commit.repo}/${v.change.path}` : v.change.path, data: v }));
   const nodes = buildPathTree<(typeof items)[number], FileNode>(items, 'd:',
     name => ({ kind: 'dir', name }),
-    it => ({ kind: 'file', change: it.change, commit: it.commit }),
-    it => `f:${idOf(it.commit)}:${it.path}`);
-  shownChanges = { repo: mixed ? undefined : shown[0].repo, commits: shown, files: [...byPath.values()] };
+    it => it.data,
+    it => `f:${idOf(it.data.commit)}:${it.path}`);
+  shownChanges = { repo: mixed ? undefined : shown[0].repo, commits: shown, files: combined.map(v => ({ change: v.change, commit: v.commit, from: v.commits ? v.from : v.commit.parents[0] })) };
   filesTree.setRoots(nodes);
   updateFilesToolbar();
   filesEmpty.classList.toggle('hidden', items.length > 0);
@@ -1329,7 +1411,12 @@ function renderDetails(): void {
       block.append(chips);
     }
     const contained = h('div.contained');
-    if (!d?.containedIn) contained.textContent = 'In branches: loading…';
+    if (d && !d.containedIn && containedFailed.has(idOf(c))) contained.textContent = 'In branches: could not be determined';
+    else if (!d?.containedIn) {
+      contained.textContent = 'In branches: loading…';
+      // the branches are asked for again after the refs changed (the details are still there)
+      if (d && !containedAsked.has(idOf(c))) { containedAsked.add(idOf(c)); post({ type: 'contained', repo: c.repo, hash: c.hash }); }
+    }
     else if (!d.containedIn.length) contained.textContent = 'Not in any branch';
     else {
       const all = d.containedIn;
@@ -1395,8 +1482,14 @@ window.addEventListener('message', e => {
       pageSize = m.config.pageSize;
       refMap = refsByCommit();
       tabs = [makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }), ...(m.tabs as LogTab[]).map(makeTab)];
+      // filters of repositories that are gone
+      for (const t of tabs) {
+        t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
+        t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
+      }
       for (const t of tabs) { t.refsSig = refsSignature(t); load(t, true); }
-      activate(tabs[0]);
+      activate(tabs.find(t => t.tab.id === ui.activeTab) ?? tabs[0]);
+      saveFilters();
       break;
     }
     case 'repos': {
@@ -1411,6 +1504,8 @@ window.addEventListener('message', e => {
         if (sig === t.refsSig) continue;
         t.refsSig = sig;
         for (const d of detailsCache.values()) d.containedIn = undefined;
+        containedAsked.clear();
+        containedFailed.clear();
         if (shownRepos(t).length) load(t, true);
         else { t.commits = []; t.hasMore = false; t.selected.clear(); rebuild(t); }
       }
@@ -1434,13 +1529,35 @@ window.addEventListener('message', e => {
         if (t === active) { table.setCount(rowCount(t)); table.invalidate(); renderLoading(); }
         break;
       }
+      // the rows the selection and the keyboard were on, for the commits that a rewrite gave new hashes
+      const sameFilter = !m.append && !t.stale;
+      const oldRow = new Map(t.rowOf);
+      const wasInHead = new Set(t.inHead);
+      const repoOfId = (id: string) => id.slice(0, id.indexOf('\n'));
       t.stale = false;
       t.error = m.error;
       t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
       t.hasMore = m.hasMore;
       if (m.revealMissing && t.pendingReveal) t.pendingReveal.missing = true;
       rebuild(t);
-      for (const hsh of [...t.selected]) if (!t.rowOf.has(hsh)) t.selected.delete(hsh);
+      /**
+       * A commit of the current branch that is gone was rewritten (Edit Commit Message, Fixup, Squash, Drop):
+       * what is at its row now takes its place, as long as that is a commit of the current branch as well.
+       */
+      const successor = (id: string | undefined): string | undefined => {
+        if (id === undefined || t.rowOf.has(id) || !sameFilter || !wasInHead.has(id)) return undefined;
+        const row = oldRow.get(id);
+        const at = row === undefined ? undefined : t.commits[Math.min(row, t.commits.length - 1)];
+        return at && at.repo === repoOfId(id) && t.inHead.has(idOf(at)) ? idOf(at) : undefined;
+      };
+      for (const hsh of [...t.selected]) {
+        if (t.rowOf.has(hsh)) continue;
+        t.selected.delete(hsh);
+        const next = successor(hsh);
+        if (next) t.selected.add(next);
+      }
+      if (t.focus !== undefined && !t.rowOf.has(t.focus)) t.focus = successor(t.focus) ?? [...t.selected][0];
+      if (t.anchor !== undefined && !t.rowOf.has(t.anchor)) t.anchor = successor(t.anchor) ?? t.focus;
       if (t === active) {
         table.setCount(rowCount(t));
         applyColumnWidths();
@@ -1461,7 +1578,8 @@ window.addEventListener('message', e => {
     }
     case 'contained': {
       const d = detailsCache.get(key(m.repo, m.hash));
-      if (d) { d.containedIn = m.containedIn; if (active?.selected.has(key(m.repo, m.hash))) scheduleDetails(); }
+      if (m.failed) containedFailed.add(key(m.repo, m.hash));
+      if (d) { d.containedIn = m.failed ? undefined : m.containedIn; if (active?.selected.has(key(m.repo, m.hash))) scheduleDetails(); }
       break;
     }
     case 'rangeChanges':
@@ -1473,6 +1591,8 @@ window.addEventListener('message', e => {
     case 'openTab': {
       const tab = m.tab as LogTab;
       let t = tabs.find(x => x.tab.id === tab.id);
+      // only the title of a tab changed (it is told apart from one of the same name)
+      if (m.background) { if (t) { t.tab = tab; renderTabs(); } break; }
       if (!t) { t = makeTab(tab); tabs.push(t); }
       else { t.tab = tab; t.commits = []; t.selected.clear(); }
       load(t, true);
@@ -1486,6 +1606,7 @@ window.addEventListener('message', e => {
       if (m.resetFilters && isFiltered(t.filter)) {
         // View and Reset Filters: the log is loaded anew, down to the commit
         t.filter = emptyFilter();
+        saveFilters();
         renderToolbar();
         renderBranches();
         t.pendingReveal = { repo: m.repo, hash: m.hash, tries: 0, label: m.label };

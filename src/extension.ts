@@ -41,7 +41,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const changelists = new ChangelistManager(context.workspaceState);
   const ctx = { context, repos, changelists, output } as Ctx;
   const shelf = new Shelf(ctx);
-  const partial = new PartialCommit(repos);
+  const partial = new PartialCommit(repos, context.workspaceState);
   context.subscriptions.push(partial);
   const commitView = new CommitViewProvider(ctx, shelf, partial);
   const logView = new LogViewProvider(ctx);
@@ -55,7 +55,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
   ctx.mergeConflict = (repo, path) => mergeConflict(ctx, repo, path);
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
-  ctx.showRebaseDialog = (repo, base) => void showRebaseDialog(ctx, repo, base);
+  ctx.showRebaseDialog = (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto);
   ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
   ctx.focusCommit = () => commitView.focus();
   ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
@@ -121,6 +121,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
   reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
   reg('ideaGit.repositories', () => showRepositoriesDialog(ctx));
+  // what the status bar runs while Git cannot be found
+  reg('ideaGit.gitMissing', () => (repos.gitMissing ? setup.reportGitMissing() : showRepositoriesDialog(ctx)));
   reg('ideaGit.init', (arg?: unknown) => setup.createRepository(ctx, arg instanceof vscode.Uri ? arg : undefined));
   reg('ideaGit.clone', () => setup.cloneRepository(ctx));
   reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
@@ -169,11 +171,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     await r.refresh();
   }));
   reg('ideaGit.shelveSilently', async () => {
+    let any = false;
     for (const r of repos.repositories) {
       const changes = r.changes.filter(c => c.status !== 'untracked' && changelists.listOf(r.root, c.path) === changelists.active.id);
-      if (changes.length) await shelf.shelve(r, changes, changelists.active.name);
+      if (changes.length) { any = true; await shelf.shelve(r, changes, changelists.active.name); }
     }
+    if (!any) void vscode.window.showInformationMessage(`There are no changes to shelve in the changelist '${changelists.active.name}'.`);
   });
+  reg('ideaGit.shelveChanges', () => commitView.shelveChanges());
 
   // current file
   reg('ideaGit.showHistory', withFile(t => files.showHistory(ctx, t)));
@@ -219,8 +224,40 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }
+  context.subscriptions.push(autoFetch(repos));
   if (repos.gitMissing) setup.reportGitMissing();
   void offerToDisableBuiltinGit(context).catch(e => output.appendLine(`Could not disable the built-in Git extension: ${e}`));
 }
 
 export function deactivate(): void { /* nothing */ }
+
+/**
+ * `ideaGit.autoFetch`: fetches all remotes every `ideaGit.autoFetchInterval` seconds while the window has the
+ * focus. It runs in the background, so it never asks for credentials (a remote that needs them is left to
+ * Fetch) and says nothing when it fails.
+ */
+function autoFetch(repos: RepoManager): vscode.Disposable {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let running = false;
+  const quiet = { GIT_ASKPASS: '', SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never', GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes' };
+  const tick = async () => {
+    if (running || !vscode.window.state.focused) return;
+    running = true;
+    try {
+      for (const r of repos.repositories) {
+        if (!r.remotes.length || r.head.operation !== 'none') continue;
+        await r.run(['fetch', '--prune', '--all', '--recurse-submodules=no'], { env: quiet, silent: true }).then(() => r.refresh({ refs: true, status: true }), () => undefined);
+      }
+    } finally { running = false; }
+  };
+  const arm = () => {
+    clearInterval(timer);
+    timer = undefined;
+    const cfg = vscode.workspace.getConfiguration('ideaGit');
+    if (!cfg.get('autoFetch', false)) return;
+    timer = setInterval(() => void tick(), Math.max(30, cfg.get('autoFetchInterval', 180)) * 1000);
+  };
+  arm();
+  const sub = vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.autoFetch') || e.affectsConfiguration('ideaGit.autoFetchInterval')) arm(); });
+  return { dispose: () => { clearInterval(timer); sub.dispose(); } };
+}

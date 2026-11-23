@@ -264,7 +264,7 @@ test('Apply Patch… (ideaGit.applyPatch) cancelled does nothing', () => withHar
 
 test('Shelve Silently (ideaGit.shelveSilently) shelves the changes of the active changelist', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
-  ui.answer('Other', []);
+  ui.answer('Other');
   await h.commit.send({ type: 'action', id: 'newChangelist', files: [ref(h, 'b.txt')] });
   await h.run('ideaGit.shelveSilently');
   assert.equal(h.status(), ' M b.txt\n?? new.txt', 'other changelists and untracked files stay');
@@ -276,10 +276,10 @@ test('Shelve Silently (ideaGit.shelveSilently) shelves the changes of the active
   assert.deepEqual(ui.log.filter(l => l.kind !== 'input' && l.kind !== 'quickPick'), [], 'nothing is asked');
 }));
 
-test('Shelve Silently (ideaGit.shelveSilently) without changes does nothing', () => withHarness(async h => {
+test('Shelve Silently (ideaGit.shelveSilently) without changes says so', () => withHarness(async h => {
   await h.run('ideaGit.shelveSilently');
   assert.deepEqual(await h.tree('ideaGit.shelf'), []);
-  assert.deepEqual(ui.log, []);
+  assert.deepEqual(ui.messages(), ["There are no changes to shelve in the changelist 'Changes'."]);
 }));
 
 test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
@@ -314,6 +314,8 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) at the caret excludes the blo
   await h.run('ideaGit.toggleHunk');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 1]);
+  // kept for a reload of the window: a partial commit does not become a whole one
+  assert.deepEqual(Object.keys(h.context.workspaceState.get('ideaGit.partialCommit')), [`${h.root}\na.txt`]);
 
   await commit(h, 'bottom only', ['a.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);

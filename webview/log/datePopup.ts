@@ -4,7 +4,7 @@ import { isoDate } from '../shared/format';
 import { closeMenu } from '../shared/menu';
 import { DATE_PRESETS, DateRange, rangeLabel, rangeOfDays } from './dateFilter';
 
-export interface DateFilter extends DateRange { dateLabel?: string; }
+export interface DateFilter extends DateRange { dateLabel?: string; /** Label of the preset the period comes from. */ datePreset?: string; }
 
 let close: (() => void) | undefined;
 
@@ -22,7 +22,7 @@ export function showDatePopup(anchor: HTMLElement, current: DateFilter, apply: (
       h('span.menu-check', current.dateLabel === p.label ? icon('check') : null),
       h('span.menu-label', p.label));
     row.addEventListener('mouseenter', () => focusRow(row));
-    row.addEventListener('click', () => done({ after: undefined, before: undefined, ...p.range(new Date()), dateLabel: p.label }));
+    row.addEventListener('click', () => done({ after: undefined, before: undefined, ...p.range(new Date()), dateLabel: p.label, datePreset: p.label }));
     presets.append(row);
   }
 
@@ -32,7 +32,7 @@ export function showDatePopup(anchor: HTMLElement, current: DateFilter, apply: (
   const to = field(current.before);
   const applyRange = () => {
     const r = rangeOfDays(from.value, to.value);
-    done({ ...r, dateLabel: rangeLabel(r) });
+    done({ ...r, dateLabel: rangeLabel(r), datePreset: undefined });
   };
   const button = h('button.button', { type: 'button' }, 'Apply');
   button.addEventListener('click', applyRange);

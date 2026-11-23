@@ -155,7 +155,7 @@ test('Pull with rebase stashes local changes and brings them back', () => withHa
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
   assert.deepEqual(stashes(h), []);
-  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the update and restored'));
+  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the pull and restored'));
   assert.ok(!ui.messages().some(m => /failed/i.test(m)), ui.messages().join(' | '));
 }));
 
@@ -169,7 +169,7 @@ test('Pull with merge stashes local changes only when they are in the way, and b
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('a.txt'), 'a1 changed\na2 mine\na3\na4\na5\na6\na7\na8 remote\n');
   assert.deepEqual(stashes(h), []);
-  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the update and restored'));
+  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the pull and restored'));
   assert.ok(!ui.messages().some(m => /failed|overwritten/i.test(m)), ui.messages().join(' | '));
 }));
 
@@ -182,7 +182,7 @@ test('Pull with merge leaves local changes alone when they are not in the way', 
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
   assert.ok(!stub.state.output.some(l => /git stash/.test(l)));
-  assert.ok(!stub.state.statusMessages.includes('Local changes were stashed for the update and restored'));
+  assert.ok(!stub.state.statusMessages.includes('Local changes were stashed for the pull and restored'));
 }));
 
 test('Pull with rebase that stops on conflicts keeps the local changes in the stash until it is over', () => withHarness(async h => {
@@ -269,6 +269,8 @@ test('Log menu › a disabled commit entry tells why', () => {
   assert.equal(behind.pushUpTo, undefined);
   // a merge commit
   const merge = commitMenuWhy(info(), { commits: [commit('m', 'a', 'b')], allInHead: true, rewritable: false });
+  // git would need to be told the parent to take a merge commit against
+  assert.equal(merge.cherryPick, 'A merge commit cannot be cherry-picked here');
   assert.deepEqual([merge.drop, merge.revert], ['Selected commit has 2 parents', 'A merge commit cannot be reverted here']);
   // during an operation
   const rebasing = commitMenuWhy(info({ operation: 'merge' }), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true });
@@ -307,8 +309,8 @@ test('Log menu › an entry is enabled exactly when there is no reason against i
 test('Log menu › a disabled branch entry tells why', () => {
   const current = refMenuWhy(info(), local('main', { upstream: 'origin/main' }));
   assert.deepEqual([current.checkout, current.merge, current.rebaseOnto, current.update], ['It is the current branch', 'It is the current branch', 'It is the current branch', undefined]);
-  assert.equal(refMenuWhy(info(), local('feature')).update, 'The branch has no tracked branch');
-  assert.equal(refMenuWhy(info(), local('feature', { upstream: 'origin/feature', upstreamGone: true })).update, 'The tracked branch origin/feature no longer exists');
+  assert.equal(refMenuWhy(info(), local('feature')).update, 'The branch has no upstream branch');
+  assert.equal(refMenuWhy(info(), local('feature', { upstream: 'origin/feature', upstreamGone: true })).update, 'The upstream branch origin/feature no longer exists');
   assert.equal(refMenuWhy(info(), local('feature')).unsetUpstream, 'The branch has no upstream');
   const merging = refMenuWhy(info({ operation: 'merge' }), local('feature', { upstream: 'origin/feature' }));
   assert.deepEqual([merging.merge, merging.rebaseOnto, merging.pull, merging.update], ['Cannot merge during merge', 'Cannot rebase during merge', 'Cannot pull during merge', undefined]);

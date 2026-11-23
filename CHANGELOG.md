@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+- **Work is not lost or rewritten unasked**:
+  - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:
+    commits that nothing else contains are asked about first, *Restore* is offered and the tip goes to the Git
+    console (it was force-deleted at once).
+  - *Rebase…* with `--interactive` opens the dialog first (*Rebasing main onto origin/main*); nothing is rebased
+    before *Start Rebasing*, and *Cancel* leaves the branch alone.
+  - The interactive rebase dialog stays open, with what git said, when the rebase cannot be started; a plan of
+    a dialog that was closed with its tab is there when the dialog opens again.
+  - Partial commits (excluded blocks and lines) survive a reload of the window.
+  - *Amend* loads the message of the commit it rewrites, also over a draft, which unticking brings back, and names
+    that commit below the message (*Amends 1a2b3c4d …*, with the repository when there are several). One amend
+    takes the files of one repository; without checked files it is the repository of the status bar.
+  - *Skip Commit* asks first, naming the commit, and tells what became of the rebase.
+  - *Reset Local Branch and Checkout* says how many commits of the local branch are dropped (or that none is)
+    and writes the old tip to the Git console.
+  - *Reset Current Branch to Here…* ends with a notification that has **Undo**; a hard reset also tells how many
+    commits leave the branch.
+  - *Merge…* and *Pull from…* with `--squash` or `--no-commit` say that the changes wait to be committed
+    (*Commit…*) instead of "Merged …" with *Delete branch*, or "All files are up to date".
+  - *Pull* of the current branch in a branch menu asks for the method like the Pull command, instead of merging.
+  - A force push that the remote refuses because it changed since the last fetch says so and offers *Fetch*
+    (it came back to *Push Rejected*). Dismissing the login prompt is a cancel, not "Push failed".
+- Commit view: the toolbar's **Discard** acts on the selected files and its dialog lists them; **Shelve** takes
+  the checked files. The status line says "3 files checked". When Commit finds nothing checked, **Check All**
+  beside the message checks the changes of the active changelist. `Ctrl+Alt+Z` in the tree opens one dialog.
+  *New Changelist…* has *Set active* as a toggle button of its input box; Escape at the comment of *Edit
+  Changelist…* cancels the edit.
+- Git Log:
+  - A context menu that is higher than the panel is laid out in **columns**; where there is no room for that it
+    scrolls with arrows at its ends and keeps the entry of the keyboard in sight (`Home` / `End` work).
+  - Typing into *Text or hash* is no longer wiped by a refresh; *In branches* is asked for again after the refs
+    changed, and says when it cannot be determined.
+  - After *Edit Commit Message…*, *Fixup*, *Squash* or *Drop* the selection stays on the rewritten row.
+  - Several selected commits: the files of **all** of them, a file they share once with their combined change
+    ("2 commits"); *Revert* / *Cherry-Pick Selected Changes* need one commit for such a file.
+  - History tabs belong to their file, not to its name (two `index.ts` have a tab each, told apart by path).
+  - Filters, extra tabs, the active tab and the height of the files pane **survive a reload**; date presets
+    follow the clock; an error of a filter has *Reset filters*.
+  - *Cherry-Pick* is disabled for a merge commit, with the reason.
+- Without Git the status bar item leads to *Download Git* / *Open Setting*, and *Repositories…* says that Git
+  is missing instead of marking every repository as broken.
+- **Stash** and **Shelf** views: *Stash Changes…* / *Unstash Changes…* and *Shelve Changes…* / *Unshelve…* are
+  buttons of their title bars (and commands); their empty texts fit the situation.
+- The **Git** submenu is offered only on files and folders; the blame actions of the editor's context menu are in
+  a **Blame** submenu.
+- Settings are in sections with every choice explained; new: `ideaGit.autoFetch` and
+  `ideaGit.autoFetchInterval`. The commands of the IDEA keymap are listed as **IDEA Git Keymap** in Keyboard
+  Shortcuts. In Restricted Mode VS Code tells why the extension is off.
+- Wording: *Pull* and *upstream branch* throughout (no "Update", "tracked branch").
 - **Selecting no longer opens**: a click, an arrow key or a right click on a file of the Commit view, of the
   Log's details pane or of the Push dialog only selects it. Double click, Enter and `Ctrl+D` show the diff; on a
   file in conflict they open the merge of that file. *View Options → Preview Diff* (off by default) brings the

@@ -30,7 +30,8 @@ async function edit(h: Harness, files: Record<string, string | null>): Promise<v
 }
 /** Creates a changelist through the view. */
 async function newList(h: Harness, name: string, paths: string[] = [], active = false): Promise<void> {
-  ui.answer(name, active ? ['Set active'] : []);
+  // "Set active" is the toggle button of the input box
+  ui.answer(active ? { value: name, buttons: [0] } : name);
   await act(h, 'newChangelist', paths);
 }
 const diffOptions = () => stub.control.executed('vscode.diff').map(a => a[3]);
@@ -192,8 +193,39 @@ test('Commit remembers the messages, newest first and without duplicates', () =>
 
 test('Amend: ticking the box loads the message of the last commit', () => withHarness(async h => {
   await h.commit.send({ type: 'amendMessage', repo: h.root });
-  assert.equal(h.commit.last('amendMessage').message, 'change a');
+  // with the commit it belongs to: the view names the commit that Amend rewrites
+  assert.deepEqual(h.commit.last('amendMessage'), { type: 'amendMessage', repo: h.root, hash: h.rev(), subject: 'change a', message: 'change a' });
+  // the repository Amend is about while no file is checked
+  assert.equal(state(h).activeRepo, h.root);
 }));
+
+test('Shelve Changes… (Shelf view title) shelves the checked files; Unshelve… brings them back', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
+  await h.commit.send({ type: 'inclusion', files: [ref(h, 'a.txt')] });
+  ui.answer('Later');
+  await h.run('ideaGit.shelveChanges');
+  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (1 file):');
+  assert.equal(h.status(), ' M b.txt');
+  const [node] = await h.tree('ideaGit.shelf');
+  assert.deepEqual([node.entry.name, node.entry.changes.map((c: any) => c.path)], ['Later', ['a.txt']]);
+
+  ui.answer('Later', 'Unshelve and Remove from the Shelf');
+  await h.run('ideaGit.unshelve');
+  assert.equal(h.status(), ' M a.txt\n M b.txt');
+  assert.deepEqual(await h.tree('ideaGit.shelf'), []);
+  await h.run('ideaGit.unshelve');
+  assert.equal(ui.messages().at(-1), 'There are no shelved changes.');
+}));
+
+test('The Stash and Shelf views have their main actions as title buttons', () => {
+  const { menus, commands } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const buttons = (view: string) => menus['view/title'].filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))
+    .sort((a: any, b: any) => a.group.localeCompare(b.group)).map((m: any) => m.command);
+  assert.deepEqual(buttons('ideaGit.stash'), ['ideaGit.stash', 'ideaGit.unstash', 'ideaGit.stash.refresh']);
+  assert.deepEqual(buttons('ideaGit.shelf'), ['ideaGit.shelveChanges', 'ideaGit.unshelve']);
+  // a title button needs an icon
+  for (const id of [...buttons('ideaGit.stash'), ...buttons('ideaGit.shelf')]) assert.ok(commands.find((c: any) => c.command === id).icon, id);
+});
 
 test('Amend Commit adds the checked files to the last commit', () => withHarness(async h => {
   const before = h.subjects();
@@ -475,6 +507,19 @@ test('Edit Changelist… renames the list and sets its comment', () => withHarne
   assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'Feature Y']);
 }));
 
+test('Edit Changelist…: Escape at the comment cancels the edit, an emptied comment removes it', () => withHarness(async h => {
+  await newList(h, 'Feature X');
+  const id = listId(h, 'Feature X');
+  ui.answer('Feature Y', 'the why');
+  await act(h, 'editChangelist', [], { changelist: id });
+  ui.answer('Feature Z', undefined);
+  await act(h, 'editChangelist', [], { changelist: id });
+  assert.deepEqual(lists(h).map(l => [l.name, l.comment]), [['Changes', undefined], ['Feature Y', 'the why']]);
+  ui.answer('Feature Y', '');
+  await act(h, 'editChangelist', [], { changelist: id });
+  assert.deepEqual(lists(h).map(l => [l.name, l.comment]), [['Changes', undefined], ['Feature Y', undefined]]);
+}));
+
 test('Set Active Changelist makes the list active', () => withHarness(async h => {
   await newList(h, 'Feature X');
   await act(h, 'setActiveChangelist', [], { changelist: listId(h, 'Feature X') });
@@ -493,7 +538,7 @@ test('Move to Another Changelist… moves the files to the chosen list', () => w
 
 test('Move to Another Changelist… > New Changelist… creates the list and moves the files', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
-  ui.answer('New Changelist…', 'Fresh', []);
+  ui.answer('New Changelist…', 'Fresh');
   await act(h, 'moveToChangelist', ['a.txt']);
   assert.equal(listOf(h, 'a.txt'), 'Fresh');
 }));
@@ -527,6 +572,7 @@ test('Delete Changelist of the active list asks which list becomes active', () =
   await act(h, 'deleteChangelist', [], { changelist: 'default' });
   const pick = ui.last('quickPick')!;
   assert.deepEqual([pick.title, pick.items], ['Delete Active Changelist', ['One', 'Two']]);
+  assert.match(ui.last('message')!.detail!, /All changes will be moved to the changelist you select next, which becomes the active one\.$/);
   assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['One', false], ['Two', true]]);
   assert.equal(listOf(h, 'a.txt'), 'Two');
 }));

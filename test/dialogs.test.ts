@@ -266,7 +266,21 @@ test('Push rejected → Force Push does not overwrite remote commits that were n
   ui.answer('Force Push', 'Force Push');
   await push(page);
   assert.equal(originRef(h, 'main'), incoming);
-  assert.deepEqual(ui.messages(), ['Push Rejected', 'Force Push', 'Push Rejected']);
+  // it does not come back to "Push Rejected": it says that the remote has to be fetched first
+  assert.deepEqual(ui.messages(), ['Push Rejected', 'Force Push', 'Force Push Rejected']);
+  assert.deepEqual(ui.last('message')!.items, ['Fetch']);
+  assert.match(ui.last('message')!.detail!, /^origin\/main has changed since the last fetch, so the force push did not overwrite it\./);
+  assert.equal(page.panel.disposed, false);
+}));
+
+test('Push rejected → Force Push → Fetch shows the commits a force push would replace', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  await localCommit(h);
+  const page = await openPush(h);
+  ui.answer('Force Push', 'Force Push', 'Fetch');
+  await push(page);
+  assert.equal(h.rev('origin/main'), incoming);
+  assert.equal(page.last('state').behind, 1);
   assert.equal(page.panel.disposed, false);
 }));
 
@@ -295,7 +309,7 @@ test('Push rejected for a branch that is not checked out asks to check it out', 
   h.git('checkout', '-q', 'feature'); h.write('n.txt', 'n\n'); h.git('add', '.'); h.git('commit', '-qm', 'other feature work'); h.git('checkout', '-q', 'main');
   ui.answer('Merge');
   await push(page);
-  assert.equal(ui.last('message')!.title, 'Check out feature to update it before pushing.');
+  assert.equal(ui.last('message')!.title, 'Check out feature to pull into it before pushing.');
 }));
 
 test('Push dialog → Cancel closes the dialog without pushing', () => withHarness(async h => {
@@ -340,14 +354,61 @@ async function openRebase(h: Harness): Promise<{ page: Panel; hash: Record<strin
   return { page, hash };
 }
 
-test('Rebase… with --interactive rebases and opens the editor with the commits on top of the upstream', () => withHarness(async h => {
-  const { page } = await openRebase(h);
+test('Rebase… with --interactive opens the editor with the commits to put on the upstream; nothing is rebased before Start', () => withHarness(async h => {
+  const before = h.rev();
+  const { page, hash } = await openRebase(h);
   assert.equal(page.panel.title, 'Rebasing Commits');
   const s = page.last('state');
-  assert.equal(s.branch, 'main');
+  assert.deepEqual([s.branch, s.onto], ['main', 'feature']);
   assert.deepEqual(s.commits.map((c: any) => c.subject), ['change a', 'one', 'two', 'three']);
   assert.deepEqual(Object.values(s.messages), ['change a', 'one', 'two', 'three']);
-  assert.equal(h.rev('HEAD~4'), h.rev('feature'));
+  assert.equal(h.rev(), before);
+  assert.deepEqual(ui.messages(), []);
+  await page.send({ type: 'start', entries: [{ action: 'pick', hash: hash['change a'] }, { action: 'drop', hash: hash.one }, { action: 'pick', hash: hash.two }, { action: 'pick', hash: hash.three }] });
+  assert.equal(page.panel.disposed, true);
+  assert.deepEqual(h.subjects('HEAD', 4), ['three', 'two', 'change a', 'feature work']);
+  assert.equal(h.rev('HEAD~3'), h.rev('feature'));
+  assert.deepEqual(buttons('Rebase successful'), ['Undo']);
+}, three));
+
+test('Rebase… with --interactive → Cancel leaves the branch where it was', () => withHarness(async h => {
+  const before = h.rev();
+  const { page } = await openRebase(h);
+  await page.send({ type: 'cancel', dirty: false });
+  assert.equal(page.panel.disposed, true);
+  assert.equal(h.rev(), before);
+}, three));
+
+test('Rebase dialog → a rebase that git refuses keeps the dialog and its plan, with what git said', () => withHarness(async h => {
+  const { page, hash } = await openRebase(h);
+  const before = h.rev();
+  h.write('.git/hooks/pre-rebase', '#!/bin/sh\necho "not on a Friday" >&2\nexit 1\n');
+  fs.chmodSync(path.join(h.root, '.git/hooks/pre-rebase'), 0o755);
+  await page.send({ type: 'start', entries: [{ action: 'pick', hash: hash['change a'] }, { action: 'drop', hash: hash.one }, { action: 'pick', hash: hash.two }, { action: 'pick', hash: hash.three }] });
+  assert.equal(page.panel.disposed, false);
+  assert.equal(h.rev(), before);
+  assert.match(page.last('failed').message, /not on a Friday/);
+  assert.equal(page.last('busy').label, undefined);
+  // it can be started again
+  fs.rmSync(path.join(h.root, '.git/hooks/pre-rebase'));
+  await page.send({ type: 'start', entries: [{ action: 'pick', hash: hash['change a'] }, { action: 'drop', hash: hash.one }, { action: 'pick', hash: hash.two }, { action: 'pick', hash: hash.three }] });
+  assert.equal(page.panel.disposed, true);
+  assert.equal(h.exists('one.txt'), false);
+}, three));
+
+test('Rebase dialog: a plan of a dialog that was closed with its tab is there when it opens again', () => withHarness(async h => {
+  const first = await openRebase(h);
+  const plan = [{ hash: first.hash['change a'], action: 'pick' }, { hash: first.hash.two, action: 'pick' }, { hash: first.hash.one, action: 'drop' }, { hash: first.hash.three, action: 'pick' }];
+  await first.page.send({ type: 'plan', entries: plan });
+  first.page.panel.dispose();
+  const again = await openRebase(h);
+  assert.deepEqual(again.page.last('state').plan, plan);
+  // Cancel gives the plan up
+  await again.page.send({ type: 'plan', entries: plan });
+  ui.answer('Discard');
+  await again.page.send({ type: 'cancel', dirty: true });
+  const third = await openRebase(h);
+  assert.equal(third.page.last('state').plan, undefined);
 }, three));
 
 test('Rebase dialog: selecting a commit loads its details and a file opens its diff', () => withHarness(async h => {
@@ -355,7 +416,7 @@ test('Rebase dialog: selecting a commit loads its details and a file opens its d
   await page.send({ type: 'details', hash: hash.two });
   assert.deepEqual(page.last('details').details.changes.map((c: any) => c.path), ['two.txt']);
   await page.send({ type: 'diff', hash: hash['change a'], change: { path: 'a.txt', status: 'modified' } });
-  assert.equal(h.diffs()[0].title, `a.txt (${h.rev('feature').slice(0, 8)} ↔ ${hash['change a'].slice(0, 8)})`);
+  assert.equal(h.diffs()[0].title, `a.txt (${h.rev(hash['change a'] + '^').slice(0, 8)} ↔ ${hash['change a'].slice(0, 8)})`);
   assert.deepEqual(stub.control.executed('vscode.diff')[0][3], { preview: true, preserveFocus: true, viewColumn: stub.ViewColumn.Beside });
 }, three));
 
@@ -471,13 +532,14 @@ test('Rebase dialog → Cancel without changes closes at once', () => withHarnes
   const { page } = await openRebase(h);
   await page.send({ type: 'cancel', dirty: false });
   assert.equal(page.panel.disposed, true);
-  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+  assert.deepEqual(ui.messages(), []);
 }, three));
 
 test('Rebase… with --interactive onto a branch that contains everything has nothing to edit', () => withHarness(async h => {
   ui.answer('origin/main', ['--interactive']);
   await h.run('ideaGit.rebase', h.root);
-  assert.ok(ui.messages().includes('There are no commits to rebase'));
+  // no commits of its own: the branch is only moved, as without --interactive
+  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on origin/main']);
   assert.equal(stub.state.panels.length, 0);
 }));
 
@@ -664,3 +726,24 @@ test('Conflict notification → Resolve… / Abort', () => withHarness(async h =
   await h.run('ideaGit.merge', h.root);
   assert.equal(stub.state.panels.filter(p => !p.disposed).length, 1);
 }, conflicting));
+
+// ------------------------------------------------------------------ merge that does not commit
+
+test('Merge… with --squash says that the changes are not committed yet, and does not offer to delete the branch', () => withHarness(async h => {
+  const before = h.rev();
+  ui.answer('feature', ['--squash'], 'Commit…');
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(h.rev(), before);
+  assert.equal(h.status(), 'A  f.txt');
+  const told = ui.last('message')!;
+  assert.equal(told.title, 'The changes of feature are in the working tree (1 file), but not committed. Commit them to finish the merge into main.');
+  assert.deepEqual(told.items, ['Commit…']);
+  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+}));
+
+test('Merge… with --no-commit leaves the merge to be committed and says so', () => withHarness(async h => {
+  ui.answer('feature', ['--no-commit']);
+  await h.run('ideaGit.merge', h.root);
+  assert.equal(h.exists('.git/MERGE_HEAD'), true);
+  assert.match(ui.last('message')!.title, /^The changes of feature are in the working tree \(1 file\), but not committed\./);
+}));

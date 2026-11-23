@@ -5,6 +5,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 
+let dismissedAt = 0;
+/** Whether a credential prompt was dismissed since `since` (Date.now()): git then fails, which is a cancel and not an error. */
+export function credentialPromptDismissedSince(since: number): boolean {
+  return dismissedAt >= since;
+}
+
 /** Starts the credential prompt server and returns the environment git needs to use it. */
 export async function setupAskpass(context: vscode.ExtensionContext): Promise<NodeJS.ProcessEnv> {
   const id = crypto.randomBytes(8).toString('hex');
@@ -19,6 +25,7 @@ export async function setupAskpass(context: vscode.ExtensionContext): Promise<No
       try { request = (JSON.parse(data) as { request: string }).request; } catch { /* ignore */ }
       if (/continue connecting/i.test(request)) {
         const c = await vscode.window.showWarningMessage('Git: host authenticity', { modal: true, detail: request }, 'Yes');
+        if (!c) dismissedAt = Date.now();
         socket.end(JSON.stringify({ value: c ? 'yes' : 'no' }));
         return;
       }
@@ -26,6 +33,7 @@ export async function setupAskpass(context: vscode.ExtensionContext): Promise<No
         title: 'Git Login', prompt: request, ignoreFocusOut: true,
         password: /password|passphrase|token/i.test(request),
       });
+      if (value === undefined) dismissedAt = Date.now();
       socket.end(JSON.stringify({ value }));
     });
     socket.on('error', () => undefined);

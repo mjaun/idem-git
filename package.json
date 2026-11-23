@@ -50,7 +50,7 @@
       {
         "command": "ideaGit.keymap.commit",
         "title": "Commit…",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "icon": "$(git-commit)"
       },
       {
@@ -62,7 +62,7 @@
       {
         "command": "ideaGit.keymap.push",
         "title": "Push…",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "icon": "$(arrow-up)"
       },
       {
@@ -75,7 +75,7 @@
       {
         "command": "ideaGit.keymap.updateProject",
         "title": "Pull",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
       },
@@ -113,7 +113,7 @@
       {
         "command": "ideaGit.keymap.branches",
         "title": "Branches…",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "icon": "$(git-branch)"
       },
       {
@@ -146,7 +146,7 @@
       {
         "command": "ideaGit.keymap.showLog",
         "title": "Show Git Log",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "icon": "$(git-commit)"
       },
       {
@@ -188,13 +188,29 @@
         "command": "ideaGit.stash",
         "title": "Stash Changes…",
         "category": "IDEA Git",
-        "enablement": "ideaGit.hasChanges"
+        "enablement": "ideaGit.hasChanges",
+        "icon": "$(archive)"
       },
       {
         "command": "ideaGit.unstash",
         "title": "Unstash Changes…",
         "category": "IDEA Git",
-        "enablement": "ideaGit.hasStashes"
+        "enablement": "ideaGit.hasStashes",
+        "icon": "$(fold-up)"
+      },
+      {
+        "command": "ideaGit.shelveChanges",
+        "title": "Shelve Changes…",
+        "category": "IDEA Git",
+        "icon": "$(inbox)",
+        "enablement": "ideaGit.hasTrackedChanges"
+      },
+      {
+        "command": "ideaGit.unshelve",
+        "title": "Unshelve…",
+        "category": "IDEA Git",
+        "icon": "$(fold-up)",
+        "enablement": "ideaGit.hasShelves"
       },
       {
         "command": "ideaGit.shelveSilently",
@@ -205,7 +221,7 @@
       {
         "command": "ideaGit.keymap.shelveSilently",
         "title": "Shelve Silently",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "enablement": "ideaGit.canShelve"
       },
       {
@@ -310,31 +326,31 @@
       },
       {
         "command": "ideaGit.annotate.showDiff",
-        "title": "Blame: Show Diff",
+        "title": "Show Diff",
         "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.copyRevision",
-        "title": "Blame: Copy Commit Hash",
+        "title": "Copy Commit Hash",
         "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotateRevision",
-        "title": "Blame: Blame Commit",
+        "title": "Blame Commit",
         "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
       {
         "command": "ideaGit.annotate.annotatePrevious",
-        "title": "Blame: Blame Previous Commit",
+        "title": "Blame Previous Commit",
         "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.firstRevisionLines"
       },
       {
         "command": "ideaGit.annotate.showInLog",
-        "title": "Blame: Show in Git Log",
+        "title": "Show in Git Log",
         "category": "IDEA Git",
         "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
       },
@@ -433,7 +449,7 @@
       {
         "command": "ideaGit.keymap.shelf.unshelveSilently",
         "title": "Unshelve Silently",
-        "category": "IDEA Git",
+        "category": "IDEA Git Keymap",
         "enablement": "ideaGit.hasShelves"
       },
       {
@@ -575,18 +591,45 @@
     "viewsWelcome": [
       {
         "view": "ideaGit.shelf",
-        "contents": "No shelved changes.\nShelve changes from the Commit view to set them aside without committing."
+        "when": "ideaGit.hasRepository",
+        "contents": "No shelved changes.\n[Shelve Changes…](command:ideaGit.shelveChanges)\nShelving sets changes aside without committing them.",
+        "enablement": "ideaGit.hasTrackedChanges"
+      },
+      {
+        "view": "ideaGit.shelf",
+        "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
+        "contents": "There is no Git repository to shelve changes of. The Commit view above shows how to get one."
+      },
+      {
+        "view": "ideaGit.shelf",
+        "when": "ideaGit.gitMissing",
+        "contents": "Git is not installed."
       },
       {
         "view": "ideaGit.stash",
+        "when": "ideaGit.hasRepository",
         "contents": "No stashes.\n[Stash Changes…](command:ideaGit.stash)",
         "enablement": "ideaGit.hasChanges"
+      },
+      {
+        "view": "ideaGit.stash",
+        "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
+        "contents": "There is no Git repository to stash changes of. The Commit view above shows how to get one."
+      },
+      {
+        "view": "ideaGit.stash",
+        "when": "ideaGit.gitMissing",
+        "contents": "Git is not installed."
       }
     ],
     "submenus": [
       {
         "id": "ideaGit.menu",
         "label": "Git"
+      },
+      {
+        "id": "ideaGit.blameMenu",
+        "label": "Blame"
       }
     ],
     "menus": {
@@ -902,42 +945,25 @@
         {
           "command": "ideaGit.excludeLines",
           "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.shelveChanges",
+          "when": "ideaGit.hasRepository"
+        },
+        {
+          "command": "ideaGit.unshelve",
+          "when": "ideaGit.hasRepository"
         }
       ],
       "editor/context": [
         {
           "submenu": "ideaGit.menu",
-          "group": "z_git",
-          "when": "ideaGit.hasRepository"
+          "group": "z_git@1",
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
         },
         {
-          "command": "ideaGit.closeAnnotations",
-          "group": "z_git_annotate@1",
-          "when": "ideaGit.annotated"
-        },
-        {
-          "command": "ideaGit.annotate.showDiff",
-          "group": "z_git_annotate@2",
-          "when": "ideaGit.annotated"
-        },
-        {
-          "command": "ideaGit.annotate.copyRevision",
-          "group": "z_git_annotate@3",
-          "when": "ideaGit.annotated"
-        },
-        {
-          "command": "ideaGit.annotate.annotateRevision",
-          "group": "z_git_annotate@4",
-          "when": "ideaGit.annotated"
-        },
-        {
-          "command": "ideaGit.annotate.annotatePrevious",
-          "group": "z_git_annotate@5",
-          "when": "ideaGit.annotated"
-        },
-        {
-          "command": "ideaGit.annotate.showInLog",
-          "group": "z_git_annotate@6",
+          "submenu": "ideaGit.blameMenu",
+          "group": "z_git@2",
           "when": "ideaGit.annotated"
         }
       ],
@@ -945,14 +971,14 @@
         {
           "submenu": "ideaGit.menu",
           "group": "7_modification@9",
-          "when": "ideaGit.hasRepository"
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
         }
       ],
       "editor/title/context": [
         {
           "submenu": "ideaGit.menu",
           "group": "z_git",
-          "when": "ideaGit.hasRepository"
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
         }
       ],
       "ideaGit.menu": [
@@ -1085,7 +1111,7 @@
         {
           "command": "ideaGit.stash.refresh",
           "when": "view == ideaGit.stash",
-          "group": "navigation@1"
+          "group": "navigation@3"
         },
         {
           "command": "ideaGit.changes.groupByDirectory",
@@ -1106,6 +1132,26 @@
           "command": "ideaGit.changes.close",
           "when": "view == ideaGit.changes",
           "group": "navigation@9"
+        },
+        {
+          "command": "ideaGit.stash",
+          "when": "view == ideaGit.stash && ideaGit.hasRepository",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.unstash",
+          "when": "view == ideaGit.stash && ideaGit.hasRepository",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ideaGit.shelveChanges",
+          "when": "view == ideaGit.shelf && ideaGit.hasRepository",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ideaGit.unshelve",
+          "when": "view == ideaGit.shelf && ideaGit.hasRepository",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -1216,6 +1262,32 @@
           "group": "navigation@5",
           "when": "resourceScheme == 'idea-git-merge-right'"
         }
+      ],
+      "ideaGit.blameMenu": [
+        {
+          "command": "ideaGit.closeAnnotations",
+          "group": "1_close"
+        },
+        {
+          "command": "ideaGit.annotate.showDiff",
+          "group": "2_line@1"
+        },
+        {
+          "command": "ideaGit.annotate.copyRevision",
+          "group": "2_line@2"
+        },
+        {
+          "command": "ideaGit.annotate.annotateRevision",
+          "group": "2_line@3"
+        },
+        {
+          "command": "ideaGit.annotate.annotatePrevious",
+          "group": "2_line@4"
+        },
+        {
+          "command": "ideaGit.annotate.showInLog",
+          "group": "2_line@5"
+        }
       ]
     },
     "keybindings": [
@@ -1235,7 +1307,7 @@
         "command": "ideaGit.rollback",
         "key": "ctrl+alt+z",
         "mac": "cmd+alt+z",
-        "when": "ideaGit.hasRepository"
+        "when": "ideaGit.hasRepository && focusedView != 'ideaGit.commit'"
       },
       {
         "command": "ideaGit.keymap.commit",
@@ -1284,239 +1356,346 @@
         "when": "ideaGit.inMergeEditor && editorTextFocus"
       }
     ],
-    "configuration": {
-      "title": "IDEA Git",
-      "properties": {
-        "ideaGit.ideaKeymap": {
-          "type": "boolean",
-          "default": false,
-          "description": "Enable IDEA keyboard shortcuts that override VS Code defaults: Alt+0 (Commit view; Cmd+0 on macOS), Alt+9 (Git Log; Cmd+9 on macOS), Ctrl+K (Commit), Ctrl+Shift+K (Push), Ctrl+T (Pull), Ctrl+Shift+` (Branches), Ctrl+Shift+H (Shelve Silently), Ctrl+Alt+U (Unshelve Silently)."
-        },
-        "ideaGit.updateMethod": {
-          "type": "string",
-          "enum": [
-            "ask",
-            "merge",
-            "rebase"
-          ],
-          "default": "ask",
-          "enumDescriptions": [
-            "Ask every time",
-            "Merge incoming changes into the current branch",
-            "Rebase the current branch on top of incoming changes"
-          ],
-          "description": "How Pull integrates incoming changes."
-        },
-        "ideaGit.registeredRepositories": {
-          "type": "array",
-          "items": {
-            "type": "string"
+    "configuration": [
+      {
+        "id": "ideaGit",
+        "title": "IDEA Git",
+        "order": 1,
+        "properties": {
+          "ideaGit.ideaKeymap": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
+            "order": 1
           },
-          "default": [],
-          "markdownDescription": "The Git repositories of the workspace: paths relative to the first workspace folder (`.` is the folder itself) or absolute paths. Edit the list with *IDEA Git: Repositories…*."
-        },
-        "ideaGit.autoRegisterRepositories": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, repositories are only looked for by *IDEA Git: Repositories…*, which lists them to be registered there."
-        },
-        "ideaGit.repositoryScanMaxDepth": {
-          "type": "number",
-          "default": -1,
-          "minimum": -1,
-          "markdownDescription": "How many folder levels below the workspace folders are searched for Git repositories; `-1` searches the whole tree. Hidden folders, `vendor` and `node_modules` are never searched."
-        },
-        "ideaGit.fetchOnStartup": {
-          "type": "boolean",
-          "default": false,
-          "description": "Fetch all remotes when the workspace is opened."
-        },
-        "ideaGit.newBranch.checkout": {
-          "type": "boolean",
-          "default": true,
-          "description": "Default state of \"Checkout branch\" when creating a new branch."
-        },
-        "ideaGit.cherryPick.addSuffix": {
-          "type": "boolean",
-          "default": false,
-          "description": "Add the 'cherry picked from <hash>' suffix when cherry-picking commits."
-        },
-        "ideaGit.commit.groupBy": {
-          "type": "string",
-          "enum": [
-            "directory",
-            "none"
-          ],
-          "default": "directory",
-          "description": "Grouping of files in the Commit view."
-        },
-        "ideaGit.commit.groupByRepository": {
-          "type": "boolean",
-          "default": true,
-          "description": "Group files in the Commit view by repository when several repositories are open."
-        },
-        "ideaGit.branches.showRecent": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show recent branches in the Branches popup."
-        },
-        "ideaGit.branches.showTags": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show tags in the Branches popup."
-        },
-        "ideaGit.log.pageSize": {
-          "type": "number",
-          "default": 2000,
-          "minimum": 100,
-          "description": "Number of commits loaded per page in the Git Log."
-        },
-        "ideaGit.blame.showDate": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: show the commit date."
-        },
-        "ideaGit.annotate.showDate": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: show the commit date.",
-          "deprecationMessage": "Renamed to ideaGit.blame.showDate. This setting is still read while ideaGit.blame.showDate is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showDate#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.showAuthor": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: show the author."
-        },
-        "ideaGit.annotate.showAuthor": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: show the author.",
-          "deprecationMessage": "Renamed to ideaGit.blame.showAuthor. This setting is still read while ideaGit.blame.showAuthor is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showAuthor#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.showRevision": {
-          "type": "boolean",
-          "default": false,
-          "description": "Blame: show the commit hash."
-        },
-        "ideaGit.annotate.showRevision": {
-          "type": "boolean",
-          "default": false,
-          "description": "Blame: show the commit hash.",
-          "deprecationMessage": "Renamed to ideaGit.blame.showRevision. This setting is still read while ideaGit.blame.showRevision is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showRevision#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.names": {
-          "type": "string",
-          "enum": [
-            "initials",
-            "lastName",
-            "firstName",
-            "fullName"
-          ],
-          "default": "lastName",
-          "description": "Blame: how author names are displayed."
-        },
-        "ideaGit.annotate.names": {
-          "type": "string",
-          "enum": [
-            "initials",
-            "lastName",
-            "firstName",
-            "fullName"
-          ],
-          "default": "lastName",
-          "description": "Blame: how author names are displayed.",
-          "deprecationMessage": "Renamed to ideaGit.blame.names. This setting is still read while ideaGit.blame.names is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.names#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.colors": {
-          "type": "string",
-          "enum": [
-            "order",
-            "author",
-            "hide"
-          ],
-          "default": "order",
-          "description": "Blame: colour mode of the gutter."
-        },
-        "ideaGit.annotate.colors": {
-          "type": "string",
-          "enum": [
-            "order",
-            "author",
-            "hide"
-          ],
-          "default": "order",
-          "description": "Blame: colour mode of the gutter.",
-          "deprecationMessage": "Renamed to ideaGit.blame.colors. This setting is still read while ideaGit.blame.colors is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.colors#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.ignoreWhitespaces": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: ignore whitespace changes."
-        },
-        "ideaGit.annotate.ignoreWhitespaces": {
-          "type": "boolean",
-          "default": true,
-          "description": "Blame: ignore whitespace changes.",
-          "deprecationMessage": "Renamed to ideaGit.blame.ignoreWhitespaces. This setting is still read while ideaGit.blame.ignoreWhitespaces is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.ignoreWhitespaces#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.blame.detectMovements": {
-          "type": "string",
-          "enum": [
-            "none",
-            "file",
-            "all"
-          ],
-          "default": "file",
-          "enumDescriptions": [
-            "Do not detect movements",
-            "Detect Movements Within File",
-            "Detect Movements Across Files"
-          ],
-          "description": "Blame: detection of moved lines."
-        },
-        "ideaGit.annotate.detectMovements": {
-          "type": "string",
-          "enum": [
-            "none",
-            "file",
-            "all"
-          ],
-          "default": "file",
-          "enumDescriptions": [
-            "Do not detect movements",
-            "Detect Movements Within File",
-            "Detect Movements Across Files"
-          ],
-          "description": "Blame: detection of moved lines.",
-          "deprecationMessage": "Renamed to ideaGit.blame.detectMovements. This setting is still read while ideaGit.blame.detectMovements is not set.",
-          "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.detectMovements#`. This setting is still read while the new one is not set."
-        },
-        "ideaGit.merge.editor": {
-          "type": "string",
-          "enum": [
-            "builtin",
-            "threePane"
-          ],
-          "default": "builtin",
-          "enumDescriptions": [
-            "VS Code's merge editor",
-            "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)"
-          ],
-          "description": "The editor Merge… in the Conflicts dialog opens."
-        },
-        "ideaGit.merge.newWindow": {
-          "type": "boolean",
-          "default": true,
-          "description": "Open the three-pane merge editor in a window of its own. When off, it temporarily replaces the editor layout of the current window."
+          "ideaGit.updateMethod": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "merge",
+              "rebase"
+            ],
+            "default": "ask",
+            "enumDescriptions": [
+              "Ask every time",
+              "Merge incoming changes into the current branch",
+              "Rebase the current branch on top of incoming changes"
+            ],
+            "description": "How Pull brings the incoming commits into the current branch.",
+            "order": 2
+          },
+          "ideaGit.autoFetch": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Fetch from all remotes regularly while the window has the focus, so that the incoming commits (↙) and the remote branches are up to date. It never asks for a password: a remote that needs one is fetched with *Fetch* only. The pause between two fetches is `#ideaGit.autoFetchInterval#`.",
+            "order": 3
+          },
+          "ideaGit.autoFetchInterval": {
+            "type": "number",
+            "default": 180,
+            "minimum": 30,
+            "markdownDescription": "Seconds between two fetches of `#ideaGit.autoFetch#`.",
+            "order": 4
+          },
+          "ideaGit.fetchOnStartup": {
+            "type": "boolean",
+            "default": false,
+            "description": "Fetch from all remotes when the workspace is opened.",
+            "order": 5
+          },
+          "ideaGit.newBranch.checkout": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether \"Checkout branch\" is on at first in New Branch….",
+            "order": 6
+          },
+          "ideaGit.cherryPick.addSuffix": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add the line \"(cherry picked from commit <hash>)\" to the message of a cherry-picked commit.",
+            "order": 7
+          }
+        }
+      },
+      {
+        "id": "ideaGit.commit-view",
+        "title": "Commit View",
+        "order": 2,
+        "properties": {
+          "ideaGit.commit.groupBy": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "none"
+            ],
+            "default": "directory",
+            "description": "How the Commit view arranges the changed files.",
+            "enumDescriptions": [
+              "A tree of the folders the files are in.",
+              "A flat list of the files, each with its folder beside it."
+            ],
+            "order": 1
+          },
+          "ideaGit.commit.groupByRepository": {
+            "type": "boolean",
+            "default": true,
+            "description": "With several repositories: a node per repository in the Commit view. When off, one tree with paths that start at the common folder of the repositories.",
+            "order": 2
+          }
+        }
+      },
+      {
+        "id": "ideaGit.git-log-and-branches",
+        "title": "Git Log and Branches",
+        "order": 3,
+        "properties": {
+          "ideaGit.log.pageSize": {
+            "type": "number",
+            "default": 2000,
+            "minimum": 100,
+            "description": "How many commits the Git Log loads at a time; more are loaded as the list is scrolled.",
+            "order": 1
+          },
+          "ideaGit.branches.showRecent": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show recent branches in the Branches popup.",
+            "order": 2
+          },
+          "ideaGit.branches.showTags": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show tags in the Branches popup.",
+            "order": 3
+          }
+        }
+      },
+      {
+        "id": "ideaGit.blame",
+        "title": "Blame",
+        "order": 4,
+        "properties": {
+          "ideaGit.blame.showDate": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the date of the commit in the blame gutter.",
+            "order": 1
+          },
+          "ideaGit.blame.showAuthor": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the author of the commit in the blame gutter.",
+            "order": 2
+          },
+          "ideaGit.blame.showRevision": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show the hash of the commit in the blame gutter.",
+            "order": 3
+          },
+          "ideaGit.blame.names": {
+            "type": "string",
+            "enum": [
+              "initials",
+              "lastName",
+              "firstName",
+              "fullName"
+            ],
+            "default": "lastName",
+            "description": "How the blame gutter writes the name of an author.",
+            "enumDescriptions": [
+              "Initials: \"JS\"",
+              "Last name: \"Smith\"",
+              "First name: \"John\"",
+              "Full name: \"John Smith\""
+            ],
+            "order": 4
+          },
+          "ideaGit.blame.colors": {
+            "type": "string",
+            "enum": [
+              "order",
+              "author",
+              "hide"
+            ],
+            "default": "order",
+            "description": "What the background colours of the blame gutter tell.",
+            "enumDescriptions": [
+              "By age: the newer the commit of a line, the stronger the colour.",
+              "A colour per author.",
+              "No colours."
+            ],
+            "order": 5
+          },
+          "ideaGit.blame.ignoreWhitespaces": {
+            "type": "boolean",
+            "default": true,
+            "description": "Blame a line on the commit that last changed more than its whitespace.",
+            "order": 6
+          },
+          "ideaGit.blame.detectMovements": {
+            "type": "string",
+            "enum": [
+              "none",
+              "file",
+              "all"
+            ],
+            "default": "file",
+            "enumDescriptions": [
+              "Do not detect movements",
+              "Detect Movements Within File",
+              "Detect Movements Across Files"
+            ],
+            "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
+            "order": 7
+          },
+          "ideaGit.annotate.showDate": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the date of the commit in the blame gutter.",
+            "deprecationMessage": "Renamed to ideaGit.blame.showDate. This setting is still read while ideaGit.blame.showDate is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showDate#`. This setting is still read while the new one is not set.",
+            "order": 8
+          },
+          "ideaGit.annotate.showAuthor": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the author of the commit in the blame gutter.",
+            "deprecationMessage": "Renamed to ideaGit.blame.showAuthor. This setting is still read while ideaGit.blame.showAuthor is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showAuthor#`. This setting is still read while the new one is not set.",
+            "order": 9
+          },
+          "ideaGit.annotate.showRevision": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show the hash of the commit in the blame gutter.",
+            "deprecationMessage": "Renamed to ideaGit.blame.showRevision. This setting is still read while ideaGit.blame.showRevision is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showRevision#`. This setting is still read while the new one is not set.",
+            "order": 10
+          },
+          "ideaGit.annotate.names": {
+            "type": "string",
+            "enum": [
+              "initials",
+              "lastName",
+              "firstName",
+              "fullName"
+            ],
+            "default": "lastName",
+            "description": "How the blame gutter writes the name of an author.",
+            "deprecationMessage": "Renamed to ideaGit.blame.names. This setting is still read while ideaGit.blame.names is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.names#`. This setting is still read while the new one is not set.",
+            "enumDescriptions": [
+              "Initials: \"JS\"",
+              "Last name: \"Smith\"",
+              "First name: \"John\"",
+              "Full name: \"John Smith\""
+            ],
+            "order": 11
+          },
+          "ideaGit.annotate.colors": {
+            "type": "string",
+            "enum": [
+              "order",
+              "author",
+              "hide"
+            ],
+            "default": "order",
+            "description": "What the background colours of the blame gutter tell.",
+            "deprecationMessage": "Renamed to ideaGit.blame.colors. This setting is still read while ideaGit.blame.colors is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.colors#`. This setting is still read while the new one is not set.",
+            "enumDescriptions": [
+              "By age: the newer the commit of a line, the stronger the colour.",
+              "A colour per author.",
+              "No colours."
+            ],
+            "order": 12
+          },
+          "ideaGit.annotate.ignoreWhitespaces": {
+            "type": "boolean",
+            "default": true,
+            "description": "Blame a line on the commit that last changed more than its whitespace.",
+            "deprecationMessage": "Renamed to ideaGit.blame.ignoreWhitespaces. This setting is still read while ideaGit.blame.ignoreWhitespaces is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.ignoreWhitespaces#`. This setting is still read while the new one is not set.",
+            "order": 13
+          },
+          "ideaGit.annotate.detectMovements": {
+            "type": "string",
+            "enum": [
+              "none",
+              "file",
+              "all"
+            ],
+            "default": "file",
+            "enumDescriptions": [
+              "Do not detect movements",
+              "Detect Movements Within File",
+              "Detect Movements Across Files"
+            ],
+            "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
+            "deprecationMessage": "Renamed to ideaGit.blame.detectMovements. This setting is still read while ideaGit.blame.detectMovements is not set.",
+            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.detectMovements#`. This setting is still read while the new one is not set.",
+            "order": 14
+          }
+        }
+      },
+      {
+        "id": "ideaGit.merge",
+        "title": "Merge",
+        "order": 5,
+        "properties": {
+          "ideaGit.merge.editor": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "threePane"
+            ],
+            "default": "builtin",
+            "enumDescriptions": [
+              "VS Code's merge editor",
+              "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)"
+            ],
+            "description": "The editor that Merge… opens for a file in conflict.",
+            "order": 1
+          },
+          "ideaGit.merge.newWindow": {
+            "type": "boolean",
+            "default": true,
+            "description": "Open the three-pane merge editor in a window of its own. When off, it temporarily replaces the editor layout of the current window.",
+            "order": 2
+          }
+        }
+      },
+      {
+        "id": "ideaGit.repositories",
+        "title": "Repositories",
+        "order": 6,
+        "properties": {
+          "ideaGit.registeredRepositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "The Git repositories of the workspace: paths relative to the first workspace folder (`.` is the folder itself) or absolute paths. Edit the list with *IDEA Git: Repositories…*.",
+            "order": 1
+          },
+          "ideaGit.autoRegisterRepositories": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, repositories are only looked for by *IDEA Git: Repositories…*, which lists them to be registered there.",
+            "order": 2
+          },
+          "ideaGit.repositoryScanMaxDepth": {
+            "type": "number",
+            "default": -1,
+            "minimum": -1,
+            "markdownDescription": "How many folder levels below the workspace folders are searched for Git repositories; `-1` searches the whole tree. Hidden folders, `vendor` and `node_modules` are never searched.",
+            "order": 3
+          }
         }
       }
-    },
+    ],
     "colors": [
       {
         "id": "ideaGit.blame.foreground",
@@ -1589,5 +1768,15 @@
         }
       }
     ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "IDEA Git runs Git in the workspace, which executes the hooks, filters and other programs its repositories configure. Trust the workspace to use it."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "IDEA Git needs the Git command line and the files of the repository on disk."
+    }
   }
 }

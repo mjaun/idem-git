@@ -181,7 +181,7 @@ test('Unstash Changes… → Clear removes all stashes after confirmation', () =
 
 test('Unstash Changes… without stashes', () => withHarness(async h => {
   await h.run('ideaGit.unstash', h.root);
-  assert.deepEqual(ui.messages(), ['No stashes or shelves added.']);
+  assert.deepEqual(ui.messages(), ['There are no stashes.']);
 }));
 
 test('Unstash with conflicts opens the Conflicts dialog', () => withHarness(async h => {
@@ -349,7 +349,7 @@ test('Shelf → Unshelve Silently takes the newest shelf', () => withHarness(asy
 
 test('Shelf → Unshelve Silently with an empty shelf', () => withHarness(async h => {
   await h.run('ideaGit.shelf.unshelveSilently');
-  assert.deepEqual(ui.messages(), ['No stashes or shelves added.']);
+  assert.deepEqual(ui.messages(), ['There are no shelved changes.']);
 }));
 
 test('Shelf → Rename…', () => withHarness(async h => {

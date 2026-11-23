@@ -126,6 +126,21 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 }
 .menu-arrow { margin-left: 12px; margin-right: -4px; font-size: 14px; }
 .menu-separator { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, var(--border)); }
+/* a menu that is higher than the view: columns, so that all its entries are in sight */
+.menu.columns { max-width: none; column-gap: 0; column-rule: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
+.menu.columns .menu-item { break-inside: avoid; }
+.menu.columns .menu-separator { break-after: avoid; }
+/* …or, without room for columns, scrolling with arrows at the ends that have more */
+.menu.scrolls { overflow-y: auto; scrollbar-width: none; padding-top: 0; padding-bottom: 0; }
+.menu.scrolls::-webkit-scrollbar { display: none; }
+.menu-more {
+  position: sticky; z-index: 1; height: 16px; display: flex; align-items: center; justify-content: center;
+  background: var(--vscode-menu-background); visibility: hidden; cursor: default;
+}
+.menu-more.on { visibility: visible; }
+.menu-more.up { top: 0; border-bottom: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
+.menu-more.down { bottom: 0; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--border)); }
+.menu-more .codicon { font-size: 12px; }
 
 /* ---- Date filter dropdown of the Git Log ---- */
 .date-popup { display: flex; max-width: none; overflow-y: auto; }
@@ -151,7 +166,9 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
   display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex: none; flex-wrap: wrap;
   background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder);
 }
+.banner.error { background: var(--vscode-inputValidation-errorBackground); border-bottom-color: var(--vscode-inputValidation-errorBorder); }
 .banner .spacer { flex: 1; }
+.dialog.busy .toolbar, .dialog.busy .panes { opacity: .6; pointer-events: none; }
 /* a long text wraps inside its own box, beside the icon, instead of moving below it */
 .banner .banner-text { flex: 1; min-width: 0; white-space: normal; }
 .spin { animation: spin 1.2s linear infinite; }
@@ -167,6 +184,8 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .commit-buttons { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .commit-status { flex: none; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; user-select: text; }
 .commit-status.error { color: var(--vscode-errorForeground); }
+.commit-status .link { color: var(--vscode-textLink-foreground); }
+.amend-target { flex: none; font-size: .92em; }
 .commit-status .codicon { vertical-align: text-bottom; }
 .commit-author { color: var(--muted); font-size: .92em; }
 .fixup-target { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }

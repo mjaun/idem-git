@@ -125,6 +125,14 @@ test('Without Git the views and the commands say that Git is not installed, unti
     assert.deepEqual(ui.last('message')!.items, ['Download Git', 'Open Setting']);
     const item = stub.state.statusBarItems.find(i => i.name === 'Git Repository (IDEA Git)')!;
     assert.equal(item.text, '$(warning) Git Not Installed');
+    // a click leads to the download and the setting, not to a list of "broken" repositories
+    assert.equal(item.command, 'ideaGit.gitMissing');
+    // the Repositories dialog knows that it cannot tell a repository from a folder now
+    await h.run('ideaGit.repositories');
+    const page = h.panel('ideaGit.repositories');
+    await page.send({ type: 'ready' });
+    assert.equal(page.last('state').gitMissing, true);
+    page.panel.dispose();
     ui.answer('Open Setting');
     await h.run('ideaGit.branches');
     await settle();

@@ -17,7 +17,7 @@ type NodeData =
   | { kind: 'dir'; name: string; count: number }
   | { kind: 'file'; repo: RepoState; change: FileChange; display?: string };
 
-interface Persisted { message: string; amend: boolean; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; }
+interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; }
 
 const api = vscode();
 let state: CommitViewState = { repos: [], setup: { gitMissing: false, hasFolder: true }, changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
@@ -41,7 +41,9 @@ const banners = h('div');
 const status = h('div.commit-status.muted', { role: 'status' });
 const message = h('textarea', { placeholder: 'Commit Message', spellcheck: 'false' }) as HTMLTextAreaElement;
 message.value = saved.message;
-const amend = checkBox('Amend', saved.amend, on => setAmend(on), { title: 'Amend the last commit' });
+const amend = checkBox('Amend', saved.amend, on => toggleAmend(on), { title: 'Amend the last commit' });
+// names the commit that Amend rewrites
+const amendTarget = h('div.amend-target.muted.ellipsis.hidden');
 const authorRow = h('div.row.commit-author.hidden');
 const commitBtn = h('button.button.primary', { title: `Commit (${kb('Ctrl+Enter')})` }, 'Commit') as HTMLButtonElement;
 const commitPushBtn = h('button.button', { title: `Commit and Push… (${kb('Ctrl+Alt+K')})` }, 'Commit and Push…') as HTMLButtonElement;
@@ -98,9 +100,10 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
-const rollbackBtn = iconButton('discard', 'Discard Changes…', () => action('rollback', selectedOrChecked()));
+// Discard acts on the selection (the rows that are highlighted), Shelve on the checked files: what the commit would take
+const rollbackBtn = iconButton('discard', 'Discard Changes of the Selected Files…', () => action('rollback', selectedFiles()));
 const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const shelveBtn = iconButton('inbox', 'Shelve…', () => action('shelve', shelveFiles()));
+const shelveBtn = iconButton('inbox', 'Shelve the Checked Files…', () => action('shelve', shelveFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
@@ -136,6 +139,7 @@ const options = h('div.commit-options',
 const panel = h('div.commit-panel',
   options,
   message,
+  amendTarget,
   authorRow,
   fixupTarget,
   status,
@@ -193,10 +197,6 @@ function selectedFiles(): FileRef[] { return fileNodesOf(tree.selectedNodes()).m
 function checkedFiles(): Extract<NodeData, { kind: 'file' }>[] {
   return tree.allLeaves().filter(l => l.data.kind === 'file' && l.checkable && tree.checked.has(l.id)).map(l => l.data as any);
 }
-function selectedOrChecked(): FileRef[] {
-  const s = selectedFiles();
-  return s.length ? s : checkedFiles().map(ref);
-}
 function selectedChangelist(): Changelist | undefined {
   for (const n of tree.selectedNodes()) {
     if (n.data.kind === 'changelist') return n.data.list;
@@ -204,10 +204,9 @@ function selectedChangelist(): Changelist | undefined {
   }
   return undefined;
 }
-/** Shelve… acts on the selected files, else on the checked ones, like Discard; a file in conflict cannot be shelved. */
+/** Shelve… of the toolbar takes the checked files; a file in conflict cannot be shelved. */
 function shelveFiles(): FileRef[] {
-  const selected = fileNodesOf(tree.selectedNodes());
-  return (selected.length ? selected : checkedFiles()).filter(f => f.change.status !== 'conflict').map(ref);
+  return checkedFiles().filter(f => f.change.status !== 'conflict').map(ref);
 }
 /** Ids of the tracked changes of the active changelist, and of those of the other changelists. */
 function listIds(): { active: string[]; other: string[] } {
@@ -230,9 +229,57 @@ function setMessage(m: string): void {
 function setAmend(on: boolean): void {
   saved.amend = on;
   amend.set(on);
-  if (on && !message.value.trim()) post({ type: 'amendMessage', repo: checkedFiles()[0]?.repo.root ?? state.repos[0]?.root });
   persist();
   updateButtons();
+}
+
+/** The commit Amend is about, as the host told it, and the message that was loaded from it. */
+let amendInfo: { repo: string; hash: string; subject: string; message: string } | undefined;
+let amendRequested = '';
+/** Amend was just ticked: the message of the commit replaces what is in the box. */
+let amendReplaces = false;
+
+/**
+ * The repository whose last commit Amend rewrites: that of the checked files; without any, the one the
+ * status bar names. Undefined when files of several repositories are checked, which one amend cannot take.
+ */
+function amendRepo(): string | undefined {
+  const roots = [...new Set(checkedFiles().map(f => f.repo.root))];
+  if (roots.length > 1) return undefined;
+  return roots[0] ?? (state.repos.some(r => r.root === state.activeRepo) ? state.activeRepo : state.repos[0]?.root);
+}
+
+/** The Amend checkbox was (un)ticked by hand: the commit's message is loaded, and the draft comes back with unticking. */
+function toggleAmend(on: boolean): void {
+  if (on) {
+    amendReplaces = true;
+    amendRequested = '';
+    amendInfo = undefined;
+    saved.draft = message.value.trim() ? message.value : undefined;
+  } else {
+    // back to what was being written, unless the loaded message was edited into something to keep
+    if (saved.draft !== undefined && amendInfo && message.value === amendInfo.message) message.value = saved.draft;
+    saved.draft = undefined;
+  }
+  setAmend(on);
+}
+
+/** Asks for the commit to amend when it is not the one that is shown, and names it below the message. */
+function syncAmend(): void {
+  const root = saved.amend && !state.fixup ? amendRepo() : undefined;
+  const repo = state.repos.find(r => r.root === root);
+  const shown = repo && amendInfo?.repo === repo.root && amendInfo.hash === repo.head.hash ? amendInfo : undefined;
+  if (repo?.head.hash) {
+    const want = `${repo.root}\n${repo.head.hash}`;
+    if (!shown && amendRequested !== want) { amendRequested = want; post({ type: 'amendMessage', repo: repo.root }); }
+  }
+  clear(amendTarget);
+  amendTarget.classList.toggle('hidden', !shown);
+  if (shown) {
+    const text = `Amends ${shown.hash.slice(0, 8)} ${shown.subject}${state.repos.length > 1 ? ` in ${repo!.name}` : ''}`;
+    amendTarget.title = text;
+    amendTarget.append(text);
+  }
 }
 
 function editAuthor(): void {
@@ -251,10 +298,10 @@ function renderAuthor(): void {
   if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
 }
 
-/** Rollback acts on the selected files, else on the checked ones; untracked files have nothing to discard. */
+/** Discard acts on the selected files; untracked files have nothing to discard. */
 function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
-  rollbackBtn.disabled = !(selected.length ? selected : checkedFiles()).some(f => f.change.status !== 'untracked');
+  rollbackBtn.disabled = !selected.some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
   shelveBtn.disabled = !shelveFiles().length;
 }
@@ -266,11 +313,29 @@ function updateButtons(): void {
   commitBtn.textContent = saved.amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = saved.amend ? 'Amend Commit and Push…' : 'Commit and Push…';
   reportInclusion(files);
+  syncAmend();
   if (busy) return; // the status line shows the progress
   // what a refused Commit complained about stays until it is put right (the state is sent anew all the time)
   const problem = complained === 'commit' ? commitProblem() : complained === 'fixup' && state.fixup ? fixupProblem() : '';
   if (!problem) complained = undefined;
-  setStatus(problem || (files.length ? `${plural(files.length, 'file')} selected` : ''), !!problem);
+  setStatus(problem || (files.length ? `${plural(files.length, 'file')} checked` : ''), !!problem);
+  // nothing is checked, which a refresh never changes: one click checks the changes of the active changelist
+  if (problem && complained === 'commit' && !checkedFiles().length && checkAllIds().length) {
+    status.append(' ', linkButton('Check All', () => {
+      for (const id of checkAllIds()) tree.checked.add(id);
+      tree.refresh();
+      updateButtons();
+      (message.value.trim() ? commitBtn : message).focus();
+    }, { title: 'Check all changes of the active changelist' }));
+  }
+}
+
+/** What Check All checks: the changes of the active changelist, or all changes when it has none. */
+function checkAllIds(): string[] {
+  const ids = listIds();
+  if (ids.active.length) return ids.active;
+  const first = state.changelists.find(l => !l.active && state.repos.some(r => r.changes.some(c => c.changelist === l.id && c.status !== 'conflict')));
+  return first ? state.repos.flatMap(r => r.changes.filter(c => c.changelist === first.id && c.status !== 'untracked' && c.status !== 'conflict').map(c => fileId(r.root, c))) : [];
 }
 
 /** The button whose press was refused, while the reason is shown. */
@@ -286,6 +351,8 @@ function setStatus(text: string, error: boolean): void {
 }
 
 function commitProblem(): string {
+  // one amend rewrites one commit
+  if (saved.amend && new Set(checkedFiles().map(f => f.repo.root)).size > 1) return 'Amend changes one commit: check the files of one repository only';
   const hasMsg = !!message.value.trim();
   const needFiles = !saved.amend && checkedFiles().length === 0;
   return needFiles && !hasMsg ? 'Select files to commit and specify commit message' : needFiles ? 'Select files to commit' : !hasMsg ? 'Specify commit message' : '';
@@ -365,7 +432,7 @@ function renderBusy(): void {
 function commit(push: boolean): void {
   if (busy || !validate()) return;
   post({
-    type: 'commit', message: message.value.trim(), files: checkedFiles().map(ref), amend: saved.amend, push,
+    type: 'commit', message: message.value.trim(), files: checkedFiles().map(ref), amend: saved.amend, amendRepo: saved.amend ? amendRepo() : undefined, push,
     signOff: saved.signOff, noVerify: !saved.runHooks, author: saved.author,
   });
 }
@@ -648,17 +715,26 @@ window.addEventListener('message', e => {
       break;
     case 'setMessage':
       setMessage(m.message);
-      if (m.amend !== undefined) setAmend(m.amend);
+      if (m.amend !== undefined) { saved.draft = undefined; setAmend(m.amend); }
       break;
-    case 'amendMessage':
-      if (!message.value.trim()) setMessage(m.message);
+    case 'amendMessage': {
+      // the message of the commit to amend; what was typed is kept as the draft that unticking brings back
+      const previous = amendInfo?.message;
+      amendInfo = { repo: m.repo, hash: m.hash, subject: m.subject, message: m.message };
+      if (saved.amend && (amendReplaces || !message.value.trim() || message.value === previous)) setMessage(m.message);
+      amendReplaces = false;
+      updateButtons();
       break;
+    }
     case 'busy':
       busy = !!m.busy;
       renderBusy();
       break;
     case 'committed':
       setMessage('');
+      saved.draft = undefined;
+      amendInfo = undefined;
+      amendRequested = '';
       if (saved.amend) setAmend(false);
       break;
     case 'focusMessage':

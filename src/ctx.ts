@@ -6,6 +6,7 @@ import { ExecIo, GitError, isCancelled } from './git/exec';
 import { Commit, LogFilter } from './git/types';
 import { MergeRequest } from './merge/mergeEditor';
 import type { CommitChange } from './views/changesView';
+import { credentialPromptDismissedSince } from './askpass';
 
 export interface PushRequest {
   /** Local branch to push (defaults to the current one). */
@@ -34,7 +35,8 @@ export interface Ctx {
   /** Opens the three-pane merge editor for a conflicting file. */
   openMerge(req: MergeRequest): Promise<void>;
   showPushDialog(repo: Repository, req?: PushRequest): void;
-  showRebaseDialog(repo: Repository, baseHash: string | undefined): void;
+  /** `onto`: plan the rebase of the current branch onto that upstream instead of one of its own commits. */
+  showRebaseDialog(repo: Repository, baseHash: string | undefined, onto?: { name: string; options: string[] }): void;
   setCommitMessage(message: string, amend?: boolean): void;
   focusCommit(): void;
   /** Turns the Commit view into a fixup of `commit` until it is done or cancelled. */
@@ -95,6 +97,7 @@ export async function run<T>(
   const name = progressTitle.replace(/…$/, '');
   const before = { operation: repo.head.operation, conflicts: conflictCount(repo) };
   const abort = new AbortController();
+  const started = Date.now();
   const outer = typeof opts.cancellable === 'object' ? opts.cancellable : undefined;
   const onOuter = () => abort.abort();
   outer?.addEventListener('abort', onOuter);
@@ -122,6 +125,11 @@ export async function run<T>(
       return { ok: false, error: e, conflicts, cancelled: true };
     }
     const conflicts = stoppedOnConflicts(e, before, repo);
+    if (!conflicts && e instanceof GitError && credentialPromptDismissedSince(started)) {
+      // the login prompt was dismissed: git fails for lack of credentials, which is what was asked for
+      status(`${name} cancelled`);
+      return { ok: false, error: e, conflicts: false, cancelled: true };
+    }
     if (conflicts) {
       void conflictNotification(ctx, repo, opts.operation ?? name);
     } else if (!opts.quietError) {

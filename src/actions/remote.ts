@@ -27,7 +27,7 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
   let upstream = h.upstream;
   if (!upstream) {
     const candidates = repo.remoteBranches.map(b => b.name);
-    const pickd = await vscode.window.showQuickPick(candidates, { title: 'Pull', placeHolder: `No tracked branch configured for branch ${h.branch}. Specify branch to set as tracked branch` });
+    const pickd = await vscode.window.showQuickPick(candidates, { title: 'Pull', placeHolder: `Branch ${h.branch} has no upstream branch. Select the branch to set as its upstream` });
     if (!pickd) return;
     await repo.setUpstream(h.branch, pickd);
     upstream = pickd;
@@ -180,12 +180,17 @@ export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
   if (!(await runSteps(() => [pickUpstream, pickOpts])) || !sel) return;
   const upstream = sel.label;
   if (opts.includes('--interactive')) {
-    // Rebase first, then open the editor for the commits that are not in the upstream.
-    const ok = await rebaseOnto(ctx, repo, upstream, opts.filter(o => o !== '--interactive'));
-    if (ok) {
-      const base = await repo.resolve(upstream);
-      ctx.showRebaseDialog(repo, base);
+    // The dialog plans the rebase onto the upstream; nothing is rebased before Start Rebasing.
+    if (!repo.head.branch) { void vscode.window.showErrorMessage('Rebase is not possible in the detached HEAD state'); return; }
+    const rest = opts.filter(o => o !== '--interactive');
+    const base = await repo.resolve(upstream);
+    if (base && (await repo.commitsSince(base)).length) {
+      // the todo list is written by the dialog: of the options only --update-refs has a say then
+      ctx.showRebaseDialog(repo, base, { name: upstream, options: rest.filter(o => o === '--update-refs') });
+      return;
     }
+    // no commits of its own: there is nothing to edit, the branch is only moved
+    await rebaseOnto(ctx, repo, upstream, rest);
     return;
   }
   await rebaseOnto(ctx, repo, upstream, opts);
@@ -222,7 +227,17 @@ export async function abortOperation(ctx: Ctx, repo: Repository): Promise<void> 
 
 export async function skipCommit(ctx: Ctx, repo: Repository): Promise<void> {
   if (repo.head.operation !== 'rebase') return;
-  await run(ctx, repo, 'Skipping commit…', () => repo.skipRebaseCommit(), { failTitle: 'Skip commit failed', operation: 'Rebase' });
+  // the commit the rebase stopped at: skipping drops it, and what was resolved for it, from the rebased branch
+  const stopped = (await repo.run(['log', '-1', '--format=%h %s', 'REBASE_HEAD'], { silent: true }).then(o => o.stdout.trim(), () => '')) || undefined;
+  const ok = await vscode.window.showWarningMessage('Skip Commit', {
+    modal: true,
+    detail: `${stopped ? `Skip commit ${stopped}?` : 'Skip the commit the rebase stopped at?'}\n\nIts changes are left out of the rebased branch, and so is what was resolved or changed for it since the rebase stopped.`,
+  }, 'Skip Commit');
+  if (!ok) return;
+  const r = await run(ctx, repo, 'Skipping commit…', () => repo.skipRebaseCommit(), { failTitle: 'Skip commit failed', operation: 'Rebase' });
+  if (!r.ok) return;
+  if (repo.detectOperation() === 'none') void vscode.window.showInformationMessage(`Rebase successful${stopped ? `; skipped commit ${stopped}` : ''}`);
+  else status(`Skipped commit${stopped ? ` ${stopped}` : ''}`);
 }
 
 // ------------------------------------------------------------------ remotes

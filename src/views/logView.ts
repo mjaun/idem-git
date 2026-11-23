@@ -16,6 +16,7 @@ import { fetch, manageRemotes } from '../actions/remote';
 import { showPathsDialog } from './dialogs';
 
 const FAV_KEY = 'ideaGit.favoriteBranches';
+const TABS_KEY = 'ideaGit.logTabs';
 
 export class LogViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'ideaGit.log';
@@ -26,6 +27,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private readonly users = new Map<string, { name?: string; email?: string }>();
 
   constructor(private readonly ctx: Ctx) {
+    const saved = ctx.context.workspaceState.get<LogTab[]>(TABS_KEY, []);
+    if (Array.isArray(saved)) this.tabs = saved.filter(t => t && typeof t.id === 'string' && typeof t.repo === 'string' && !!t.filter);
     const changed = debounce(() => this.sendRepos(), 100);
     ctx.repos.onDidChange(e => { if (e.change.refs || e.listChanged || e.change.status) changed(); });
   }
@@ -72,6 +75,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: 'repos', repos, setup: setupState(this.ctx) });
   }
 
+  /** Tells the page which branches contain a commit, or that this could not be found out. */
+  private sendContained(repo: Repository, hash: string): void {
+    void repo.branchesContaining(hash).then(
+      containedIn => this.postMessage({ type: 'contained', repo: repo.root, hash, containedIn }),
+      () => this.postMessage({ type: 'contained', repo: repo.root, hash, failed: true }));
+  }
+
   /** One repository's share of a page of the log. */
   private async loadPart(p: LogLoadPart): Promise<{ commits: LogCommit[]; hasMore: boolean }> {
     const repo = this.ctx.repos.byRoot(p.repo);
@@ -113,13 +123,39 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare', swap?: LogTab['swap']): void {
-    // a swapped comparison is the tab of its two branches still
-    const existing = this.tabs.find(t => t.repo === repo.root && t.kind === kind && (t.title === title || (!!swap && t.swap?.title === title)));
+    // A history is the tab of its files (and of the commit it goes up to), whatever they are called: two
+    // files of the same name have a tab each. A swapped comparison is the tab of its two branches still.
+    const subject = (f: LogFilter) => JSON.stringify([f.paths ?? [], f.range ?? '']);
+    const existing = this.tabs.find(t => t.repo === repo.root && t.kind === kind && (kind === 'history'
+      ? subject(t.filter) === subject(filter)
+      : t.title === title || (!!swap && t.swap?.title === title)));
+    let tooltip: string | undefined;
+    if (kind === 'history' && filter.paths?.length) {
+      const paths = filter.paths.join(', ');
+      tooltip = `History of ${paths}${filter.range ? ` up to ${filter.range.slice(0, 8)}` : ''}`;
+      // another file of the same name has its history open: both tabs tell which file they are about
+      const twins = this.tabs.filter(t => t !== existing && t.kind === 'history' && t.repo === repo.root && (t.title === title || t.plainTitle === title));
+      if (twins.length) {
+        for (const t of twins) {
+          if (t.plainTitle || !t.filter.paths?.length) continue;
+          t.plainTitle = t.title;
+          t.title = `History: ${t.filter.paths.join(', ')}`;
+          this.postMessage({ type: 'openTab', tab: t, background: true });
+        }
+        title = `History: ${paths}`;
+      }
+    }
     const tab: LogTab = existing ?? { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, repo: repo.root, filter, kind, closable: true };
     if (!existing) this.tabs.push(tab);
-    Object.assign(tab, { title, filter, swap });
+    Object.assign(tab, { title, filter, swap, tooltip });
+    this.saveTabs();
     void this.show();
     this.postMessage({ type: 'openTab', tab });
+  }
+
+  /** The extra tabs (file histories, comparisons, further logs) come back after a reload of the window. */
+  private saveTabs(): void {
+    void this.ctx.context.workspaceState.update(TABS_KEY, this.tabs.length ? this.tabs : undefined);
   }
 
   /** A tab with the commits of `ref` that `base` lacks; Swap Branches turns it into the opposite. */
@@ -149,6 +185,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const n = this.tabs.filter(t => t.kind === 'log').length + 2;
       const tab: LogTab = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: `Log (${n})`, repo: '', filter: {}, kind: 'log', closable: true };
       this.tabs.push(tab);
+      this.saveTabs();
       this.postMessage({ type: 'openTab', tab });
       this.postMessage({ ...again, tab: tab.id });
     }
@@ -195,12 +232,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         for (const hash of (m.hashes as string[]).slice(0, 50)) {
           const d = await repo.commitDetails(hash);
           this.postMessage({ type: 'details', repo: repo.root, details: d });
-          void repo.branchesContaining(hash).then(
-            containedIn => this.postMessage({ type: 'contained', repo: repo.root, hash, containedIn }),
-            () => undefined);
+          this.sendContained(repo, hash);
         }
         break;
       }
+      case 'contained':
+        // asked for again after the refs changed
+        if (repo) this.sendContained(repo, m.hash);
+        break;
       case 'rangeChanges': {
         // combined changes for a multi-commit selection or a compare tab
         if (!repo) break;
@@ -217,12 +256,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       }
       case 'closeTab':
         this.tabs = this.tabs.filter(t => t.id !== m.id);
+        this.saveTabs();
         break;
       case 'swapTab': {
         const tab = this.tabs.find(t => t.id === m.id);
         if (!tab?.swap) break;
         const { title, filter } = tab;
         Object.assign(tab, tab.swap, { swap: { title, filter } });
+        this.saveTabs();
         this.postMessage({ type: 'openTab', tab });
         break;
       }
@@ -363,9 +404,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'showInChanges': {
         // the files of the details pane: those of the selected commits
-        const shown: { change: Change; commit: Commit }[] = m.files ?? [];
+        const shown: { change: Change; commit: Commit; from?: string }[] = m.files ?? [];
         const title = commits.length === 1 ? `Commit ${c.hash.slice(0, 8)}` : `${commits.length} Commits`;
-        await ctx.showCommitChanges(repo, title, shown.map(f => ({ change: f.change, from: f.commit.parents[0], to: f.commit.hash })));
+        await ctx.showCommitChanges(repo, title, shown.map(f => ({ change: f.change, from: f.from ?? f.commit.parents[0], to: f.commit.hash })));
         break;
       }
       case 'openCommit': {
