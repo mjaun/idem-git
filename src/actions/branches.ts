@@ -17,7 +17,7 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
   if (/untracked working tree files would be overwritten/.test(msg)) {
     // stashing does not move untracked files out of the way: there is nothing smart to offer
     const shown = listed.slice(0, 3).join(', ') + (listed.length > 3 ? ` and ${listed.length - 3} more` : '');
-    void vscode.window.showErrorMessage(`Could not checkout: untracked ${listed.length === 1 ? 'file' : 'files'} would be overwritten${shown ? ` (${shown})` : ''}. Move or remove ${listed.length === 1 ? 'it' : 'them'} before checking out.`);
+    void vscode.window.showErrorMessage(`Could not check out: untracked ${listed.length === 1 ? 'file' : 'files'} would be overwritten${shown ? ` (${shown})` : ''}. Move or delete ${listed.length === 1 ? 'it' : 'them'} first.`);
     return false;
   }
   if (/would be overwritten by (checkout|merge)|Please commit your changes or stash them/.test(msg)) {
@@ -26,8 +26,8 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
       'Git Checkout Problem',
       {
         modal: true,
-        detail: `Your local changes to the following files would be overwritten by checkout:\n${files.slice(0, 15).join('\n')}${files.length > 15 ? '\n…' : ''}\n\n` +
-          'Smart Checkout stashes local changes, checks out, and then unstashes them. Force Checkout discards local changes.',
+        detail: `Local changes to these files would be overwritten by the checkout:\n${files.slice(0, 15).join('\n')}${files.length > 15 ? '\n…' : ''}\n\n` +
+          'Smart Checkout stashes the local changes, checks out and unstashes them. Force Checkout discards them.',
       },
       'Smart Checkout', 'Force Checkout',
     );
@@ -36,12 +36,12 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
       return r2.ok;
     }
     if (choice === 'Force Checkout') {
-      const r2 = await run(ctx, repo, title, () => doCheckout(true), { failTitle: 'Could not checkout' });
+      const r2 = await run(ctx, repo, title, () => doCheckout(true), { failTitle: 'Could not check out' });
       return r2.ok;
     }
     return false;
   }
-  void showError(ctx, 'Could not checkout', r.error);
+  void showError(ctx, 'Could not check out', r.error);
   return false;
 }
 
@@ -101,7 +101,7 @@ export async function checkoutRevision(ctx: Ctx, repo: Repository, rev: string):
 export async function checkoutTagOrRevision(ctx: Ctx, repo: Repository): Promise<void> {
   const value = await vscode.window.showInputBox({
     title: 'Checkout',
-    prompt: 'Enter reference (branch, tag) name or commit hash:',
+    prompt: 'Branch, tag or commit hash',
     validateInput: async v => (!v.trim() ? undefined : (await repo.resolve(v.trim())) ? undefined : `Reference '${v.trim()}' not found`),
   });
   if (!value?.trim()) return;
@@ -124,7 +124,7 @@ function branchNameInput(repo: Repository, title: string, initial: string, okLab
     });
     const refreshPrompt = () => {
       input.prompt = withCheckout
-        ? `Press Enter to ${okLabel.toLowerCase()}${doCheckout ? ' and checkout' : ''} the branch`
+        ? `Press Enter to ${okLabel.toLowerCase()}${doCheckout ? ' and check out' : ''} the branch`
         : `Press Enter to ${okLabel.toLowerCase()}`;
       if (withCheckout) input.buttons = [button()];
     };
@@ -184,14 +184,14 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
   }
   const r = await run(ctx, repo, `Creating branch ${res.name}…`,
     () => repo.createBranch(res.name, startPoint, { checkout: res.checkout, force: res.overwrite }),
-    { failTitle: `Couldn't create new branch ${res.name}` });
+    { failTitle: `Could not create branch ${res.name}` });
   if (r.ok) status(res.checkout ? `Branch ${res.name} was created and checked out` : `Branch ${res.name} was created`);
 }
 
 export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
   const res = await branchNameInput(repo, `Rename Branch ${branch.name}`, branch.name, 'Rename', false, branch.name);
   if (!res || res.name === branch.name) return;
-  const r = await run(ctx, repo, `Renaming branch ${branch.name}…`, () => repo.renameBranch(branch.name, res.name), { failTitle: `Couldn't rename ${branch.name} to ${res.name}` });
+  const r = await run(ctx, repo, `Renaming branch ${branch.name}…`, () => repo.renameBranch(branch.name, res.name), { failTitle: `Could not rename ${branch.name} to ${res.name}` });
   if (r.ok) status(`Branch ${branch.name} was renamed to ${res.name}`);
 }
 
@@ -238,7 +238,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const choice = await vscode.window.showInformationMessage(
     `Deleted branch ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
   if (choice === 'Restore') {
-    const rr = await run(ctx, repo, `Restoring Branch ${branch.name}…`, async () => {
+    const rr = await run(ctx, repo, `Restoring branch ${branch.name}…`, async () => {
       await repo.createBranch(branch.name, tip);
       if (upstream) await repo.setUpstream(branch.name, upstream).catch(() => undefined);
     });
@@ -265,7 +265,7 @@ export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
   }
   const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
     await repo.deleteRemoteBranch(remote, name, io);
-  }, { failTitle: `Failed to delete remote branch ${branch.name}`, cancellable: true });
+  }, { failTitle: `Could not delete remote branch ${branch.name}`, cancellable: true });
   if (!r.ok) return;
   void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}`);
   // The local branches go the way every local branch is deleted: commits that nothing else contains are
@@ -302,7 +302,7 @@ export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<v
     if (!remote) return;
     const sure = await vscode.window.showWarningMessage(`Delete Tag ${tag.name} on ${remote}?`, { modal: true, detail: 'The tag is deleted for everyone who uses the remote.' }, 'Delete');
     if (!sure) return;
-    const rr = await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io), { failTitle: `Failed to delete tag ${tag.name} on ${remote}`, cancellable: true });
+    const rr = await run(ctx, repo, `Deleting tag ${tag.name} on ${remote}…`, io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io), { failTitle: `Could not delete tag ${tag.name} on ${remote}`, cancellable: true });
     if (rr.ok) void vscode.window.showInformationMessage(`Deleted tag ${tag.name} on ${remote}`);
   }
 }
@@ -315,12 +315,12 @@ export async function pushTag(ctx: Ctx, repo: Repository, tag: Ref, remote: stri
 export async function newTag(ctx: Ctx, repo: Repository, target = 'HEAD'): Promise<void> {
   const hash = (await repo.resolve(target)) ?? target;
   const name = await vscode.window.showInputBox({
-    title: `Create New Tag On ${/^[0-9a-f]{40}$/.test(hash) ? hash : target}`,
-    prompt: 'Enter the name of new tag',
+    title: `Create New Tag on ${/^[0-9a-f]{40}$/.test(hash) ? hash : target}`,
+    prompt: 'Name of the new tag',
     validateInput: v => !v ? undefined : /\s/.test(v) ? 'Tag name must not contain spaces' : repo.tags.some(t => t.name === v) ? `Tag ${v} already exists` : validateRefName(v)?.replace('Branch', 'Tag'),
   });
   if (!name) return;
-  const r = await run(ctx, repo, `Creating tag ${name}…`, () => repo.createTag(name, hash), { failTitle: `Couldn't create tag ${name}` });
+  const r = await run(ctx, repo, `Creating tag ${name}…`, () => repo.createTag(name, hash), { failTitle: `Could not create tag ${name}` });
   if (r.ok) status(`Created tag ${name}`);
 }
 
@@ -367,7 +367,7 @@ export async function merge(ctx: Ctx, repo: Repository, refName: string, options
   if (notCommitted(options)) { void mergedNotCommitted(ctx, repo, refName, cur); return; }
   const ref = repo.findRef(refName);
   const actions = ref?.type === 'local' && ref.name !== cur ? [`Delete ${refName}`] : [];
-  const choice = await vscode.window.showInformationMessage(`Merged ${refName} to ${cur}`, ...actions);
+  const choice = await vscode.window.showInformationMessage(`Merged ${refName} into ${cur}`, ...actions);
   if (choice && ref) await deleteBranch(ctx, repo, ref);
 }
 
@@ -380,7 +380,7 @@ export async function rebaseOnto(ctx: Ctx, repo: Repository, onto: string, optio
   if (!r.ok) return false;
   if (r.value.restored === false) return true;
   if (r.value.restored === true) status('Local changes were stashed for the rebase and restored');
-  void vscode.window.showInformationMessage(`Rebase successful: rebased ${cur} on ${onto}`);
+  void vscode.window.showInformationMessage(`Rebased ${cur} onto ${onto}`);
   return true;
 }
 
@@ -388,13 +388,13 @@ export async function rebaseOnto(ctx: Ctx, repo: Repository, onto: string, optio
 export async function setAsUpstream(ctx: Ctx, repo: Repository, ref: Ref): Promise<void> {
   const cur = repo.head.branch;
   if (!cur || ref.type !== 'remote') return;
-  const r = await run(ctx, repo, `Setting upstream of ${cur}…`, () => repo.setUpstream(cur, ref.name), { failTitle: `Couldn't set ${ref.name} as upstream of ${cur}` });
+  const r = await run(ctx, repo, `Setting upstream of ${cur}…`, () => repo.setUpstream(cur, ref.name), { failTitle: `Could not set ${ref.name} as upstream of ${cur}` });
   if (r.ok) status(`Branch ${cur} now tracks ${ref.name}`);
 }
 
 export async function unsetUpstream(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
   if (branch.type !== 'local' || !branch.upstream) return;
-  const r = await run(ctx, repo, `Unsetting upstream of ${branch.name}…`, () => repo.unsetUpstream(branch.name), { failTitle: `Couldn't unset upstream of ${branch.name}` });
+  const r = await run(ctx, repo, `Unsetting upstream of ${branch.name}…`, () => repo.unsetUpstream(branch.name), { failTitle: `Could not unset upstream of ${branch.name}` });
   if (r.ok) status(`Branch ${branch.name} no longer tracks ${branch.upstream}`);
 }
 
@@ -433,7 +433,7 @@ export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   else {
     const msg = isGitError(r.error) ? r.error.stderr : '';
     if (/non-fast-forward|rejected/.test(msg)) {
-      void vscode.window.showWarningMessage(`Couldn't pull ${branch.name}: it has diverged from ${branch.upstream}. Check out the branch and pull.`);
+      void vscode.window.showWarningMessage(`Could not pull ${branch.name}: it has diverged from ${branch.upstream}. Check out the branch and pull.`);
     } else void showError(ctx, `Pull of ${branch.name} failed`, r.error);
   }
 }
@@ -460,7 +460,7 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   const after = repo.head.hash;
   if (notCommitted(options) && before === after) { void mergedNotCommitted(ctx, repo, `${remote}/${branch}`, repo.head.branch ?? 'HEAD'); return true; }
   if (before === after || !before || !after) {
-    void vscode.window.showInformationMessage('All files are up to date');
+    void vscode.window.showInformationMessage('Already up to date');
     return true;
   }
   let summary = 'Pull successful';
@@ -664,8 +664,8 @@ export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
     const arrows = (h.behind ? ` ↙${h.behind}` : '') + (h.ahead ? ` ↗${h.ahead}` : '');
     item.text = `$(${h.branch ? 'git-branch' : 'warning'}) ${prefix}${name}${arrows}`;
     const tip = new vscode.MarkdownString();
-    tip.appendMarkdown(h.branch ? `Git Branch: **${h.branch}**` : `Git: Detached HEAD doesn't point to any branch`);
-    if (ctx.repos.repositories.length > 1) tip.appendMarkdown(`\n\nRoot: ${repo.name}`);
+    tip.appendMarkdown(h.branch ? `Git Branch: **${h.branch}**` : `Detached HEAD: no branch is checked out`);
+    if (ctx.repos.repositories.length > 1) tip.appendMarkdown(`\n\nRepository: ${repo.name}`);
     if (h.ahead && h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming and ${h.ahead} outgoing commits`);
     else if (h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming ${h.behind === 1 ? 'commit' : 'commits'}`);
     else if (h.ahead) tip.appendMarkdown(`\n\n${h.ahead} outgoing ${h.ahead === 1 ? 'commit' : 'commits'}`);

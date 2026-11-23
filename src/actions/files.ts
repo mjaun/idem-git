@@ -38,13 +38,13 @@ export function changesUnder(ctx: Ctx, uris: vscode.Uri[]): [Repository, Change[
 export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]>): Promise<void> {
   const tracked = [...groups].map(([repo, changes]): [Repository, Change[]] => [repo, changes.filter(c => c.status !== 'untracked')]).filter(g => g[1].length);
   const all = tracked.flatMap(g => g[1]);
-  if (!all.length) { void vscode.window.showInformationMessage('Nothing to discard'); return; }
+  if (!all.length) { void vscode.window.showInformationMessage('There are no changes to discard'); return; }
   const hasAdded = all.some(c => c.status === 'added');
   const what = all.length === 1 ? all[0].path : plural(all.length, 'file') + (tracked.length > 1 ? ` in ${tracked.length} repositories` : '');
   // which files: a number alone does not tell whether it is the ones that were meant
   const names = tracked.flatMap(([repo, changes]) => changes.map(c => (tracked.length > 1 ? `${repo.name}/${c.path}` : c.path)));
   const listed = all.length === 1 ? '' : `\n\n${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
-  const detail = `The changes of ${what} will be discarded: ${all.length === 1 ? 'the file goes' : 'the files go'} back to the last committed state. This cannot be undone.${hasAdded ? '\n\nAdded files stay on disk as untracked files, unless you choose to delete them: then they are moved to the trash (where there is none, as in some remote windows, they are deleted for good).' : ''}${listed}`;
+  const detail = `The changes of ${what} will be discarded: ${all.length === 1 ? 'the file goes' : 'the files go'} back to the last committed state. This cannot be undone.${hasAdded ? '\n\nAdded files stay on disk as untracked files. Discard and Delete Added Files moves them to the trash, or deletes them for good where there is none (as in some remote windows).' : ''}${listed}`;
   const buttons = hasAdded ? ['Discard', 'Discard and Delete Added Files'] : ['Discard'];
   const choice = await vscode.window.showWarningMessage('Discard Changes', { modal: true, detail }, ...buttons);
   if (!choice) return;
@@ -199,7 +199,7 @@ export async function revertSelectedChanges(ctx: Ctx, repo: Repository, commit: 
     const patch = (await repo.run(args, { silent: true })).stdout;
     await repo.applyPatch(patch, { reverse: true, threeWay: true });
     await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
-  }, { failTitle: 'Failed to revert changes', operation: 'Revert' });
+  }, { failTitle: 'Could not revert the changes', operation: 'Revert' });
   if (r.ok) status(`Reverted ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
 }
 
@@ -211,6 +211,6 @@ export async function cherryPickSelectedChanges(ctx: Ctx, repo: Repository, comm
     const patch = (await repo.run(args, { silent: true })).stdout;
     await repo.applyPatch(patch, { threeWay: true });
     await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
-  }, { failTitle: 'Failed to apply changes', operation: 'Cherry-pick' });
+  }, { failTitle: 'Could not apply the changes', operation: 'Cherry-pick' });
   if (r.ok) status(`Applied ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
 }

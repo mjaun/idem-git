@@ -146,7 +146,7 @@ test('Pull → View Commits opens the incoming commits in the Log', () => withHa
 test('Pull when nothing is incoming', () => withHarness(async h => {
   stub.control.setConfig('ideaGit.updateMethod', 'rebase');
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(ui.messages(), ['All files are up to date']);
+  assert.deepEqual(ui.messages(), ['Already up to date']);
 }));
 
 test('Pull on a branch without tracked branch asks for one and sets it', () => withHarness(async h => {
@@ -178,7 +178,7 @@ test('Pull is refused in detached HEAD, without remotes and during an unfinished
   h.git('merge', '--abort'); h.git('remote', 'remove', 'origin');
   await h.refresh();
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(ui.messages(), ['Cannot pull: detached HEAD', 'Cannot pull: you have unfinished merge. These conflicts must be resolved before pull.', 'Cannot pull: no remotes are defined']);
+  assert.deepEqual(ui.messages(), ['Cannot pull: detached HEAD', 'Cannot pull: the merge is not finished. Resolve the conflicts first.', 'Cannot pull: no remotes are defined']);
 }, conflicting));
 
 test('Pull… merges the chosen remote branch', () => withHarness(async h => {
@@ -231,7 +231,7 @@ test('Pull… with --squash and --no-commit leaves the result uncommitted', () =
   await h.run('ideaGit.pull', h.root);
   assert.equal(h.rev(), before);
   assert.equal(h.status(), 'A  remote.txt');
-  // not "All files are up to date": the pulled changes wait to be committed
+  // not "Already up to date": the pulled changes wait to be committed
   assert.deepEqual(ui.messages(), ['The changes of origin/main are in the working tree (1 file), but not committed. Commit them to finish the merge into main.']);
 }));
 
@@ -267,7 +267,7 @@ test('Merge… fast-forwards when possible and offers to delete the merged branc
   assert.deepEqual(ui.log[0].items, ['feature', 'main', 'origin/feature', 'origin/main', 'v1']);
   assert.deepEqual(items('Add Merge Options'), ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories']);
   assert.equal(h.rev('old'), h.rev('main'));
-  assert.deepEqual(buttons('Merged main to old'), ['Delete main']);
+  assert.deepEqual(buttons('Merged main into old'), ['Delete main']);
 }, behind));
 
 test('Merge… creates a merge commit when the branches have diverged', () => withHarness(async h => {
@@ -359,7 +359,7 @@ test('Rebase… puts the commits of the current branch on top of the chosen one'
   assert.deepEqual(ui.log[0].items, ['feature', 'origin/feature', 'origin/main', 'v1']);
   assert.deepEqual(items('Add Rebase Options'), ['--interactive', '--rebase-merges', '--keep-empty', '--update-refs', '--autosquash', '--no-autosquash']);
   assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
-  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+  assert.deepEqual(ui.messages(), ['Rebased main onto feature']);
 }));
 
 test('Rebase… with --update-refs moves the branches that point into the rebased commits', () => withHarness(async h => {
@@ -394,7 +394,7 @@ test('Rebase… is refused while rebasing and in detached HEAD', () => withHarne
   await h.refresh();
   ui.answer('feature', []);
   await h.run('ideaGit.rebase', h.root);
-  assert.deepEqual(ui.messages(), ['Interactive rebase is already in progress for this Git root', 'Rebase is not possible in the detached HEAD state']);
+  assert.deepEqual(ui.messages(), ['A rebase is already in progress in this repository', 'Rebase is not possible in the detached HEAD state']);
 }, conflicting));
 
 // ------------------------------------------------------------------ branches, tags, checkout, reset
@@ -463,7 +463,7 @@ test('New Branch… rejects an invalid name', () => withHarness(async h => {
 test('New Tag… tags the current commit', () => withHarness(async h => {
   ui.answer('v2');
   await h.run('ideaGit.newTag', h.root);
-  assert.equal(ui.log[0].title, `Create New Tag On ${h.rev()}`);
+  assert.equal(ui.log[0].title, `Create New Tag on ${h.rev()}`);
   assert.equal(h.rev('v2'), h.rev('HEAD'));
   assert.deepEqual(stub.state.statusMessages, ['Created tag v2']);
 }));
@@ -981,7 +981,7 @@ test('Branch status bar item shows a detached HEAD and a paused operation', () =
   const [item] = stub.state.statusBarItems;
   h.git('checkout', '-q', '--detach', 'v1');
   await h.refresh();
-  assert.deepEqual([item.text, item.tooltip.value, item.backgroundColor], [`$(warning) ${h.rev('v1').slice(0, 8)}`, "Git: Detached HEAD doesn't point to any branch", undefined]);
+  assert.deepEqual([item.text, item.tooltip.value, item.backgroundColor], [`$(warning) ${h.rev('v1').slice(0, 8)}`, "Detached HEAD: no branch is checked out", undefined]);
   h.git('checkout', '-q', 'main');
   await pause(h, 'cherry-pick');
   assert.equal(item.text, '$(git-branch) Cherry-picking in main');
@@ -1019,7 +1019,7 @@ const nested = (rel: string): Fixture => ({
 
 test('A nested repository within the scan depth is found at startup', () => withHarness(async h => {
   assert.deepEqual(await repositories(h), ['work', 'inner']);
-  assert.equal(stub.state.statusBarItems[0].tooltip.value, 'Git Branch: **main**\n\nRoot: work');
+  assert.equal(stub.state.statusBarItems[0].tooltip.value, 'Git Branch: **main**\n\nRepository: work');
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', true]);
 }, nested('libs/inner')));
 
@@ -1255,7 +1255,7 @@ test('Without a repository commands say so and the branch status bar item is hid
   stub.control.setFolders([empty]);
   await settle();
   for (const c of ['fetch', 'branches', 'newBranch']) await h.run(`ideaGit.${c}`);
-  assert.deepEqual(ui.messages(), Array(3).fill('No Git repository is registered in the workspace.'));
+  assert.deepEqual(ui.messages(), Array(3).fill('No Git repository is registered in the workspace'));
   assert.equal(stub.state.statusBarItems[0].visible, false);
   assert.deepEqual([repoItem().visible, repoItem().text, repoItem().command], [true, '$(repo) No Repository', 'ideaGit.repositories']);
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.hasRepository').at(-1), ['ideaGit.hasRepository', false]);

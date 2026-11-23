@@ -255,7 +255,7 @@ test('Branch filter › Select… takes branch names and ranges', () => withHarn
   assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'branches', value: ['feature', 'main..feature'] });
 }));
 
-test('Go To Hash/Branch/Tag selects the commit in the log', () => withHarness(async h => {
+test('Go to Hash/Branch/Tag selects the commit in the log', () => withHarness(async h => {
   ui.answer('v1');
   await pick(h, 'goto');
   assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: h.root, hash: h.rev('v1'), label: "Commit or reference 'v1'" });
@@ -540,7 +540,7 @@ test('Create Patch… › Save Patch to File… writes the selected commits, old
   const patch = fs.readFileSync(file, 'utf8');
   assert.ok(patch.indexOf('add c') < patch.indexOf('change a'), 'oldest commit first');
   assert.equal(patch.match(/^Subject: \[PATCH\] .*$/gm)!.join(), 'Subject: [PATCH] add c,Subject: [PATCH] change a');
-  assert.deepEqual(ui.messages(), ['Patch successfully created: out.patch']);
+  assert.deepEqual(ui.messages(), ['Patch created: out.patch']);
   assert.equal(stub.window.activeTextEditor?.document.uri.fsPath, file);
   // the patch applies on a branch without these commits
   h.git('checkout', '-q', '-b', 'scratch', 'HEAD~2');
@@ -592,7 +592,7 @@ test('Compare with Local says so when there are no differences', () => withHarne
   await act(h, 'compareWithLocal', ['change a']);
   assert.deepEqual((await h.compared()).files, []);
   assert.equal(stub.control.executed('ideaGit.changes.focus').length, 0);
-  assert.deepEqual(ui.messages(), ['There are no differences.']);
+  assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
 test('Show in Git Log (from a file history) selects the commit in the main log', () => withHarness(async h => {
@@ -682,7 +682,7 @@ test('New Branch… with the name of an existing branch overwrites it', () => wi
 test('New Tag… creates a tag on the commit', () => withHarness(async h => {
   ui.answer('v2');
   const [c] = await act(h, 'newTag', ['change a']);
-  assert.equal(ui.last('input')!.title, `Create New Tag On ${c.hash}`);
+  assert.equal(ui.last('input')!.title, `Create New Tag on ${c.hash}`);
   assert.equal(h.rev('v2'), c.hash);
   assert.equal(stub.state.statusMessages.at(-1), 'Created tag v2');
   assert.ok(h.log.last('repos').repos[0].refs.some((r: any) => r.name === 'v2' && r.type === 'tag'));
@@ -725,7 +725,7 @@ test('Cherry-Pick with uncommitted changes in the way stashes them only on reque
   const old = h.rev();
   await act(h, 'cherryPick', ['feature a8']);
   const failed = ui.last('message')!;
-  assert.equal(failed.title, 'Cherry-pick failed: your local changes to a.txt would be overwritten by cherry-pick. Commit, stash or discard them to proceed.');
+  assert.equal(failed.title, 'Cherry-pick failed: local changes to a.txt are in the way. Commit, stash or discard them first.');
   assert.deepEqual(failed.items, ['Stash Changes and Retry']);
   assert.equal(h.rev(), old, 'nothing is stashed unasked');
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine');
@@ -792,7 +792,7 @@ test('Revert Commit of several commits', () => withHarness(async h => {
 
 test('Revert Commit refuses merge commits', () => withHarness(async h => {
   await act(h, 'revert', ['merged feature']);
-  assert.deepEqual(ui.messages(), ['Reverting merge commits is not allowed']);
+  assert.deepEqual(ui.messages(), ['Merge commits cannot be reverted']);
   assert.equal(h.subjects()[0], 'merged feature');
 }, { setup: ({ git }) => git('merge', '-q', '--no-ff', '-m', 'merged feature', 'feature') }));
 
@@ -1064,7 +1064,7 @@ test('Fixup… needs local changes', () => withHarness(async h => {
   h.write('untracked.txt', 'new\n'); // untracked files do not count
   await h.refresh();
   await act(h, 'fixup', ['add c']);
-  assert.deepEqual(ui.messages(), ['Nothing to commit']);
+  assert.deepEqual(ui.messages(), ['There are no local changes to fold into the commit']);
   assert.equal(fixupState(h), undefined);
 }));
 
@@ -1073,7 +1073,7 @@ test('Drop Commit removes the commit after confirmation', () => withHarness(asyn
   await act(h, 'drop', ['add c']);
   const confirm = ui.log.find(l => l.modal)!;
   assert.equal(confirm.title, 'Drop Commit');
-  assert.equal(confirm.detail, "Do you want to drop 1 commit from the 'main' branch?");
+  assert.equal(confirm.detail, "Drop 1 commit from the 'main' branch?");
   assert.deepEqual(h.subjects(), ['change a', 'initial']);
   assert.equal(h.exists('src/c.ts'), false);
   assert.equal(h.read('a.txt'), A2);
@@ -1125,7 +1125,7 @@ test('Squash Commits… joins the selected commits into one with a combined mess
   assert.deepEqual(h.subjects(), ['locals two and three', 'local 1', 'change a', 'add c', 'initial']);
   assert.equal(h.git('show', '--name-only', '--format=', 'HEAD'), 'l2.txt\nl3.txt');
   assert.equal(h.status(), '');
-  assert.equal(ui.last('message')!.title, 'Commits Squashed');
+  assert.equal(ui.last('message')!.title, 'Commits squashed');
 }, locals));
 
 test('Squash Commits… does nothing when the message tab is closed and the squash is not confirmed', () => withHarness(async h => {
@@ -1289,9 +1289,9 @@ test('Interactively Rebase from Here… is refused outside the current branch an
   await act(h, 'interactiveRebase', ['side']);
   assert.deepEqual(ui.messages(), ['The commit is not in the current branch']);
   await act(h, 'interactiveRebase', ['change a']);
-  assert.equal(ui.messages().at(-1), 'Interactive rebase is not available: the selected range contains merge commits.');
+  assert.equal(ui.messages().at(-1), 'Interactive rebase is not available: the selected range contains merge commits');
   await act(h, 'interactiveRebase', ['merged feature']);
-  assert.equal(ui.messages().at(-1), 'Selected commit has 2 parents');
+  assert.equal(ui.messages().at(-1), 'The selected commit has 2 parents');
   assert.equal(stub.state.panels.length, 0);
 }, { setup: ({ git, write }) => { git('merge', '-q', '--no-ff', '-m', 'merged feature', 'feature'); git('checkout', '-q', '-b', 'side', 'v1'); write('s.txt', 's\n'); git('add', '.'); git('commit', '-qm', 'side'); git('checkout', '-q', 'main'); } }));
 
@@ -1319,7 +1319,7 @@ test('Rebase onto Selected Commit rebases the current branch onto it', () => wit
   assert.equal(h.branch(), 'feature');
   assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
   assert.equal(h.rev('HEAD~1'), c.hash);
-  assert.deepEqual(ui.messages(), [`Rebase successful: rebased feature on ${c.hash}`]);
+  assert.deepEqual(ui.messages(), [`Rebased feature onto ${c.hash}`]);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
 test('Rebase onto Selected Commit is not possible with a detached HEAD', () => withHarness(async h => {
@@ -1417,9 +1417,9 @@ test('Changed file › Cherry-Pick and Revert Selected Changes report a failure 
   h.write('a.txt', 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8\n');
   await h.refresh();
   await fileAct(h, 'cherryPickChanges', 'feature a', { path: 'a.txt', status: 'modified' });
-  assert.match(ui.messages()[0], /^Failed to apply changes: /);
+  assert.match(ui.messages()[0], /^Could not apply the changes: /);
   await fileAct(h, 'revertChanges', 'change a', { path: 'a.txt', status: 'modified' });
-  assert.match(ui.messages()[1], /^Failed to revert changes: /);
+  assert.match(ui.messages()[1], /^Could not revert the changes: /);
   assert.equal(h.read('a.txt'), 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8\n');
   assert.equal(h.status(), ' M a.txt');
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8 feature\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));

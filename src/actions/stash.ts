@@ -16,13 +16,13 @@ export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const options = [{ label: 'Keep index', id: 'keep' }, { label: 'Include untracked', id: 'untracked' }];
   let opts = options.filter(o => o.id === 'untracked' && repo.changes.every(c => c.status === 'untracked'));
   const askMessage = async (pos: StepPos) => {
-    const v = await inputStep(pos, { title: 'Stash', prompt: `Current Branch: ${repo.head.branch ?? 'detached HEAD'}. Message:`, placeholder: 'Enter stash message here', value: message });
+    const v = await inputStep(pos, { title: 'Stash', prompt: `Stash message (on ${repo.head.branch ?? 'detached HEAD'})`, placeholder: 'Enter stash message here', value: message });
     if (v === undefined || v === BACK) return v;
     message = v;
     return true;
   };
   const pickOpts = async (pos: StepPos) => {
-    const sel = await pickManyStep(pos, { title: 'Stash', placeholder: 'Options (press Enter to create stash)', items: options, selected: opts });
+    const sel = await pickManyStep(pos, { title: 'Stash', placeholder: 'Options (press Enter to stash)', items: options, selected: opts });
     if (!sel || sel === BACK) return sel;
     opts = sel;
     return true;
@@ -34,8 +34,8 @@ export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   if (!r.ok) return;
   // git succeeds without a stash when all there is are untracked files that were not included
   if (/^No local changes to save/m.test(r.value.stdout + r.value.stderr)) {
-    void vscode.window.showInformationMessage('Nothing was stashed: the untracked files were not included.');
-  } else status('Changes stashed successfully');
+    void vscode.window.showInformationMessage('Nothing was stashed: the untracked files were not included');
+  } else status('Changes stashed');
 }
 
 /** The revisions a file of a stash is compared between: an untracked file is in the stash's third parent. */
@@ -46,14 +46,14 @@ function stashRevs(entry: StashEntry, change: Change): { from: string | undefine
 /** Lists the files of a stash, the untracked ones included, in the Changes view. */
 async function viewStash(ctx: Ctx, repo: Repository, entry: StashEntry): Promise<void> {
   const changes = await repo.stashChanges(entry.hash);
-  if (!changes.length) { void vscode.window.showInformationMessage('There are no differences.'); return; }
+  if (!changes.length) { void vscode.window.showInformationMessage('There are no differences'); return; }
   await ctx.showCommitChanges(repo, `Paths Affected by ${entry.ref}`, changes.map(change => ({ change, ...stashRevs(entry, change) })));
 }
 
 export async function applyStash(ctx: Ctx, repo: Repository, entry: StashEntry, pop: boolean, reinstateIndex = false): Promise<void> {
   const r = await run(ctx, repo, pop ? 'Popping stash…' : 'Applying stash…', () => repo.unstash(entry.ref, { pop, reinstateIndex }),
     { failTitle: 'Unstash failed', operation: 'Unstash' });
-  if (r.ok) status(pop ? 'Popped stash successfully' : 'Applied stash successfully');
+  if (r.ok) status(pop ? 'Stash popped' : 'Stash applied');
 }
 
 export async function dropStash(ctx: Ctx, repo: Repository, entry: StashEntry): Promise<void> {
@@ -65,7 +65,7 @@ export async function dropStash(ctx: Ctx, repo: Repository, entry: StashEntry): 
 
 export async function clearStashes(ctx: Ctx, repo: Repository): Promise<void> {
   const n = (await repo.stashList()).length;
-  if (!n) { void vscode.window.showInformationMessage('There are no stashes.'); return; }
+  if (!n) { void vscode.window.showInformationMessage('There are no stashes'); return; }
   const ok = await vscode.window.showWarningMessage('Clear Stashes?', { modal: true, detail: `${n === 1 ? 'The stash' : `All ${n} stashes`} of ${repo.name} will be dropped. This cannot be undone.` }, 'Clear');
   if (!ok) return;
   const r = await run(ctx, repo, 'Clearing stashes…', () => repo.stashClear(), { failTitle: 'Clear stashes failed' });
@@ -74,14 +74,14 @@ export async function clearStashes(ctx: Ctx, repo: Repository): Promise<void> {
 
 export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const list = await repo.stashList();
-  if (!list.length) { void vscode.window.showInformationMessage('There are no stashes.'); return; }
+  if (!list.length) { void vscode.window.showInformationMessage('There are no stashes'); return; }
   type Item = vscode.QuickPickItem & { entry: StashEntry };
   const view: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('eye'), tooltip: 'View' };
   const drop: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('trash'), tooltip: 'Drop…' };
   const clear: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('clear-all'), tooltip: 'Clear Stashes…' };
   const qp = vscode.window.createQuickPick<Item>();
   qp.title = ctx.repos.repositories.length > 1 ? `Unstash Changes in ${repo.name}` : 'Unstash Changes';
-  qp.placeholder = `Current Branch: ${repo.head.branch ?? 'detached HEAD'}. Select a stash`;
+  qp.placeholder = `Select a stash to apply on ${repo.head.branch ?? 'detached HEAD'}`;
   qp.items = list.map(e => ({
     label: `${e.ref}: ${e.message}`, description: e.branch ? `on ${e.branch}` : undefined,
     detail: new Date(e.date * 1000).toLocaleString(), entry: e, buttons: [view, drop],
@@ -109,7 +109,7 @@ export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
     ], { title: `Unstash ${it.entry.ref}` });
     if (!mode) return;
     if (mode.id === 'branch') {
-      const name = await vscode.window.showInputBox({ title: 'Unstash', prompt: 'As new branch:' });
+      const name = await vscode.window.showInputBox({ title: 'Unstash', prompt: 'Name of the new branch' });
       if (!name) return;
       await run(ctx, repo, 'Unstashing…', () => repo.unstash(it.entry.ref, { branch: name }), { failTitle: 'Unstash failed', operation: 'Unstash' });
     } else {
@@ -159,7 +159,7 @@ export class Shelf {
       if (untracked.length) await repo.run(['add', '-N', '--', ...untracked]);
       const paths = changes.flatMap(c => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
       const patch = await repo.diffPatch(paths);
-      if (!patch.trim()) throw new Error('No changes to shelve');
+      if (!patch.trim()) throw new Error('There are no changes to shelve');
       const id = Date.now().toString(36);
       await fs.promises.mkdir(this.dir(repo), { recursive: true });
       const entry: ShelfEntry = { id, repo: repo.root, name, date: Date.now(), changes: changes.map(c => ({ ...c, status: c.status === 'untracked' ? 'added' : c.status })) };
@@ -168,7 +168,7 @@ export class Shelf {
       // remove the shelved changes from the working tree
       await repo.rollback(changes.map(c => (c.status === 'untracked' ? { ...c, status: 'added' as const } : c)), true);
     }, { failTitle: 'Shelve failed' });
-    if (r.ok) { status('Changes shelved successfully'); this.emitter.fire(); }
+    if (r.ok) { status('Changes shelved'); this.emitter.fire(); }
     return r.ok;
   }
 
@@ -184,13 +184,13 @@ export class Shelf {
     }, { failTitle: 'Unshelve failed', operation: 'Unshelve' });
     if (r.ok) {
       if (remove) await this.remove(repo, entry, false);
-      status('Changes unshelved successfully');
+      status('Changes unshelved');
     }
   }
 
   async remove(repo: Repository, entry: ShelfEntry, confirm = true): Promise<void> {
     if (confirm) {
-      const ok = await vscode.window.showWarningMessage('Delete Shelved Changes', { modal: true, detail: `Delete shelved changes "${entry.name}"?` }, 'Delete');
+      const ok = await vscode.window.showWarningMessage('Delete Shelved Changes', { modal: true, detail: `Delete shelved changes '${entry.name}'?` }, 'Delete');
       if (!ok) return;
     }
     await fs.promises.rm(path.join(this.dir(repo), entry.id + '.patch'), { force: true });
@@ -199,7 +199,7 @@ export class Shelf {
   }
 
   async rename(repo: Repository, entry: ShelfEntry): Promise<void> {
-    const name = await vscode.window.showInputBox({ title: 'Rename Shelved Changelist', value: entry.name });
+    const name = await vscode.window.showInputBox({ title: 'Rename Shelved Changes', value: entry.name });
     if (!name) return;
     entry.name = name;
     await fs.promises.writeFile(path.join(this.dir(repo), entry.id + '.json'), JSON.stringify(entry));
@@ -319,7 +319,7 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
         const [first] = await shelf.list(repo);
         if (first) { await shelf.unshelve(repo, first, true); return; }
       }
-      void vscode.window.showInformationMessage('There are no shelved changes.');
+      void vscode.window.showInformationMessage('There are no shelved changes');
     }),
     // Unshelve… of the Shelf view's title and the palette: asks which of the shelved changes
     reg('ideaGit.unshelve', async () => {
@@ -330,7 +330,7 @@ export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] 
           items.push({ label: entry.name, description: `${plural(entry.changes.length, 'file')}  ${new Date(entry.date).toLocaleString()}${several ? `  ·  ${repo.name}` : ''}`, repo, entry });
         }
       }
-      if (!items.length) { void vscode.window.showInformationMessage('There are no shelved changes.'); return; }
+      if (!items.length) { void vscode.window.showInformationMessage('There are no shelved changes'); return; }
       const keep: vscode.QuickPickItem = { label: 'Unshelve and Keep on the Shelf' };
       const sel = await vscode.window.showQuickPick(items, { title: 'Unshelve Changes', placeHolder: 'Select the shelved changes to bring back into the working tree', matchOnDescription: true });
       if (!sel) return;

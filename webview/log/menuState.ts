@@ -42,7 +42,7 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
   const c = commits[0];
   const isHead = single && c.hash === info.head.hash;
   const merge = commits.find(x => x.parents.length > 1);
-  const parents = (x: Commit): string => `Selected commit has ${x.parents.length} parents`;
+  const parents = (x: Commit): string => `The selected commit has ${x.parents.length} parents`;
   const notRewritable: Why = rewritable ? undefined
     : !allInHead ? NOT_IN_HEAD
     : merge ? parents(merge)
@@ -103,7 +103,7 @@ export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
       : !cur ? 'There is no current branch (detached HEAD)'
       : info.head.upstream === ref.name ? `It is the upstream of ${cur} already` : undefined,
     /** Also when the upstream is gone: the configuration is still there. */
-    unsetUpstream: ref.type === 'local' && ref.upstream ? undefined : 'The branch has no upstream',
+    unsetUpstream: ref.type === 'local' && ref.upstream ? undefined : 'The branch has no upstream branch',
     fetch: noRemotes,
   } satisfies Record<string, Why>;
 }

@@ -124,7 +124,7 @@ test('Discard Changes (ideaGit.rollback) on a folder reverts the changes of the 
 
 test('Discard Changes (ideaGit.rollback) without changes says there is nothing to discard', () => withHarness(async h => {
   await h.run('ideaGit.rollback', h.uri('a.txt'));
-  assert.deepEqual(ui.messages(), ['Nothing to discard']);
+  assert.deepEqual(ui.messages(), ['There are no changes to discard']);
 }));
 
 test('Add (ideaGit.add) stages the file', () => withHarness(async h => {
@@ -212,7 +212,7 @@ test('Create Patch… (ideaGit.createPatch) saves all local changes to a patch f
   assert.match(patch, /diff --git a\/a\.txt b\/a\.txt/);
   assert.match(patch, /diff --git a\/new\.txt b\/new\.txt/);
   assert.equal(h.status(), ' M a.txt\n?? new.txt');
-  assert.deepEqual(ui.messages(), ['Patch successfully created: all.patch']);
+  assert.deepEqual(ui.messages(), ['Patch created: all.patch']);
 }));
 
 test('Create Patch… (ideaGit.createPatch) > Open shows the saved patch', () => withHarness(async h => {
@@ -225,7 +225,7 @@ test('Create Patch… (ideaGit.createPatch) > Open shows the saved patch', () =>
 
 test('Create Patch… (ideaGit.createPatch) without changes says so', () => withHarness(async h => {
   await h.run('ideaGit.createPatch');
-  assert.deepEqual(ui.messages(), ['There are no changes to create a patch from.']);
+  assert.deepEqual(ui.messages(), ['There are no changes to create a patch from']);
   assert.equal(ui.last('quickPick'), undefined);
 }));
 
@@ -244,7 +244,7 @@ test('Apply Patch… (ideaGit.applyPatch) applies a patch file to the working tr
   assert.equal(h.read('new.txt'), 'n\n');
   assert.equal(h.status(), ' M a.txt\n?? new.txt', 'applied changes are not staged');
   assert.deepEqual(h.changes(), ['modified a.txt', 'untracked new.txt']);
-  assert.deepEqual(ui.messages(), ['Patch successfully applied']);
+  assert.deepEqual(ui.messages(), ['Patch applied']);
 }));
 
 test('Apply Patch… (ideaGit.applyPatch) reports a patch that does not apply', () => withHarness(async h => {
@@ -252,7 +252,7 @@ test('Apply Patch… (ideaGit.applyPatch) reports a patch that does not apply', 
   fs.writeFileSync(file, 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n-no such line\n+x\n a2\n');
   ui.answer(file);
   await h.run('ideaGit.applyPatch');
-  assert.match(ui.messages()[0], /^Failed to apply patch/);
+  assert.match(ui.messages()[0], /^Could not apply the patch/);
   assert.equal(h.status(), '');
 }));
 
@@ -272,14 +272,14 @@ test('Shelve Silently (ideaGit.shelveSilently) shelves the changes of the active
   assert.deepEqual(rest, []);
   assert.equal(node.entry.name, 'Changes');
   assert.deepEqual(node.entry.changes.map((c: any) => c.path), ['a.txt']);
-  assert.deepEqual(stub.state.statusMessages, ['Changes shelved successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Changes shelved']);
   assert.deepEqual(ui.log.filter(l => l.kind !== 'input' && l.kind !== 'quickPick'), [], 'nothing is asked');
 }));
 
 test('Shelve Silently (ideaGit.shelveSilently) without changes says so', () => withHarness(async h => {
   await h.run('ideaGit.shelveSilently');
   assert.deepEqual(await h.tree('ideaGit.shelf'), []);
-  assert.deepEqual(ui.messages(), ["There are no changes to shelve in the changelist 'Changes'."]);
+  assert.deepEqual(ui.messages(), ["There are no changes to shelve in the changelist 'Changes'"]);
 }));
 
 test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
@@ -407,7 +407,7 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) explains itself where there i
   await edit(h, { 'a.txt': A_TWO, 'new.txt': 'n\n' });
   await h.openDiff('a.txt', 3);
   await h.run('ideaGit.toggleHunk');
-  assert.equal(ui.messages()[1], 'No changes at the caret.');
+  assert.equal(ui.messages()[1], 'No changes at the caret');
   await h.open('new.txt');
   await h.run('ideaGit.toggleHunk');
   assert.match(ui.messages()[2], /^Changes can be included or excluded/);

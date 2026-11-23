@@ -106,7 +106,7 @@ async function applyCommits(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' | 'R
   }
   const files = msg.split('\n').filter(l => /^\t/.test(l)).map(l => l.trim());
   const choice = await vscode.window.showErrorMessage(
-    `${opts.failTitle}: your local changes${files.length ? ` to ${files.length === 1 ? files[0] : plural(files.length, 'file')}` : ''} would be overwritten by ${name.toLowerCase()}. Commit, stash or discard them to proceed.`,
+    `${opts.failTitle}: local changes${files.length ? ` to ${files.length === 1 ? files[0] : plural(files.length, 'file')}` : ''} are in the way. Commit, stash or discard them first.`,
     'Stash Changes and Retry');
   if (!choice) return;
   const r2 = await run(ctx, repo, title, () => withSavedChanges(ctx, repo, name, 'offer', fn), opts);
@@ -116,14 +116,14 @@ async function applyCommits(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' | 'R
 export async function cherryPick(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   // apply oldest first, as IDEA does
   const ordered = commits.slice().reverse();
-  await applyCommits(ctx, repo, 'Cherry-Pick', ordered.length === 1 ? `Cherry-Picking '${ordered[0].subject}'…` : `Cherry-Picking ${ordered.length} commits…`,
+  await applyCommits(ctx, repo, 'Cherry-Pick', ordered.length === 1 ? `Cherry-picking '${ordered[0].subject}'…` : `Cherry-picking ${ordered.length} commits…`,
     () => repo.cherryPick(ordered.map(c => c.hash), { recordOrigin: cfg('cherryPick.addSuffix', false) }),
     `Cherry-pick successful: ${ordered.length === 1 ? `${shortHash(ordered[0].hash)} ${ordered[0].subject}` : plural(ordered.length, 'commit')}`);
 }
 
 export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   if (commits.some(c => c.parents.length > 1)) {
-    void vscode.window.showWarningMessage('Reverting merge commits is not allowed');
+    void vscode.window.showWarningMessage('Merge commits cannot be reverted');
     return;
   }
   await applyCommits(ctx, repo, 'Revert', `Reverting ${plural(commits.length, 'commit')}…`, () => repo.revert(commits.map(c => c.hash)),
@@ -143,7 +143,7 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
   const label = /^[0-9a-f]{40}$/.test(target) ? shortHash(target) : target;
   const sel = await pickStep(pos, {
     title: `Git Reset: ${cur} → ${label}${subject ? ` "${subject.length > 40 ? subject.slice(0, 40) + '…' : subject}"` : ''}${author ? ` by ${author}` : ''}`,
-    placeholder: 'This will reset the current branch head to the selected commit, and update the working tree and the index according to the selected mode',
+    placeholder: 'Moves the current branch to the selected commit; the mode decides what becomes of the files and the index',
     items: modes,
     // Hard is never proposed: Enter alone must not discard local changes
     active: modes.find(m => m.mode === (last === 'hard' ? 'mixed' : last)),
@@ -166,7 +166,7 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
   }
   await ctx.context.workspaceState.update('ideaGit.resetMode', sel.mode);
   const oldHead = repo.head.hash;
-  const r = await run(ctx, repo, 'Git Reset…', () => repo.reset(target, sel.mode), { failTitle: 'Reset failed' });
+  const r = await run(ctx, repo, 'Resetting…', () => repo.reset(target, sel.mode), { failTitle: 'Reset failed' });
   if (!r.ok) return;
   if (!oldHead || repo.head.hash === oldHead) { status(`Reset successful: ${cur} → ${label}`); return; }
   // Undo moves the branch back in the same mode (what a hard reset discarded stays discarded). The old tip
@@ -180,7 +180,7 @@ export async function resetHead(ctx: Ctx, repo: Repository): Promise<void> {
   let target = 'HEAD';
   const askTarget = async (pos: StepPos) => {
     const v = await inputStep(pos, {
-      title: 'Reset HEAD', prompt: 'To commit (branch, tag, hash or expression like HEAD~1):', value: target,
+      title: 'Reset HEAD', prompt: 'Commit to reset to: a branch, tag, hash or an expression like HEAD~1', value: target,
       validate: async v => ((await repo.resolve(v.trim())) ? undefined : 'There is no such commit'),
     });
     if (!v || v === BACK) return v === BACK ? v : undefined;
@@ -194,10 +194,10 @@ export async function resetHead(ctx: Ctx, repo: Repository): Promise<void> {
 
 async function checkEditable(repo: Repository, commits: Commit[], what: string, allowMerge = false): Promise<boolean> {
   const fail = (m: string) => { void vscode.window.showWarningMessage(m); return false; };
-  if (!repo.head.hash) return fail('Could not find HEAD branch in repository which contains selected commit(s)');
+  if (!repo.head.hash) return fail('The repository has no commits yet');
   if (repo.head.operation !== 'none') return fail(`Cannot ${what} during ${repo.head.operation}`);
   for (const c of commits) {
-    if (!allowMerge && c.parents.length > 1) return fail(`Selected commit has ${c.parents.length} parents`);
+    if (!allowMerge && c.parents.length > 1) return fail(`The selected commit has ${c.parents.length} parents`);
     if (!(await repo.isAncestor(c.hash, 'HEAD'))) return fail('The commit is not in the current branch');
   }
   return true;
@@ -212,7 +212,7 @@ async function rewrite(ctx: Ctx, repo: Repository, oldest: Commit, title: string
   const base = oldest.parents[0];
   const commits = await repo.commitsSince(base);
   if (commits.some(c => c.parents.length > 1)) {
-    void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten.`);
+    void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten`);
     return { ok: false, restored: true };
   }
   const entries: RebaseTodoEntry[] = commits.map(c => ({ action: 'pick', hash: c.hash }));
@@ -262,7 +262,7 @@ export async function reword(ctx: Ctx, repo: Repository, commit: Commit): Promis
   if (!msg || msg === old.trim() || !(await headUnchanged(repo, oldHead))) return;
   let ok: boolean;
   if (commit.hash === oldHead) {
-    ok = (await run(ctx, repo, 'Rewording…', () => repo.commit({ message: msg, changes: [], amend: true, noVerify: true }), { failTitle: "Couldn't reword commit" })).ok;
+    ok = (await run(ctx, repo, 'Rewording…', () => repo.commit({ message: msg, changes: [], amend: true, noVerify: true }), { failTitle: "Could not reword commit" })).ok;
   } else {
     const done = await rewrite(ctx, repo, commit, 'Rewording', entries => {
       const e = entries.find(x => x.hash === commit.hash)!;
@@ -280,12 +280,12 @@ export async function undoCommit(ctx: Ctx, repo: Repository, commit: Commit): Pr
     return;
   }
   if (commit.parents.length !== 1) {
-    void vscode.window.showWarningMessage(commit.parents.length ? `Selected commit has ${commit.parents.length} parents` : 'The initial commit has no parent to reset to');
+    void vscode.window.showWarningMessage(commit.parents.length ? `The selected commit has ${commit.parents.length} parents` : 'The initial commit has no parent to reset to');
     return;
   }
   const message = await repo.commitMessage(commit.hash);
   const oldHead = commit.hash;
-  const r = await run(ctx, repo, 'Resetting to Parent Commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Soft reset failed' });
+  const r = await run(ctx, repo, 'Resetting to parent commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Soft reset failed' });
   if (!r.ok) return;
   // a message that is being written in the Commit view stays; the one of the commit is then in its history
   ctx.offerCommitMessage(message);
@@ -295,7 +295,7 @@ export async function undoCommit(ctx: Ctx, repo: Repository, commit: Commit): Pr
 export async function dropCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   if (!(await checkEditable(repo, commits, 'rebase'))) return;
   const branch = repo.head.branch;
-  const question = `Do you want to drop ${plural(commits.length, 'commit')} from ${branch ? `the '${branch}' branch` : 'the detached HEAD'}?`;
+  const question = `Drop ${plural(commits.length, 'commit')} from ${branch ? `the '${branch}' branch` : 'the detached HEAD'}?`;
   const ok = await vscode.window.showWarningMessage(commits.length === 1 ? 'Drop Commit' : 'Drop Commits', { modal: true, detail: question }, 'Drop');
   if (!ok) return;
   const oldHead = repo.head.hash!;
@@ -333,13 +333,13 @@ export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[
     entries.length = 0;
     entries.push(...before, ...selected, ...after);
   });
-  if (done.ok && done.restored) void undoable(ctx, repo, 'Commits Squashed', oldHead);
+  if (done.ok && done.restored) void undoable(ctx, repo, 'Commits squashed', oldHead);
 }
 
 /** "Fixup…": turns the Commit view into a fixup of the commit; "Fixup Commit" there folds the checked changes into it. */
 export async function startFixup(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
   if (!repo.changes.some(c => c.status !== 'untracked')) {
-    void vscode.window.showWarningMessage('Nothing to commit');
+    void vscode.window.showWarningMessage('There are no local changes to fold into the commit');
     return;
   }
   if (!(await checkEditable(repo, [commit], 'fixup', commit.hash === repo.head.hash))) return;
@@ -365,7 +365,7 @@ export async function fixupCommit(
     if (!r.ok) return false;
   } else {
     if ((await repo.commitsSince(commit.hash)).some(c => c.parents.length > 1)) {
-      void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten.`);
+      void vscode.window.showWarningMessage(`${title}: there are merge commits between the selected commit and HEAD, which cannot be rewritten`);
       return false;
     }
     const r = await run(ctx, repo, `${title}…`, () => repo.commit({ message: `fixup! ${commit.subject}`, changes, noVerify: opts.noVerify, excludedHunks: opts.excludedHunks }), { failTitle: 'Fixup failed' });
@@ -420,7 +420,7 @@ function restoreWhenAborted(repo: Repository, oldHead: string, fixHash: string):
 export async function interactiveRebase(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
   if (!(await checkEditable(repo, [commit], 'rebase'))) return;
   if (commit.parents.length === 0) {
-    const ok = await vscode.window.showWarningMessage('Editing Initial Commit', { modal: true, detail: 'Are you sure you want to edit the initial commit?' }, 'Edit');
+    const ok = await vscode.window.showWarningMessage('Editing Initial Commit', { modal: true, detail: 'Edit the initial commit?' }, 'Edit');
     if (!ok) return;
   }
   ctx.showRebaseDialog(repo, commit.parents[0]);
@@ -433,7 +433,7 @@ export async function createPatch(_ctx: Ctx, repo: Repository, commits: Commit[]
 }
 
 export async function savePatch(repo: Repository, patch: string, nameHint: string): Promise<void> {
-  if (!patch.trim()) { void vscode.window.showInformationMessage('There are no changes to create a patch from.'); return; }
+  if (!patch.trim()) { void vscode.window.showInformationMessage('There are no changes to create a patch from'); return; }
   const choice = await vscode.window.showQuickPick(
     [{ label: 'Save Patch to File…', id: 'file' }, { label: 'Copy as Patch to Clipboard', id: 'clip' }],
     { title: 'Create Patch' });
@@ -447,7 +447,7 @@ export async function savePatch(repo: Repository, patch: string, nameHint: strin
   const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(repo.root, `${safe}.patch`)), filters: { Patch: ['patch', 'diff'] } });
   if (!uri) return;
   await vscode.workspace.fs.writeFile(uri, Buffer.from(patch, 'utf8'));
-  const open = await vscode.window.showInformationMessage(`Patch successfully created: ${path.basename(uri.fsPath)}`, 'Open');
+  const open = await vscode.window.showInformationMessage(`Patch created: ${path.basename(uri.fsPath)}`, 'Open');
   if (open) await vscode.window.showTextDocument(uri);
 }
 

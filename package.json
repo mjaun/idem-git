@@ -1,7 +1,7 @@
 {
   "name": "idea-git",
   "displayName": "IDEA Git",
-  "description": "JetBrains IDEA-style Git integration: Commit tool window with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, shelf and more.",
+  "description": "JetBrains IDEA-style Git integration: Commit view with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, shelf and more.",
   "version": "0.1.0",
   "publisher": "idea-git",
   "license": "Apache-2.0",
@@ -604,7 +604,7 @@
       {
         "view": "ideaGit.shelf",
         "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
-        "contents": "There is no Git repository to shelve changes of. The Local Changes view above shows how to get one."
+        "contents": "There is no Git repository. The Local Changes view above shows how to get one."
       },
       {
         "view": "ideaGit.shelf",
@@ -619,7 +619,7 @@
       {
         "view": "ideaGit.stash",
         "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
-        "contents": "There is no Git repository to stash changes of. The Local Changes view above shows how to get one."
+        "contents": "There is no Git repository. The Local Changes view above shows how to get one."
       },
       {
         "view": "ideaGit.stash",
@@ -1382,9 +1382,9 @@
             ],
             "default": "ask",
             "enumDescriptions": [
-              "Ask every time",
-              "Merge incoming changes into the current branch",
-              "Rebase the current branch on top of incoming changes"
+              "Ask every time.",
+              "Merge incoming changes into the current branch.",
+              "Rebase the current branch on top of incoming changes."
             ],
             "description": "How Pull brings the incoming commits into the current branch.",
             "order": 2
@@ -1392,7 +1392,7 @@
           "ideaGit.autoFetch": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Fetch from all remotes regularly while the window has the focus, so that the incoming commits (↙) and the remote branches are up to date. It never asks for a password: a remote that needs one is fetched with *Fetch* only. The pause between two fetches is `#ideaGit.autoFetchInterval#`.",
+            "markdownDescription": "Fetch from all remotes every `#ideaGit.autoFetchInterval#` seconds while the window has the focus, to keep the incoming commits (↙) and the remote branches up to date. It never asks for a password: a remote that needs one is only fetched by *Fetch*.",
             "order": 3
           },
           "ideaGit.autoFetchInterval": {
@@ -1411,7 +1411,7 @@
           "ideaGit.newBranch.checkout": {
             "type": "boolean",
             "default": true,
-            "description": "Whether \"Checkout branch\" is on at first in New Branch….",
+            "description": "Whether New Branch… starts with \"Checkout branch\" switched on.",
             "order": 6
           },
           "ideaGit.cherryPick.addSuffix": {
@@ -1524,7 +1524,7 @@
               "hide"
             ],
             "default": "order",
-            "description": "What the background colours of the blame gutter tell.",
+            "description": "What the background colours of the blame gutter show.",
             "enumDescriptions": [
               "By age: the newer the commit of a line, the stronger the colour.",
               "A colour per author.",
@@ -1547,9 +1547,9 @@
             ],
             "default": "file",
             "enumDescriptions": [
-              "Do not detect movements",
-              "Detect Movements Within File",
-              "Detect Movements Across Files"
+              "Do not detect movements.",
+              "Detect movements within the file.",
+              "Detect movements across files."
             ],
             "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
             "order": 7
@@ -1606,7 +1606,7 @@
               "hide"
             ],
             "default": "order",
-            "description": "What the background colours of the blame gutter tell.",
+            "description": "What the background colours of the blame gutter show.",
             "deprecationMessage": "Renamed to ideaGit.blame.colors. This setting is still read while ideaGit.blame.colors is not set.",
             "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.colors#`. This setting is still read while the new one is not set.",
             "enumDescriptions": [
@@ -1633,9 +1633,9 @@
             ],
             "default": "file",
             "enumDescriptions": [
-              "Do not detect movements",
-              "Detect Movements Within File",
-              "Detect Movements Across Files"
+              "Do not detect movements.",
+              "Detect movements within the file.",
+              "Detect movements across files."
             ],
             "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
             "deprecationMessage": "Renamed to ideaGit.blame.detectMovements. This setting is still read while ideaGit.blame.detectMovements is not set.",
@@ -1657,8 +1657,8 @@
             ],
             "default": "builtin",
             "enumDescriptions": [
-              "VS Code's merge editor",
-              "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)"
+              "VS Code's merge editor.",
+              "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)."
             ],
             "description": "The editor that Merge… opens for a file in conflict.",
             "order": 1
@@ -1688,7 +1688,7 @@
           "ideaGit.autoRegisterRepositories": {
             "type": "boolean",
             "default": true,
-            "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, repositories are only looked for by *IDEA Git: Repositories…*, which lists them to be registered there.",
+            "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, the workspace is only scanned by *IDEA Git: Repositories…*, where the repositories found can be registered.",
             "order": 2
           },
           "ideaGit.repositoryScanMaxDepth": {
@@ -1704,7 +1704,7 @@
     "colors": [
       {
         "id": "ideaGit.blame.foreground",
-        "description": "Text of the Blame gutter.",
+        "description": "Text of the blame gutter.",
         "defaults": {
           "light": "#5a5d6b",
           "dark": "#8d9199",
@@ -1714,7 +1714,7 @@
       },
       {
         "id": "ideaGit.blame.lastCommitForeground",
-        "description": "Text of the Blame gutter on the lines of the newest commit of the file.",
+        "description": "Text of the blame gutter on the lines of the newest commit of the file.",
         "defaults": {
           "light": "#000000",
           "dark": "#ced0d6",
@@ -1724,7 +1724,7 @@
       },
       {
         "id": "ideaGit.blame.color1",
-        "description": "Background of the Blame gutter for the newest commits.",
+        "description": "Background of the blame gutter for the newest commits.",
         "defaults": {
           "light": "#3574f078",
           "dark": "#3574f094",
@@ -1734,7 +1734,7 @@
       },
       {
         "id": "ideaGit.blame.color2",
-        "description": "Background of the Blame gutter for newer commits.",
+        "description": "Background of the blame gutter for newer commits.",
         "defaults": {
           "light": "#3574f044",
           "dark": "#3574f060",
@@ -1744,7 +1744,7 @@
       },
       {
         "id": "ideaGit.blame.color3",
-        "description": "Background of the Blame gutter for commits of middle age.",
+        "description": "Background of the blame gutter for commits of middle age.",
         "defaults": {
           "light": "#3574f02a",
           "dark": "#3574f042",
@@ -1754,7 +1754,7 @@
       },
       {
         "id": "ideaGit.blame.color4",
-        "description": "Background of the Blame gutter for older commits.",
+        "description": "Background of the blame gutter for older commits.",
         "defaults": {
           "light": "#3574f017",
           "dark": "#3574f029",
@@ -1764,7 +1764,7 @@
       },
       {
         "id": "ideaGit.blame.color5",
-        "description": "Background of the Blame gutter for the oldest commits.",
+        "description": "Background of the blame gutter for the oldest commits.",
         "defaults": {
           "light": "#3574f00a",
           "dark": "#3574f010",

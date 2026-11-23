@@ -71,7 +71,7 @@ export function showPathsDialog(
       }
     } catch (e) {
       panel.dispose();
-      void showError(ctx, 'Failed to list the files', e);
+      void showError(ctx, 'Could not list the files', e);
     }
   });
 }
@@ -145,7 +145,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
       }
     } catch (e) {
       send();
-      void showError(ctx, 'Failed to change the repositories', e);
+      void showError(ctx, 'Could not change the repositories', e);
     }
   });
 }
@@ -221,7 +221,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
   const doPush = async (o: { force: boolean; tags?: 'all' | 'follow'; noVerify?: boolean }) => {
     if (o.force) {
       const ok = await vscode.window.showWarningMessage('Force Push', {
-        modal: true, detail: `You're going to force push to ${remote}/${target}. It may overwrite commits at the remote. Are you sure you want to proceed?`,
+        modal: true, detail: `Force push to ${remote}/${target}? This may overwrite commits on the remote.`,
       }, 'Force Push');
       if (!ok) return;
     }
@@ -257,7 +257,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
       const choice = await vscode.window.showWarningMessage('Push Rejected', {
         modal: true,
-        detail: `Push of the current branch "${sourceLabel}" was rejected.\nRemote changes need to be merged before pushing. Merge or rebase to keep them, then push again.`,
+        detail: `Push of ${sourceLabel} was rejected: the remote branch has commits that the local branch lacks.\nMerge or rebase to keep them, then push again.`,
       }, 'Merge', 'Rebase', 'Force Push');
       if (choice === 'Force Push') return doPush({ ...o, force: true });
       if (choice === 'Merge' || choice === 'Rebase') {
@@ -344,7 +344,7 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
   let commits = await repo.commitsSince(base);
   if (!commits.length) { void vscode.window.showInformationMessage('There are no commits to rebase'); return; }
   if (commits.some(c => c.parents.length > 1)) {
-    void vscode.window.showWarningMessage('Interactive rebase is not available: the selected range contains merge commits.');
+    void vscode.window.showWarningMessage('Interactive rebase is not available: the selected range contains merge commits');
     return;
   }
   const messages: Record<string, string> = {};
@@ -573,7 +573,7 @@ async function afterResolved(ctx: Ctx, repo: Repository): Promise<void> {
   panels.get(repo.root)?.dispose();
   const op = repo.head.operation;
   const label = op === 'merge' ? 'Commit Merge' : op === 'rebase' ? 'Continue Rebase' : op === 'cherry-pick' ? 'Continue Cherry-Pick' : 'Continue Revert';
-  const c = await vscode.window.showInformationMessage(`All conflicts have been resolved. Do you want to ${op === 'merge' ? 'commit the merge' : 'continue ' + op}?`, label);
+  const c = await vscode.window.showInformationMessage(`All conflicts are resolved. ${op === 'merge' ? 'Commit the merge' : 'Continue the ' + op}?`, label);
   if (c) await continueOperation(ctx, repo);
 }
 
@@ -582,7 +582,7 @@ export async function mergeConflict(ctx: Ctx, repo: Repository, relPath: string)
   try {
     await openMergeEditor(ctx, repo, relPath, await describeMerge(repo));
   } catch (e) {
-    void showError(ctx, 'Failed to resolve conflicts', e);
+    void showError(ctx, 'Could not resolve the conflicts', e);
   }
 }
 
@@ -621,7 +621,7 @@ export async function showConflictsDialog(ctx: Ctx, repo: Repository): Promise<v
         case 'close': panel.dispose(); break;
       }
     } catch (e) {
-      void showError(ctx, 'Failed to resolve conflicts', e);
+      void showError(ctx, 'Could not resolve the conflicts', e);
     }
   });
 }

@@ -63,7 +63,7 @@ const infoBox = h('div.info', { style: 'flex:0 0 32%;overflow:auto;padding:8px 1
 const tagsSelect = h('select', { disabled: true }, h('option', { value: 'all' }, 'All'), h('option', { value: 'follow' }, 'Current Branch')) as HTMLSelectElement;
 const tagsCheck = checkBox('Push tags', pushTags, on => { pushTags = on; tagsSelect.disabled = !on; });
 const hooksCheck = checkBox('Run Git hooks', runHooks, on => { runHooks = on; },
-  { style: 'margin-left:12px', title: "If unchecked, Git hooks will be skipped with the '--no-verify' option" });
+  { style: 'margin-left:12px', title: "When unchecked, Git hooks are skipped (--no-verify)" });
 const pushBtn = h('button.button.primary', { title: `Push (${kb('Ctrl+Enter')})` }, 'Push') as HTMLButtonElement;
 const pushMore = h('button.button.primary', { title: 'More push actions' }, icon('chevron-down')) as HTMLButtonElement;
 const progress = h('span.progress.hidden');
@@ -113,7 +113,7 @@ function render(): void {
   banner.classList.toggle('hidden', s.behind === 0);
   if (s.behind) {
     clear(banner);
-    banner.append(icon('warning'), h('span.banner-text', `Push will be rejected, branch '${s.source}' has diverged from the remote: ${plural(s.behind, 'remote commit')} ${s.behind === 1 ? 'is' : 'are'} not in your local branch. To keep ${s.behind === 1 ? 'it' : 'them'}, pull first. To replace ${s.behind === 1 ? 'it' : 'them'}, use Force Push.`));
+    banner.append(icon('warning'), h('span.banner-text', `The push will be rejected: ${plural(s.behind, 'remote commit')} ${s.behind === 1 ? 'is' : 'are'} not in '${s.source}'. Pull to keep ${s.behind === 1 ? 'it' : 'them'}, or use Force Push to replace ${s.behind === 1 ? 'it' : 'them'}.`));
   }
   renderRight();
 }

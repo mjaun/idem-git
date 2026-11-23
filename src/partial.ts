@@ -365,7 +365,7 @@ export class PartialCommit implements vscode.Disposable {
     const shown = !!uri && vscode.window.visibleTextEditors.some(e => e.document.uri.toString() === uri!.toString() && inHeadDiff(e));
     const t = shown ? this.target(uri) : undefined;
     if (!t) {
-      void vscode.window.showInformationMessage('Changes can be included or excluded in the diff of a modified file against HEAD (Git → Show Diff).');
+      void vscode.window.showInformationMessage('Changes can be included or excluded in the diff of a modified file against HEAD (Git → Show Diff)');
       return;
     }
     const all = await t.repo.hunks(t.path);
@@ -382,7 +382,7 @@ export class PartialCommit implements vscode.Disposable {
       return { h, from, to };
     }).filter(p => p.from <= p.to && p.to < Math.max(1, p.h.newLines));
     if (!picked.length) {
-      void vscode.window.showInformationMessage('No changes at the caret.');
+      void vscode.window.showInformationMessage('No changes at the caret');
       return;
     }
     const ref: FileRef = { repo: t.repo.root, path: t.path };

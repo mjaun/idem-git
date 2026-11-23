@@ -28,7 +28,7 @@ test('Stash Changes… stashes the local changes with the message', () => withHa
   assert.deepEqual(items('Stash'), ['Keep index', 'Include untracked']);
   assert.deepEqual(stashes(h), ['stash@{0} On main: my work']);
   assert.equal(h.status(), '');
-  assert.deepEqual(stub.state.statusMessages, ['Changes stashed successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Changes stashed']);
 }));
 
 test('Stash Changes… of untracked files only: the stash lists them, in the tree and in View', () => withHarness(async h => {
@@ -56,7 +56,7 @@ test('Stash Changes… of untracked files that are not included reports that not
   await h.run('ideaGit.stash', h.root);
   assert.deepEqual(stashes(h), []);
   assert.deepEqual(stub.state.statusMessages, []);
-  assert.deepEqual(ui.messages(), ['Nothing was stashed: the untracked files were not included.']);
+  assert.deepEqual(ui.messages(), ['Nothing was stashed: the untracked files were not included']);
 }));
 
 test('Stash Changes… with an empty message uses the default stash name', () => withHarness(async h => {
@@ -118,7 +118,7 @@ test('Unstash Changes… → Apply Stash restores the changes and keeps the stas
   assert.equal(h.read('a.txt'), EDITED);
   assert.equal(h.status(), ' M a.txt');
   assert.equal(stashes(h).length, 2);
-  assert.deepEqual(stub.state.statusMessages, ['Applied stash successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Stash applied']);
 }));
 
 test('Unstash Changes… → Pop Stash restores the changes and drops the stash', () => withHarness(async h => {
@@ -127,7 +127,7 @@ test('Unstash Changes… → Pop Stash restores the changes and drops the stash'
   await h.run('ideaGit.unstash', h.root);
   assert.equal(h.read('a.txt'), EDITED);
   assert.deepEqual(stashes(h), []);
-  assert.deepEqual(stub.state.statusMessages, ['Popped stash successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Stash popped']);
 }));
 
 test('Unstash Changes… → Apply Stash and Reinstate Index restores what was staged', () => withHarness(async h => {
@@ -181,7 +181,7 @@ test('Unstash Changes… → Clear removes all stashes after confirmation', () =
 
 test('Unstash Changes… without stashes', () => withHarness(async h => {
   await h.run('ideaGit.unstash', h.root);
-  assert.deepEqual(ui.messages(), ['There are no stashes.']);
+  assert.deepEqual(ui.messages(), ['There are no stashes']);
 }));
 
 test('Unstash with conflicts opens the Conflicts dialog', () => withHarness(async h => {
@@ -292,7 +292,7 @@ test('Shelve Silently moves the changes to the shelf', () => withHarness(async h
   const files = await h.tree('ideaGit.shelf', node);
   assert.deepEqual(files.map(f => [f.change.status, f.change.path]), [['modified', 'a.txt'], ['added', 'added.txt']]);
   assert.equal(treeItem('ideaGit.shelf', files[0]).contextValue, 'shelfFile');
-  assert.deepEqual(stub.state.statusMessages, ['Changes shelved successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Changes shelved']);
 }));
 
 test('Shelf → a file opens a diff of the base against the shelved version', () => withHarness(async h => {
@@ -331,7 +331,7 @@ test('Shelf → Unshelve restores the changes and keeps the shelf', () => withHa
   assert.equal(h.read('added.txt'), 'added\n');
   assert.equal(h.status(), ' M a.txt\n A added.txt');
   assert.equal((await h.tree('ideaGit.shelf')).length, 1);
-  assert.equal(stub.state.statusMessages.at(-1), 'Changes unshelved successfully');
+  assert.equal(stub.state.statusMessages.at(-1), 'Changes unshelved');
 }));
 
 test('Shelf → Unshelve and Remove', () => withHarness(async h => {
@@ -351,7 +351,7 @@ test('Shelf → Unshelve Silently takes the newest shelf', () => withHarness(asy
 
 test('Shelf → Unshelve Silently with an empty shelf', () => withHarness(async h => {
   await h.run('ideaGit.shelf.unshelveSilently');
-  assert.deepEqual(ui.messages(), ['There are no shelved changes.']);
+  assert.deepEqual(ui.messages(), ['There are no shelved changes']);
 }));
 
 test('Shelf → Rename…', () => withHarness(async h => {
@@ -366,7 +366,7 @@ test('Shelf → Rename…', () => withHarness(async h => {
 test('Shelf → Delete asks for confirmation', () => withHarness(async h => {
   const node = await shelve(h);
   await h.run('ideaGit.shelf.delete', node);
-  assert.equal(ui.last('message')!.detail, 'Delete shelved changes "Changes"?');
+  assert.equal(ui.last('message')!.detail, "Delete shelved changes 'Changes'?");
   assert.equal((await h.tree('ideaGit.shelf')).length, 1);
   ui.answer('Delete');
   await h.run('ideaGit.shelf.delete', node);

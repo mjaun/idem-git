@@ -204,7 +204,7 @@ test('Shelve Changes… (Shelf view title) shelves the checked files; Unshelve�
   await h.commit.send({ type: 'inclusion', files: [ref(h, 'a.txt')] });
   ui.answer('Later');
   await h.run('ideaGit.shelveChanges');
-  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (1 file):');
+  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (1 file)');
   assert.equal(h.status(), ' M b.txt');
   const [node] = await h.tree('ideaGit.shelf');
   assert.deepEqual([node.entry.name, node.entry.changes.map((c: any) => c.path)], ['Later', ['a.txt']]);
@@ -214,7 +214,7 @@ test('Shelve Changes… (Shelf view title) shelves the checked files; Unshelve�
   assert.equal(h.status(), ' M a.txt\n M b.txt');
   assert.deepEqual(await h.tree('ideaGit.shelf'), []);
   await h.run('ideaGit.unshelve');
-  assert.equal(ui.messages().at(-1), 'There are no shelved changes.');
+  assert.equal(ui.messages().at(-1), 'There are no shelved changes');
 }));
 
 test('The Stash and Shelf views have their main actions as title buttons', () => {
@@ -271,7 +271,7 @@ test('Commit runs the Git hooks unless "Run Git hooks" is off', () => withHarnes
   await edit(h, { 'b.txt': 'y\n' });
   await commit(h, 'hooked', ['b.txt']);
   assert.equal(h.rev(), head);
-  assert.match(ui.messages()[0], /^Commit failed with error: [\s\S]*hook says no/);
+  assert.match(ui.messages()[0], /^Commit failed: [\s\S]*hook says no/);
   assert.equal(h.commit.last('committed'), undefined);
   assert.deepEqual(h.changes(), ['modified b.txt']);
 
@@ -354,7 +354,7 @@ test('Discard Changes… of an added file keeps it on disk, or deletes it on req
   assert.equal(h.status(), '?? one.txt');
   // not for good: the file went to the trash, and the question said so
   assert.deepEqual(stub.state.trashed, [h.abs('two.txt')]);
-  assert.match(ui.last('message')!.detail!, /moved to the trash/);
+  assert.match(ui.last('message')!.detail!, /moves them to the trash/);
 }));
 
 test('Add stages an untracked file', () => withHarness(async h => {
@@ -414,7 +414,7 @@ test('Create Patch from Local Changes… saves the patch to a file', () => withH
   await act(h, 'createPatch', ['b.txt']);
   assert.equal(ui.last('saveDialog')!.value, h.abs('local_changes.patch'));
   assert.match(fs.readFileSync(target, 'utf8'), /\n-b1\n\+y\n/);
-  assert.deepEqual(ui.messages(), ['Patch successfully created: my.patch']);
+  assert.deepEqual(ui.messages(), ['Patch created: my.patch']);
 }));
 
 test('Show History opens a history tab for the file in the Log', () => withHarness(async h => {
@@ -446,7 +446,7 @@ test('Shelve Changes… asks for a name, stores the changes in the Shelf and rem
   const prompt = ui.last('input')!;
   assert.deepEqual([prompt.title, prompt.value], ['Shelve Changes', 'Changes']);
   assert.equal(ui.log.filter(l => l.kind === 'input').length, 1);
-  assert.equal(prompt.prompt, 'Name of the shelved changes (2 files):');
+  assert.equal(prompt.prompt, 'Name of the shelved changes (2 files)');
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.exists('new.txt'), false);
   assert.equal(h.status(), ' M b.txt');
@@ -457,7 +457,7 @@ test('Shelve Changes… asks for a name, stores the changes in the Shelf and rem
   const patch = fs.readFileSync(path.join(h.root, '.git/idea-git/shelf', node.entry.id + '.patch'), 'utf8');
   assert.match(patch, /\n\+x\n/);
   assert.match(patch, /\n\+n\n/);
-  assert.deepEqual(stub.state.statusMessages, ['Changes shelved successfully']);
+  assert.deepEqual(stub.state.statusMessages, ['Changes shelved']);
 }));
 
 test('Shelve Changes… cancelled keeps the changes', () => withHarness(async h => {
@@ -562,8 +562,8 @@ test('Delete Changelist with changes asks and moves them to the active list', ()
   await act(h, 'deleteChangelist', [], { changelist: id });
   assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'Feature X'], 'not confirmed');
   const prompt = ui.last('message')!;
-  assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Delete Changelist', true, ['Yes']]);
-  ui.answer('Yes');
+  assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Delete Changelist', true, ['Delete']]);
+  ui.answer('Delete');
   await act(h, 'deleteChangelist', [], { changelist: id });
   assert.deepEqual(lists(h).map(l => l.name), ['Changes']);
   assert.equal(listOf(h, 'a.txt'), 'Changes');
@@ -573,7 +573,7 @@ test('Delete Changelist of the active list asks which list becomes active', () =
   await edit(h, { 'a.txt': 'x\n' });
   await newList(h, 'One');
   await newList(h, 'Two');
-  ui.answer('Yes', 'Two');
+  ui.answer('Delete', 'Two');
   await act(h, 'deleteChangelist', [], { changelist: 'default' });
   const pick = ui.last('quickPick')!;
   assert.deepEqual([pick.title, pick.items], ['Delete Active Changelist', ['One', 'Two']]);
@@ -690,7 +690,7 @@ test('Commit during a merge leaves the unchecked files out, after asking', () =>
   await commit(h, 'merge other', ['a.txt']);
   const ask = ui.last('message')!;
   assert.deepEqual([ask.title, ask.modal, ask.items], ['Changes Excluded from Merge Commit', true, ['Commit Anyway']]);
-  assert.match(ask.detail!, /exclude these changed files from the merge commit\?\n\no\.txt$/);
+  assert.match(ask.detail!, /Exclude these changed files from the merge commit\?\n\no\.txt$/);
   assert.equal(h.rev(), head, 'cancelled');
 
   ui.answer('Commit Anyway');
@@ -706,6 +706,6 @@ test('Shelve… of files of several kinds asks once and names the number of file
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('three');
   await act(h, 'shelve', ['a.txt', 'b.txt', 'new.txt']);
-  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (3 files):');
+  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (3 files)');
   assert.equal(h.status(), '');
 }));

@@ -218,7 +218,7 @@ test('Local branch → Checkout with conflicting local changes: Smart Checkout k
   h.write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\nlocal edit\n');
   await popup(h, 'feature', 'Checkout', 'Smart Checkout');
   const problem = ui.log.find(l => l.title === 'Git Checkout Problem')!;
-  assert.match(problem.detail!, /would be overwritten by checkout:\na\.txt\n/);
+  assert.match(problem.detail!, /would be overwritten by the checkout:\na\.txt\n/);
   assert.deepEqual(problem.items, ['Smart Checkout', 'Force Checkout']);
   assert.equal(h.branch(), 'feature');
   assert.equal(h.read('a.txt'), 'a1\na2\na3\na4\na5\na6\na7\nlocal edit\n');
@@ -270,7 +270,7 @@ test("Local branch → Rebase 'main' onto 'feature'", () => withHarness(async h 
   await popup(h, 'feature', "Rebase 'main' onto 'feature'");
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
-  assert.ok(ui.messages().includes('Rebase successful: rebased main on feature'));
+  assert.ok(ui.messages().includes('Rebased main onto feature'));
 }));
 
 test("Local branch → Rebase 'main' onto 'feature' with conflicts opens the Conflicts dialog", () => withHarness(async h => {
@@ -285,7 +285,7 @@ test("Local branch → Merge 'feature' into 'main', then Delete feature from the
   const feature = h.rev('feature');
   await popup(h, 'feature', "Merge 'feature' into 'main'", 'Delete feature');
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), feature]);
-  assert.deepEqual(buttons('Merged feature to main'), ['Delete feature']);
+  assert.deepEqual(buttons('Merged feature into main'), ['Delete feature']);
   assert.equal(h.git('branch', '--list', 'feature'), '');
   assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
 }));
@@ -308,7 +308,7 @@ test('Local branch → Pull of a diverged branch asks to check it out', () => wi
   const before = h.rev('feature');
   await popup(h, 'feature', 'Pull');
   assert.equal(h.rev('feature'), before);
-  assert.deepEqual(ui.messages(), ["Couldn't pull feature: it has diverged from origin/feature. Check out the branch and pull."]);
+  assert.deepEqual(ui.messages(), ["Could not pull feature: it has diverged from origin/feature. Check out the branch and pull."]);
 }, { setup: f => { tracking.setup!(f); f.git('checkout', '-q', 'feature'); f.write('x.txt', 'x\n'); f.git('add', '.'); f.git('commit', '-qm', 'local feature'); f.git('checkout', '-q', 'main'); } }));
 
 test('Local branch → Push… opens the Push dialog for that branch', () => withHarness(async h => {
@@ -398,7 +398,7 @@ test("Current branch → New Branch from 'main'… with the checkout toggle off"
 
 test('Current branch → Show Diff with Working Tree', () => withHarness(async h => {
   await popup(h, 'main', 'Show Diff with Working Tree');
-  assert.deepEqual(ui.messages(), ['There are no differences.']);
+  assert.deepEqual(ui.messages(), ['There are no differences']);
   h.write('b.txt', 'edited\n');
   await popup(h, 'main', 'Show Diff with Working Tree');
   const shown = await h.compared();
@@ -526,7 +526,7 @@ test("Remote branch → Rebase 'main' onto 'origin/feature'", () => withHarness(
 test("Remote branch → Merge 'origin/feature' into 'main'", () => withHarness(async h => {
   await popup(h, 'origin/feature', "Merge 'origin/feature' into 'main'");
   assert.equal(h.git('log', '-1', '--format=%P').split(' ')[1], h.rev('origin/feature'));
-  assert.deepEqual(buttons('Merged origin/feature to main'), []);
+  assert.deepEqual(buttons('Merged origin/feature into main'), []);
 }));
 
 test("Remote branch → Pull into 'main' Using Rebase", () => withHarness(async h => {
@@ -601,7 +601,7 @@ test('Tag → Show Diff with Working Tree', () => withHarness(async h => {
 test("Tag → Merge 'v2' into 'main'", () => withHarness(async h => {
   await popup(h, 'v2', "Merge 'v2' into 'main'");
   assert.equal(h.git('log', '-1', '--format=%P').split(' ')[1], h.rev('v2'));
-  assert.ok(ui.messages().includes('Merged v2 to main'));
+  assert.ok(ui.messages().includes('Merged v2 into main'));
 }, tagV2));
 
 test("Tag → Merge of a tag that is already contained reports 'Already up to date'", () => withHarness(async h => {
@@ -640,7 +640,7 @@ test('Checkout blocked by an untracked file offers no Smart Checkout and leaves 
   h.write('f.txt', 'untracked, and the branch has a file of that name\n');
   await popup(h, 'feature', 'Checkout', 'Smart Checkout');
   const problem = ui.last('message')!;
-  assert.equal(problem.title, 'Could not checkout: untracked file would be overwritten (f.txt). Move or remove it before checking out.');
+  assert.equal(problem.title, 'Could not check out: untracked file would be overwritten (f.txt). Move or delete it first.');
   assert.deepEqual([problem.modal, problem.items], [undefined, []]);
   assert.equal(h.branch(), 'main');
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: mine');
@@ -676,7 +676,7 @@ test('Rebase onto a branch stashes local changes and brings them back', () => wi
   assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
   assert.equal(h.git('stash', 'list'), '');
   assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the rebase and restored'));
-  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+  assert.deepEqual(ui.messages(), ['Rebased main onto feature']);
 }));
 
 test('Merge stashes local changes that are in the way and brings them back', () => withHarness(async h => {

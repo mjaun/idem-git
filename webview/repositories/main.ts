@@ -86,7 +86,7 @@ function render(): void {
   banner.classList.toggle('hidden', !gitMissing);
   if (gitMissing) {
     const link = (text: string, id: string) => linkButton(text, () => post({ type: 'setup', id }));
-    banner.append(icon('warning'), h('span.banner-text', 'Git is not installed, so the repositories cannot be read. Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.'),
+    banner.append(icon('warning'), h('span.banner-text', 'Git is not installed, so the repositories cannot be read. Install Git and add it to the PATH, or point the git.path setting to its executable.'),
       link('Download Git', 'downloadGit'), link('Open Setting', 'gitPath'), link('Retry', 'retry'));
   }
   clear(progress);

@@ -249,7 +249,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         .filter(c => c.status !== 'untracked' && c.status !== 'conflict' && cl.listOf(r.root, c.path) === cl.active.id)
         .map(c => ({ repo: r.root, path: c.path })));
     }
-    if (!refs.length) { void vscode.window.showInformationMessage('There are no changes to shelve: check the files to shelve in the Commit view.'); return; }
+    if (!refs.length) { void vscode.window.showInformationMessage('There are no changes to shelve: check the files to shelve in the Commit view'); return; }
     await this.action('shelve', refs);
   }
 
@@ -301,7 +301,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       if (repo) byRepo.set(repo, []);
     }
     if (m.amend && byRepo.size > 1) {
-      void vscode.window.showWarningMessage('Amend changes one commit: check the files of one repository only.');
+      void vscode.window.showWarningMessage('Amend changes one commit: check the files of one repository only');
       return;
     }
     if (byRepo.size === 0) return;
@@ -326,7 +326,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     if (left.length) {
       const ok = await vscode.window.showWarningMessage('Changes Excluded from Merge Commit', {
         modal: true,
-        detail: `Are you sure you want to exclude these changed files from the merge commit?\n\n${left.slice(0, 15).join('\n')}${left.length > 15 ? `\n… and ${left.length - 15} more` : ''}`,
+        detail: `Exclude these changed files from the merge commit?\n\n${left.slice(0, 15).join('\n')}${left.length > 15 ? `\n… and ${left.length - 15} more` : ''}`,
       }, 'Commit Anyway');
       if (!ok) return;
     }
@@ -347,7 +347,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       });
     } catch (e) {
       for (const repo of byRepo.keys()) await repo.refresh();
-      void showError(ctx, 'Commit failed with error', e);
+      void showError(ctx, 'Commit failed', e);
       if (!done.length) return;
     }
     // remember the message
@@ -427,7 +427,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (!count) return;
         // one question for all files, also when they are of several repositories
         const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
-        const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: `Name of the shelved changes (${plural(count, 'file')}):`, value: name });
+        const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: `Name of the shelved changes (${plural(count, 'file')})`, value: name });
         if (v === undefined) return;
         for (const [repo, changes] of byRepo) await this.shelf.shelve(repo, changes, v || name);
         break;
@@ -443,11 +443,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         const list = cl.lists.find(l => l.id === changelistId);
         if (!list) return;
         const name = await vscode.window.showInputBox({
-          title: 'Edit Changelist', prompt: 'Name:', value: list.name,
+          title: 'Edit Changelist', prompt: 'Name', value: list.name,
           validateInput: v => (!v.trim() ? 'Cannot create new changelist with empty name' : cl.lists.some(l => l !== list && l.name === v.trim()) ? `A changelist named '${v.trim()}' already exists` : undefined),
         });
         if (!name) return;
-        const comment = await vscode.window.showInputBox({ title: 'Edit Changelist', prompt: 'Comment (optional):', value: list.comment ?? '' });
+        const comment = await vscode.window.showInputBox({ title: 'Edit Changelist', prompt: 'Comment (optional)', value: list.comment ?? '' });
         // Escape cancels the edit: neither the name nor the comment is changed
         if (comment === undefined) return;
         cl.edit(list.id, name.trim(), comment.trim() || undefined);
@@ -462,15 +462,15 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         const hasChanges = ctx.repos.repositories.some(r => r.changes.some(c => c.status !== 'untracked' && cl.listOf(r.root, c.path) === list.id));
         if (hasChanges) {
           const ok = await vscode.window.showWarningMessage('Delete Changelist',
-            { modal: true, detail: `Are you sure you want to remove changelist '${list.name}'?\n${list.active
+            { modal: true, detail: `Delete changelist '${list.name}'?\n${list.active
               ? (cl.lists.length === 2 ? `All changes will be moved to '${cl.lists.find(l => l !== list)!.name}', which becomes the active changelist.` : 'All changes will be moved to the changelist you select next, which becomes the active one.')
-              : 'All changes will be moved to the active changelist.'}` }, 'Yes');
+              : 'All changes will be moved to the active changelist.'}` }, 'Delete');
           if (!ok) return;
         }
         if (list.active) {
           const others = cl.lists.filter(l => l !== list);
           const target = others.length === 1 ? { id: others[0].id } : await vscode.window.showQuickPick(others.map(l => ({ label: l.name, id: l.id })), {
-            title: 'Delete Active Changelist', placeHolder: hasChanges ? 'Select the changelist to which the changes should be moved:' : 'Select the changelist to make active:',
+            title: 'Delete Active Changelist', placeHolder: hasChanges ? 'Select the changelist to move the changes to' : 'Select the changelist to make active',
           });
           if (!target) return;
           cl.setActive(target.id);

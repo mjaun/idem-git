@@ -171,8 +171,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const done = await run(ctx, r, 'Applying patch…', async () => {
       await r.applyPatch(patch, { threeWay: true });
       await r.run(['reset', '-q'], { okCodes: [1] });
-    }, { failTitle: 'Failed to apply patch', operation: 'Apply Patch' });
-    if (done.ok) void vscode.window.showInformationMessage('Patch successfully applied');
+    }, { failTitle: 'Could not apply the patch', operation: 'Apply Patch' });
+    if (done.ok) void vscode.window.showInformationMessage('Patch applied');
   }));
   reg('ideaGit.shelveSilently', async () => {
     let any = false;
@@ -180,7 +180,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const changes = r.changes.filter(c => c.status !== 'untracked' && changelists.listOf(r.root, c.path) === changelists.active.id);
       if (changes.length) { any = true; await shelf.shelve(r, changes, changelists.active.name); }
     }
-    if (!any) void vscode.window.showInformationMessage(`There are no changes to shelve in the changelist '${changelists.active.name}'.`);
+    if (!any) void vscode.window.showInformationMessage(`There are no changes to shelve in the changelist '${changelists.active.name}'`);
   });
   reg('ideaGit.shelveChanges', () => commitView.shelveChanges());
 

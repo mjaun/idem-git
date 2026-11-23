@@ -477,7 +477,7 @@ function renderToolbar(): void {
     toolbar.append(iconButton('git-branch', 'Show Git Branches', () => { ui.showBranches = true; saveUi(); activate(t); }));
   }
   // text filter
-  const input = h('input', { type: 'text', placeholder: 'Text or hash', value: f.text, title: `Filter by Commit Message or Hashes (${kb('Ctrl+L')})`, 'aria-label': 'Filter by commit message or hash' }) as HTMLInputElement;
+  const input = h('input', { type: 'text', placeholder: 'Text or hash', value: f.text, title: `Filter by Commit Message or Hash (${kb('Ctrl+L')})`, 'aria-label': 'Filter by commit message or hash' }) as HTMLInputElement;
   input.id = 'text-filter';
   input.dataset.applied = f.text;
   input.dataset.tab = t.tab.id;
@@ -536,7 +536,7 @@ function renderToolbar(): void {
         label: c[0].toUpperCase() + c.slice(1), checked: ui.cols[c], run: () => { ui.cols[c] = !ui.cols[c]; saveUi(); renderHead(); table.invalidate(); },
       })),
     ])),
-    iconButton('search', `Go To Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
+    iconButton('search', `Go to Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
   );
   updateCherryPickButton();
 }
@@ -668,7 +668,7 @@ function renderEmpty(): void {
     if (isFiltered(t.filter)) emptyMsg.append(' ', linkButton('Reset filters', resetFilters));
   } else {
     if (isFiltered(t.filter)) emptyMsg.append('No commits matching filters. ', linkButton('Reset filters', resetFilters));
-    else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed.' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}.` : 'No commits.');
+    else emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed' : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}` : 'No commits');
   }
 }
 
@@ -1195,7 +1195,7 @@ function renderBranches(): void {
         branchButtons.delete = iconButton('trash', 'Delete Branch', act('delete')),
         branchButtons.compare = iconButton('git-compare', 'Compare with Current', act('compare')),
         branchButtons.fetch = iconButton('repo-fetch', 'Fetch', () => { for (const repo of panelRepos()) post({ type: 'action', id: 'fetch', repo }); }),
-        branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark As Favorite', one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name }))),
+        branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark as Favorite', one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name }))),
         branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
         h('span.spacer'),
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),

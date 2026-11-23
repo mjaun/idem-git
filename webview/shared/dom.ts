@@ -125,7 +125,7 @@ export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean
   if (setup.gitMissing) {
     return h('div.empty.setup',
       h('div', icon('warning'), ' Git is not installed.'),
-      h('div', 'Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.'),
+      h('div', 'Install Git and add it to the PATH, or point the git.path setting to its executable.'),
       link('Download Git', 'downloadGit'), link('Open Setting', 'gitPath'), link('Retry', 'retry'));
   }
   // not known yet: offering to create a repository would be wrong for a project that has one

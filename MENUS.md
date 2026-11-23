@@ -246,7 +246,7 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 
 ### Branch and tag menu
 
-Used as the context menu of a branch or tag in the Branches panel and as the *Branch 'x'* / *Tag 'x'* submenus of the commit menu. '*x*' is the branch or tag, '*current*' the checked-out branch (shown as "current branch" when HEAD is detached).
+Used as the context menu of a branch or tag in the Branches pane and as the *Branch 'x'* / *Tag 'x'* submenus of the commit menu. '*x*' is the branch or tag, '*current*' the checked-out branch (shown as "current branch" when HEAD is detached).
 
 **Branches**
 
@@ -277,7 +277,7 @@ Used as the context menu of a branch or tag in the Branches panel and as the *Br
 | Push to *remote* (one per remote) | The repository has no remote | – |
 | Delete | – | – |
 
-### Context menu of the Branches panel
+### Context menu of the Branches pane
 
 What the menu holds depends on the selection. The *HEAD (Current Branch)* node counts as the current branch. The *Remote* group is shown when the repository has a remote, also while it has no remote branches.
 

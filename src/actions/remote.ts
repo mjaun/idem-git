@@ -19,7 +19,7 @@ export async function fetch(ctx: Ctx, repo: Repository): Promise<void> {
 export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
   const h = repo.head;
   if (h.operation !== 'none') {
-    void vscode.window.showErrorMessage(`Cannot pull: you have unfinished ${h.operation}. ${conflictCount(repo) ? 'These conflicts must be resolved before pull.' : ''}`);
+    void vscode.window.showErrorMessage(`Cannot pull: the ${h.operation} is not finished${conflictCount(repo) ? '. Resolve the conflicts first.' : ''}`);
     return;
   }
   if (!h.branch) { void vscode.window.showWarningMessage('Cannot pull: detached HEAD'); return; }
@@ -57,7 +57,7 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
     if (sel.always) await vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
   }
   if (track) {
-    const set = await run(ctx, repo, `Setting upstream of ${branch}…`, () => repo.setUpstream(branch, track), { failTitle: `Couldn't set ${track} as upstream of ${branch}` });
+    const set = await run(ctx, repo, `Setting upstream of ${branch}…`, () => repo.setUpstream(branch, track), { failTitle: `Could not set ${track} as upstream of ${branch}` });
     if (!set.ok) return;
   }
   const i = upstream.indexOf('/');
@@ -151,14 +151,14 @@ export async function mergeDialog(ctx: Ctx, repo: Repository): Promise<void> {
       { label: '-m', flag: '-m', description: 'Specify a message for the merge commit', excludes: ['--ff-only', '--squash', '--no-commit'] },
       { label: '--no-commit', flag: '--no-commit', description: 'Do not commit the merge result' },
       { label: '--no-verify', flag: '--no-verify', description: 'Bypass the pre-merge and commit message hooks' },
-      { label: '--allow-unrelated-histories', flag: '--allow-unrelated-histories', description: 'Allow merging histories that do not share a common ancestor.' },
+      { label: '--allow-unrelated-histories', flag: '--allow-unrelated-histories', description: 'Allow merging histories that do not share a common ancestor' },
     ], opts);
     if (!sel || sel === BACK) return sel;
     opts = sel;
     return true;
   };
   const askMessage = async (pos: StepPos) => {
-    const msg = await inputStep(pos, { title: 'Merge', prompt: 'Commit message:', value: message ?? `Merge branch '${branch}'${cur ? ` into ${cur}` : ''}` });
+    const msg = await inputStep(pos, { title: 'Merge', prompt: 'Commit message', value: message ?? `Merge branch '${branch}'${cur ? ` into ${cur}` : ''}` });
     if (!msg || msg === BACK) return msg === BACK ? msg : undefined;
     message = msg;
     return true;
@@ -168,7 +168,7 @@ export async function mergeDialog(ctx: Ctx, repo: Repository): Promise<void> {
 }
 
 export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
-  if (repo.head.operation === 'rebase') { void vscode.window.showWarningMessage('Interactive rebase is already in progress for this Git root'); return; }
+  if (repo.head.operation === 'rebase') { void vscode.window.showWarningMessage('A rebase is already in progress in this repository'); return; }
   const items = branchPickItems(repo);
   let sel: vscode.QuickPickItem | undefined;
   let opts: string[] = [];
@@ -250,7 +250,7 @@ export async function skipCommit(ctx: Ctx, repo: Repository): Promise<void> {
   const stopped = (await repo.run(['log', '-1', '--format=%h %s', 'REBASE_HEAD'], { silent: true }).then(o => o.stdout.trim(), () => '')) || undefined;
   const ok = await vscode.window.showWarningMessage('Skip Commit', {
     modal: true,
-    detail: `${stopped ? `Skip commit ${stopped}?` : 'Skip the commit the rebase stopped at?'}\n\nIts changes are left out of the rebased branch, and so is what was resolved or changed for it since the rebase stopped.`,
+    detail: `${stopped ? `Skip commit ${stopped}?` : 'Skip the commit the rebase stopped at?'}\n\nIts changes are left out of the rebased branch, with everything resolved or changed since the rebase stopped.`,
   }, 'Skip Commit');
   if (!ok) return;
   const r = await run(ctx, repo, 'Skipping commit…', () => repo.skipRebaseCommit(), { failTitle: 'Skip commit failed', operation: 'Rebase' });
@@ -274,20 +274,20 @@ export async function manageRemotes(ctx: Ctx, repo: Repository): Promise<void> {
   qp.title = 'Git Remotes';
   qp.items = items;
   const addRemote = async () => {
-    const name = await vscode.window.showInputBox({ title: 'Define Remote', prompt: 'Name:', value: remotes.length ? '' : 'origin', validateInput: v => (/^[\w.-]+$/.test(v) ? undefined : 'Invalid remote name') });
+    const name = await vscode.window.showInputBox({ title: 'Define Remote', prompt: 'Name', value: remotes.length ? '' : 'origin', validateInput: v => (/^[\w.-]+$/.test(v) ? undefined : 'Invalid remote name') });
     if (!name) return;
-    const url = await vscode.window.showInputBox({ title: 'Define Remote', prompt: 'URL:' });
+    const url = await vscode.window.showInputBox({ title: 'Define Remote', prompt: 'URL' });
     if (!url) return;
-    const r = await run(ctx, repo, 'Adding Remote…', () => repo.run(['remote', 'add', name, url]), { failTitle: 'Could not add remote' });
+    const r = await run(ctx, repo, 'Adding remote…', () => repo.run(['remote', 'add', name, url]), { failTitle: 'Could not add remote' });
     if (r.ok) status(`Added remote ${name}`);
   };
   const editRemote = async (name: string) => {
     const cur = remotes.find(r => r.name === name);
-    const newName = await vscode.window.showInputBox({ title: 'Edit Remote', prompt: 'Name:', value: name });
+    const newName = await vscode.window.showInputBox({ title: 'Edit Remote', prompt: 'Name', value: name });
     if (!newName) return;
-    const url = await vscode.window.showInputBox({ title: 'Edit Remote', prompt: 'URL:', value: cur?.fetchUrl });
+    const url = await vscode.window.showInputBox({ title: 'Edit Remote', prompt: 'URL', value: cur?.fetchUrl });
     if (!url) return;
-    await run(ctx, repo, 'Changing Remote…', async () => {
+    await run(ctx, repo, 'Changing remote…', async () => {
       if (newName !== name) await repo.run(['remote', 'rename', name, newName]);
       if (url !== cur?.fetchUrl) await repo.run(['remote', 'set-url', newName, url]);
     }, { failTitle: 'Could not change remote' });
@@ -298,7 +298,7 @@ export async function manageRemotes(ctx: Ctx, repo: Repository): Promise<void> {
     if (e.button === edit) await editRemote(name);
     else {
       const ok = await vscode.window.showWarningMessage('Remove Remote', { modal: true, detail: `Remove remote ${name}?` }, 'Remove');
-      if (ok) await run(ctx, repo, 'Removing Remote…', () => repo.run(['remote', 'remove', name]), { failTitle: 'Could not remove remote' });
+      if (ok) await run(ctx, repo, 'Removing remote…', () => repo.run(['remote', 'remove', name]), { failTitle: 'Could not remove remote' });
     }
   });
   qp.onDidAccept(async () => {

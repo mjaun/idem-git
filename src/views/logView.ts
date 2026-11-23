@@ -312,7 +312,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const v = await vscode.window.showInputBox({ title: 'Select Branch', prompt: 'Branch names or ranges (a..b), separated by commas', value: (m.current ?? []).join(', ') });
       if (v !== undefined) reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));
     } else if (m.key === 'goto') {
-      const v = await vscode.window.showInputBox({ title: 'Go To Hash/Branch/Tag', prompt: 'Enter hash or branch/tag name:' });
+      const v = await vscode.window.showInputBox({ title: 'Go to Hash/Branch/Tag', prompt: 'Hash, branch or tag name' });
       if (!v?.trim()) return;
       for (const r of shown) {
         const hash = await r.resolve(v.trim());

@@ -273,7 +273,7 @@ test('Log menu › a disabled commit entry tells why', () => {
   const merge = commitMenuWhy(info(), { commits: [commit('m', 'a', 'b')], allInHead: true, rewritable: false });
   // git would need to be told the parent to take a merge commit against
   assert.equal(merge.cherryPick, 'A merge commit cannot be cherry-picked here');
-  assert.deepEqual([merge.drop, merge.revert], ['Selected commit has 2 parents', 'A merge commit cannot be reverted here']);
+  assert.deepEqual([merge.drop, merge.revert], ['The selected commit has 2 parents', 'A merge commit cannot be reverted here']);
   // during an operation
   const rebasing = commitMenuWhy(info({ operation: 'merge' }), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true });
   assert.deepEqual([rebasing.reword, rebasing.drop, rebasing.cherryPick, rebasing.rebaseOnto],
@@ -313,7 +313,7 @@ test('Log menu › a disabled branch entry tells why', () => {
   assert.deepEqual([current.checkout, current.merge, current.rebaseOnto, current.update], ['It is the current branch', 'It is the current branch', 'It is the current branch', undefined]);
   assert.equal(refMenuWhy(info(), local('feature')).update, 'The branch has no upstream branch');
   assert.equal(refMenuWhy(info(), local('feature', { upstream: 'origin/feature', upstreamGone: true })).update, 'The upstream branch origin/feature no longer exists');
-  assert.equal(refMenuWhy(info(), local('feature')).unsetUpstream, 'The branch has no upstream');
+  assert.equal(refMenuWhy(info(), local('feature')).unsetUpstream, 'The branch has no upstream branch');
   const merging = refMenuWhy(info({ operation: 'merge' }), local('feature', { upstream: 'origin/feature' }));
   assert.deepEqual([merging.merge, merging.rebaseOnto, merging.pull, merging.update], ['Cannot merge during merge', 'Cannot rebase during merge', 'Cannot pull during merge', undefined]);
   const remote: Ref = { name: 'origin/main', fullName: 'refs/remotes/origin/main', type: 'remote', remote: 'origin', hash: 'b1' };

@@ -370,7 +370,7 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
   const shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['main ↔ feature', ['a.txt', 'f.txt']]);
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'origin/main' });
-  assert.deepEqual(ui.messages(), ['There are no differences.']);
+  assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
 test('Show Diff with Working Tree shows the files that differ from the branch or tag', () => withHarness(async h => {
@@ -394,7 +394,7 @@ test('Rebase \'main\' onto \'feature\' rebases the current branch onto the selec
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
   assert.equal(h.rev('HEAD~1'), h.rev('feature'));
-  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+  assert.deepEqual(ui.messages(), ['Rebased main onto feature']);
 }));
 
 test('Rebase onto a branch that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
@@ -410,7 +410,7 @@ test('Merge \'feature\' into \'main\' merges the branch', () => withHarness(asyn
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('feature')]);
   assert.equal(h.read('f.txt'), 'feature\n');
   const done = ui.last('message')!;
-  assert.equal(done.title, 'Merged feature to main');
+  assert.equal(done.title, 'Merged feature into main');
   assert.deepEqual(done.items, ['Delete feature']);
   assert.deepEqual(branches(h), ['feature', 'main']);
 }));
@@ -424,7 +424,7 @@ test('Merge › Delete feature deletes the merged branch', () => withHarness(asy
 
 test('Merge of a remote branch or tag offers no deletion; a merged one is "Already up to date"', () => withHarness(async h => {
   await act(h, 'merge', remote('origin/feature'));
-  assert.equal(ui.last('message')!.title, 'Merged origin/feature to main');
+  assert.equal(ui.last('message')!.title, 'Merged origin/feature into main');
   assert.deepEqual(ui.last('message')!.items, []);
   assert.equal(h.exists('f.txt'), true);
   const head = h.rev();
@@ -460,7 +460,7 @@ test('Pull (current branch) pulls the tracked branch', () => withHarness(async h
   assert.equal(h.read('r1.txt'), 'r1\n');
   assert.equal(ui.last('message')!.title, '1 file changed in 1 commit');
   await act(h, 'update', local('main'));
-  assert.equal(ui.last('message')!.title, 'All files are up to date');
+  assert.equal(ui.last('message')!.title, 'Already up to date');
 }, mainBehind));
 
 test('Pull of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
@@ -468,7 +468,7 @@ test('Pull of a branch without a tracked branch, or one that has diverged, expla
   assert.deepEqual(ui.messages(), ["Branch 'plain' has no upstream branch"]);
   const before = h.rev('feature');
   await act(h, 'update', local('feature'));
-  assert.equal(ui.messages().at(-1), "Couldn't pull feature: it has diverged from origin/feature. Check out the branch and pull.");
+  assert.equal(ui.messages().at(-1), "Could not pull feature: it has diverged from origin/feature. Check out the branch and pull.");
   assert.equal(h.rev('feature'), before);
 }, {
   setup: ({ git, write }) => {

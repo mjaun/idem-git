@@ -609,7 +609,7 @@ export class MergeEditor implements vscode.Disposable {
       const left = changes + conflicts ? ` ${plural(changes + conflicts)} of it ${changes + conflicts === 1 ? 'is' : 'are'} not resolved.` : '';
       apply = await vscode.window.showWarningMessage(`The merge of ${name} was closed`, {
         modal: true,
-        detail: `The result was saved, but the file is still in conflict.${left}\nApply the result and mark the file as resolved, or cancel the merge and get the file back as it was, with its conflict markers?`,
+        detail: `The result was saved, but the file is still in conflict.${left}\nApply marks the file as resolved; Cancel Merge puts it back as it was, with its conflict markers.`,
       }, 'Apply', 'Cancel Merge') === 'Apply';
       if (!apply) {
         try { await vscode.workspace.fs.writeFile(s.req.result, s.original); } catch { /* the file is gone */ }

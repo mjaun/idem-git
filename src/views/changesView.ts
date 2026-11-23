@@ -136,7 +136,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
   async show(repo: Repository, title: string, from: string, to?: string): Promise<void> {
     const changes = await repo.diffNameStatus(from, to);
     if (changes.length === 0) {
-      void vscode.window.showInformationMessage('There are no differences.');
+      void vscode.window.showInformationMessage('There are no differences');
       return;
     }
     this.comparison = { repo, title, from, to, changes };
@@ -162,7 +162,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     const c = this.comparison;
     // the header then reads "Changes: 1a2b3c4d ↔ Local" (a container with one view shows no description)
     this.view.title = c?.title ?? 'Changes';
-    this.view.message = c && c.changes.length === 0 ? 'There are no differences.' : undefined;
+    this.view.message = c && c.changes.length === 0 ? 'There are no differences' : undefined;
     this.treeEmitter.fire();
     this.decorationEmitter.fire(undefined);
   }
@@ -208,7 +208,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     try {
       await vscode.window.showTextDocument(vscode.Uri.file(c.repo.abs(file.change.path)), { preview: false });
     } catch {
-      void vscode.window.showWarningMessage(`${path.posix.basename(file.change.path)} does not exist in the working tree.`);
+      void vscode.window.showWarningMessage(`${path.posix.basename(file.change.path)} does not exist in the working tree`);
     }
   }
 

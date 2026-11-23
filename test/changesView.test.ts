@@ -100,7 +100,7 @@ test('Changes view › a comparison with the working tree follows the local chan
   h.git('checkout', '-q', 'v1', '--', '.');
   await h.refresh();
   assert.deepEqual((await h.compared()).files, []);
-  assert.equal(stub.state.treeViews.get(VIEW).message, 'There are no differences.');
+  assert.equal(stub.state.treeViews.get(VIEW).message, 'There are no differences');
 }));
 
 test('Changes view › Jump to Source opens the file of the working tree', () => withHarness(async h => {

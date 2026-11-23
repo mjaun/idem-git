@@ -189,7 +189,7 @@ test('Push dialog → Force Push asks for confirmation and overwrites the remote
   await h.refresh();
   const page = await openPush(h);
   await push(page, { force: true });           // confirmation not answered
-  assert.equal(ui.last('message')!.detail, "You're going to force push to origin/main. It may overwrite commits at the remote. Are you sure you want to proceed?");
+  assert.equal(ui.last('message')!.detail, 'Force push to origin/main? This may overwrite commits on the remote.');
   assert.notEqual(originRef(h, 'main'), h.rev());
   assert.equal(page.panel.disposed, false);
   ui.answer('Force Push');
@@ -539,7 +539,7 @@ test('Rebase… with --interactive onto a branch that contains everything has no
   ui.answer('origin/main', ['--interactive']);
   await h.run('ideaGit.rebase', h.root);
   // no commits of its own: the branch is only moved, as without --interactive
-  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on origin/main']);
+  assert.deepEqual(ui.messages(), ['Rebased main onto origin/main']);
   assert.equal(stub.state.panels.length, 0);
 }));
 
@@ -589,7 +589,7 @@ test('Conflicts dialog → Accept Yours keeps the local version; then Commit Mer
   await page.send({ type: 'accept', side: 'yours', paths: ['a.txt'] });
   assert.equal(h.read('a.txt'), 'a1 changed\n' + A);
   assert.equal(page.panel.disposed, true);
-  assert.deepEqual(buttons('All conflicts have been resolved. Do you want to commit the merge?'), ['Commit Merge']);
+  assert.deepEqual(buttons('All conflicts are resolved. Commit the merge?'), ['Commit Merge']);
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('feature')]);
   assert.ok(ui.messages().includes('Merge successful'));
@@ -679,7 +679,7 @@ test('Conflicts dialog during a rebase: Yours is the rebased branch, Theirs the 
   ui.answer('Continue Rebase');
   await page.send({ type: 'accept', side: 'yours', paths: ['a.txt'] });
   assert.equal(h.read('a.txt'), 'a1 changed\n' + A);
-  assert.deepEqual(buttons('All conflicts have been resolved. Do you want to continue rebase?'), ['Continue Rebase']);
+  assert.deepEqual(buttons('All conflicts are resolved. Continue the rebase?'), ['Continue Rebase']);
   assert.equal(h.exists('.git/rebase-merge'), false);
   assert.deepEqual(h.subjects('HEAD', 2), ['change a', 'feature a']);
 }, conflicting));

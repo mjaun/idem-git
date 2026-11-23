@@ -8,7 +8,7 @@ import { Repository } from '../git/repository';
 import { isGitRoot } from '../repoScan';
 import type { SetupState } from '../protocol';
 
-export const GIT_MISSING = 'Git is not installed. Install Git and add it to the PATH, or set the path of the Git executable in the git.path setting.';
+export const GIT_MISSING = 'Git is not installed. Install Git and add it to the PATH, or point the git.path setting to its executable.';
 const DOWNLOAD = 'Download Git';
 const OPEN_SETTING = 'Open Setting';
 const CREATE = 'Create Git Repository…';
@@ -34,7 +34,7 @@ export function reportGitMissing(): void {
 /** Says why a command has no repository to act on, and offers the ways to get one. */
 export function noRepository(ctx: Ctx): void {
   if (ctx.repos.gitMissing) { reportGitMissing(); return; }
-  void vscode.window.showInformationMessage('No Git repository is registered in the workspace.', CREATE, CLONE, REPOSITORIES).then(c => {
+  void vscode.window.showInformationMessage('No Git repository is registered in the workspace', CREATE, CLONE, REPOSITORIES).then(c => {
     if (c === CREATE) void vscode.commands.executeCommand('ideaGit.init');
     else if (c === CLONE) void vscode.commands.executeCommand('ideaGit.clone');
     else if (c === REPOSITORIES) void vscode.commands.executeCommand('ideaGit.repositories');
@@ -79,7 +79,7 @@ export async function createRepository(ctx: Ctx, folder?: vscode.Uri): Promise<v
   if (around) {
     const c = await vscode.window.showWarningMessage(
       `The selected directory ${dir} is already under Git.`,
-      { modal: true, detail: `It is part of the repository ${around.root}. Are you sure that you want to create a new Git repository inside it?` }, 'Create');
+      { modal: true, detail: `It is part of the repository ${around.root}. Create a new Git repository inside it?` }, 'Create');
     if (c !== 'Create') return;
   }
   try {
