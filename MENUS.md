@@ -373,10 +373,10 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 
 | Entry | Hidden when | Unavailable when |
 |---|---|---|
+| Fetch (first, so `Enter` runs it when the popup opens) | – | The repository has no remote |
 | Pull | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
-| Commit… | – | – |
 | Push… | – | HEAD is detached, or the repository has no remote |
-| Fetch | – | The repository has no remote |
+| Commit… | – | – |
 | Manage Remotes… | – | – |
 | Continue Rebase | No rebase is in progress | – |
 | Skip Commit | No rebase is in progress | – |

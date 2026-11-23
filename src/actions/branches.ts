@@ -574,10 +574,11 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const noRemote = !repo.remotes.length && 'No remotes are defined';
   const detached = !cur && 'Detached HEAD';
   const items: Item[] = [
+    // Fetch comes first: the entry that Enter runs when the popup opens.
+    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
     cmd('$(arrow-down) Pull', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
     cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
-    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
     cmd('Manage Remotes…', 'ideaGit.manageRemotes'),
     sep(),
   ];

@@ -43,6 +43,9 @@
 - *Go To Hash/Branch/Tag* in a history or comparison tab searches that tab (it jumped to the Log tab).
 - Branches pane: the search shows what it found (Tags and collapsed groups are expanded, groups without a
   match are hidden), says when nothing matches, and `Escape` clears it.
+- The Branches popup (status bar branch widget) starts with **Fetch**, so opening it and pressing `Enter`
+  fetches; *Pull*, *Push…* and *Commit…* follow.
+
 - **Work is not lost or rewritten unasked**:
   - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:
     commits that nothing else contains are asked about first, *Restore* is offered and the tip goes to the Git
