@@ -134,6 +134,18 @@ test('An ignored repository is not registered automatically: the dialog lists it
   assert.deepEqual(await repositories(h), ['work', 'clone']);
 }, { setup: f => { f.write('.gitignore', 'scratch/\n'); makeRepo(path.join(f.root, 'scratch/clone')); } }));
 
+test('A repository inside another one is not an unversioned directory of the outer one, registered or not', () => withHarness(async h => {
+  fs.writeFileSync(h.abs('new.txt'), 'new\n');
+  await h.refresh();
+  const outer = () => h.changes();
+  assert.deepEqual(outer(), ['untracked new.txt']);
+  const page = await dialog(h);
+  await page.send({ type: 'setAuto', value: false });
+  await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
+  await h.refresh();
+  assert.deepEqual(outer(), ['untracked new.txt']);
+}, withRepos('libs/inner')));
+
 test('With automatic registration a repository that scanning finds cannot be unregistered', () => withHarness(async h => {
   const page = await dialog(h);
   await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });

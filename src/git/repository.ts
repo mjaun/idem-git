@@ -115,6 +115,9 @@ export function parseStatus(stdout: string): Omit<StatusResult, 'head'> & { head
       const f = splitFields(line, 10);
       changes.push({ path: f[10], status: 'conflict', xy: f[1] });
     } else if (kind === '?') {
+      // Untracked files are listed one by one, so a directory ("inner/") is a repository of its own inside
+      // this one. It is not a change of this repository: git has nothing to compare or to commit there.
+      if (line.endsWith('/')) continue;
       changes.push({ path: line.slice(2), status: 'untracked' });
     }
   }

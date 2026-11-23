@@ -50,6 +50,8 @@
 - *Repositories…*: with automatic registration on, a repository that scanning does not find (added with
   **Add…** from elsewhere, or ignored by the repository around it) can be **unregistered**. Only the
   repositories the scan registers again need the switch off.
+- A repository inside another one that is not registered (or not committed as a submodule) is no longer
+  listed as an unversioned directory of the outer repository in the Commit view, where *Show Diff* failed on it.
 
 - **Work is not lost or rewritten unasked**:
   - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:
