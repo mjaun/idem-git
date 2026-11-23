@@ -95,18 +95,18 @@ The submenu is **hidden** unless blame is shown in the active editor. Its entrie
 | Repository node (several repositories): inline button and context menu | Clear Stashes… | – | The repository has no stash |
 | Context menu | Pop | Not opened on a stash entry (e.g. on a file inside it) | – |
 | Context menu | Apply | Not opened on a stash entry | – |
-| Context menu | Drop | Not opened on a stash entry | – |
+| Context menu | Drop… | Not opened on a stash entry | – |
 
 ### Shelf view
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|
 | Toolbar | Shelve Changes… (the files checked in the Commit view) | No repository | There are no tracked changes |
-| Toolbar | Unshelve… (asks which) | No repository | Nothing is shelved |
+| Toolbar | Unshelve Changes… (asks which) | No repository | Nothing is shelved |
 | Context menu | Unshelve | Not opened on a shelf entry (e.g. on a file inside it) | – |
 | Context menu | Unshelve and Remove | Not opened on a shelf entry | – |
 | Context menu | Rename… | Not opened on a shelf entry | – |
-| Context menu | Delete | Not opened on a shelf entry | – |
+| Context menu | Delete… | Not opened on a shelf entry | – |
 
 ### Changes view
 
@@ -121,7 +121,7 @@ The view itself only exists while a comparison is open; it has its own container
 | Inline button on a row | Jump to Source | The row is a directory | The file does not exist in the working tree |
 | Context menu | Show Diff | Opened on a directory | – |
 | Context menu | Jump to Source | Opened on a directory | The file does not exist in the working tree |
-| Context menu | Restore from Commit | – | – |
+| Context menu | Restore from Commit… | – | – |
 
 ## 4. Editor title bar
 
@@ -308,7 +308,7 @@ No menu opens without a selected file. With files of several commits selected, t
 | Open File at Commit | – | – |
 | Revert Selected Changes | – | Several of the selected commits changed the file |
 | Cherry-Pick Selected Changes | – | Several of the selected commits changed the file |
-| Restore from Commit | – | – |
+| Restore from Commit… | – | – |
 | History Up to Here | – | Not exactly one file is selected |
 | Blame | – | Not exactly one file is selected; the commit deleted the file |
 
@@ -374,7 +374,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Entry | Hidden when | Unavailable when |
 |---|---|---|
 | Fetch (first, so `Enter` runs it when the popup opens) | – | The repository has no remote |
-| Pull | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
+| Pull… | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
 | Push… | – | HEAD is detached, or the repository has no remote |
 | Commit… | – | – |
 | Manage Remotes… | – | – |
@@ -439,7 +439,7 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Checkout Tag or Commit… | – |
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
-| Pull | No repository is idle, on a branch and has a remote |
+| Pull… | No repository is idle, on a branch and has a remote |
 | Pull from… | No repository has a remote |
 | Push… | – |
 | Fetch | No repository has a remote |
@@ -450,7 +450,7 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Abort Rebase / Merge / Cherry-Pick / Revert | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Skip Commit (Rebase) | No rebase is in progress in any repository |
 | Shelve Changes… | There are no tracked changes |
-| Unshelve… | Nothing is shelved |
+| Unshelve Changes… | Nothing is shelved |
 | Shelve Silently | The active changelist has no tracked changes |
 | Unshelve Silently | Nothing is shelved |
 | Repositories… | – |
@@ -480,5 +480,5 @@ They need the item they were invoked on.
 |---|---|
 | Blame | Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, Show in Git Log |
 | Stash view | Apply, Pop, Drop, Show Diff (of a file) |
-| Shelf view | Unshelve, Unshelve and Remove, Rename…, Delete |
-| Changes view | Show Diff, Jump to Source, Restore from Commit, Group by Directory, View as List, Refresh, Close |
+| Shelf view | Unshelve, Unshelve and Remove, Rename…, Delete… |
+| Changes view | Show Diff, Jump to Source, Restore from Commit…, Group by Directory, View as List, Refresh, Close |

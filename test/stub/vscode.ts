@@ -395,6 +395,8 @@ interface State {
   panels: StubPanel[];
   statusBarItems: any[];
   statusMessages: string[];
+  /** The files that were deleted through the trash. */
+  trashed: string[];
   clipboard: string;
   output: string[];
   progress: ShownProgress[];
@@ -406,7 +408,7 @@ export interface ShownProgress { title: string; location?: number; cancellable: 
 function freshState(): State {
   return {
     config: new Map(), configTargets: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
-    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], clipboard: '', output: [], progress: [], folders: [],
+    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], trashed: [], clipboard: '', output: [], progress: [], folders: [],
   };
 }
 
@@ -593,7 +595,10 @@ export const workspace = {
     writeFile: async (u: Uri, data: Uint8Array) => { await fs.promises.mkdir(nodePath.dirname(u.fsPath), { recursive: true }); await fs.promises.writeFile(u.fsPath, data); },
     readDirectory: async (u: Uri) => (await fs.promises.readdir(u.fsPath, { withFileTypes: true })).map(d => [d.name, d.isDirectory() ? FileType.Directory : FileType.File] as [string, FileType]),
     stat: async (u: Uri) => { const s = await fs.promises.stat(u.fsPath); return { type: s.isDirectory() ? FileType.Directory : FileType.File, size: s.size, mtime: s.mtimeMs, ctime: s.ctimeMs }; },
-    delete: async (u: Uri, o?: { recursive?: boolean }) => fs.promises.rm(u.fsPath, { recursive: o?.recursive, force: true }),
+    delete: async (u: Uri, o?: { recursive?: boolean; useTrash?: boolean }) => {
+      if (o?.useTrash) state.trashed.push(u.fsPath);
+      await fs.promises.rm(u.fsPath, { recursive: o?.recursive, force: true });
+    },
     createDirectory: async (u: Uri) => { await fs.promises.mkdir(u.fsPath, { recursive: true }); },
   },
   // File watching is not simulated: tests refresh explicitly (command ideaGit.refresh).

@@ -757,17 +757,19 @@ export class Repository {
 
   /**
    * Reverts local changes of the given files to HEAD.
-   * Added files become unversioned unless deleteAdded is set.
+   * Added files become unversioned unless `deleteAdded` is set: `true` deletes them for good, a function is
+   * handed each of them to delete it its own way (through the trash).
    */
-  async rollback(changes: Change[], deleteAdded = false): Promise<void> {
+  async rollback(changes: Change[], deleteAdded: boolean | ((path: string) => Promise<void>) = false): Promise<void> {
     const tracked: string[] = [];
     const reset: string[] = [];
     const remove: string[] = [];
+    const added: string[] = [];
     for (const c of changes) {
       if (c.status === 'untracked') continue;
       if (c.status === 'added') {
         reset.push(c.path);
-        if (deleteAdded) remove.push(c.path);
+        if (deleteAdded) added.push(c.path);
       } else if (c.status === 'renamed' || c.status === 'copied') {
         reset.push(c.path);
         remove.push(c.path);
@@ -782,6 +784,10 @@ export class Repository {
     }
     for (const p of remove) {
       await fs.promises.rm(this.abs(p), { force: true });
+    }
+    for (const p of added) {
+      if (typeof deleteAdded === 'function') await deleteAdded(p);
+      else await fs.promises.rm(this.abs(p), { force: true });
     }
   }
 

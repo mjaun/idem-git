@@ -305,7 +305,7 @@ test('Commit while there are conflicts is refused and opens the Conflicts dialog
   const head = h.rev();
   await commit(h, 'merge', ['a.txt']);
   assert.equal(h.rev(), head);
-  assert.deepEqual(ui.messages(), ['Cannot proceed due to merge conflicts']);
+  assert.deepEqual(ui.messages(), ['Cannot commit: resolve the conflicts first']);
   assert.ok(h.panel('ideaGit.conflicts'));
 }, conflict));
 
@@ -320,7 +320,7 @@ test('Discard Changes… reverts the file after confirmation', () => withHarness
   assert.deepEqual(h.changes(), ['modified b.txt']);
   const prompt = ui.last('message')!;
   assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Discard Changes', true, ['Discard']]);
-  assert.match(prompt.detail!, /^a\.txt will be reverted/);
+  assert.match(prompt.detail!, /^The changes of a\.txt will be discarded/);
   assert.deepEqual(stub.state.statusMessages, ['Discarded the changes of 1 file']);
 }));
 
@@ -352,6 +352,9 @@ test('Discard Changes… of an added file keeps it on disk, or deletes it on req
   await act(h, 'rollback', ['two.txt']);
   assert.equal(h.exists('two.txt'), false);
   assert.equal(h.status(), '?? one.txt');
+  // not for good: the file went to the trash, and the question said so
+  assert.deepEqual(stub.state.trashed, [h.abs('two.txt')]);
+  assert.match(ui.last('message')!.detail!, /moved to the trash/);
 }));
 
 test('Add stages an untracked file', () => withHarness(async h => {
@@ -626,7 +629,7 @@ test('Continue is refused while there are conflicts', () => withHarness(async h 
   const head = h.rev();
   await act(h, 'continue', [], { repo: h.root });
   assert.equal(h.rev(), head);
-  assert.deepEqual(ui.messages(), ['Cannot proceed due to merge conflicts']);
+  assert.deepEqual(ui.messages(), ['Cannot continue the merge: resolve the conflicts first']);
   assert.ok(h.panel('ideaGit.conflicts'));
 }, conflict));
 

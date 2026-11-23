@@ -750,7 +750,7 @@ test('Cherry-Pick that stops on conflicts keeps the stashed changes and offers R
   await act(h, 'cherryPick', ['feature a']);
   const stopped = ui.log.find(l => l.title.startsWith('Cherry-pick stopped due to conflicts'))!;
   assert.equal(stopped.title, 'Cherry-pick stopped due to conflicts. Local changes are stashed.');
-  assert.deepEqual(stopped.items, ['Resolve…', 'Abort', 'View Stash']);
+  assert.deepEqual(stopped.items, ['Abort', 'View Stash']);
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Cherry-Pick');
   assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'offer');
 
@@ -767,7 +767,7 @@ test('Cherry-Pick that stops on conflicts keeps the stashed changes and offers R
 test('Cherry-Pick that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
   await act(h, 'cherryPick', ['feature a']);
   assert.ok(ui.messages().includes('Cherry-pick stopped due to conflicts'));
-  assert.deepEqual(ui.log.find(l => l.title === 'Cherry-pick stopped due to conflicts')!.items, ['Resolve…', 'Abort']);
+  assert.deepEqual(ui.log.find(l => l.title === 'Cherry-pick stopped due to conflicts')!.items, ['Abort']);
   assert.match(h.status(), /^UU a\.txt$/m);
   assert.equal(h.log.last('repos').repos[0].head.operation, 'cherry-pick');
   const dialog = h.panel('ideaGit.conflicts');
@@ -1604,7 +1604,7 @@ test('Drop Commit that stops on conflicts keeps the local changes stashed and re
   await act(h, 'drop', ['set x']);
   const stopped = ui.log.find(l => l.title.startsWith('Rebase stopped due to conflicts'))!;
   assert.equal(stopped.title, 'Rebase stopped due to conflicts. Local changes are stashed and will be restored afterwards.');
-  assert.deepEqual(stopped.items, ['Resolve…', 'Abort', 'View Stash']);
+  assert.deepEqual(stopped.items, ['Abort', 'View Stash']);
   assert.equal(h.read('b.txt'), 'b1\n');
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Dropping commits');
   assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'auto');

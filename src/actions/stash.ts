@@ -57,15 +57,19 @@ export async function applyStash(ctx: Ctx, repo: Repository, entry: StashEntry, 
 }
 
 export async function dropStash(ctx: Ctx, repo: Repository, entry: StashEntry): Promise<void> {
-  const ok = await vscode.window.showWarningMessage(`Remove Stash ${entry.ref}?`, { modal: true, detail: `Do you want to remove ${entry.ref}? "${entry.message}"` }, 'Remove');
+  const ok = await vscode.window.showWarningMessage(`Drop Stash ${entry.ref}?`, { modal: true, detail: `"${entry.message}"\n\nThe stashed changes are deleted. This cannot be undone.` }, 'Drop');
   if (!ok) return;
-  await run(ctx, repo, 'Dropping stash…', () => repo.stashDrop(entry.ref), { failTitle: 'Drop stash failed' });
+  const r = await run(ctx, repo, 'Dropping stash…', () => repo.stashDrop(entry.ref), { failTitle: 'Drop stash failed' });
+  if (r.ok) status(`Dropped ${entry.ref}`);
 }
 
 export async function clearStashes(ctx: Ctx, repo: Repository): Promise<void> {
-  const ok = await vscode.window.showWarningMessage('Remove All Stashes?', { modal: true, detail: 'Remove all stashes? This cannot be undone.' }, 'Remove');
+  const n = (await repo.stashList()).length;
+  if (!n) { void vscode.window.showInformationMessage('There are no stashes.'); return; }
+  const ok = await vscode.window.showWarningMessage('Clear Stashes?', { modal: true, detail: `${n === 1 ? 'The stash' : `All ${n} stashes`} of ${repo.name} will be dropped. This cannot be undone.` }, 'Clear');
   if (!ok) return;
-  await run(ctx, repo, 'Clearing stashes…', () => repo.stashClear(), { failTitle: 'Clear stashes failed' });
+  const r = await run(ctx, repo, 'Clearing stashes…', () => repo.stashClear(), { failTitle: 'Clear stashes failed' });
+  if (r.ok) status(n === 1 ? 'Dropped the stash' : `Dropped ${n} stashes`);
 }
 
 export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
@@ -73,8 +77,8 @@ export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   if (!list.length) { void vscode.window.showInformationMessage('There are no stashes.'); return; }
   type Item = vscode.QuickPickItem & { entry: StashEntry };
   const view: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('eye'), tooltip: 'View' };
-  const drop: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('trash'), tooltip: 'Drop' };
-  const clear: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('clear-all'), tooltip: 'Clear' };
+  const drop: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('trash'), tooltip: 'Drop…' };
+  const clear: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('clear-all'), tooltip: 'Clear Stashes…' };
   const qp = vscode.window.createQuickPick<Item>();
   qp.title = ctx.repos.repositories.length > 1 ? `Unstash Changes in ${repo.name}` : 'Unstash Changes';
   qp.placeholder = `Current Branch: ${repo.head.branch ?? 'detached HEAD'}. Select a stash`;

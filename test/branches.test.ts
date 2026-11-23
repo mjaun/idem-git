@@ -22,7 +22,7 @@ test('Branches popup lists commands, recent, local and remote branches and tags'
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
   await h.refresh();
   await popup(h, undefined);
-  assert.deepEqual(items('Git Branches'), ['Fetch', 'Pull', 'Push…', 'Commit…', 'Manage Remotes…', 'New Branch…', 'Checkout Tag or Commit…',
+  assert.deepEqual(items('Git Branches'), ['Fetch', 'Pull…', 'Push…', 'Commit…', 'Manage Remotes…', 'New Branch…', 'Checkout Tag or Commit…',
     'feature', 'main', 'feature', 'origin/feature', 'origin/main', 'v1']);
 }));
 
@@ -57,7 +57,7 @@ test('Branches popup: the arrow button of a branch opens its actions and Back re
 
 test('Branches popup → Pull', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  await popup(h, 'Pull', 'Merge incoming changes into the current branch');
+  await popup(h, 'Pull…', 'Merge incoming changes into the current branch');
   assert.equal(h.rev(), incoming);
 }));
 
@@ -98,8 +98,8 @@ test('Branches popup: nothing is unavailable in an idle repository with a remote
 
 test('Branches popup: Pull, Push… and Fetch are unavailable without a remote and do nothing', () => withHarness(async h => {
   const why = 'No remotes are defined';
-  assert.deepEqual(await unavailable(h), { Pull: why, 'Push…': why, Fetch: why });
-  for (const entry of ['Pull', 'Push…', 'Fetch']) {
+  assert.deepEqual(await unavailable(h), { 'Pull…': why, 'Push…': why, Fetch: why });
+  for (const entry of ['Pull…', 'Push…', 'Fetch']) {
     let open = false;
     await popup(h, (qp: any) => {
       qp.selectedItems = [qp.items.find((i: any) => i.label.endsWith(entry))];
@@ -115,12 +115,12 @@ test('Branches popup: Pull, Push… and Fetch are unavailable without a remote a
 test('Branches popup: Pull and Push… are unavailable on a detached HEAD', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');
   await h.refresh();
-  assert.deepEqual(await unavailable(h), { Pull: 'Detached HEAD', 'Push…': 'Detached HEAD' });
+  assert.deepEqual(await unavailable(h), { 'Pull…': 'Detached HEAD', 'Push…': 'Detached HEAD' });
 }));
 
 test('Branches popup: Pull is unavailable during a merge', () => withHarness(async h => {
   await pause(h, 'merge');
-  assert.deepEqual(await unavailable(h), { Pull: 'Unfinished merge' });
+  assert.deepEqual(await unavailable(h), { 'Pull…': 'Unfinished merge' });
 }, conflicting));
 
 test('Branches popup → New Branch…', () => withHarness(async h => {
@@ -275,7 +275,7 @@ test("Local branch → Rebase 'main' onto 'feature'", () => withHarness(async h 
 
 test("Local branch → Rebase 'main' onto 'feature' with conflicts opens the Conflicts dialog", () => withHarness(async h => {
   await popup(h, 'feature', "Rebase 'main' onto 'feature'");
-  assert.deepEqual(buttons('Rebase stopped due to conflicts'), ['Resolve…', 'Abort']);
+  assert.deepEqual(buttons('Rebase stopped due to conflicts'), ['Abort']);
   const page = h.panel('ideaGit.conflicts');
   await page.send({ type: 'ready' });
   assert.equal(page.last('state').description, 'Rebasing branch main onto branch feature');
@@ -287,7 +287,7 @@ test("Local branch → Merge 'feature' into 'main', then Delete feature from the
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), feature]);
   assert.deepEqual(buttons('Merged feature to main'), ['Delete feature']);
   assert.equal(h.git('branch', '--list', 'feature'), '');
-  assert.deepEqual(buttons('Deleted Branch: feature'), ['Restore']);
+  assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
 }));
 
 test('Local branch → Pull fast-forwards the branch without checking it out', () => withHarness(async h => {
@@ -341,7 +341,7 @@ test('Local branch → Rename… to the name of an existing branch is refused', 
 test('Local branch → Delete, then Restore', () => withHarness(async h => {
   const feature = h.rev('feature');
   await popup(h, 'feature', 'Delete', 'Restore');
-  assert.deepEqual(buttons('Deleted Branch: feature'), ['Restore', 'Delete Upstream Branch']);
+  assert.deepEqual(buttons('Deleted branch feature'), ['Restore', 'Delete Upstream Branch']);
   assert.equal(h.rev('feature'), feature);
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
   assert.deepEqual(stub.state.statusMessages, ['Restored branch feature']);
@@ -352,7 +352,7 @@ test('Local branch → Delete (unmerged, commits on no other branch) asks first;
   await popup(h, 'feature', 'Delete', 'Delete Anyway', 'View Commits');
   const asked = ui.log.find(l => l.title === 'Delete Branch feature?')!;
   assert.deepEqual([asked.detail, asked.items], ['The branch is not fully merged: 1 commit that no other branch or tag contains will be discarded.', ['Delete Anyway', 'View Commits']]);
-  assert.deepEqual(buttons('Deleted Branch: feature. Unmerged commits were discarded'), ['Restore', 'View Commits']);
+  assert.deepEqual(buttons('Deleted branch feature. Unmerged commits were discarded'), ['Restore', 'View Commits']);
   assert.equal(h.git('branch', '--list', 'feature'), '');
   const t = tab(h);
   assert.deepEqual([t.title, t.kind, t.filter], ['Unmerged: feature', 'compare', { range: `${h.rev()}..${feature}` }]);
@@ -373,7 +373,7 @@ test('Local branch → Delete (unmerged): cancelling keeps the branch, View Comm
 test('Local branch → Delete (unmerged, but its commits are on the remote) deletes without asking', () => withHarness(async h => {
   await popup(h, 'feature', 'Delete');
   assert.equal(h.git('branch', '--list', 'feature'), '');
-  assert.deepEqual(buttons('Deleted Branch: feature'), ['Restore']);
+  assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
 }));
 
 test('Local branch → Delete, then Delete Upstream Branch', () => withHarness(async h => {
@@ -559,7 +559,7 @@ test('Remote branch → Delete with Local Branch asks before commits are lost, a
   assert.ok(ui.messages().includes('Deleted remote branch origin/feature'));
   const asked = ui.log.find(l => l.title === 'Delete Branch feature?')!;
   assert.equal(asked.detail, 'The branch is not fully merged: 1 commit that no other branch or tag contains will be discarded.');
-  assert.deepEqual(buttons('Deleted Branch: feature. Unmerged commits were discarded'), ['Restore', 'View Commits']);
+  assert.deepEqual(buttons('Deleted branch feature. Unmerged commits were discarded'), ['Restore', 'View Commits']);
   assert.equal(h.rev('feature'), feature);
   assert.ok(stub.state.output.some((l: string) => l === `Deleted branch feature (was ${feature.slice(0, 8)})`));
 }, tracking));
@@ -621,7 +621,7 @@ test('Tag → Push to origin', () => withHarness(async h => {
 test('Tag → Delete, then Restore', () => withHarness(async h => {
   const v1 = h.rev('v1');
   await popup(h, 'v1', 'Delete', 'Delete', 'Restore');
-  assert.deepEqual(buttons('Deleted Tag: v1'), ['Restore', 'Delete on Remote']);
+  assert.deepEqual(buttons('Deleted tag v1'), ['Restore', 'Delete on Remote']);
   assert.equal(h.rev('v1'), v1);
 }));
 
@@ -664,4 +664,39 @@ test('Smart Checkout whose changes conflict on the other branch says that they s
   const warning = ui.log.find(l => l.title.startsWith('Local changes were not restored'))!;
   assert.match(warning.title, /^Local changes were not restored after Checkout: unstashing them left conflicts/);
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Checkout');
+}));
+
+// ------------------------------------------------------------------ merge and rebase with local changes
+
+test('Rebase onto a branch stashes local changes and brings them back', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nnot committed\n');
+  await h.refresh();
+  await popup(h, 'feature', "Rebase 'main' onto 'feature'");
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+  assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
+  assert.equal(h.git('stash', 'list'), '');
+  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the rebase and restored'));
+  assert.deepEqual(ui.messages(), ['Rebase successful: rebased main on feature']);
+}));
+
+test('Merge stashes local changes that are in the way and brings them back', () => withHarness(async h => {
+  h.git('checkout', '-q', '-b', 'side');
+  h.write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\na8 side\n'); h.git('commit', '-qam', 'side work');
+  h.git('checkout', '-q', 'main');
+  h.write('a.txt', 'a1 changed\na2 mine\na3\na4\na5\na6\na7\na8\n');
+  await h.refresh();
+  await popup(h, 'side', "Merge 'side' into 'main'");
+  assert.equal(h.rev(), h.rev('side'));
+  assert.equal(h.read('a.txt'), 'a1 changed\na2 mine\na3\na4\na5\na6\na7\na8 side\n');
+  assert.equal(h.git('stash', 'list'), '');
+  assert.ok(stub.state.statusMessages.includes('Local changes were stashed for the merge and restored'));
+  assert.ok(!ui.messages().some(m => /failed|overwritten/i.test(m)), ui.messages().join(' | '));
+}));
+
+test('Merge leaves local changes alone when they are not in the way', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nnot committed\n');
+  await h.refresh();
+  await popup(h, 'feature', "Merge 'feature' into 'main'");
+  assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
+  assert.ok(!stub.state.output.some(l => /git stash/.test(l)));
 }));

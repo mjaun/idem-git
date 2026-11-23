@@ -67,14 +67,14 @@
       },
       {
         "command": "ideaGit.updateProject",
-        "title": "Pull",
+        "title": "Pull…",
         "category": "IDEA Git",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
       },
       {
         "command": "ideaGit.keymap.updateProject",
-        "title": "Pull",
+        "title": "Pull…",
         "category": "IDEA Git Keymap",
         "icon": "$(arrow-down)",
         "enablement": "ideaGit.canUpdate"
@@ -207,7 +207,7 @@
       },
       {
         "command": "ideaGit.unshelve",
-        "title": "Unshelve…",
+        "title": "Unshelve Changes…",
         "category": "IDEA Git",
         "icon": "$(fold-up)",
         "enablement": "ideaGit.hasShelves"
@@ -372,7 +372,7 @@
       },
       {
         "command": "ideaGit.stash.drop",
-        "title": "Drop",
+        "title": "Drop…",
         "category": "IDEA Git"
       },
       {
@@ -402,7 +402,7 @@
       },
       {
         "command": "ideaGit.changes.getFromRevision",
-        "title": "Restore from Commit",
+        "title": "Restore from Commit…",
         "category": "IDEA Git",
         "icon": "$(cloud-download)"
       },
@@ -459,7 +459,7 @@
       },
       {
         "command": "ideaGit.shelf.delete",
-        "title": "Delete",
+        "title": "Delete…",
         "category": "IDEA Git"
       },
       {
@@ -563,7 +563,7 @@
       "ideaGitCommit": [
         {
           "id": "ideaGit.commit",
-          "name": "Commit",
+          "name": "Local Changes",
           "type": "webview",
           "contextualTitle": "Commit"
         },
@@ -604,7 +604,7 @@
       {
         "view": "ideaGit.shelf",
         "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
-        "contents": "There is no Git repository to shelve changes of. The Commit view above shows how to get one."
+        "contents": "There is no Git repository to shelve changes of. The Local Changes view above shows how to get one."
       },
       {
         "view": "ideaGit.shelf",
@@ -619,7 +619,7 @@
       {
         "view": "ideaGit.stash",
         "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
-        "contents": "There is no Git repository to stash changes of. The Commit view above shows how to get one."
+        "contents": "There is no Git repository to stash changes of. The Local Changes view above shows how to get one."
       },
       {
         "view": "ideaGit.stash",
@@ -1370,7 +1370,7 @@
           "ideaGit.ideaKeymap": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
+            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull… | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
             "order": 1
           },
           "ideaGit.updateMethod": {

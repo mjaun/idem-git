@@ -714,15 +714,15 @@ test('Conflicts dialog during a revert: description and Continue Revert', () => 
   assert.equal(h.subjects('HEAD', 1)[0], 'Revert "change a"');
 }, conflicting));
 
-test('Conflict notification → Resolve… / Abort', () => withHarness(async h => {
+test('Conflict notification → Abort; the Conflicts dialog is open without asking', () => withHarness(async h => {
   ui.answer('feature', [], 'Abort', 'Abort');
   await h.run('ideaGit.merge', h.root);
-  assert.deepEqual(buttons('Merge stopped due to conflicts'), ['Resolve…', 'Abort']);
+  assert.deepEqual(buttons('Merge stopped due to conflicts'), ['Abort']);
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
   assert.equal(h.status(), '');
   assert.equal(stub.state.panels.every(p => p.disposed), true);
 
-  ui.answer('feature', [], 'Resolve…');
+  ui.answer('feature', []);
   await h.run('ideaGit.merge', h.root);
   assert.equal(stub.state.panels.filter(p => !p.disposed).length, 1);
 }, conflicting));

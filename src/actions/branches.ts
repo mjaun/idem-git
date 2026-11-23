@@ -236,7 +236,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
   if (upstream && !trackedByOthers) actions.push('Delete Upstream Branch');
   const choice = await vscode.window.showInformationMessage(
-    `Deleted Branch: ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
+    `Deleted branch ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
   if (choice === 'Restore') {
     const rr = await run(ctx, repo, `Restoring Branch ${branch.name}…`, async () => {
       await repo.createBranch(branch.name, tip);
@@ -293,7 +293,7 @@ export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<v
   ctx.output.appendLine(`Deleted tag ${tag.name} (was ${object.slice(0, 8)})`);
   const actions = ['Restore'];
   if (repo.remotes.length) actions.push('Delete on Remote');
-  const choice = await vscode.window.showInformationMessage(`Deleted Tag: ${tag.name}`, ...actions);
+  const choice = await vscode.window.showInformationMessage(`Deleted tag ${tag.name}`, ...actions);
   if (choice === 'Restore') {
     const rr = await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.run(['update-ref', `refs/tags/${tag.name}`, object, '']), { failTitle: 'Tag was not restored' });
     if (rr.ok) status(`Restored tag ${tag.name}`);
@@ -337,11 +337,32 @@ async function mergedNotCommitted(ctx: Ctx, repo: Repository, from: string, into
   if (choice) ctx.focusCommit();
 }
 
+/**
+ * Runs a merge or a rebase the way IDEA does: local changes that are in the way are stashed and come back
+ * afterwards (when it stops on conflicts: once it is continued or aborted). A rebase refuses to start with
+ * any change to a tracked file (`always`); a merge only when it would overwrite one, which git tells before
+ * it touches anything. `restored` is undefined when nothing had to be stashed.
+ */
+async function preservingChanges<T>(ctx: Ctx, repo: Repository, what: string, always: boolean, fn: () => Promise<T>): Promise<{ value: T; restored?: boolean | 'later' }> {
+  const saving = () => withSavedChanges(ctx, repo, what, 'auto', fn);
+  if (always) return repo.changes.some(c => c.status !== 'untracked') ? saving() : { value: await fn() };
+  try {
+    return { value: await fn() };
+  } catch (e) {
+    if (!localChangesInTheWay(e)) throw e;
+    return saving();
+  }
+}
+
 export async function merge(ctx: Ctx, repo: Repository, refName: string, options: string[] = []): Promise<void> {
   const cur = repo.head.branch ?? 'HEAD';
-  const r = await run(ctx, repo, `Merging ${refName}…`, () => repo.merge(refName, options), { failTitle: `Merge of ${refName} failed`, operation: 'Merge' });
+  const r = await run(ctx, repo, `Merging ${refName}…`, () => preservingChanges(ctx, repo, 'Merge', false, () => repo.merge(refName, options)),
+    { failTitle: `Merge of ${refName} failed`, operation: 'Merge' });
   if (!r.ok) return;
-  const out = r.value.stdout;
+  // the changes could not be brought back: that has been told, and is not to be followed by a success message
+  if (r.value.restored === false) return;
+  if (r.value.restored === true) status('Local changes were stashed for the merge and restored');
+  const out = r.value.value.stdout;
   if (/Already up to date/i.test(out)) { void vscode.window.showInformationMessage('Already up to date'); return; }
   if (notCommitted(options)) { void mergedNotCommitted(ctx, repo, refName, cur); return; }
   const ref = repo.findRef(refName);
@@ -353,9 +374,14 @@ export async function merge(ctx: Ctx, repo: Repository, refName: string, options
 export async function rebaseOnto(ctx: Ctx, repo: Repository, onto: string, options: string[] = []): Promise<boolean> {
   const cur = repo.head.branch;
   if (!cur) { void vscode.window.showErrorMessage('Rebase is not possible in the detached HEAD state'); return false; }
-  const r = await run(ctx, repo, `Rebasing ${cur} onto ${onto}…`, () => repo.rebase(onto, options), { failTitle: 'Rebase failed', operation: 'Rebase' });
-  if (r.ok) void vscode.window.showInformationMessage(`Rebase successful: rebased ${cur} on ${onto}`);
-  return r.ok;
+  const r = await run(ctx, repo, `Rebasing ${cur} onto ${onto}…`,
+    () => preservingChanges(ctx, repo, 'Rebase', !options.includes('--autostash'), () => repo.rebase(onto, options)),
+    { failTitle: 'Rebase failed', operation: 'Rebase' });
+  if (!r.ok) return false;
+  if (r.value.restored === false) return true;
+  if (r.value.restored === true) status('Local changes were stashed for the rebase and restored');
+  void vscode.window.showInformationMessage(`Rebase successful: rebased ${cur} on ${onto}`);
+  return true;
 }
 
 /** Makes a remote branch the upstream (tracked branch) of the current branch. */
@@ -425,18 +451,8 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
   // Like IDEA's update, local changes that are in the way are stashed and come back afterwards (when the
   // pull stops on conflicts: once it is continued or aborted). A rebase refuses to start with any change to
   // a tracked file; a merge only when it would overwrite one, which git tells before it touches anything.
-  const dirty = repo.changes.some(c => c.status !== 'untracked');
-  const r = await run(ctx, repo, `Pulling ${repo.name}…`, async io => {
-    const doPull = () => repo.pull(remote, branch, mode, options, io);
-    const saving = () => withSavedChanges(ctx, repo, 'Pull', 'auto', doPull);
-    if (mode === 'rebase') return dirty ? saving() : { value: await doPull(), restored: undefined };
-    try {
-      return { value: await doPull(), restored: undefined };
-    } catch (e) {
-      if (!localChangesInTheWay(e)) throw e;
-      return saving();
-    }
-  }, { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge', cancellable: signal ?? true });
+  const r = await run(ctx, repo, `Pulling ${repo.name}…`, io => preservingChanges(ctx, repo, 'Pull', mode === 'rebase', () => repo.pull(remote, branch, mode, options, io)),
+    { failTitle: 'Pull failed', operation: mode === 'rebase' ? 'Rebase' : 'Merge', cancellable: signal ?? true });
   if (!r.ok) return false;
   // the changes could not be brought back: that has been told, and is not to be followed by a success message
   if (r.value.restored === false) return true;
@@ -576,7 +592,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const items: Item[] = [
     // Fetch comes first: the entry that Enter runs when the popup opens.
     cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
-    cmd('$(arrow-down) Pull', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
+    cmd('$(arrow-down) Pull…', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
     cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('Manage Remotes…', 'ideaGit.manageRemotes'),

@@ -80,10 +80,11 @@ test('Pull asks for the method; Merge merges the incoming commits', () => withHa
   const local = await localCommit(h);
   ui.answer('Merge incoming changes into the current branch');
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(items('Pull'), ['Merge incoming changes into the current branch', 'Rebase the current branch on top of incoming changes']);
+  assert.deepEqual(items('Pull'), ['Merge incoming changes into the current branch', 'Rebase the current branch on top of incoming changes', 'Always Merge', 'Always Rebase']);
   assert.deepEqual(parents(h), [local, incoming]);
-  assert.equal(ui.messages()[0], 'Pull method: merge.');
-  assert.deepEqual(buttons('Pull method: merge.'), ['Always Merge']);
+  // no notification about the method next to the result, and nothing is stored unasked
+  assert.equal(ui.messages().length, 1);
+  assert.equal(stub.workspace.getConfiguration('ideaGit').get('updateMethod'), undefined);
   assert.deepEqual(buttons(/^1 file changed in/), ['View Commits']);
 }));
 
@@ -113,7 +114,7 @@ test('Pull → Rebase puts the local commits on top of the incoming ones', () =>
 
 test("Pull → Always Rebase remembers the method", () => withHarness(async h => {
   remoteCommit(h);
-  ui.answer('Rebase the current branch on top of incoming changes', 'Always Rebase');
+  ui.answer('Always Rebase');
   await h.run('ideaGit.updateProject', h.root);
   assert.equal(stub.workspace.getConfiguration('ideaGit').get('updateMethod'), 'rebase');
   const incoming = remoteCommit(h, 'main', 'remote2.txt');
@@ -152,7 +153,7 @@ test('Pull on a branch without tracked branch asks for one and sets it', () => w
   stub.control.setConfig('ideaGit.updateMethod', 'merge');
   ui.answer('origin/main');
   await h.run('ideaGit.updateProject', h.root);
-  assert.deepEqual(items('Pull'), ['origin/feature', 'origin/main']);
+  assert.deepEqual(items("Pull: 'old' has no upstream branch"), ['origin/feature', 'origin/main']);
   assert.equal(upstream(h, 'old'), 'origin/main');
   assert.equal(h.rev(), h.rev('origin/main'));
 }, behind));
@@ -661,7 +662,7 @@ test('Commit Merge (Continue) concludes a merge whose conflicts are resolved', (
 test('Continue with unresolved conflicts opens the Conflicts dialog instead', () => withHarness(async h => {
   await pause(h, 'merge');
   await h.run('ideaGit.continueOperation', h.root);
-  assert.deepEqual(buttons('Cannot proceed due to merge conflicts'), ['Resolve…']);
+  assert.deepEqual(buttons('Cannot continue the merge: resolve the conflicts first'), []);
   assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
   assert.ok(h.exists('.git/MERGE_HEAD'));
 }, conflicting));
@@ -1207,7 +1208,7 @@ test('Stash tree → Clear with several repositories asks for the repository', (
   const inner = h.abs('libs/inner');
   fs.writeFileSync(path.join(inner, 'file.txt'), 'two\n');
   h.git({ cwd: inner }, 'add', '.'); h.git({ cwd: inner }, 'stash', 'push', '-q');
-  ui.answer('inner', 'Remove');
+  ui.answer('inner', 'Clear');
   await h.run('ideaGit.stash.clear');
   assert.equal(h.git({ cwd: inner }, 'stash', 'list'), '');
   assert.notEqual(h.git('stash', 'list'), '');
@@ -1221,7 +1222,7 @@ test('Stash tree → Clear of a repository node clears that repository without a
   const provider = stub.state.treeProviders.get('ideaGit.stash');
   const nodes = await h.tree('ideaGit.stash');
   assert.deepEqual(nodes.map(n => provider.getTreeItem(n).contextValue), ['stashRepo', 'stashRepoEmpty']);
-  ui.answer('Remove');
+  ui.answer('Clear');
   await h.run('ideaGit.stash.clear', nodes[0]);
   assert.equal(h.git('stash', 'list'), '');
   assert.equal(ui.log.some(l => l.title === 'Select repository'), false);

@@ -20,6 +20,8 @@ download and to the `git.path` setting.
 
 ### Commit tool window (activity bar → Commit)
 
+Its views are **Local Changes** (the changes, the commit message and the Commit buttons), **Shelf** and **Stash**.
+
 - Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Untracked Files*
   and *Merge Conflicts* nodes, directory grouping and file-status colours.
 - **Checkbox inclusion instead of a staging area**: exactly the checked files are committed
@@ -43,7 +45,7 @@ download and to the `git.path` setting.
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
-- **Shelf** and **Stash** views below the commit panel, with *Shelve Changes…* / *Unshelve…* and *Stash Changes…* /
+- **Shelf** and **Stash** views below the commit panel, with *Shelve Changes…* / *Unshelve Changes…* and *Stash Changes…* /
   *Unstash Changes…* in their title bars.
 - Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* on the checked ones. When a
   Commit finds nothing checked, *Check All* in its message checks the changes of the active changelist.
@@ -95,8 +97,8 @@ grouped by directory or shown as a list, a comparison with the working tree foll
 
 ### Branches popup (status bar branch widget)
 
-Fetch (the first entry, so `Enter` fetches right after the popup opens), Pull, Push…, Commit…, Manage Remotes…, New Branch…, Checkout Tag or Commit…,
-then Recent / Local / Remote / Tags. Pull, Push… and Fetch tell when they cannot be used.
+Fetch (the first entry, so `Enter` fetches right after the popup opens), Pull…, Push…, Commit…, Manage Remotes…, New Branch…, Checkout Tag or Commit…,
+then Recent / Local / Remote / Tags. Pull…, Push… and Fetch tell when they cannot be used.
 Each branch offers IDEA's actions: Checkout, New Branch from…, Compare with…,
 Show Diff with Working Tree, Rebase … onto …, Merge … into …, Pull, Push…, Unset Upstream,
 Pull into … Using Rebase/Merge, Set as Upstream for …,
@@ -111,7 +113,8 @@ Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the notificati
 - **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
-- Pull (from the upstream branch, by merge or rebase), Pull from… (any remote branch, with options), Merge and Rebase with IDEA's option lists, Stash / Unstash,
+- Pull… (from the upstream branch, by merge or rebase; *Always Merge* / *Always Rebase* in the question store the
+  method), Pull from… (any remote branch, with options), Merge and Rebase with IDEA's option lists, Stash / Unstash,
   Manage Remotes, Reset HEAD.
 
 ### Three-pane merge editor (experimental)
@@ -148,7 +151,7 @@ editor extensions work while merging.
 | Git Log | | `Alt+9` (`Cmd+9`) |
 | Discard Changes | `Ctrl+Alt+Z` | |
 | Push | | `Ctrl+Shift+K` |
-| Pull | | `Ctrl+T` |
+| Pull… | | `Ctrl+T` |
 | Branches | | ``Ctrl+Shift+` `` |
 | Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
 
@@ -157,6 +160,18 @@ In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
 
 IDEA Git runs Git, and with it the hooks and filters a repository configures: in a workspace that is not
 trusted (Restricted Mode) it is switched off, and VS Code says why.
+
+## When something goes wrong
+
+- Local changes that are in the way of a **pull, merge or rebase** are stashed and come back afterwards (when the
+  operation stops on conflicts: once it is continued or aborted). Checkout asks (*Smart Checkout*), cherry-pick
+  and revert offer *Stash Changes and Retry*.
+- Conflicts open the **Conflicts** dialog, whatever caused them (also *Apply Patch…*, unstash and unshelve). The
+  notification next to it has what the dialog lacks: *Abort*, and *View Stash* for stashed local changes.
+- Failures that are known (no connection, wrong credentials, a rejected push, a lock file, local changes in the
+  way, an unfinished operation) are told in a sentence, with the thing to do as a button (*Manage Remotes…*,
+  *Pull…*, *Stash Changes…*). Everything else is told in git's own words, cut to three lines; **Show Console**
+  has the whole output.
 
 ## Settings
 

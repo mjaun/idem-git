@@ -162,9 +162,9 @@ test('Unstash Changes… → View (eye button) lists the files of the stash in t
 
 test('Unstash Changes… → Drop (trash button) removes the stash after confirmation', () => withHarness(async h => {
   await stash(h, 'first'); await stash(h, 'second');
-  ui.answer({ itemButton: ['stash@{1}: first', 1] }, 'Remove');
+  ui.answer({ itemButton: ['stash@{1}: first', 1] }, 'Drop');
   await h.run('ideaGit.unstash', h.root);
-  assert.equal(ui.last('message')!.detail, 'Do you want to remove stash@{1}? "first"');
+  assert.equal(ui.last('message')!.detail, '"first"\n\nThe stashed changes are deleted. This cannot be undone.');
   assert.deepEqual(stashes(h), ['stash@{0} On main: second']);
 }));
 
@@ -172,9 +172,9 @@ test('Unstash Changes… → Clear removes all stashes after confirmation', () =
   await stash(h, 'first'); await stash(h, 'second');
   ui.answer({ buttons: [0] });           // confirmation not given
   await h.run('ideaGit.unstash', h.root);
-  assert.equal(ui.last('message')!.title, 'Remove All Stashes?');
+  assert.equal(ui.last('message')!.title, 'Clear Stashes?');
   assert.equal(stashes(h).length, 2);
-  ui.answer({ buttons: [0] }, 'Remove');
+  ui.answer({ buttons: [0] }, 'Clear');
   await h.run('ideaGit.unstash', h.root);
   assert.deepEqual(stashes(h), []);
 }));
@@ -190,7 +190,9 @@ test('Unstash with conflicts opens the Conflicts dialog', () => withHarness(asyn
   await h.refresh();
   ui.answer('stash@{0}: wip', 'Apply Stash');
   await h.run('ideaGit.unstash', h.root);
-  assert.deepEqual(buttons('Unstash: there are merge conflicts'), ['Resolve…']);
+  // the dialog is the announcement: no notification offers it a second time
+  assert.deepEqual(ui.messages(), []);
+  assert.ok(stub.state.statusMessages.includes('Unstash: there are conflicts to resolve'));
   const page = h.panel('ideaGit.conflicts');
   await page.send({ type: 'ready' });
   assert.deepEqual(page.last('state'), { type: 'state', description: 'The following files have conflicts:', yours: 'main', theirs: '', files: [{ path: 'a.txt', yours: 'Modified', theirs: 'Modified' }] });
@@ -240,9 +242,9 @@ test('Stash tree → Drop asks for confirmation', () => withHarness(async h => {
   await stash(h);
   const [node] = await h.tree('ideaGit.stash');
   await h.run('ideaGit.stash.drop', node);
-  assert.equal(ui.last('message')!.title, 'Remove Stash stash@{0}?');
+  assert.equal(ui.last('message')!.title, 'Drop Stash stash@{0}?');
   assert.equal(stashes(h).length, 1);
-  ui.answer('Remove');
+  ui.answer('Drop');
   await h.run('ideaGit.stash.drop', node);
   assert.deepEqual(stashes(h), []);
   assert.equal(h.read('a.txt'), COMMITTED);
@@ -250,7 +252,7 @@ test('Stash tree → Drop asks for confirmation', () => withHarness(async h => {
 
 test('Stash tree → Clear', () => withHarness(async h => {
   await stash(h, 'first'); await stash(h, 'second');
-  ui.answer('Remove');
+  ui.answer('Clear');
   await h.run('ideaGit.stash.clear');
   assert.deepEqual(stashes(h), []);
   assert.deepEqual(await h.tree('ideaGit.stash'), []);
@@ -390,7 +392,8 @@ test('Unshelve with conflicts opens the Conflicts dialog', () => withHarness(asy
   h.write('a.txt', 'a1 other\n' + A); h.git('commit', '-qam', 'other');
   await h.refresh();
   await h.run('ideaGit.shelf.unshelve', node);
-  assert.deepEqual(buttons('Unshelve: there are merge conflicts'), ['Resolve…']);
+  assert.deepEqual(ui.messages(), []);
+  assert.ok(stub.state.statusMessages.includes('Unshelve: there are conflicts to resolve'));
   assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
   assert.equal((await h.tree('ideaGit.shelf')).length, 1);
 }));

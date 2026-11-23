@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Failures and conflicts are told once, and in plain words**:
+  - Known failures (no connection, wrong credentials, SSH key not accepted, repository not found, a rejected
+    push, a lock file, local changes or untracked files in the way, an unfinished operation, no user name) are a
+    sentence with the thing to do as a button (*Manage Remotes…*, *Pull…*, *Stash Changes…*). Other failures
+    keep git's words, cut to three lines.
+  - Conflicts are announced by the Conflicts dialog that opens. The notification no longer has a *Resolve…*
+    button for the same dialog: it offers *Abort* (and *View Stash*), and conflicts outside an operation
+    (unstash, unshelve, a patch) are a status bar message. The same for Commit and Continue while there are
+    conflicts.
+  - **Merge** and **Rebase** stash local changes that are in the way and bring them back, as Pull does (a merge
+    only when it would overwrite them). They used to fail with git's message.
+  - *Apply Patch…* with conflicts opens the Conflicts dialog (it ended in an error), and shows progress.
+  - A text filter of the Log that is no regular expression says so, and how to search for the text as it is.
+- **Pull…**: the question for the method has *Always Merge* / *Always Rebase* entries instead of a "Pull method"
+  notification after every pull. On a branch without upstream the title says so, the upstream is set only when
+  the pull really starts (not when the next question is cancelled), and without known remote branches *Fetch* is
+  offered instead of an empty list.
+- *Discard and Delete Added Files* moves the added files to the trash (they were deleted for good; they
+  still are where there is no trash, as in some remote windows), and the question says what happens to added files.
+- Wording: *Discard* everywhere (the question said "reverted"); stashes are *dropped* (*Drop Stash …?* / *Drop*,
+  *Clear Stashes?* / *Clear*, with what is lost), and dropping reports in the status bar; "Deleted branch x" /
+  "Deleted tag x" like "Deleted remote branch x"; *Unshelve Changes…* like *Unstash Changes…*; *Pull…*, *Drop…*,
+  *Delete…* (shelf) and *Restore from Commit…* have the ellipsis of a command that asks first.
+- The view of the Commit side bar is named **Local Changes** (the header read "Commit" twice).
+
 - **Work is not lost or changed unasked** (second round):
   - *Commit Merge* and *Continue Rebase / Cherry-Pick / Revert* commit what belongs to the operation: local
     changes of other files stay uncommitted (everything tracked was staged, `git add -u`). A resolved file that

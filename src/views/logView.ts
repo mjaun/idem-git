@@ -223,7 +223,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
           this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits, hasMore, revealMissing: missing });
         } catch (e) {
           // the page keeps what it shows when more commits could not be loaded
-          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: !!m.append, error: e instanceof Error ? e.message : String(e) });
+          this.postMessage({ type: 'commits', tab: m.tab, req: m.req, append: !!m.append, commits: [], hasMore: !!m.append, error: logFailure(e) });
         }
         break;
       }
@@ -426,4 +426,15 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'showInLog': if (c) this.reveal(repo, c.hash); break;
     }
   }
+}
+
+/**
+ * Why the commits could not be loaded, for the place of the list. A text filter that is no regular
+ * expression is the user's to put right, and is told as that rather than in git's words
+ * ("command line, '(abc': Unmatched ( or \(").
+ */
+export function logFailure(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  const bad = /^command line, '([\s\S]*)': (.+)$/m.exec(msg);
+  return bad ? `'${bad[1]}' is not a valid regular expression: ${bad[2].trim().replace(/\.$/, '')}. Correct it, or switch Regex off to search for the text as it is.` : msg;
 }

@@ -3,6 +3,7 @@ import { RepoManager } from './repoManager';
 import { ChangelistManager } from './changelists';
 import { Repository } from './git/repository';
 import { ExecIo, GitError, isCancelled } from './git/exec';
+import { brief, explainFailure } from './git/explain';
 import { Commit, LogFilter } from './git/types';
 import { MergeRequest } from './merge/mergeEditor';
 import type { CommitChange } from './views/changesView';
@@ -53,11 +54,22 @@ export function status(text: string): void {
   vscode.window.setStatusBarMessage(text, 6000);
 }
 
-/** Reports a failure; `actions` are further buttons, and the one that was pressed is answered. */
+/**
+ * Reports a failure; `actions` are further buttons, and the one that was pressed is answered. A failure that
+ * is known (no connection, wrong credentials, a lock file, local changes in the way …) is told in a sentence
+ * with the thing to do about it as a button; the others in git's own words. `repo`: where it happened.
+ */
 export async function showError(ctx: Ctx, title: string, e: unknown, ...actions: string[]): Promise<string | undefined> {
-  const msg = e instanceof Error ? e.message : String(e);
-  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg.trim() : ''}`, ...actions, 'Show Console');
+  return reportError(ctx, undefined, title, e, actions);
+}
+
+export async function reportError(ctx: Ctx, repo: Repository | undefined, title: string, e: unknown, actions: string[] = []): Promise<string | undefined> {
+  const known = e instanceof GitError ? explainFailure(`${e.stderr}\n${e.stdout}`) : undefined;
+  const msg = known?.text ?? brief(e instanceof Error ? e.message : String(e));
+  const fix = known?.action && !actions.includes(known.action.label) ? known.action : undefined;
+  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg : ''}`, ...actions, ...(fix ? [fix.label] : []), 'Show Console');
   if (choice === 'Show Console') ctx.output.show(true);
+  else if (fix && choice === fix.label) void vscode.commands.executeCommand(fix.command, repo?.root);
   return choice;
 }
 
@@ -137,7 +149,7 @@ export async function run<T>(
     } else if (!opts.quietError) {
       // the real reason, also when conflicts of an earlier stop are still there
       const unresolved = conflictCount(repo) > 0;
-      void showError(ctx, opts.failTitle ?? `${name} failed`, e, ...(unresolved ? ['Resolve…'] : [])).then(c => { if (c === 'Resolve…') ctx.showConflicts(repo); });
+      void reportError(ctx, repo, opts.failTitle ?? `${name} failed`, e, unresolved ? ['Resolve…'] : []).then(c => { if (c === 'Resolve…') ctx.showConflicts(repo); });
     }
     return { ok: false, error: e, conflicts };
   } finally {
@@ -145,21 +157,23 @@ export async function run<T>(
   }
 }
 
+/**
+ * Conflicts open the Conflicts dialog. The notification next to it does not offer that a second time: it is
+ * there for what the dialog does not have (aborting the operation, the stash of the local changes).
+ */
 async function conflictNotification(ctx: Ctx, repo: Repository, operation: string): Promise<void> {
   ctx.showConflicts(repo);
   const op = repo.head.operation;
+  if (op === 'none') { status(`${operation}: there are conflicts to resolve`); return; }
   const title = op === 'rebase' ? 'Rebase stopped due to conflicts'
     : op === 'merge' ? 'Merge stopped due to conflicts'
     : op === 'cherry-pick' ? 'Cherry-pick stopped due to conflicts'
-    : op === 'revert' ? 'Revert stopped due to conflicts'
-    : `${operation}: there are merge conflicts`;
+    : 'Revert stopped due to conflicts';
   // local changes that were stashed for the operation come back when it is over
-  const saved = op === 'none' ? undefined : repo.savedChanges;
+  const saved = repo.savedChanges;
   const stashed = !saved ? '' : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.' : '. Local changes are stashed.';
-  const actions = op === 'none' ? ['Resolve…'] : ['Resolve…', 'Abort', ...(saved ? ['View Stash'] : [])];
-  const choice = await vscode.window.showWarningMessage(title + stashed, ...actions);
-  if (choice === 'Resolve…') ctx.showConflicts(repo);
-  else if (choice === 'View Stash') await vscode.commands.executeCommand('ideaGit.stash.focus');
+  const choice = await vscode.window.showWarningMessage(title + stashed, 'Abort', ...(saved ? ['View Stash'] : []));
+  if (choice === 'View Stash') await vscode.commands.executeCommand('ideaGit.stash.focus');
   else if (choice === 'Abort') await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
 }
 

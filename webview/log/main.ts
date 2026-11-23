@@ -1304,7 +1304,7 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
     { separator: true },
     { label: 'Revert Selected Changes', icon: 'discard', ...oneCommit, run: a('revertChanges') },
     { label: 'Cherry-Pick Selected Changes', ...oneCommit, run: a('cherryPickChanges') },
-    { label: 'Restore from Commit', run: a('getFromRevision') },
+    { label: 'Restore from Commit…', run: a('getFromRevision') },
     { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
     { label: 'Blame', enabled: can.annotate, run: a('annotate') },
   ];

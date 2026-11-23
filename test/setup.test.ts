@@ -178,7 +178,7 @@ test('Palette › titles tell the commands apart', () => {
   const { commands } = manifest();
   const title = (id: string) => commands.find((c: any) => c.command === id).title;
   assert.deepEqual(['ideaGit.updateProject', 'ideaGit.pull', 'ideaGit.refresh', 'ideaGit.stash.refresh', 'ideaGit.stash.clear'].map(title),
-    ['Pull', 'Pull from…', 'Refresh Changes', 'Refresh Stashes', 'Clear Stashes…']);
+    ['Pull…', 'Pull from…', 'Refresh Changes', 'Refresh Stashes', 'Clear Stashes…']);
   // the palette shows no two commands under one title
   const hidden = new Set(manifest().menus.commandPalette.filter((m: any) => m.when === 'false').map((m: any) => m.command));
   const titles = commands.filter((c: any) => !hidden.has(c.command) && !c.command.startsWith('ideaGit.keymap.')).map((c: any) => `${c.category}: ${c.title}`);

@@ -46,7 +46,7 @@ test('Discard Changes (ideaGit.rollback) on a file reverts that file', () => wit
   await h.run('ideaGit.rollback', h.uri('a.txt'));
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), ' M b.txt');
-  assert.match(ui.last('message')!.detail!, /^a\.txt will be reverted/);
+  assert.match(ui.last('message')!.detail!, /^The changes of a\.txt will be discarded/);
 }));
 
 test('Discard Changes (ideaGit.rollback) on the active editor reverts its file', () => withHarness(async h => {
@@ -68,7 +68,7 @@ test('Discard Changes (ideaGit.rollback) from the palette reverts all changes of
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('Discard');
   await h.run('ideaGit.rollback');
-  assert.match(ui.last('message')!.detail!, /^2 files will be reverted/);
+  assert.match(ui.last('message')!.detail!, /^The changes of 2 files will be discarded/);
   assert.equal(h.status(), '?? new.txt');
   assert.deepEqual(h.changes(), ['untracked new.txt']);
 }));
@@ -91,7 +91,7 @@ test('Discard Changes… of files of several repositories asks once', () => with
   ui.answer('Discard');
   await h.commit.send({ type: 'action', id: 'rollback', files: [ref(h, 'a.txt'), { repo: h.abs('lib'), path: 'file.txt' }] });
   assert.equal(prompts(), 1);
-  assert.match(ui.last('message')!.detail!, /^2 files in 2 repositories will be reverted/);
+  assert.match(ui.last('message')!.detail!, /^The changes of 2 files in 2 repositories will be discarded/);
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt'), h.read('b.txt')], [A, 'one\n', 'y\n']);
   assert.deepEqual(stub.state.statusMessages, ['Discarded the changes of 2 files']);
 }, withLib));
@@ -108,7 +108,7 @@ test('Discard Changes (ideaGit.rollback) on several files selected in the Explor
   ui.answer('Discard');
   await h.run('ideaGit.rollback', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src'), h.uri('lib/file.txt')]);
   assert.equal(prompts(), 1);
-  assert.match(ui.last('message')!.detail!, /^3 files in 2 repositories will be reverted/);
+  assert.match(ui.last('message')!.detail!, /^The changes of 3 files in 2 repositories will be discarded/);
   // the outer repository sees the nested one as an unversioned folder
   assert.equal(h.status(), ' M b.txt\n?? lib/');
   assert.equal(h.read('lib/file.txt'), 'one\n');

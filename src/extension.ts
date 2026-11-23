@@ -4,7 +4,7 @@ import * as setup from './actions/setup';
 import { Repository } from './git/repository';
 import { RepoManager, gitPathSetting } from './repoManager';
 import { ChangelistManager } from './changelists';
-import { Ctx, conflictCount, showError } from './ctx';
+import { Ctx, conflictCount, run, showError } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
@@ -167,9 +167,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const [uri] = (await vscode.window.showOpenDialog({ title: 'Apply Patch', filters: { Patch: ['patch', 'diff'] }, defaultUri: vscode.Uri.file(r.root) })) ?? [];
     if (!uri) return;
     const patch = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
-    try { await r.applyPatch(patch, { threeWay: true }); await r.run(['reset', '-q'], { okCodes: [1] }); void vscode.window.showInformationMessage('Patch successfully applied'); }
-    catch (e) { void showError(ctx, 'Failed to apply patch', e); }
-    await r.refresh();
+    // as Unshelve: a patch that only applies with conflicts leaves them to be resolved in the Conflicts dialog
+    const done = await run(ctx, r, 'Applying patch…', async () => {
+      await r.applyPatch(patch, { threeWay: true });
+      await r.run(['reset', '-q'], { okCodes: [1] });
+    }, { failTitle: 'Failed to apply patch', operation: 'Apply Patch' });
+    if (done.ok) void vscode.window.showInformationMessage('Patch successfully applied');
   }));
   reg('ideaGit.shelveSilently', async () => {
     let any = false;

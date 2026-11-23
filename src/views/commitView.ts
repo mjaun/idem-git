@@ -308,7 +308,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     for (const repo of byRepo.keys()) {
       if (conflictCount(repo)) {
         ctx.showConflicts(repo);
-        void vscode.window.showErrorMessage('Cannot proceed due to merge conflicts', 'Resolve…').then(c => c && ctx.showConflicts(repo));
+        void vscode.window.showErrorMessage('Cannot commit: resolve the conflicts first');
         return;
       }
     }
@@ -384,7 +384,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     if (!changes.length) return;
     if (conflictCount(repo)) {
       ctx.showConflicts(repo);
-      void vscode.window.showErrorMessage('Cannot proceed due to merge conflicts', 'Resolve…').then(c => c && ctx.showConflicts(repo));
+      void vscode.window.showErrorMessage('Cannot commit: resolve the conflicts first');
       return;
     }
     const affectedLists = new Set(changes.filter(c => c.status !== 'untracked').map(c => ctx.changelists.listOf(repo.root, c.path)));

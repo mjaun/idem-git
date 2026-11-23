@@ -190,7 +190,7 @@ test('Delete (local branch, merged) deletes it; Restore brings it back', () => w
   await act(h, 'delete', local('done'));
   assert.deepEqual(branches(h), ['feature', 'main']);
   const info = ui.last('message')!;
-  assert.equal(info.title, 'Deleted Branch: done');
+  assert.equal(info.title, 'Deleted branch done');
   assert.deepEqual(info.items, ['Restore']);
   assert.deepEqual(refNames(h, 'local'), ['feature', 'main']);
 
@@ -212,7 +212,7 @@ test('Delete (local branch with unmerged commits) deletes it and says so; View C
   await act(h, 'delete', local('feature'));
   assert.deepEqual(branches(h), ['main']);
   const info = ui.last('message')!;
-  assert.equal(info.title, 'Deleted Branch: feature. Unmerged commits were discarded');
+  assert.equal(info.title, 'Deleted branch feature. Unmerged commits were discarded');
   assert.deepEqual(info.items, ['Restore', 'View Commits']);
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, 'Unmerged: feature');
@@ -231,7 +231,7 @@ test('Delete (local branch with unmerged commits) › Restore recreates it with 
 test('Delete (local branch) › Delete Upstream Branch also deletes the branch on the remote', () => withHarness(async h => {
   ui.answer('Delete Upstream Branch');
   await act(h, 'delete', local('feature'));
-  assert.deepEqual(ui.log.find(l => l.title.startsWith('Deleted Branch: feature'))!.items.slice(-1), ['Delete Upstream Branch']);
+  assert.deepEqual(ui.log.find(l => l.title.startsWith('Deleted branch feature'))!.items.slice(-1), ['Delete Upstream Branch']);
   assert.deepEqual(branches(h), ['main']);
   assert.equal(originHas(h, 'refs/heads/feature'), false);
   assert.equal(ui.last('message')!.title, 'Deleted remote branch origin/feature');
@@ -268,7 +268,7 @@ test('Delete (remote branch) › Delete with Local Branch deletes both, asking b
   assert.equal(originHas(h, 'refs/heads/feature'), false);
   assert.deepEqual(branches(h), ['main']);
   // the local branch goes like any local branch: its commits are on no other branch now
-  assert.deepEqual(ui.messages().slice(1), ['Deleted remote branch origin/feature', 'Delete Branch feature?', 'Deleted Branch: feature. Unmerged commits were discarded']);
+  assert.deepEqual(ui.messages().slice(1), ['Deleted remote branch origin/feature', 'Delete Branch feature?', 'Deleted branch feature. Unmerged commits were discarded']);
   assert.deepEqual(ui.last('message')!.items, ['Restore', 'View Commits']);
 }, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
 
@@ -281,7 +281,7 @@ test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(a
   await act(h, 'delete', tag('v1'));
   assert.equal(h.git('tag'), '');
   const info = ui.last('message')!;
-  assert.equal(info.title, 'Deleted Tag: v1');
+  assert.equal(info.title, 'Deleted tag v1');
   assert.deepEqual(info.items, ['Restore', 'Delete on Remote']);
   assert.deepEqual(refNames(h, 'tag'), []);
 
@@ -419,7 +419,7 @@ test('Merge › Delete feature deletes the merged branch', () => withHarness(asy
   ui.answer('Delete feature');
   await act(h, 'merge', local('feature'));
   assert.deepEqual(branches(h), ['main']);
-  assert.equal(ui.last('message')!.title, 'Deleted Branch: feature');
+  assert.equal(ui.last('message')!.title, 'Deleted branch feature');
 }));
 
 test('Merge of a remote branch or tag offers no deletion; a merged one is "Already up to date"', () => withHarness(async h => {

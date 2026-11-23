@@ -8,6 +8,8 @@ import { A, buttons, conflicting, pause, remoteCommit } from './commands.util';
 import { configureGit, git, GitError, isCancelled } from '../src/git/exec';
 import { commitMenuState, commitMenuWhy, refMenuState, refMenuWhy } from '../webview/log/menuState';
 import type { LogRepoInfo } from '../src/protocol';
+import { brief, explainFailure } from '../src/git/explain';
+import { logFailure } from '../src/views/logView';
 import type { Commit, Ref } from '../src/git/types';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -133,7 +135,7 @@ test('A fetch that fails while a merge is stopped on conflicts reports the failu
   assert.match(shown[0], /^Fetch failed: .*nowhere\.git/s);
   assert.doesNotMatch(shown[0], /conflict/i);
   // the conflicts are still there to be resolved
-  assert.deepEqual(buttons(/^Fetch failed/), ['Resolve…', 'Show Console']);
+  assert.deepEqual(buttons(/^Fetch failed/), ['Resolve…', 'Manage Remotes…', 'Show Console']);
 }, conflicting));
 
 test('An operation that stops on conflicts is still reported as that', () => withHarness(async h => {
@@ -317,4 +319,52 @@ test('Log menu › a disabled branch entry tells why', () => {
   const remote: Ref = { name: 'origin/main', fullName: 'refs/remotes/origin/main', type: 'remote', remote: 'origin', hash: 'b1' };
   assert.equal(refMenuWhy(info(), remote).setAsUpstream, 'It is the upstream of main already');
   assert.equal(refMenuWhy(info({ branch: undefined }), remote).pull, 'Pull is not possible in the detached HEAD state');
+});
+
+// ------------------------------------------------------------------ failures in plain words
+
+test('Known failures are explained in a sentence, with the thing to do as a button', () => {
+  const x = (out: string) => explainFailure(out);
+  assert.match(x("fatal: Unable to create '/r/.git/index.lock': File exists.\n\nAnother git process seems to be running")!.text, /^Another Git process seems to be running in this repository \(index\.lock exists\)/);
+  assert.deepEqual(x("remote: Invalid username or password.\nfatal: Authentication failed for 'https://example.com/r.git/'")!.action, { label: 'Manage Remotes…', command: 'ideaGit.manageRemotes' });
+  assert.match(x('git@example.com: Permission denied (publickey).\nfatal: Could not read from remote repository.')!.text, /SSH/);
+  assert.equal(x("fatal: unable to access 'https://nowhere.example/r.git/': Could not resolve host: nowhere.example")!.text, 'Cannot reach nowhere.example. Check the network connection and the URL of the remote.');
+  assert.deepEqual(x(' ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs')!.action, { label: 'Pull…', command: 'ideaGit.updateProject' });
+  const dirty = x('error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\n\tsrc/b.ts\nPlease commit your changes or stash them before you merge.\nAborting')!;
+  assert.equal(dirty.text, 'Local changes to a.txt, src/b.ts are in the way. Commit, stash or discard them first.');
+  assert.equal(dirty.action!.label, 'Stash Changes…');
+  assert.match(x('error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nPlease move or remove them')!.text, /^Untracked file new\.txt would be overwritten/);
+  assert.equal(x('fatal: something nobody has seen before'), undefined);
+  // git's own words are cut to what a notification can show
+  assert.equal(brief('one\ntwo\n\nthree\nfour\n'), 'one\ntwo\nthree …');
+});
+
+test('A failure without a remote to reach offers Manage Remotes…, which opens it for that repository', () => withHarness(async h => {
+  h.git('remote', 'set-url', 'origin', h.base + '/nowhere.git');
+  ui.answer('Manage Remotes…');
+  await h.run('ideaGit.fetch', h.root);
+  await settle();
+  assert.match(ui.messages()[0], /^Fetch failed: The remote repository .*nowhere\.git was not found\. Check the URL of the remote and your access to it\.$/);
+  assert.equal(ui.last('quickPick')!.title, 'Git Remotes');
+}));
+
+test('Apply Patch… with conflicts leaves them to the Conflicts dialog', () => withHarness(async h => {
+  // made against "a1 changed": the first line is "feature a" on this branch by now
+  const patch = h.git('diff', 'HEAD~1', 'HEAD', '--', 'a.txt') + '\n';
+  h.git('checkout', '-q', 'feature');
+  await h.refresh();
+  const file = h.base + '/change.patch';
+  fs.writeFileSync(file, patch);
+  ui.answer(file);
+  await h.run('ideaGit.applyPatch', h.root);
+  assert.equal(h.status(), 'UU a.txt');
+  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.deepEqual(ui.messages(), []);
+  assert.ok(stub.state.statusMessages.includes('Apply Patch: there are conflicts to resolve'));
+}, conflicting));
+
+test('A text filter that is no regular expression is told as that in the Log', () => {
+  const e = new GitError(['log'], 128, '', "fatal: command line, '(abc': Unmatched ( or \\(\n");
+  assert.equal(logFailure(e), "'(abc' is not a valid regular expression: Unmatched ( or \\(. Correct it, or switch Regex off to search for the text as it is.");
+  assert.equal(logFailure(new Error('bad revision')), 'bad revision');
 });

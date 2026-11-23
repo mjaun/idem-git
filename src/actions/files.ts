@@ -44,13 +44,13 @@ export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]
   // which files: a number alone does not tell whether it is the ones that were meant
   const names = tracked.flatMap(([repo, changes]) => changes.map(c => (tracked.length > 1 ? `${repo.name}/${c.path}` : c.path)));
   const listed = all.length === 1 ? '' : `\n\n${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
-  const detail = `${what} will be reverted to the last committed state. This cannot be undone.${listed}`;
+  const detail = `The changes of ${what} will be discarded: ${all.length === 1 ? 'the file goes' : 'the files go'} back to the last committed state. This cannot be undone.${hasAdded ? '\n\nAdded files stay on disk as untracked files, unless you choose to delete them: then they are moved to the trash (where there is none, as in some remote windows, they are deleted for good).' : ''}${listed}`;
   const buttons = hasAdded ? ['Discard', 'Discard and Delete Added Files'] : ['Discard'];
   const choice = await vscode.window.showWarningMessage('Discard Changes', { modal: true, detail }, ...buttons);
   if (!choice) return;
   let done = 0;
   for (const [repo, changes] of tracked) {
-    const r = await run(ctx, repo, 'Discarding changes…', () => repo.rollback(changes, choice !== 'Discard'), { failTitle: 'Discard failed' });
+    const r = await run(ctx, repo, 'Discarding changes…', () => repo.rollback(changes, choice !== 'Discard' && (p => trashFile(repo, p))), { failTitle: 'Discard failed' });
     if (r.ok) { done += changes.length; ctx.changelists.forget(repo.root, changes.map(c => c.path)); }
   }
   if (done) status(`Discarded the changes of ${plural(done, 'file')}`);

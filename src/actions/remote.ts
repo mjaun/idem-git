@@ -24,27 +24,41 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
   }
   if (!h.branch) { void vscode.window.showWarningMessage('Cannot pull: detached HEAD'); return; }
   if (!repo.remotes.length) { noRemotes(repo, 'pull'); return; }
+  const branch = h.branch;
   let upstream = h.upstream;
+  // a branch without upstream gets the one that is picked here, but only when the pull is really started
+  let track: string | undefined;
   if (!upstream) {
     const candidates = repo.remoteBranches.map(b => b.name);
-    const pickd = await vscode.window.showQuickPick(candidates, { title: 'Pull', placeHolder: `Branch ${h.branch} has no upstream branch. Select the branch to set as its upstream` });
-    if (!pickd) return;
-    await repo.setUpstream(h.branch, pickd);
-    upstream = pickd;
+    if (!candidates.length) {
+      void vscode.window.showWarningMessage(`Cannot pull: ${q(branch)} has no upstream branch, and no branches of a remote are known yet. Fetch, then pull again.`, 'Fetch')
+        .then(c => c && fetch(ctx, repo));
+      return;
+    }
+    // the reason is in the title: a placeholder is gone with the first letter typed
+    track = await vscode.window.showQuickPick(candidates, { title: `Pull: ${q(branch)} has no upstream branch`, placeHolder: 'Select the remote branch to pull from. It becomes the upstream of the branch' });
+    if (!track) return;
+    upstream = track;
   }
   let method = cfg<'merge' | 'rebase' | 'ask'>('updateMethod', 'ask');
   if (method === 'ask') {
-    const items = [
-      { label: 'Merge incoming changes into the current branch', id: 'merge' as const },
-      { label: 'Rebase the current branch on top of incoming changes', id: 'rebase' as const },
+    type Item = vscode.QuickPickItem & { id?: 'merge' | 'rebase'; always?: boolean };
+    const remember = 'Stores the choice as the Pull Method setting';
+    const items: Item[] = [
+      { label: 'Merge incoming changes into the current branch', id: 'merge' },
+      { label: 'Rebase the current branch on top of incoming changes', id: 'rebase' },
+      { label: 'Do not ask again', kind: vscode.QuickPickItemKind.Separator },
+      { label: 'Always Merge', description: remember, id: 'merge', always: true },
+      { label: 'Always Rebase', description: remember, id: 'rebase', always: true },
     ];
-    const sel = await vscode.window.showQuickPick(items, { title: 'Pull', placeHolder: `Pull into ${q(h.branch)} from ${upstream}` });
-    if (!sel) return;
+    const sel = await vscode.window.showQuickPick(items, { title: 'Pull', placeHolder: `Pull into ${q(branch)} from ${upstream}` });
+    if (!sel?.id) return;
     method = sel.id;
-    // the button stores the method as the ideaGit.updateMethod setting, and says so
-    void vscode.window.showInformationMessage(`Pull method: ${sel.id}.`, sel.id === 'merge' ? 'Always Merge' : 'Always Rebase').then(c => {
-      if (c) void vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
-    });
+    if (sel.always) await vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
+  }
+  if (track) {
+    const set = await run(ctx, repo, `Setting upstream of ${branch}…`, () => repo.setUpstream(branch, track), { failTitle: `Couldn't set ${track} as upstream of ${branch}` });
+    if (!set.ok) return;
   }
   const i = upstream.indexOf('/');
   await pull(ctx, repo, upstream.slice(0, i), upstream.slice(i + 1), method);
@@ -205,7 +219,8 @@ export async function continueOperation(ctx: Ctx, repo: Repository): Promise<voi
   if (op === 'none') return;
   if (conflictCount(repo)) {
     ctx.showConflicts(repo);
-    void vscode.window.showWarningMessage('Cannot proceed due to merge conflicts', 'Resolve…').then(c => c && ctx.showConflicts(repo));
+    // the dialog that just opened is where they are resolved: the message only tells why nothing was continued
+    void vscode.window.showWarningMessage(`Cannot continue the ${op}: resolve the conflicts first`);
     return;
   }
   const r = await run(ctx, repo, op === 'merge' ? 'Committing merge…' : `Continuing ${op}…`, async () => {
