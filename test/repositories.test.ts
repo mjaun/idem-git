@@ -134,12 +134,31 @@ test('An ignored repository is not registered automatically: the dialog lists it
   assert.deepEqual(await repositories(h), ['work', 'clone']);
 }, { setup: f => { f.write('.gitignore', 'scratch/\n'); makeRepo(path.join(f.root, 'scratch/clone')); } }));
 
-test('With automatic registration a repository cannot be unregistered', () => withHarness(async h => {
+test('With automatic registration a repository that scanning finds cannot be unregistered', () => withHarness(async h => {
   const page = await dialog(h);
   await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
   assert.deepEqual(page.rows(), ['+ .', '+ libs/inner']);
   assert.deepEqual(registered(), ['.', 'libs/inner']);
 }, withRepos('libs/inner')));
+
+test('With automatic registration a repository that scanning does not find can be unregistered', () => withHarness(async h => {
+  const other = makeRepo(path.join(h.base, 'elsewhere'));
+  const page = await dialog(h);
+  ui.answer(other);
+  await page.send({ type: 'add' });
+  await page.send({ type: 'register', roots: [page.root('scratch/clone')] });
+  assert.deepEqual(page.rows(), ['+ .', `+ ${other}`, '+ scratch/clone']);
+  // the dialog knows which of them the scan registers again
+  assert.deepEqual(page.entries().map(e => e.scanned), [true, false, false]);
+  await page.send({ type: 'unregister', roots: [h.root, other, page.root('scratch/clone')] });
+  assert.deepEqual(registered(), ['.']);
+  assert.deepEqual(page.rows(), ['+ .', '- scratch/clone (ignored)', `- ${other}`]);
+  // and a scan leaves them unregistered
+  await page.send({ type: 'rescan' });
+  assert.deepEqual(registered(), ['.']);
+  assert.deepEqual(page.rows(), ['+ .', '- scratch/clone (ignored)']);
+  assert.deepEqual(await repositories(h), ['(single)']);
+}, { setup: f => { f.write('.gitignore', 'scratch/\n'); makeRepo(path.join(f.root, 'scratch/clone')); } }));
 
 test('Without automatic registration repositories move between registered and unregistered, and only the dialog scans', () => withHarness(async h => {
   const page = await dialog(h);

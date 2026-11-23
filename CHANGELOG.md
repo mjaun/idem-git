@@ -47,6 +47,9 @@
   fetches; *Pull*, *Push…* and *Commit…* follow.
 - The empty **Shelf** and **Stash** views no longer have a *Shelve Changes…* / *Stash Changes…* button below
   "No shelved changes." / "No stashes."; the actions stay in the toolbars of the views.
+- *Repositories…*: with automatic registration on, a repository that scanning does not find (added with
+  **Add…** from elsewhere, or ignored by the repository around it) can be **unregistered**. Only the
+  repositories the scan registers again need the switch off.
 
 - **Work is not lost or rewritten unasked**:
   - Deleting a remote branch *with Local Branch* deletes the local branch the way every local branch is deleted:

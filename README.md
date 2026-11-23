@@ -188,7 +188,9 @@ and regular fetching in the background (`ideaGit.autoFetch`, which never asks fo
   Log) lists the registered and the unregistered repositories, registers a repository
   from anywhere on disk (**Add…**) and has the **Enable automatic registration** switch
   (`ideaGit.autoRegisterRepositories`). With the switch off the workspace is only scanned when that dialog
-  opens, nothing is registered on its own, and repositories can be unregistered.
+  opens, nothing is registered on its own, and every repository can be unregistered. With the switch on,
+  **Unregister** takes the repositories that scanning does not find: one that was added from elsewhere, or
+  one that the repository around it ignores.
   The status bar names the repository that the branch widget and the Branches popup are about. With several
   repositories click it (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of
   the active editor; otherwise the click opens *Repositories…*.

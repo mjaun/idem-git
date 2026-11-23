@@ -25,6 +25,8 @@ export interface RepositoryEntry {
   valid: boolean;
   /** Unregistered: ignored by the repository around it. */
   ignored: boolean;
+  /** Registered: the last scan found it and registers it, while automatic registration is on. */
+  scanned: boolean;
   branch?: string;
 }
 
@@ -46,8 +48,10 @@ export class RepoManager implements vscode.Disposable {
   private lastActive: Repository | undefined;
   /** Registered roots, each with its repository unless none was found there. */
   private registered: { root: string; repo?: Repository }[] = [];
-  /** What the last scan found. */
+  /** What the last scan found, and the repositories that were unregistered since. */
   private detected: DetectedRoot[] = [];
+  /** The roots automatic registration registers: what the last scan found and nothing around ignores. */
+  private scanned = new Set<string>();
   /** Invalid registrations the user was told about. */
   private readonly reportedInvalid = new Set<string>();
 
@@ -156,6 +160,7 @@ export class RepoManager implements vscode.Disposable {
         const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', -1);
         const known = this.registeredRoots();
         this.detected = await detectRepositories(this.folders(), maxDepth, known);
+        this.scanned = new Set(this.detected.filter(d => !d.ignored).map(d => d.root));
         const found = this.detected.filter(d => !d.ignored && !known.includes(d.root)).map(d => d.root);
         if (auto && found.length) await this.writeRegistered([...known, ...found]);
       }
@@ -246,10 +251,10 @@ export class RepoManager implements vscode.Disposable {
   /** The rows of the Repositories dialog: the registered roots, then what the last scan found besides. */
   entries(): RepositoryEntry[] {
     const rows: RepositoryEntry[] = this.registered.map(r => ({
-      root: r.root, registered: true, valid: !!r.repo, ignored: false, branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
+      root: r.root, registered: true, valid: !!r.repo, ignored: false, scanned: this.scanned.has(r.root), branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
     }));
     for (const d of this.detected) {
-      if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored });
+      if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored, scanned: false });
     }
     return rows;
   }
@@ -266,12 +271,14 @@ export class RepoManager implements vscode.Disposable {
 
   /**
    * Takes roots out of the registered ones. Their repositories stay listed as unregistered. While automatic
-   * registration is on only roots without a repository can be removed: a scan would register the others again.
+   * registration is on, a repository that scanning finds cannot be removed: a scan would register it again.
+   * One that was registered by hand (added from elsewhere, or ignored by the repository around it) can, as
+   * can a root without a repository.
    */
   unregister(roots: string[]): Promise<void> {
     return this.enqueue(async () => {
       const auto = this.auto;
-      const remove = roots.filter(root => !auto || this.registered.some(r => r.root === root && !r.repo));
+      const remove = roots.filter(root => !auto || !this.scanned.has(root) || this.registered.some(r => r.root === root && !r.repo));
       const known = this.registeredRoots();
       if (!remove.some(r => known.includes(r))) return;
       for (const root of remove) {

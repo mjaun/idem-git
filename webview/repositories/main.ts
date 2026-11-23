@@ -3,7 +3,7 @@ import { clear, h, icon, linkButton, vscode } from '../shared/dom';
 const api = vscode();
 const post = (m: unknown) => api.postMessage(m);
 
-interface Entry { root: string; name: string; path: string; registered: boolean; valid: boolean; ignored: boolean; branch?: string; }
+interface Entry { root: string; name: string; path: string; registered: boolean; valid: boolean; ignored: boolean; scanned: boolean; branch?: string; }
 let entries: Entry[] = [];
 let auto = true;
 let scanning = false;
@@ -36,8 +36,13 @@ document.getElementById('root')!.append(h('div.dialog', h('h2', 'Repositories'),
 /** The rows in the order they are shown: registered ones, then the unregistered ones. */
 const rows = () => [...entries.filter(e => e.registered), ...entries.filter(e => !e.registered)];
 const picked = () => entries.filter(e => selected.has(e.root));
-/** A registered root can go while automatic registration is off, or when there is no repository in it. */
-const removable = (e: Entry) => !gitMissing && e.registered && (!auto || !e.valid);
+/** Automatic registration registers it again: the scan finds it. */
+const kept = (e: Entry) => auto && e.registered && e.valid && e.scanned;
+/**
+ * A registered root can go while automatic registration is off, when there is no repository in it, or when
+ * scanning does not find it (it was added by hand).
+ */
+const removable = (e: Entry) => !gitMissing && e.registered && !kept(e);
 
 function register(): void {
   const roots = picked().filter(e => !e.registered).map(e => e.root);
@@ -94,7 +99,7 @@ function updateButtons(): void {
   btnRegister.disabled = !sel.some(e => !e.registered);
   btnUnregister.disabled = !sel.some(removable);
   btnUnregister.title = gitMissing ? 'Git is not installed: the repositories cannot be checked'
-    : auto && sel.some(e => e.registered && e.valid) ? 'Switch off automatic registration to unregister a repository' : '';
+    : sel.some(kept) ? 'Switch off automatic registration to unregister a repository that scanning finds' : '';
   btnRescan.disabled = scanning;
   btnAdd.disabled = gitMissing;
 }
