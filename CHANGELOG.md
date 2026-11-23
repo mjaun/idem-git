@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A click on a file follows VS Code's *Workbench › List: Open Mode***, as the Explorer and the Changes view do:
+  with `singleClick` (the default) a click on a file of the Local Changes, of a commit in the Log or of the Push
+  dialog shows its diff in a preview tab; with `doubleClick` it only selects. Double click, Enter and `Ctrl+D`
+  open the diff as before, arrow keys and a right click only select. *View Options → Preview Diff* is gone:
+  the setting takes its place.
+
 - **Failures and conflicts are told once, and in plain words**:
   - Known failures (no connection, wrong credentials, SSH key not accepted, repository not found, a rejected
     push, a lock file, local changes or untracked files in the way, an unfinished operation, no user name) are a

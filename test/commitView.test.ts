@@ -85,6 +85,18 @@ test('Selecting a file previews its diff against HEAD', () => withHarness(async 
   assert.deepEqual(diffOptions(), [{ preview: true, preserveFocus: true }]);
 }));
 
+test('The pages follow workbench.list.openMode: a click opens, or only a double click', () => withHarness(async h => {
+  const mode = (page: { webview: stub.StubWebview }) => /window\.__openMode = "(\w+)"/.exec(page.webview.html)?.[1];
+  assert.equal(mode(h.commit), 'singleClick'); // VS Code's default
+  assert.equal(mode(h.log), 'singleClick');
+  // the page is loaded again with the new mode when the setting changes
+  stub.control.setConfig('workbench.list.openMode', 'doubleClick');
+  assert.equal(mode(h.commit), 'doubleClick');
+  assert.equal(mode(h.log), 'doubleClick');
+  stub.control.setConfig('workbench.list.openMode', 'singleClick');
+  assert.equal(mode(h.commit), 'singleClick');
+}));
+
 test('Show Diff (double click, Ctrl+D) opens a permanent diff', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: false });

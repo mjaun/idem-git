@@ -17,14 +17,14 @@ type NodeData =
   | { kind: 'dir'; name: string; count: number }
   | { kind: 'file'; repo: RepoState; change: FileChange; display?: string };
 
-interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** Selecting a file shows its diff in a preview tab. */ previewDiff: boolean; /** The checked files (and those that were checked once): a reload of the window does not check everything again. */ inclusion?: { checked: string[]; known: string[] }; }
+interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** The checked files (and those that were checked once): a reload of the window does not check everything again. */ inclusion?: { checked: string[]; known: string[] }; }
 
 const api = vscode();
 let state: CommitViewState = { repos: [], setup: { gitMissing: false, hasFolder: true }, changelists: [], groupBy: 'directory', groupByRepository: true, partial: [] };
 /** Partially included files by tree node id. */
 let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
-const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', previewDiff: false, ...(api.getState() ?? {}) };
+const saved: Persisted = { message: '', amend: false, signOff: false, runHooks: true, author: '', ...(api.getState() ?? {}) };
 /** Changes of the active changelist that have been checked at some time (see inclusion.ts). */
 const known = new Set<string>(saved.inclusion?.known ?? []);
 /** What was checked before the page was loaded anew; taken over with the first list of changes. */
@@ -59,16 +59,15 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   checkboxes: true,
   label: 'Changes',
   render: renderNode,
-  onSelectionChange: (nodes, by) => {
-    updateToolbar();
-    // Selecting only selects, as in IDEA. With Preview Diff on, a plain click or an arrow key shows the diff in a
-    // preview tab; a right click, which opens the menu, and a file in conflict, which has a merge to open, do not.
-    const d = nodes.length === 1 ? nodes[0].data : undefined;
-    if (!saved.previewDiff || !by || d?.kind !== 'file' || d.change.status === 'conflict') return;
-    if (by instanceof MouseEvent && (by.button !== 0 || cmdKey(by) || by.shiftKey)) return;
-    scheduleDiff({ repo: d.repo.root, path: d.change.path });
+  onSelectionChange: () => updateToolbar(),
+  // A click shows the diff in a preview tab where VS Code's lists open on a click (workbench.list.openMode);
+  // a file in conflict has a merge to open instead, which takes a double click or Enter.
+  onPreview: node => {
+    const d = node.data;
+    if (d.kind === 'file' && d.change.status !== 'conflict') scheduleDiff(ref(d));
   },
   onActivate: node => {
+    clearTimeout(diffTimer);
     if (node.data.kind === 'file') post({ type: 'diff', file: ref(node.data), preview: false });
   },
   onContextMenu: (nodes, x, y) => showMenu(contextMenu(nodes), x, y),
@@ -117,8 +116,6 @@ const toolbar = h('div.toolbar',
     { label: 'Group By', enabled: false },
     { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
     { label: 'Repository', checked: state.groupByRepository, run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }) },
-    { separator: true },
-    { label: 'Preview Diff', checked: saved.previewDiff, run: () => { saved.previewDiff = !saved.previewDiff; persist(); } },
   ])),
   h('span.spacer'),
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),

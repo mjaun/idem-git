@@ -69,8 +69,6 @@ interface TabState {
 interface Persisted { branchesW?: number; detailsW?: number; showBranches: boolean; showDetails: boolean; cols: { author: boolean; date: boolean; hash: boolean }; compactRefs: boolean; tagNames: boolean;
   /** Column widths the user has set by dragging; the others follow their content. */
   colW: { author?: number; date?: number };
-  /** Selecting a file of a commit shows its diff in a preview tab. */
-  previewDiff: boolean;
   /** Height of the changed files above the commit details. */
   filesH?: number;
   /** The filters of the tabs, by tab id: they outlive a reload of the window, like the tabs themselves. */
@@ -78,7 +76,7 @@ interface Persisted { branchesW?: number; detailsW?: number; showBranches: boole
   /** Id of the tab that was shown last. */
   activeTab?: string;
 }
-const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: true, date: true, hash: false }, compactRefs: true, tagNames: false, colW: {}, previewDiff: false, ...(api.getState() ?? {}) };
+const ui: Persisted = { showBranches: true, showDetails: true, cols: { author: true, date: true, hash: false }, compactRefs: true, tagNames: false, colW: {}, ...(api.getState() ?? {}) };
 const saveUi = () => api.setState(ui);
 
 let repos: LogRepoInfo[] = [];
@@ -155,14 +153,9 @@ const filesToolbar = h('div.toolbar');
 const filesTree = new Tree<FileNode>({
   render: renderFileNode,
   label: 'Changed files',
-  onSelectionChange: (nodes, by) => {
-    updateFilesToolbar();
-    // Selecting only selects, as in IDEA. With Preview Diff on, a plain click or an arrow key shows the diff
-    // in a preview tab; a right click, which opens the menu, does not.
-    if (!ui.previewDiff || !by || nodes.length !== 1 || nodes[0].data.kind !== 'file') return;
-    if (by instanceof MouseEvent && (by.button !== 0 || cmdKey(by) || by.shiftKey)) return;
-    openDiff(nodes[0].data, true);
-  },
+  onSelectionChange: () => updateFilesToolbar(),
+  // a click shows the diff in a preview tab where VS Code's lists open on a click (workbench.list.openMode)
+  onPreview: n => { if (n.data.kind === 'file') openDiff(n.data, true); },
   onActivate: n => { if (n.data.kind === 'file') openDiff(n.data, false); },
   onContextMenu: (nodes, x, y) => showFileMenu(nodes, x, y),
   onKey: (e, nodes) => {
@@ -529,7 +522,6 @@ function renderToolbar(): void {
       { label: 'Compact References View', checked: ui.compactRefs, run: () => { ui.compactRefs = !ui.compactRefs; saveUi(); table.invalidate(); } },
       { label: 'Tag Names', checked: ui.tagNames, run: () => { ui.tagNames = !ui.tagNames; saveUi(); table.invalidate(); } },
       { label: 'Show Details', checked: ui.showDetails, run: () => { ui.showDetails = !ui.showDetails; saveUi(); activate(t); } },
-      { label: 'Preview Diff', checked: ui.previewDiff, run: () => { ui.previewDiff = !ui.previewDiff; saveUi(); } },
       { separator: true },
       { label: 'Columns', enabled: false },
       ...(['author', 'date', 'hash'] as const).map(c => ({

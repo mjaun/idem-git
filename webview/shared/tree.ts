@@ -16,6 +16,11 @@ export interface TreeOptions<T> {
   render(node: TreeNode<T>, content: HTMLElement, expanded: boolean): void;
   /** `by` is the click or key press that changed the selection; it is missing when the code did. */
   onSelectionChange?(nodes: TreeNode<T>[], by?: MouseEvent | KeyboardEvent): void;
+  /**
+   * A plain click on a leaf, where VS Code's lists open what is clicked (*Workbench › List: Open Mode* is
+   * `singleClick`, the default). Not called when only a double click opens.
+   */
+  onPreview?(node: TreeNode<T>): void;
   /** Double click or Enter. */
   onActivate?(node: TreeNode<T>): void;
   onContextMenu?(nodes: TreeNode<T>[], x: number, y: number): void;
@@ -33,6 +38,9 @@ export interface TreeOptions<T> {
 }
 
 interface FlatRow<T> { node: TreeNode<T>; depth: number; pos: number; size: number; }
+
+/** VS Code's `workbench.list.openMode`, which the page is given (see webviewHtml in src/util.ts). */
+const singleClickOpens = (window as any).__openMode !== 'doubleClick';
 
 let treeCount = 0;
 
@@ -211,6 +219,12 @@ export class Tree<T> {
       if (e.button === 2 && this.selected.has(node.id)) return;
       if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) return;
       this.clickSelect(i, e);
+    });
+    row.addEventListener('click', e => {
+      // the second click of a double click activates instead; a click with Ctrl or Shift selects
+      if (!singleClickOpens || hasChildren || e.detail > 1 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) return;
+      this.opts.onPreview?.(node);
     });
     row.addEventListener('dblclick', () => {
       if (hasChildren) this.toggle(node);

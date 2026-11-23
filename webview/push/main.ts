@@ -52,7 +52,8 @@ const filesTree = new Tree<FNode>({
     el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
   },
   label: 'Changed files',
-  // selecting only selects: double click and Enter show the diff
+  // a click (where VS Code's lists open on a click), double click and Enter show the diff
+  onPreview: n => { if (n.data.kind === 'file') post({ type: 'diff', hash: n.data.hash, change: n.data.change }); },
   onActivate: n => { if (n.data.kind === 'file') post({ type: 'diff', hash: n.data.hash, change: n.data.change }); },
 });
 

@@ -18,6 +18,14 @@ export function q(name: string): string {
   return `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 }
 
+/**
+ * VS Code's *Workbench › List: Open Mode*: whether a click on a file in a list opens it, or only a double
+ * click. The views VS Code draws follow it by themselves; our pages are told (see webview/shared/tree.ts).
+ */
+export function listOpenMode(): 'singleClick' | 'doubleClick' {
+  return vscode.workspace.getConfiguration('workbench.list').get<string>('openMode') === 'doubleClick' ? 'doubleClick' : 'singleClick';
+}
+
 export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, iconTheme?: unknown): string {
   const n = nonce();
   const media = (...p: string[]) => webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', ...p));
@@ -33,6 +41,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, s
 </head>
 <body>
 <div id="root"></div>
+<script nonce="${n}">window.__openMode = ${JSON.stringify(listOpenMode())};</script>
 ${iconTheme ? `<script nonce="${n}">window.__iconTheme = ${JSON.stringify(iconTheme).replace(/</g, '\\u003c')};</script>\n` : ''}<script nonce="${n}" src="${media('dist', script + '.js')}"></script>
 </body>
 </html>`;

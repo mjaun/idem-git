@@ -39,9 +39,11 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
 - Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete…,
   Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch from Local Changes…, Shelve
   Changes….
-- Selecting a file only selects it. **Double click, Enter or `Ctrl+D`** show its diff (the merge, for a file in
-  conflict), `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
-  With *View Options → Preview Diff* a click or an arrow key shows the diff in a preview tab.
+- A **click** on a file shows its diff in a preview tab, **double click, Enter or `Ctrl+D`** in a tab that
+  stays (the merge, for a file in conflict). With VS Code's setting *Workbench › List: Open Mode*
+  (`workbench.list.openMode`) set to `doubleClick`, a click only selects, as in the Explorer; the files of a
+  commit in the Log, of the Push dialog and of the Changes view follow the same setting.
+  `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
 - Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* on the checked ones.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).

@@ -173,14 +173,18 @@ export async function initIconTheme(extUri: vscode.Uri, storageUri?: vscode.Uri)
     for (const refresh of attached) refresh();
   };
   return [
-    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('workbench.iconTheme')) void reload(); }),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('workbench.iconTheme')) void reload();
+      // the pages carry the open mode of lists (see webviewHtml)
+      else if (e.affectsConfiguration('workbench.list.openMode')) for (const refresh of attached) refresh();
+    }),
     vscode.extensions.onDidChange(() => void reload()),
   ];
 }
 
 /**
  * Sets up a webview with our page and the current icon theme. The page is reloaded when the
- * icon theme changes (the webviews re-request their state on load).
+ * icon theme or the open mode of lists changes (the webviews re-request their state on load).
  */
 export function setupWebview(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, extraOptions: vscode.WebviewOptions = {}): vscode.Disposable {
   let current: string | undefined;
