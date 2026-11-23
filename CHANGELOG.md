@@ -204,10 +204,6 @@
   second click cannot start a second push or commit. The three-pane merge closes when its file is no longer in
   conflict (e.g. after `git merge --abort`), and the Push and Rebase dialogs list the commits again when the
   branch moves while they are open; the rebase dialog keeps the planned actions when commits were only added.
-- The **Changes** view opens beside the log in the Git panel instead of in an activity-bar container of its
-  own: it no longer replaces the sidebar, and closing it leaves the sidebar where it was instead of switching
-  to the Explorer. The comparison is shown next to the title as it is written ("b5f91652 ↔ Local"), no longer
-  with a capitalised hash.
 - *Pull…*, *Merge…*, *Rebase…*, *Stash Changes…* and *Reset HEAD…* number their prompts ("2/3") and have a
   Back button that returns to the prompt before, with what was chosen there. Incompatible options are asked
   for again instead of ending the command.

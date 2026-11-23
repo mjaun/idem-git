@@ -110,7 +110,7 @@ The submenu is **hidden** unless blame is shown in the active editor. Its entrie
 
 ### Changes view
 
-The view itself only exists while a comparison is open; it is in the Git panel, beside the log.
+The view itself only exists while a comparison is open; it has its own container in the activity bar.
 
 | Where | Entry | Hidden when | Disabled when |
 |---|---|---|---|

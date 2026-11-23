@@ -160,8 +160,8 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
 
   private update(): void {
     const c = this.comparison;
-    // the header reads "Changes  1a2b3c4d ↔ Local": VS Code changes the case of a title, which a hash must not suffer
-    this.view.description = c?.title;
+    // the header then reads "Changes: 1a2b3c4d ↔ Local" (a container with one view shows no description)
+    this.view.title = c?.title ?? 'Changes';
     this.view.message = c && c.changes.length === 0 ? 'There are no differences.' : undefined;
     this.treeEmitter.fire();
     this.decorationEmitter.fire(undefined);
