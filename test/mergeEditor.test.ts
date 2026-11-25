@@ -215,11 +215,62 @@ test('Scrolling one pane scrolls the others to the corresponding lines', () => w
   const m = await openMerge(h);
   const top = (e: stub.StubEditor) => e.visibleRanges[0].start.line;
   await new Promise(r => setTimeout(r, 300)); // opening scrolled to the first change
+  // VS Code reveals a line below the room it keeps for sticky scroll: the panes are at the same line all the same
+  stub.control.setConfig('editor.codeLens', false);
+  stub.control.scroll(m.right, 3);
+  assert.deepEqual([top(m.left), top(m.result)], [3, 3]);
+  await new Promise(r => setTimeout(r, 300));
+  stub.control.scroll(m.right, 0);
+  // rows of actions in that room take the place of lines (the stub has no such rows: it ends a line higher for each)
+  stub.control.setConfig('editor.codeLens', true);
+  await new Promise(r => setTimeout(r, 300));
+  stub.control.scroll(m.right, 3);
+  assert.deepEqual([await m.lenses('left'), top(m.left)], [['1: Accept » | Ignore', '8: Accept » | Ignore'], 2]);
+  await new Promise(r => setTimeout(r, 300));
+  stub.control.setConfig('editor.stickyScroll.enabled', false);
   stub.control.scroll(m.right, 9);            // "nine topic"
   assert.deepEqual([top(m.left), top(m.result)], [8, 8]);
   await new Promise(r => setTimeout(r, 300)); // another pane takes over once the first one has come to rest
   stub.control.scroll(m.left, 0);
   assert.deepEqual([top(m.result), top(m.right)], [0, 0]);
+}, threeWay));
+
+test('Moving the caret scrolls the other panes horizontally to its column', () => withHarness(async h => {
+  stub.control.setConfig('editor.stickyScroll.enabled', false);
+  const m = await openMerge(h);
+  await new Promise(r => setTimeout(r, 300));
+  const at = (e: stub.StubEditor) => e.revealed && [e.revealed.start.line, e.revealed.start.character];
+  const caret = (e: stub.StubEditor, line: number, character: number) => {
+    m.left.revealed = m.result.revealed = m.right.revealed = undefined;
+    stub.control.select(e, new stub.Selection(new stub.Position(line, character), new stub.Position(line, character)));
+  };
+  stub.control.focus(m.right);
+  caret(m.right, 9, 3);   // "nin|e topic": "nine main" on the left, "nine" in the result
+  assert.deepEqual([at(m.left), at(m.result), at(m.right)], [[8, 3], [8, 3], undefined]);
+  // a line that is too short for the column: the longest line on screen stands in
+  caret(m.right, 7, 14);  // "seven and a ha|lf": "nine main" on the left; nothing longer than "eight" in the result
+  assert.deepEqual([at(m.left), at(m.result)], [[8, 9], [7, 5]]);
+  caret(m.right, 9, 0);   // back to the start of the line
+  assert.deepEqual([at(m.left), at(m.result)], [[8, 0], [8, 0]]);
+  // only the pane with the focus leads
+  caret(m.left, 0, 3);
+  assert.deepEqual([at(m.left), at(m.result), at(m.right)], [undefined, undefined, undefined]);
+  // panes that follow vertically stay at the column (revealing their first line alone would scroll them to its start)
+  caret(m.right, 9, 3);
+  m.left.revealed = m.result.revealed = undefined;
+  stub.control.scroll(m.right, 2);
+  assert.deepEqual([m.left.visibleRanges[0].start.line, at(m.left), at(m.result)], [2, [8, 3], [8, 3]]);
+}, threeWay));
+
+test('The line that shows the column is away from the edges of a pane, which scrolls vertically for a line there', () => withHarness(async h => {
+  const m = await openMerge(h);
+  await new Promise(r => setTimeout(r, 300));
+  const top = (e: stub.StubEditor) => e.visibleRanges[0].start.line;
+  stub.control.scroll(m.right, 0);            // 31 lines high
+  stub.control.focus(m.right);
+  // five lines are kept free above a revealed line (sticky scroll): the seventh line is the first safe one
+  stub.control.select(m.right, new stub.Selection(new stub.Position(1, 2), new stub.Position(1, 2)));
+  assert.deepEqual([top(m.left), m.left.revealed?.start.line, top(m.result), m.result.revealed?.start.line], [0, 6, 0, 6]);
 }, threeWay));
 
 test('Resolving everything offers Apply: the result is saved and staged, the panes close, the merge can be committed', () => withHarness(async h => {

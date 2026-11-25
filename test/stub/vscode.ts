@@ -317,6 +317,8 @@ export interface StubEditor {
   diffOriginal?: Uri;
   /** Decorations per decoration type key, as set by the extension. */
   decorations: Map<string, unknown[]>;
+  /** The last range the extension revealed without saying where (the editor scrolls as little as needed). */
+  revealed?: Range;
   setDecorations(type: { key: string }, ranges: unknown[]): void; revealRange(r: Range, type?: TextEditorRevealType): void;
 }
 
@@ -328,8 +330,13 @@ function makeEditor(document: StubDocument): StubEditor {
     setDecorations(type, ranges) { e.decorations.set(type.key, ranges); },
     revealRange(r, type) {
       // only "at top" says where the editor scrolls to
-      if (type !== TextEditorRevealType.AtTop || e.visibleRanges[0]?.start.line === r.start.line) return;
-      e.visibleRanges = [new Range(r.start.line, 0, r.start.line + 30, 0)];
+      if (type !== TextEditorRevealType.AtTop) { e.revealed = r; return; }
+      // as VS Code does, it keeps lines free above the line: room for sticky scroll (five lines unless configured)
+      const height = e.visibleRanges[e.visibleRanges.length - 1].end.line - e.visibleRanges[0].start.line + 1;
+      const sticky = state.config.get('editor.stickyScroll.enabled') === false ? 0 : state.config.get('editor.stickyScroll.maxLineCount') as number ?? 5;
+      const top = Math.max(0, r.start.line - Math.floor(Math.min(height / 2, sticky)));
+      if (e.visibleRanges[0]?.start.line === top) return;
+      e.visibleRanges = [new Range(top, 0, top + 30, 0)];
       events.visibleRanges.fire({ textEditor: e, visibleRanges: e.visibleRanges });
     },
   };

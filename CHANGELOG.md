@@ -29,6 +29,11 @@
     `Ctrl+Alt+R` (Accept Yours), `Ctrl+Alt+A` (Accept Theirs), `Ctrl+Alt+X` (Ignore).
   - Undo stops at the start of the merge (it went on to the file with its conflict markers, which the
     changes did not fit), and no longer keeps a copy of the file for every step.
+  - The panes follow the caret horizontally: moving it along a long line scrolls the other two panes to the
+    same column, and they stay there while the panes scroll vertically. (Scrolling sideways without moving
+    the caret cannot be followed: VS Code does not report it.)
+  - The panes that follow are at the same line as the one that is scrolled. They were up to five lines
+    behind: VS Code keeps room for sticky scroll above a line it is told to show at the top.
   - Closing the window of the merge no longer leaves the result behind as a tab of the main window with a
     merge that is half open: a merge nothing was done in is cancelled, otherwise it is asked whether to apply
     the result, cancel the merge or continue merging in the main window.

@@ -59,6 +59,10 @@ interface Session {
   floor?: string;
   scrollMaster?: Pane;
   scrollAt: number;
+  /** The first line a pane is being scrolled to, until the pane reports that it is there. */
+  readonly scrollingTo: Partial<Record<Pane, { top: number; at: number }>>;
+  /** Where the caret was last, in the pane that had the focus. */
+  caret?: { pane: Pane; line: number; column: number };
 }
 
 const COLORS: Record<ChunkKind, [number, number, number]> = {
@@ -172,6 +176,7 @@ export class MergeEditor implements vscode.Disposable {
       vscode.languages.registerCodeLensProvider([{ scheme: 'file' }, ...SIDES.map(s => ({ scheme: SCHEMES[s] }))], lensProvider),
       vscode.workspace.onDidChangeTextDocument(e => this.documentChanged(e)),
       vscode.window.onDidChangeTextEditorVisibleRanges(e => this.scrolled(e)),
+      vscode.window.onDidChangeTextEditorSelection(e => this.caretMoved(e)),
       vscode.window.onDidChangeVisibleTextEditors(() => this.decorate()),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateStatus()),
       vscode.window.tabGroups.onDidChangeTabs(e => this.tabsChanged(e)),
@@ -218,7 +223,7 @@ export class MergeEditor implements vscode.Disposable {
       uris: { left: sideUri('left', req.leftTitle), result: req.result, right: sideUri('right', req.rightTitle) },
       wasOpen: vscode.window.tabGroups.all.some(g => g.tabs.some(t => this.tabUri(t) === key)),
       applying: false, closing: false, announced: false,
-      history: [], scrollAt: 0,
+      history: [], scrollAt: 0, scrollingTo: {},
     };
     this.sessions.set(key, session);
     for (const p of PANES) this.byUri.set(session.uris[p].toString(), { session, pane: p });
@@ -584,6 +589,7 @@ export class MergeEditor implements vscode.Disposable {
     const t = this.byUri.get(e.textEditor.document.uri.toString());
     if (!t) return;
     const s = t.session;
+    if (s.scrollingTo[t.pane]?.top === e.visibleRanges[0]?.start.line) delete s.scrollingTo[t.pane];
     const now = Date.now();
     // the panes scrolled by the extension report back: only the pane the user scrolls leads
     if (s.scrollMaster && s.scrollMaster !== t.pane && now - s.scrollAt < 250) return;
@@ -596,12 +602,94 @@ export class MergeEditor implements vscode.Disposable {
   private follow(s: Session, pane: Pane, editor: vscode.TextEditor): void {
     const top = editor.visibleRanges[0]?.start.line;
     if (top === undefined) return;
+    const height = this.paneHeight(s);
     for (const other of this.editors(s)) {
       if (other.editor === editor || other.pane === pane) continue;
-      const line = Math.max(0, Math.min(s.model.mapLine(pane, other.pane, top), other.editor.document.lineCount - 1));
+      const doc = other.editor.document;
+      const line = Math.max(0, Math.min(s.model.mapLine(pane, other.pane, top), doc.lineCount - 1));
       if (other.editor.visibleRanges[0]?.start.line === line) continue;
-      other.editor.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
+      const at = this.lineToRevealAtTop(doc, line, height);
+      s.scrollingTo[other.pane] = { top: line, at: Date.now() };
+      other.editor.revealRange(new vscode.Range(at, 0, at, 0), vscode.TextEditorRevealType.AtTop);
+      // revealing a line scrolls to its start as well
+      this.showCaretColumn(s, other, line, height);
     }
+  }
+
+  /**
+   * The line to reveal "at top" for `line` to be the first one: VS Code keeps lines free above a revealed
+   * line, and the rows of the actions (CodeLens) in between take the place of lines.
+   */
+  private lineToRevealAtTop(doc: vscode.TextDocument, line: number, height: number): number {
+    if (line === 0) return 0;
+    let at = line + this.revealMargin(doc, height);
+    if (vscode.workspace.getConfiguration('editor', doc).get('codeLens', true)) {
+      at -= new Set(this.codeLenses(doc).map(l => l.range.start.line).filter(l => l > line && l <= at)).size;
+    }
+    return Math.max(line, Math.min(at, doc.lineCount - 1));
+  }
+
+  /** How many lines the panes show (they are equally high; one at the end of its file shows fewer). */
+  private paneHeight(s: Session): number {
+    return Math.max(1, ...this.editors(s).map(e => {
+      const v = e.editor.visibleRanges;
+      return v.length ? v[v.length - 1].end.line - v[0].start.line + 1 : 1;
+    }));
+  }
+
+  /**
+   * The lines VS Code keeps free above a line it reveals: room for sticky scroll (also where nothing
+   * sticks) and `editor.cursorSurroundingLines`.
+   */
+  private revealMargin(doc: vscode.TextDocument, height: number): number {
+    const cfg = vscode.workspace.getConfiguration('editor', doc);
+    const sticky = cfg.get('stickyScroll.enabled', true) ? cfg.get('stickyScroll.maxLineCount', 5) : 0;
+    return Math.max(0, Math.floor(Math.min(height / 2, Math.max(sticky, cfg.get('cursorSurroundingLines', 0)))));
+  }
+
+  /**
+   * Horizontal scrolling: VS Code does not tell where an editor is scrolled to horizontally, only where its
+   * caret is. So the other panes show the column the caret of the active pane is at.
+   */
+  private caretMoved(e: vscode.TextEditorSelectionChangeEvent): void {
+    if (e.textEditor !== vscode.window.activeTextEditor) return;
+    const t = this.byUri.get(e.textEditor.document.uri.toString());
+    if (!t) return;
+    const s = t.session;
+    const caret = e.selections[0].active;
+    s.caret = { pane: t.pane, line: caret.line, column: caret.character };
+    const now = Date.now();
+    const height = this.paneHeight(s);
+    for (const other of this.editors(s)) {
+      if (other.editor === e.textEditor || other.pane === t.pane) continue;
+      // a pane that is just following vertically has not arrived yet
+      const to = s.scrollingTo[other.pane];
+      const top = to && now - to.at < 400 ? to.top : other.editor.visibleRanges[0]?.start.line;
+      if (top !== undefined) this.showCaretColumn(s, other, top, height);
+    }
+    // should a pane scroll vertically after all, it does not take the lead
+    s.scrollMaster = t.pane;
+    s.scrollAt = now;
+  }
+
+  /** Scrolls a pane, whose first line is `top`, horizontally to the column of the caret. */
+  private showCaretColumn(s: Session, other: { editor: vscode.TextEditor; pane: Pane }, top: number, height: number): void {
+    if (!s.caret || s.caret.pane === other.pane) return;
+    const doc = other.editor.document;
+    // a line in the middle: one near the top or the bottom would scroll the pane vertically, to keep lines free there
+    const margin = this.revealMargin(doc, height);
+    let first = top + margin + 1, last = top + height - margin - 3;
+    if (last < first) first = last = top + Math.floor(height / 2);
+    if (first > doc.lineCount - 1) return;
+    last = Math.min(last, doc.lineCount - 1);
+    const length = (l: number) => doc.lineAt(l).text.length;
+    let line = Math.max(first, Math.min(s.model.mapLine(s.caret.pane, other.pane, s.caret.line), last));
+    // the corresponding line may be shorter than the column: the longest line reaches furthest
+    for (let l = first; l <= last && length(line) < s.caret.column; l++) {
+      if (length(l) > length(line)) line = l;
+    }
+    const pos = new vscode.Position(line, Math.min(s.caret.column, length(line)));
+    other.editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.Default);
   }
 
   // ------------------------------------------------------------------ finishing

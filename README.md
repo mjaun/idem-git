@@ -140,8 +140,8 @@ editor extensions work while merging.
   are in the Command Palette under *IDEA Git Merge* (`ideaGit.mergeEditor.*`).
 - For the change at the caret: Accept Yours `Ctrl+Alt+R`, Accept Theirs `Ctrl+Alt+A` (IDEA's keys), Ignore
   `Ctrl+Alt+X`.
-- The panes scroll together; undo and redo in the result bring changes back to pending or resolved. Undo stops
-  at the start of the merge.
+- The panes scroll together vertically; horizontally, the other panes show the column the caret is at. Undo
+  and redo in the result bring changes back to pending or resolved. Undo stops at the start of the merge.
 - `ideaGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
   get the focus, or the setting is off, they temporarily replace the editor layout of the current window.
 - Closing the window of the merge (or both side panes) closes the merge: one nothing was done in is cancelled,
@@ -231,8 +231,9 @@ workspace settings (`ideaGit.registeredRepositories`).
   *Squash Into…*.
 - Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built
   from regular editors, which sets its limits: no connecting ribbons between the panes, actions are CodeLens
-  links rather than gutter arrows, scrolling is synchronised line by line, and the panes are not padded to
-  keep long changes aligned.
+  links rather than gutter arrows, scrolling is synchronised line by line (horizontally the panes only
+  follow the caret, as VS Code does not tell how far an editor is scrolled sideways), and the panes are not
+  padded to keep long changes aligned.
 - File icons come from the active file icon theme when the extension can read it. In a remote window (dev
   container, SSH, WSL) VS Code's built-in themes exist only on the local side, so generic icons are shown
   unless an icon theme is installed in the remote as well.
