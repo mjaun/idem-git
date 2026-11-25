@@ -63,7 +63,8 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   and Reset Filters* and *View in New Tab*.
 - The Author and Date columns are as wide as their content and the subject gets the rest. Drag the left edge
   of a column header to resize it; double-click the edge to fit the content again.
-- **Branches pane**: HEAD, Local, Remote and Tags trees with favourites and incoming/outgoing counters;
+- **Branches pane**: HEAD, Local, Remote and Tags trees with favourites, the upstream branch
+  after the name of a local branch (gray) and incoming/outgoing counters;
   double-click filters the log.
 - **Details pane**: the changed files (Show Diff, Compare with Local, Revert Selected Changes,
   Cherry-Pick Selected Changes, Restore from Commit…, History Up to Here, Blame) and the commit details with

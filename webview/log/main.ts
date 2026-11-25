@@ -1116,7 +1116,8 @@ function renderBranchNode(node: TreeNode<BranchNode>, el: HTMLElement): void {
   const fav = !!info?.favorites.includes(r.name);
   el.append(icon(r.type === 'tag' ? 'tag' : isCur ? 'target' : fav ? 'star-full' : 'git-branch'),
     h('span.name', { className: isCur ? 'branch-current' : '' }, d.label));
-  el.title = r.name + (r.upstream ? ` → ${r.upstream}` : '');
+  el.title = r.name + (r.upstream ? ` → ${r.upstream}${r.upstreamGone ? ' (no longer exists)' : ''}` : '');
+  if (r.type === 'local' && r.upstream) el.append(h('span.upstream', { className: r.upstreamGone ? 'gone' : '' }, r.upstream));
   if (r.type === 'local' && (r.ahead || r.behind)) {
     const track = h('span.track');
     if (r.behind) track.append(h('span.in', `↙${r.behind > 99 ? '99+' : r.behind}`));

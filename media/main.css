@@ -259,6 +259,10 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .info .commit-block + .commit-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .info .ref-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0; }
 .branch-current { font-weight: 600; }
+.tree-content .upstream { color: var(--muted); font-size: .9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1 1 0; min-width: 0; max-width: max-content; } /* takes what the name leaves, never more than it needs */
+.tree-content .upstream.gone { text-decoration: line-through; }
+.vlist:focus .tree-row.selected .upstream { color: inherit; opacity: .8; }
 .track { color: var(--muted); font-size: .9em; flex: none; margin-left: 4px; }
 .track .in { color: var(--vscode-charts-blue, #3794ff); } .track .out { color: var(--vscode-charts-green, #89d185); }
 

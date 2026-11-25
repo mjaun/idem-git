@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Branches pane of the Git Log shows the upstream branch after the name of a local branch, small and gray
+  (struck through when it no longer exists).
+
 - **A click on a file follows VS Code's *Workbench › List: Open Mode***, as the Explorer and the Changes view do:
   with `singleClick` (the default) a click on a file of the Local Changes, of a commit in the Log or of the Push
   dialog shows its diff in a preview tab; with `doubleClick` it only selects. Double click, Enter and `Ctrl+D`
