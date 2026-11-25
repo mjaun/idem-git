@@ -714,6 +714,37 @@ test('Commit during a merge leaves the unchecked files out, after asking', () =>
   assert.equal(state(h).repos[0].head.operation, 'none');
 }, mergeWithMore));
 
+test('Commit on a detached HEAD warns that the commit will be on no branch', () => withHarness(async h => {
+  h.git('checkout', '-q', '--detach');
+  await edit(h, { 'a.txt': 'x\n' });
+  const head = h.rev();
+  await commit(h, 'detached work', ['a.txt']);
+  const ask = ui.last('message')!;
+  assert.deepEqual([ask.title, ask.modal, ask.items], ['Commit on a Detached HEAD', true, ['Commit Anyway']]);
+  assert.equal(ask.detail, 'The HEAD is detached: the commit will be on no branch, and is left behind when a branch is checked out. To keep it, create a branch from it.');
+  assert.equal(h.rev(), head, 'cancelled');
+  assert.equal(h.status(), ' M a.txt');
+
+  ui.answer('Commit Anyway');
+  await commit(h, 'detached work', ['a.txt']);
+  assert.equal(h.git('log', '-1', '--format=%s'), 'detached work');
+  assert.equal(h.git('rev-parse', 'HEAD^'), head);
+  assert.equal(h.rev('main'), head, 'the branch stays');
+}));
+
+test('Commit on a branch, and while a rebase is stopped, does not warn', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n' });
+  await commit(h, 'on main', ['a.txt']);
+  assert.deepEqual(ui.messages(), ['1 file committed: on main']);
+
+  // a rebase stopped to edit a commit: the HEAD is detached, the commit ends up on the branch
+  h.git('-c', 'sequence.editor=sed -i 1s/^pick/edit/', 'rebase', '-q', '-i', 'HEAD~1');
+  await edit(h, { 'b.txt': 'y\n' });
+  assert.deepEqual([state(h).repos[0].head.branch, state(h).repos[0].head.operation], [undefined, 'rebase']);
+  await commit(h, 'while rebasing', ['b.txt']);
+  assert.deepEqual(ui.messages().slice(1), ['1 file committed: while rebasing']);
+}));
+
 test('Shelve… of files of several kinds asks once and names the number of files', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('three');

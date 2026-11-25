@@ -312,6 +312,17 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         return;
       }
     }
+    // A commit on a detached HEAD is on no branch: checking out a branch leaves it behind. A stopped rebase
+    // is detached too, but its commits end up on the branch.
+    const detached = [...byRepo.keys()].filter(r => !r.head.branch && r.head.operation !== 'rebase');
+    if (detached.length) {
+      const where = ctx.repos.repositories.length > 1 ? ` in ${detached.map(r => r.name).join(', ')}` : '';
+      const ok = await vscode.window.showWarningMessage('Commit on a Detached HEAD', {
+        modal: true,
+        detail: `The HEAD is detached${where}: the commit will be on no branch, and is left behind when a branch is checked out. To keep it, create a branch from it.`,
+      }, 'Commit Anyway');
+      if (!ok) return;
+    }
     // The commit that concludes a merge is meant to hold the whole result: leaving changes out is asked about.
     const left: string[] = [];
     for (const [repo, changes] of byRepo) {

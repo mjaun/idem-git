@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
+  checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.
+
 - The Branches pane of the Git Log shows the upstream branch after the name of a local branch, small and gray
   (struck through when it no longer exists).
 
