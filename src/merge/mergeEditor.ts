@@ -41,6 +41,8 @@ interface Session {
   readonly original: Uint8Array;
   /** The file had a tab before the merge started: it stays open afterwards. */
   readonly wasOpen: boolean;
+  /** The panes are in a window of their own. */
+  ownWindow?: boolean;
   /** Editor layout to restore (when merging in the main window). */
   layout?: unknown;
   /** Set while the extension itself edits the result. */
@@ -251,7 +253,8 @@ export class MergeEditor implements vscode.Disposable {
 
   /** Three editor groups side by side, in a window of their own or instead of the current layout. */
   private async arrange(s: Session, newWindow: boolean): Promise<void> {
-    if (newWindow && await this.openInNewWindow(s)) return;
+    s.ownWindow = newWindow && await this.openInNewWindow(s);
+    if (s.ownWindow) return;
     const show = (pane: Pane, viewColumn: number, preserveFocus = false) => this.show(s, pane, { viewColumn, preview: false, preserveFocus });
     s.layout ??= await vscode.commands.executeCommand('vscode.getEditorLayout');
     await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}, {}, {}] });
@@ -268,6 +271,8 @@ export class MergeEditor implements vscode.Disposable {
   private async openInNewWindow(s: Session): Promise<boolean> {
     const groups = vscode.window.tabGroups;
     const before = new Set(groups.all);
+    // the result may be open already (and unsaved, when its merge goes on): those tabs are not touched
+    const tabsBefore = new Set(groups.all.flatMap(g => g.tabs));
     const added = () => groups.all.filter(g => !before.has(g));
     const waitFor = async (test: () => boolean) => {
       for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 50));
@@ -289,8 +294,8 @@ export class MergeEditor implements vscode.Disposable {
     }
     s.closing = true;
     try {
-      const mine = new Set(PANES.map(p => s.uris[p].toString()).filter(u => u !== s.key || !s.wasOpen));
-      await groups.close(groups.all.flatMap(g => g.tabs).filter(t => mine.has(this.tabUri(t) ?? '')));
+      const mine = new Set(PANES.map(p => s.uris[p].toString()));
+      await groups.close(groups.all.flatMap(g => g.tabs).filter(t => mine.has(this.tabUri(t) ?? '') && !tabsBefore.has(t)));
       await waitFor(() => added().length === 0);
     } finally {
       s.closing = false;
@@ -741,7 +746,7 @@ export class MergeEditor implements vscode.Disposable {
    * The merge is not shown any more, yet not over: both side panes are gone and the result is still open.
    * That is what closing the window of the merge leaves behind: VS Code closes the side panes and moves
    * the result, which has unsaved changes, into the main window. A merge nothing was done in ends quietly;
-   * otherwise it is asked what is meant, and without an answer the merge goes on.
+   * otherwise it is asked what is meant, and without an answer the merge goes on where it was.
    */
   private async paneClosed(s: Session): Promise<void> {
     s.closing = true;
@@ -769,13 +774,12 @@ export class MergeEditor implements vscode.Disposable {
       else if (answer === 'Cancel Merge') await this.discard(s);
       else {
         goesOn = true;
-        // in this window: the one of the merge was just closed
-        await this.arrange(s, false);
+        // where it was: in a window of its own again when its window was closed
+        const leftIn = new Set(this.tabsOf(s.key));
+        await this.arrange(s, !!s.ownWindow);
         // the result is in its pane again: the tab it was left in is not needed (it is not the last one, so nothing is asked)
-        const column = vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn;
-        const tabs = this.tabsOf(s.key);
-        if (!s.wasOpen && column !== undefined && tabs.some(t => t.group.viewColumn === column)) {
-          await vscode.window.tabGroups.close(tabs.filter(t => t.group.viewColumn !== column));
+        if (!s.wasOpen && this.tabsOf(s.key).some(t => !leftIn.has(t))) {
+          await vscode.window.tabGroups.close(this.tabsOf(s.key).filter(t => leftIn.has(t)));
         }
         this.changed(s);
       }
