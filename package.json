@@ -986,7 +986,7 @@
         {
           "submenu": "ideaGit.menu",
           "group": "z_git@1",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
         },
         {
           "submenu": "ideaGit.blameMenu",
@@ -998,14 +998,14 @@
         {
           "submenu": "ideaGit.menu",
           "group": "7_modification@9",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
         }
       ],
       "editor/title/context": [
         {
           "submenu": "ideaGit.menu",
           "group": "z_git",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/"
+          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
         }
       ],
       "ideaGit.menu": [
@@ -1091,7 +1091,7 @@
         {
           "command": "ideaGit.annotate",
           "group": "ideaGit@1",
-          "when": "ideaGit.hasRepository && !ideaGit.annotated"
+          "when": "ideaGit.hasRepository && !ideaGit.annotated && !(resourcePath in ideaGit.unversionedPaths)"
         },
         {
           "command": "ideaGit.closeAnnotations",

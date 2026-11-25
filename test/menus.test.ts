@@ -229,6 +229,40 @@ test('Menus › the entries of a file follow its changes: Commit File, Discard C
   assert.deepEqual(context('ideaGit.rollbackPaths'), []);
 }));
 
+test('Menus › no Git entries for what Git ignores and for what is in no repository', () => withHarness(async h => {
+  h.write('.gitignore', 'node_modules/\n*.log\n');
+  h.write('node_modules/pkg/index.js', '');
+  h.write('src/debug.log', '');
+  h.write('src/new.ts', '');
+  h.write('kept.log', '');
+  h.git('add', '-f', 'kept.log');
+  const outside = path.join(h.base, 'notes.txt');
+  fs.writeFileSync(outside, '');
+  // VS Code asks for the decoration of every file and folder it shows, and gets none
+  const shown = ['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', 'src/debug.log', '.git', '.git/config', 'src', 'src/new.ts', 'src/c.ts', 'kept.log', '']
+    .map(h.abs).concat(outside, h.base);
+  for (const p of shown) for (const d of stub.state.decorationProviders) assert.equal(d.provideFileDecoration(stub.Uri.file(p)), undefined);
+  await h.refresh();
+  await new Promise(r => setTimeout(r, 60));
+  // not the untracked file, not the tracked one an ignore rule matches, not the folder the repository is in
+  assert.deepEqual(context('ideaGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', 'src/debug.log', '.git', '.git/config'].map(h.abs), outside]);
+
+  // a file that is opened without having been shown; a rule that is gone
+  h.write('other.log', '');
+  h.write('.gitignore', 'node_modules/\n');
+  await h.open('other.log');
+  await h.open('node_modules/pkg/index.js');
+  await h.refresh();
+  await new Promise(r => setTimeout(r, 60));
+  assert.deepEqual(context('ideaGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', '.git', '.git/config'].map(h.abs), outside]);
+
+  // each place the Git submenu is in, and Blame in the gutter menu, look the file up
+  const menus = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const entries = ['editor/context', 'explorer/context', 'editor/title/context'].map(m => menus[m].find((e: any) => e.submenu === 'ideaGit.menu'))
+    .concat(menus['editor/lineNumber/context'].find((e: any) => e.command === 'ideaGit.annotate'));
+  for (const e of entries) assert.match(e.when, /!\(resourcePath in ideaGit\.unversionedPaths\)/);
+}));
+
 test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   h.write('a.txt', 'stash me\n');
   h.git('stash', '-q');

@@ -5,7 +5,7 @@ Every menu entry of the extension, and when it is hidden or disabled.
 - **Hidden** means the entry is not in the menu at all.
 - **Disabled** means the entry is shown greyed out.
 - "Idle" means no rebase, merge, cherry-pick or revert is in progress in the repository.
-- With several repositories open, the conditions of VS Code's own menus (sections 1–4) hold when they are true for *at least one* repository. The entries of the Git submenu (section 1) act on the repository of the file or folder the menu was opened on; *Resolve Conflicts…* takes a repository that has conflicts when that one has none. Elsewhere, and for a file outside every repository, the command asks which repository is meant. *Branches…* never asks: without such a file it opens for the repository named in the status bar.
+- With several repositories open, the conditions of VS Code's own menus (sections 1–4) hold when they are true for *at least one* repository. The entries of the Git submenu (section 1) act on the repository of the file or folder the menu was opened on; *Resolve Conflicts…* takes a repository that has conflicts when that one has none. Elsewhere, and from the Command Palette on a file outside every repository, the command asks which repository is meant. *Branches…* never asks: without such a file it opens for the repository named in the status bar.
 
 Sources: `package.json` (`contributes.menus`, `enablement`), `src/menuContext.ts`, `webview/log/menuState.ts`, `webview/log/main.ts`, `webview/commit/main.ts`, `webview/rebase/main.ts`, `webview/push/main.ts`, `src/actions/branches.ts`.
 
@@ -23,7 +23,7 @@ Sources: `package.json` (`contributes.menus`, `enablement`), `src/menuContext.ts
 
 ## 1. Git submenu (editor, editor tab, Explorer)
 
-The **Git** submenu appears in the editor context menu, the editor tab context menu and the Explorer context menu. The whole submenu is **hidden** when the workspace has no Git repository, and on anything that is not a file or folder of the disk or a revision of one (an untitled editor, the settings, an output channel).
+The **Git** submenu appears in the editor context menu, the editor tab context menu and the Explorer context menu. The whole submenu is **hidden** when the workspace has no Git repository, on anything that is not a file or folder of the disk or a revision of one (an untitled editor, the settings, an output channel), and on a file or folder that is not under version control: one that Git ignores (`.gitignore`, the exclude files; the `.git` directory too) or that is in none of the repositories. A folder with a repository somewhere inside keeps the submenu. ²
 
 "The file" is the file or folder the menu was opened on.
 
@@ -49,6 +49,8 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 
 ¹ With more than 5000 changed paths (files plus their folders) the per-file lists are not handed to VS Code, and these entries stay enabled regardless of the file.
 
+² VS Code's menus can only look a path up in a list, so the extension lists the files that are not under version control among those VS Code has shown (Explorer, tabs, editors): the 5000 shown last. On an older one the submenu appears, and its entries say that the file is not under version control.
+
 ## 2. Blame entries (editor and line-number context menus)
 
 ### Editor context menu: the *Blame* submenu (below the Git submenu)
@@ -68,7 +70,7 @@ The submenu is **hidden** unless blame is shown in the active editor. Its entrie
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Blame | No repository; blame is already shown | The file is untracked |
+| Blame | No repository; blame is already shown; the file is ignored by Git or in no repository | The file is untracked |
 | Close Blame | Blame is not shown | – |
 | Show Diff | Blame is not shown | The line is not committed yet |
 | Copy Commit Hash | Blame is not shown | The line is not committed yet |

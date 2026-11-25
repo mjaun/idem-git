@@ -3,12 +3,34 @@ import * as path from 'node:path';
 import { Ctx, conflictCount } from './ctx';
 import { debounce } from './util';
 import type { Shelf } from './actions/stash';
+import type { Repository } from './git/repository';
 
 /**
  * A changed path takes its folders along, so more paths than this are not handed to VS Code:
  * `ideaGit.pathsUnknown` is set instead and the entries that depend on the paths stay enabled.
  */
 const MAX_PATHS = 5000;
+
+/** The files and folders VS Code has shown that are remembered, to tell those that are not under version control. */
+const MAX_SHOWN = 20000;
+
+/**
+ * Whether the Git entries are of no use for a file or folder: it is in none of the repositories, or Git ignores
+ * it there. A folder above a repository is not such a one: its entries are about the repositories inside.
+ */
+export function isUnversioned(repos: readonly Repository[], file: string): boolean {
+  let best: Repository | undefined, rel: string | undefined;
+  for (const r of repos) {
+    if (r.rel(file) !== undefined && (!best || r.root.length > best.root.length)) { best = r; rel = r.rel(file); }
+    else if (isInside(r.root, file)) return false;
+  }
+  return !best || best.isIgnored(rel!);
+}
+
+function isInside(file: string, folder: string): boolean {
+  const r = path.relative(folder, file);
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r);
+}
 
 /**
  * Keeps the context keys up to date that the `enablement` of the commands in package.json refers to,
@@ -67,6 +89,25 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
     set('untrackedFiles', unknown ? [] : untracked);
   };
 
+  // The files and folders that are not under version control: Git ignores them, or they are in no repository.
+  // A menu tells its file only to the `when` of its entries, which can look a path up in a list but cannot ask:
+  // the list holds the paths VS Code has shown so far. It asks for the decoration of each file it shows
+  // (Explorer, tabs), and the files of the editors are added.
+  const shown = new Set<string>();
+  const updateUnversioned = () => {
+    const paths: string[] = [];
+    for (const p of shown) if (isUnversioned(ctx.repos.repositories, p)) paths.push(p);
+    // the paths shown last are the ones a menu is opened on
+    set('unversionedPaths', paths.slice(-MAX_PATHS));
+  };
+  const unversionedLater = debounce(updateUnversioned, 30);
+  const show = (uri: vscode.Uri | undefined) => {
+    if (uri?.scheme !== 'file' || shown.has(uri.fsPath)) return;
+    shown.add(uri.fsPath);
+    if (shown.size > MAX_SHOWN) for (const old of shown) { shown.delete(old); break; }
+    unversionedLater();
+  };
+
   let shelfCheck = 0;
   const updateShelves = async () => {
     const check = ++shelfCheck;
@@ -82,13 +123,17 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
 
   const later = debounce(update, 100);
   const subs = [
-    ctx.repos.onDidChange(() => { later(); void updateShelves(); }),
+    ctx.repos.onDidChange(() => { later(); unversionedLater(); void updateShelves(); }),
+    vscode.window.registerFileDecorationProvider({ provideFileDecoration: uri => { show(uri); return undefined; } }),
+    vscode.workspace.onDidOpenTextDocument(d => show(d.uri)),
     ctx.changelists.onDidChange(later),
     shelf.onDidChange(() => void updateShelves()),
     vscode.window.onDidChangeActiveTextEditor(updateSelection),
     vscode.window.onDidChangeTextEditorSelection(updateSelection),
   ];
   update();
+  vscode.workspace.textDocuments.forEach(d => show(d.uri));
+  updateUnversioned();
   void updateShelves();
   updateSelection();
   return vscode.Disposable.from(...subs);

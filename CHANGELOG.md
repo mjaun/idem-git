@@ -11,6 +11,10 @@
   setting): it asks nothing then. This holds for the Command Palette, the Branches popup and the button of a
   rejected push.
 
+- **No Git entries for files that are not under version control**: the *Git* submenu of the editor, the tabs and
+  the Explorer, and *Blame* in the line-number menu, are no longer shown on a file or folder that Git ignores
+  (`node_modules`, build output, the `.git` directory) or that is in none of the repositories.
+
 - **A click on a file follows VS Code's *Workbench › List: Open Mode***, as the Explorer and the Changes view do:
   with `singleClick` (the default) a click on a file of the Local Changes, of a commit in the Log or of the Push
   dialog shows its diff in a preview tab; with `doubleClick` it only selects. Double click, Enter and `Ctrl+D`

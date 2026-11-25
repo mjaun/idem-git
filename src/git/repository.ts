@@ -202,6 +202,8 @@ export class Repository {
   changes: Change[] = [];
   refs: Ref[] = [];
   remotes: string[] = [];
+  /** The ignored files, and the ignored directories (with a trailing slash) in place of what is inside them. */
+  ignored: string[] = [];
   /** Commit of the latest stash, undefined when nothing is stashed. */
   stashTip: string | undefined;
   /** Local changes that were stashed for the operation that is stopped now (see autoStash.ts). */
@@ -214,6 +216,7 @@ export class Repository {
   private pending: RepositoryChange | undefined;
   private refsSignature = '';
   private statusSignature = '';
+  private ignoredSet: Set<string> | undefined;
   /** Whether the working tree status has been read: before that `changes` is empty whatever the tree holds. */
   get statusLoaded(): boolean { return this.statusSignature !== ''; }
 
@@ -254,6 +257,18 @@ export class Repository {
     return r.split(path.sep).join('/');
   }
 
+  /** Whether Git ignores the file or directory (`.gitignore`, the exclude file), or it is part of the `.git` directory. */
+  isIgnored(relPath: string): boolean {
+    if (relPath === '.git' || relPath.startsWith('.git/')) return true;
+    if (!relPath || !this.ignored.length) return false;
+    const set = this.ignoredSet ??= new Set(this.ignored);
+    if (set.has(relPath)) return true;
+    for (let end = relPath.length; end > 0; end = relPath.lastIndexOf('/', end - 1)) {
+      if (set.has(relPath.slice(0, end) + '/')) return true;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- refresh
 
   /** Refreshes status (and refs when requested); coalesces concurrent requests. */
@@ -283,12 +298,18 @@ export class Repository {
     const changed: RepositoryChange = { status: false, refs: false };
     try {
       if (want.status) {
-        const r = await this.run(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { silent: true });
+        const [r, ignored] = await Promise.all([
+          this.run(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { silent: true }),
+          // an ignored directory is listed as such, not file by file
+          this.run(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], { silent: true }).then(x => x.stdout, () => ''),
+        ]);
         const parsed = parseStatus(r.stdout);
         const operation = this.detectOperation();
-        const sig = r.stdout + '|' + operation;
+        const sig = r.stdout + '|' + operation + '|' + ignored;
         if (sig !== this.statusSignature) {
           this.statusSignature = sig;
+          this.ignored = ignored.split('\0').filter(Boolean);
+          this.ignoredSet = undefined;
           const headChanged = parsed.head.hash !== this.head.hash || parsed.head.branch !== this.head.branch;
           this.head = { ...parsed.head, operation };
           this.changes = parsed.changes;
