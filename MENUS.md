@@ -374,7 +374,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Entry | Hidden when | Unavailable when |
 |---|---|---|
 | Fetch (first, so `Enter` runs it when the popup opens) | – | The repository has no remote |
-| Pull… | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
+| Pull… (Pull while the *Pull Method* setting stores the method) | – | An operation is unfinished, HEAD is detached, or the repository has no remote |
 | Push… | – | HEAD is detached, or the repository has no remote |
 | Commit… | – | – |
 | Manage Remotes… | – | – |
@@ -439,7 +439,7 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Checkout Tag or Commit… | – |
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
-| Pull… | No repository is idle, on a branch and has a remote |
+| Pull… (Pull while the *Pull Method* setting stores the method) | No repository is idle, on a branch and has a remote |
 | Pull from… | No repository has a remote |
 | Push… | – |
 | Fetch | No repository has a remote |

@@ -61,6 +61,21 @@ test('Branches popup → Pull', () => withHarness(async h => {
   assert.equal(h.rev(), incoming);
 }));
 
+test('Branches popup → Pull has no ellipsis while the method is stored: it asks nothing', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  await popup(h, 'Pull');
+  assert.deepEqual(items('Git Branches').slice(0, 3), ['Fetch', 'Pull', 'Push…']);
+  assert.equal(h.rev(), incoming);
+}));
+
+test('The Pull twins of the palette pull', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  await h.run('ideaGit.keymap.updateProjectNow', h.root);
+  assert.equal(h.rev(), incoming);
+}));
+
 test('Branches popup → Commit… focuses the Commit view', () => withHarness(async h => {
   await popup(h, 'Commit…');
   assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);

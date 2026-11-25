@@ -66,7 +66,8 @@ export async function showError(ctx: Ctx, title: string, e: unknown, ...actions:
 export async function reportError(ctx: Ctx, repo: Repository | undefined, title: string, e: unknown, actions: string[] = []): Promise<string | undefined> {
   const known = e instanceof GitError ? explainFailure(`${e.stderr}\n${e.stdout}`) : undefined;
   const msg = known?.text ?? brief(e instanceof Error ? e.message : String(e));
-  const fix = known?.action && !actions.includes(known.action.label) ? known.action : undefined;
+  const action = known?.action && { ...known.action, label: known.action.command === 'ideaGit.updateProject' ? pullLabel() : known.action.label };
+  const fix = action && !actions.includes(action.label) ? action : undefined;
   const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg : ''}`, ...actions, ...(fix ? [fix.label] : []), 'Show Console');
   if (choice === 'Show Console') ctx.output.show(true);
   else if (fix && choice === fix.label) void vscode.commands.executeCommand(fix.command, repo?.root);
@@ -183,4 +184,9 @@ export function isGitError(e: unknown): e is GitError {
 
 export function cfg<T>(key: string, def: T): T {
   return vscode.workspace.getConfiguration('ideaGit').get<T>(key, def);
+}
+
+/** The name of the Pull command: it ends in an ellipsis only while it asks whether to merge or to rebase. */
+export function pullLabel(): string {
+  return cfg('updateMethod', 'ask') === 'ask' ? 'Pull…' : 'Pull';
 }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
-import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
+import { Ctx, cfg, isGitError, pullLabel, run, showError, status } from '../ctx';
 import { withSavedChanges } from '../autoStash';
 import { GIT_MISSING, noRepository } from './setup';
 import { updateProject } from './remote';
@@ -592,7 +592,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const items: Item[] = [
     // Fetch comes first: the entry that Enter runs when the popup opens.
     cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
-    cmd('$(arrow-down) Pull…', 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
+    cmd(`$(arrow-down) ${pullLabel()}`, 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
     cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
     cmd('$(git-commit) Commit…', 'ideaGit.commit'),
     cmd('Manage Remotes…', 'ideaGit.manageRemotes'),

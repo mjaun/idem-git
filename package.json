@@ -80,6 +80,20 @@
         "enablement": "ideaGit.canUpdate"
       },
       {
+        "command": "ideaGit.updateProjectNow",
+        "title": "Pull",
+        "category": "IDEA Git",
+        "icon": "$(arrow-down)",
+        "enablement": "ideaGit.canUpdate"
+      },
+      {
+        "command": "ideaGit.keymap.updateProjectNow",
+        "title": "Pull",
+        "category": "IDEA Git Keymap",
+        "icon": "$(arrow-down)",
+        "enablement": "ideaGit.canUpdate"
+      },
+      {
         "command": "ideaGit.pull",
         "title": "Pull from…",
         "category": "IDEA Git",
@@ -777,11 +791,19 @@
         },
         {
           "command": "ideaGit.updateProject",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod == 'ask'"
         },
         {
           "command": "ideaGit.keymap.updateProject",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod == 'ask'"
+        },
+        {
+          "command": "ideaGit.updateProjectNow",
+          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod != 'ask'"
+        },
+        {
+          "command": "ideaGit.keymap.updateProjectNow",
+          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod != 'ask'"
         },
         {
           "command": "ideaGit.branches",
@@ -1333,6 +1355,12 @@
         "when": "config.ideaGit.ideaKeymap"
       },
       {
+        "command": "ideaGit.keymap.updateProjectNow",
+        "key": "ctrl+t",
+        "mac": "cmd+t",
+        "when": "config.ideaGit.ideaKeymap && config.ideaGit.updateMethod != 'ask'"
+      },
+      {
         "command": "ideaGit.keymap.branches",
         "key": "ctrl+shift+`",
         "mac": "ctrl+shift+`",
@@ -1385,7 +1413,7 @@
           "ideaGit.ideaKeymap": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull… | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
+            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
             "order": 1
           },
           "ideaGit.updateMethod": {
@@ -1401,7 +1429,7 @@
               "Merge incoming changes into the current branch.",
               "Rebase the current branch on top of incoming changes."
             ],
-            "description": "How Pull brings the incoming commits into the current branch.",
+            "description": "How Pull brings the incoming commits into the current branch. While it is asked for, the command is named Pull…",
             "order": 2
           },
           "ideaGit.autoFetch": {

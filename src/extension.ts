@@ -220,6 +220,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches', 'shelveSilently', 'shelf.unshelveSilently']) {
     reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
   }
+  // Pull… has twins named Pull, listed in its place while the method is stored (`ideaGit.updateMethod`) and
+  // nothing is asked: the title of a command cannot change.
+  for (const id of ['ideaGit.updateProjectNow', 'ideaGit.keymap.updateProjectNow']) {
+    reg(id, (...args: unknown[]) => vscode.commands.executeCommand('ideaGit.updateProject', ...args));
+  }
 
   // the registered repositories are there at once; scanning a large workspace takes a while
   await repos.load();

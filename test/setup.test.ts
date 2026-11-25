@@ -179,6 +179,16 @@ test('Palette › titles tell the commands apart', () => {
   const title = (id: string) => commands.find((c: any) => c.command === id).title;
   assert.deepEqual(['ideaGit.updateProject', 'ideaGit.pull', 'ideaGit.refresh', 'ideaGit.stash.refresh', 'ideaGit.stash.clear'].map(title),
     ['Pull…', 'Pull from…', 'Refresh Changes', 'Refresh Stashes', 'Clear Stashes…']);
+  // Pull… asks for the method; its twin Pull is listed in its place while the method is stored
+  assert.equal(title('ideaGit.updateProjectNow'), 'Pull');
+  const when = (id: string) => manifest().menus.commandPalette.find((m: any) => m.command === id).when.split(' && ');
+  for (const k of ['', 'keymap.']) {
+    assert.ok(when(`ideaGit.${k}updateProject`).includes("config.ideaGit.updateMethod == 'ask'"));
+    assert.ok(when(`ideaGit.${k}updateProjectNow`).includes("config.ideaGit.updateMethod != 'ask'"));
+    const { command: _a, title: _b, ...asks } = commands.find((c: any) => c.command === `ideaGit.${k}updateProject`);
+    const { command: _c, title: _d, ...stored } = commands.find((c: any) => c.command === `ideaGit.${k}updateProjectNow`);
+    assert.deepEqual(stored, asks);
+  }
   // the palette shows no two commands under one title
   const hidden = new Set(manifest().menus.commandPalette.filter((m: any) => m.when === 'false').map((m: any) => m.command));
   const titles = commands.filter((c: any) => !hidden.has(c.command) && !c.command.startsWith('ideaGit.keymap.')).map((c: any) => `${c.category}: ${c.title}`);

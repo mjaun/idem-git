@@ -118,7 +118,7 @@ for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the n
   three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
   everything is resolved.
 - Pull… (from the upstream branch, by merge or rebase; *Always Merge* / *Always Rebase* in the question store
-  the method), Pull from… (any remote branch, with options), Merge… and Rebase… with IDEA's option lists,
+  the method, and the command is named *Pull* from then on), Pull from… (any remote branch, with options), Merge… and Rebase… with IDEA's option lists,
   Stash / Unstash Changes…, Manage Remotes…, Reset HEAD….
 
 ### Three-pane merge editor (experimental)
