@@ -705,13 +705,15 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
     await vscode.window.showTextDocument(output, { preview: false });
   }
   // When the merge editor (or file) is closed and no conflict markers remain, mark the file as resolved.
+  // The Apply button in the title bar of the merge editor (ideaGit.builtinMerge.apply) saves and closes it.
+  builtinMerges.add(output.toString());
+  void vscode.commands.executeCommand('setContext', 'ideaGit.builtinMergeOpen', true);
   const sub = vscode.window.tabGroups.onDidChangeTabs(async e => {
-    const closed = e.closed.some(t => {
-      const i: any = t.input;
-      return (i?.result?.toString?.() ?? i?.uri?.toString?.()) === output.toString();
-    });
+    const closed = e.closed.some(t => tabResult(t) === output.toString());
     if (!closed) return;
     sub.dispose();
+    builtinMerges.delete(output.toString());
+    void vscode.commands.executeCommand('setContext', 'ideaGit.builtinMergeOpen', builtinMerges.size > 0);
     try {
       // not when the conflict is gone in the meantime (the operation was aborted, the file resolved elsewhere)
       if (!repo.changes.some(c => c.status === 'conflict' && c.path === relPath)) return;
@@ -723,6 +725,31 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
       }
     } catch { /* file deleted */ }
   });
+}
+
+/** Results of the merges that are open in VS Code's own merge editor. */
+const builtinMerges = new Set<string>();
+
+function tabResult(t: vscode.Tab): string | undefined {
+  const i: any = t.input;
+  return i?.result?.toString?.() ?? i?.uri?.toString?.();
+}
+
+/**
+ * Apply of VS Code's merge editor: saves the result and closes the editor, which marks the file as resolved.
+ * (The editor's own "Complete Merge" button belongs to the built-in Git extension and is not there without it.)
+ */
+export async function applyBuiltinMerge(): Promise<void> {
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+  const result = tab ? tabResult(tab) : undefined;
+  if (!tab || !result || !builtinMerges.has(result)) return;
+  const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === result);
+  if (doc?.isDirty && !await doc.save()) { void vscode.window.showErrorMessage(`The merge was not applied: ${path.basename(doc.uri.fsPath)} could not be saved`); return; }
+  if (/^(<{7} |={7}$|>{7} )/m.test(doc?.getText() ?? '')) {
+    void vscode.window.showWarningMessage(`${path.basename(doc!.uri.fsPath)} still has conflict markers: resolve them, then apply.`);
+    return;
+  }
+  await vscode.window.tabGroups.close(tab);
 }
 
 async function afterResolved(ctx: Ctx, repo: Repository): Promise<void> {

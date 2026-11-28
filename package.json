@@ -507,6 +507,12 @@
         "title": "Cancel Merge of This File",
         "category": "IDEA Git Merge",
         "icon": "$(discard)"
+      },
+      {
+        "command": "ideaGit.builtinMerge.apply",
+        "title": "Apply (Save and Mark as Resolved)",
+        "category": "IDEA Git Merge",
+        "icon": "$(check)"
       }
     ],
     "viewsContainers": {
@@ -713,6 +719,10 @@
         {
           "command": "ideaGit.mergeEditor.cancel",
           "when": "ideaGit.inMergeEditor"
+        },
+        {
+          "command": "ideaGit.builtinMerge.apply",
+          "when": "isMergeEditor && ideaGit.builtinMergeOpen"
         },
         {
           "command": "ideaGit.push",
@@ -1174,6 +1184,11 @@
           "command": "ideaGit.mergeEditor.cancel",
           "group": "navigation@7",
           "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+        },
+        {
+          "command": "ideaGit.builtinMerge.apply",
+          "group": "navigation@6",
+          "when": "isMergeEditor && ideaGit.builtinMergeOpen"
         },
         {
           "command": "ideaGit.mergeEditor.applyNonConflictingLeft",

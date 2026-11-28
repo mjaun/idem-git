@@ -8,7 +8,7 @@ import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
 import { ChangesViewProvider } from './views/changesView';
-import { mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRemotesDialog, showRepositoriesDialog } from './views/dialogs';
+import { applyBuiltinMerge, mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRemotesDialog, showRepositoriesDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { LineChange, PartialCommit } from './partial';
@@ -122,6 +122,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.commit', () => commitView.focus(undefined, true));
   reg('ideaGit.showLog', () => vscode.commands.executeCommand('ideaGit.log.focus'));
   reg('ideaGit.showConsole', () => output.show());
+  reg('ideaGit.builtinMerge.apply', () => applyBuiltinMerge());
   reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
   reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
   reg('ideaGit.selectRepository', () => br.selectRepository(ctx));

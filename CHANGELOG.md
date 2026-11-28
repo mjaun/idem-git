@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Apply in VS Code's merge editor**: with the built-in Git extension off, the three-way merge editor that
+  *Merge…* opens by default had no button to finish (the file was only marked as resolved by saving and
+  closing the tab). Its title bar has **Apply (Save and Mark as Resolved)** now.
 - **Conflicts window**: a double click or Enter on a file that one side deleted opened the merge editor
   although *Merge…* is disabled (accepting the deleted side left an empty file); *Merge…* on a binary file
   failed with an error of the editor. Both say to use *Accept Yours* / *Accept Theirs* now. The two names of
