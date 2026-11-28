@@ -646,6 +646,15 @@ test('Conflicts dialog: accepting the deleted side removes the file, accepting t
   assert.doesNotMatch(h.status(), /b\.txt/);
 }, moreConflicts));
 
+test('Conflicts dialog: Merge… (double click, Enter) of a file that one side deleted says to accept a side and opens no editor', () => withHarness(async h => {
+  await pause(h, 'merge');
+  const page = await openConflicts(h);
+  await page.send({ type: 'merge', path: 'b.txt' });
+  assert.deepEqual(ui.messages(), ['b.txt exists on one side only: there is nothing to merge. Use Accept Yours or Accept Theirs to keep or delete the file.']);
+  assert.match(h.status(), /^UD b\.txt$/m);
+  assert.equal(h.read('b.txt'), 'b main\n');
+}, moreConflicts));
+
 test('Conflicts dialog → Merge… opens the three-way merge editor; closing it resolves the file', () => withHarness(async h => {
   await pause(h, 'merge');
   const page = await openConflicts(h);

@@ -608,10 +608,32 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
 
 const panels = new Map<string, vscode.WebviewPanel>();
 
-function sideStatus(xy: string | undefined, stage: 2 | 3): 'Modified' | 'Deleted' {
+function sideStatus(xy: string | undefined, stage: 2 | 3): 'Modified' | 'Deleted' | 'Added' {
   // XY: first char = ours (stage 2), second = theirs (stage 3)
-  const ch = (xy ?? 'UU')[stage === 2 ? 0 : 1];
-  return ch === 'D' ? 'Deleted' : 'Modified';
+  const code = xy ?? 'UU';
+  const ch = code[stage === 2 ? 0 : 1];
+  if (ch === 'D') return 'Deleted';
+  if (ch === 'A') return 'Added';
+  // "added by us / them" (AU, UA: the two names of a file both sides renamed): the other side has no such file,
+  // and accepting it deletes the file
+  return code === 'AU' || code === 'UA' ? 'Deleted' : 'Modified';
+}
+
+/** Why a file in conflict cannot be merged by hand, if so. */
+async function notMergeable(repo: Repository, relPath: string): Promise<string | undefined> {
+  const c = repo.changes.find(x => x.status === 'conflict' && x.path === relPath);
+  if (!c) return `${relPath} is not in conflict any more.`;
+  if ([2, 3].some(stage => sideStatus(c.xy, stage as 2 | 3) === 'Deleted')) {
+    return `${relPath} exists on one side only: there is nothing to merge. Use Accept Yours or Accept Theirs to keep or delete the file.`;
+  }
+  for (const stage of [':2', ':3']) {
+    try {
+      if ((await repo.show(stage, relPath)).subarray(0, 8000).includes(0)) {
+        return `${relPath} is a binary file: it cannot be merged by hand. Use Accept Yours or Accept Theirs to take one of the versions.`;
+      }
+    } catch { /* no such stage */ }
+  }
+  return undefined;
 }
 
 async function describeMerge(repo: Repository): Promise<{ description: string; yours: string; theirs: string }> {
@@ -648,6 +670,8 @@ async function describeMerge(repo: Repository): Promise<{ description: string; y
 }
 
 async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labels: { yours: string; theirs: string }): Promise<void> {
+  const why = await notMergeable(repo, relPath);
+  if (why) { void vscode.window.showWarningMessage(why); return; }
   const output = vscode.Uri.file(repo.abs(relPath));
   const rebase = repo.head.operation === 'rebase';
   // During a rebase stage 2 is the new base and stage 3 holds your commit, so swap the panes.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Conflicts window**: a double click or Enter on a file that one side deleted opened the merge editor
+  although *Merge…* is disabled (accepting the deleted side left an empty file); *Merge…* on a binary file
+  failed with an error of the editor. Both say to use *Accept Yours* / *Accept Theirs* now. The two names of
+  a file that both sides renamed showed *Modified | Modified*: the side that has no such file says *Deleted*
+  (accepting it deletes the file), the other *Added*.
 - **Create Patch from Local Changes… → Save Patch to File…** left the unversioned files of the patch added
   (they moved to *Changes* with an *A*) until the *Patch created* notification was closed, or for good when
   the window was closed before. They are unversioned again as soon as the patch is read.

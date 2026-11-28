@@ -28,6 +28,8 @@ function accept(side: 'yours' | 'theirs'): void {
   if (selected.size) post({ type: 'accept', side, paths: [...selected] });
 }
 function merge(): void {
+  // double click and Enter are the Merge… button: they do nothing where it is disabled
+  if (btnMerge.disabled) return;
   const p = [...selected][0];
   if (p) post({ type: 'merge', path: p });
 }
