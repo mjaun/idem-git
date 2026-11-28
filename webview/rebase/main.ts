@@ -266,6 +266,9 @@ tableBox.addEventListener('keydown', e => {
   else if (e.key === 'Escape') post({ type: 'cancel', dirty: isDirty() });
   else return;
   e.preventDefault();
+  // VS Code hands the keys of a webview on to the window, where Alt+E, Alt+S, … open the menu bar: a key that
+  // did something here stops here
+  e.stopPropagation();
 });
 
 window.addEventListener('message', e => {

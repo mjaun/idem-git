@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The **Alt shortcuts of the interactive rebase window** (`Alt+E`, `Alt+R`, `Alt+S`, `Alt+F`) also opened
+  the *Edit*, *Run*, *Selection* and *File* menus of VS Code, which took the focus (so `Alt+R` never got to
+  edit a message). The keys stay in the window.
 - (*Apply* of VS Code's merge editor is in its title bar only: the Command Palette keeps the one *Apply* of
   the three-pane editor.)
 - In a **narrow Git panel** the buttons of the Branches pane that did not fit were drawn over the toolbar of
