@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Lines left out of a partial commit stay out**: after a commit that took only some lines of a block
+  (*Include Line* / *Exclude Line*), the rest of the file was checked again and the next *Commit* took the
+  lines that had been left out. The file is unchecked now, as after leaving out whole blocks.
 - **Changelists are gone**: the Commit view lists all local changes under one *Changes* node. The
   *Changelists* button of its toolbar, *New / Edit / Delete / Set Active Changelist* and *Move to Another
   Changelist…* are removed. Files that were in other changelists are in *Changes* again; what a commit takes

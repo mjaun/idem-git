@@ -545,6 +545,10 @@ test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) lea
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', 'a1 changed\na2\nb1\na4\nb3\na5\na6\na7\na8\n');
   assert.equal(h.read('a.txt'), A_BLOCK);
   assert.equal(h.status(), ' M a.txt');
+  // what is left is the line that was left out: the file is unchecked, the next commit does not take it
+  assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
+  assert.deepEqual(state(h).partial, []);
+  assert.equal(h.context.workspaceState.get('ideaGit.partialCommit'), undefined);
 }));
 
 test('Split Hunk and Exclude / Include Current Line (ideaGit.excludeLines, ideaGit.includeLines) act on the selected lines', () => withHarness(async h => {

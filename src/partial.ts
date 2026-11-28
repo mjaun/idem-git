@@ -263,6 +263,26 @@ export class PartialCommit implements vscode.Disposable {
     if (changed) { this.emitter.fire(); this.decorate(); }
   }
 
+  /**
+   * A commit took the included part of these files. What is left of them is what was left out, so they are
+   * unchecked as a whole: the blocks are others now (HEAD moved), and nothing of them was meant to be committed.
+   */
+  committed(repo: Repository, paths: string[]): void {
+    const uncheck: FileRef[] = [];
+    for (const path of paths) {
+      const k = key(repo.root, path);
+      if (!this.excluded.delete(k)) continue;
+      this.hunks.delete(k);
+      this.checked?.delete(k);
+      uncheck.push({ repo: repo.root, path });
+    }
+    if (!uncheck.length) return;
+    this.saveChecked();
+    this.setFilesChecked(uncheck, false);
+    this.emitter.fire();
+    this.decorate();
+  }
+
   /** Re-reads the hunks of partially included and visible files and drops stale state. */
   /** Brings the blocks up to date with the files on disk now (a commit that follows a save does not wait for the debounce). */
   sync(): Promise<void> { return this.refresh(); }

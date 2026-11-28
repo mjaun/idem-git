@@ -354,6 +354,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
           await repo.commit({ message: m.message, changes, amend: m.amend, signOff: m.signOff, noVerify: m.noVerify, author: m.author || undefined, excludedHunks });
           committed += changes.length;
           done.push(repo);
+          this.partial.committed(repo, [...excludedHunks.keys()]);
           await repo.refresh();
         }
       });
@@ -390,7 +391,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       return;
     }
     const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
-    if (await fixupCommit(ctx, repo, commit, changes, { excludedHunks, noVerify: m.noVerify })) this.fixup = undefined;
+    if (await fixupCommit(ctx, repo, commit, changes, { excludedHunks, noVerify: m.noVerify })) {
+      this.fixup = undefined;
+      this.partial.committed(repo, [...excludedHunks.keys()]);
+    }
     this.sendState();
   }
 
