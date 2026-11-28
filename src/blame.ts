@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { Repository } from './git/repository';
 import { BlameLine } from './git/types';
 import { Ctx, cfg, showError, status } from './ctx';
-import { openChangeDiff, revUri, SCHEME } from './content';
+import { openChangeDiff, revTabUri, revUri, SCHEME } from './content';
 import { debounce, shortHash } from './util';
 
 interface Annotation {
@@ -237,7 +237,7 @@ export class Annotator implements vscode.Disposable {
   }
 
   private async openRevision(repo: Repository, rev: string, relPath: string, line: number): Promise<void> {
-    const doc = await vscode.workspace.openTextDocument(revUri(repo, rev, relPath));
+    const doc = await vscode.workspace.openTextDocument(revTabUri(repo, rev, relPath));
     const editor = await vscode.window.showTextDocument(doc, { preview: true });
     const pos = new vscode.Position(Math.min(line, doc.lineCount - 1), 0);
     editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);

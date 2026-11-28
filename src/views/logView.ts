@@ -7,7 +7,7 @@ import { Change, Commit, LogFilter, Ref } from '../git/types';
 import { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../protocol';
 import { debounce, mergeLogs } from '../util';
 import { setupWebview } from '../iconTheme';
-import { openChangeDiff, revUri } from '../content';
+import { openChangeDiff, revTabUri, revUri } from '../content';
 import * as br from '../actions/branches';
 import { runSetupAction, setupState } from '../actions/setup';
 import * as hist from '../actions/history';
@@ -412,7 +412,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'openRepositoryVersion':
         for (const ch of changes) {
           const rev = ch.status === 'deleted' ? c.parents[0] : c.hash;
-          if (rev) await vscode.window.showTextDocument(revUri(repo, rev, ch.path), { preview: false });
+          if (rev) await vscode.window.showTextDocument(revTabUri(repo, rev, ch.path), { preview: false });
         }
         break;
       case 'compareFileWithLocal':
@@ -429,7 +429,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'annotate':
         if (changes[0] && c) {
-          const doc = await vscode.workspace.openTextDocument(revUri(repo, c.hash, changes[0].path));
+          const doc = await vscode.workspace.openTextDocument(revTabUri(repo, c.hash, changes[0].path));
           await vscode.window.showTextDocument(doc, { preview: false });
           await vscode.commands.executeCommand('ideaGit.annotate');
         }

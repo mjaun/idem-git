@@ -15,6 +15,18 @@ export function revUri(repo: Repository, rev: string, relPath: string): vscode.U
   return vscode.Uri.from({ scheme: SCHEME, path: '/' + relPath, query: JSON.stringify(q) });
 }
 
+/**
+ * The same file at a revision, for an editor tab of its own (Open File at Commit, Blame Commit): the tab is
+ * named after the path of the URI, so the commit is part of it and the tab can be told from the one of the
+ * working file. The name keeps its extension, which the language of the editor comes from.
+ */
+export function revTabUri(repo: Repository, rev: string, relPath: string): vscode.Uri {
+  const uri = revUri(repo, rev, relPath);
+  const slash = uri.path.lastIndexOf('/');
+  const short = /^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev;
+  return uri.with({ path: `${uri.path.slice(0, slash + 1)}${short} · ${uri.path.slice(slash + 1)}` });
+}
+
 export class RevisionContentProvider implements vscode.TextDocumentContentProvider {
   private readonly emitter = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.emitter.event;

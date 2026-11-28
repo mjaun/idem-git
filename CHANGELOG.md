@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Tabs of a file at a commit** (*Open File at Commit*, *Blame* of a file of a commit, *Blame Commit*,
+  *Blame Previous Commit*) were named like the tab of the working file. Their name starts with the commit:
+  `4fc2dbee · app.js`.
 - *Show History for Selection* was in the Command Palette without a selection. *Show History* on a folder of
   unversioned files opened an empty history; it says that the folder is not under version control. *Compare
   with Branch or Tag…* of a file the branch does not have opened a diff against nothing; it says that the
