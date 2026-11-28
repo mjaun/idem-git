@@ -16,7 +16,14 @@ function position(q: vscode.QuickInput, pos?: StepPos): void {
   if (pos.step > 1) (q as vscode.QuickPick<vscode.QuickPickItem> | vscode.InputBox).buttons = [vscode.QuickInputButtons.Back];
 }
 
-interface PickOptions<T> { title: string; placeholder?: string; items: readonly T[]; }
+interface PickOptions<T> {
+  title: string; placeholder?: string; items: readonly T[];
+  /**
+   * Makes an item of typed text that names none of the items (a commit hash, say), or tells that there is none.
+   * It is listed after the items while the text is typed, and can be chosen like them.
+   */
+  custom?: (text: string) => Promise<T | undefined>;
+}
 
 function pick<T extends vscode.QuickPickItem, R>(pos: StepPos | undefined, o: PickOptions<T>, setup: (qp: vscode.QuickPick<T>) => void, result: (qp: vscode.QuickPick<T>) => R | undefined): Promise<R | Back | undefined> {
   const qp = vscode.window.createQuickPick<T>();
@@ -25,9 +32,23 @@ function pick<T extends vscode.QuickPickItem, R>(pos: StepPos | undefined, o: Pi
   qp.items = o.items;
   position(qp, pos);
   setup(qp);
+  const custom = async (text: string): Promise<T | undefined> => {
+    const t = text.trim();
+    return t && o.custom && !o.items.some(i => i.label === t) ? o.custom(t) : undefined;
+  };
+  let typed = 0, extra: T | undefined;
+  if (o.custom) qp.onDidChangeValue(async v => {
+    const n = ++typed;
+    const item = await custom(v);
+    if (n !== typed || item?.label === extra?.label) return;
+    extra = item;
+    qp.items = item ? [...o.items, item] : o.items;
+  });
   return new Promise(resolve => {
-    qp.onDidAccept(() => {
-      const r = result(qp);
+    qp.onDidAccept(async () => {
+      let r = result(qp);
+      // Enter came before the typed text was looked up, so that nothing is listed (and selected) yet
+      if (r === undefined && o.custom && !qp.canSelectMany && !qp.selectedItems.length) r = await custom(qp.value) as R | undefined;
       if (r === undefined) return;
       resolve(r); qp.hide();
     });

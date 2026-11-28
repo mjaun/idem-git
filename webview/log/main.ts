@@ -977,6 +977,7 @@ function commitMenu(t: TabState): MenuItem[] {
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
     } else if (!t.inHead.has(idOf(c))) {
       branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
+      branchOps.push({ label: `Merge Selected Commit into ${cur ? q(cur) : 'current branch'}`, ...on('mergeCommit'), run: a('mergeCommit') });
     }
     if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
     else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });

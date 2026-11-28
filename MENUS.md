@@ -239,6 +239,7 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 | Branch '*name*' ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; no branch other than the current one points at the commit; more than two do (see next row) | – |
 | Branches ▸ *name* ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; two or fewer other branches point at the commit | – |
 | Rebase '*current*' onto Selected Commit | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
+| Merge Selected Commit into '*current*' | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | Not idle |
 | Tag '*name*' ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; not exactly one tag on the commit | – |
 | Tags ▸ *name* ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; fewer than two tags on the commit | – |
 | New Branch… | – | Several commits selected |

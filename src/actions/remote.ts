@@ -173,7 +173,12 @@ export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
   let sel: vscode.QuickPickItem | undefined;
   let opts: string[] = [];
   const pickUpstream = async (pos: StepPos) => {
-    const r = await pickStep(pos, { title: 'Rebase', placeholder: 'Select an upstream (branch or hash)', items, active: sel });
+    // as in IDEA, the upstream is any revision: a commit hash, HEAD~2, …
+    const custom = async (text: string): Promise<vscode.QuickPickItem | undefined> => {
+      const hash = await repo.resolve(text);
+      return hash ? { label: text, description: hash.startsWith(text) ? 'commit' : `commit ${hash.slice(0, 8)}`, alwaysShow: true } : undefined;
+    };
+    const r = await pickStep(pos, { title: 'Rebase', placeholder: 'Select an upstream (branch or hash)', items, active: sel, custom });
     if (!r || r === BACK) return r;
     sel = r;
     return true;

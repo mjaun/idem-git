@@ -363,6 +363,21 @@ test('Rebase… puts the commits of the current branch on top of the chosen one'
   assert.deepEqual(ui.messages(), ['Rebased main onto feature']);
 }));
 
+test('Rebase… takes a typed commit hash as the upstream', () => withHarness(async h => {
+  const hash = h.rev('feature').slice(0, 10);
+  ui.answer({ value: hash, pick: hash }, []);
+  await h.run('ideaGit.rebase', h.root);
+  assert.deepEqual(ui.log[0].items, ['feature', 'origin/feature', 'origin/main', 'v1', hash]);
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+  assert.deepEqual(ui.messages(), [`Rebased main onto ${hash}`]);
+}));
+
+test('Rebase… takes a typed revision when Enter comes before it is listed', () => withHarness(async h => {
+  ui.answer(async (qp: any) => { qp.type('feature~0'); qp.accept.fire(); }, []);
+  await h.run('ideaGit.rebase', h.root);
+  assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
+}));
+
 test('Rebase… with --update-refs moves the branches that point into the rebased commits', () => withHarness(async h => {
   h.git('branch', 'mid');
   await localCommit(h);

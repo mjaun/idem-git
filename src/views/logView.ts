@@ -350,6 +350,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'interactiveRebase': await hist.interactiveRebase(ctx, repo, c); break;
       case 'pushUpTo': ctx.showPushDialog(repo, { upTo: c.hash }); break;
       case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
+      case 'mergeCommit': await br.merge(ctx, repo, c.hash); break;
       case 'newBranch': await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name); break;
       case 'newTag': await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'); break;
       // ---- branch actions

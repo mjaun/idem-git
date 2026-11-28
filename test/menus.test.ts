@@ -32,7 +32,7 @@ const local = (name: string, extra: Partial<Ref> = {}): Ref => ({ name, fullName
 
 test('Log menu › a commit of the current branch offers everything', () => {
   const state = commitMenuState(info({}), { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true });
-  assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'compareWithLocal', 'drop', 'fixup', 'interactiveRebase', 'newBranch', 'newTag',
+  assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'compareWithLocal', 'drop', 'fixup', 'interactiveRebase', 'mergeCommit', 'newBranch', 'newTag',
     'pushUpTo', 'rebaseOnto', 'reset', 'revert', 'reword', 'squash']);
   // Soft Reset to Parent Commit is for the last commit only
   assert.equal(commitMenuState(info({}), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true }).undoCommit, true);
@@ -60,8 +60,8 @@ test('Log menu › nothing is rewritten, merged or rebased while an operation is
   const sel = { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true };
   for (const operation of ['merge', 'cherry-pick', 'revert', 'rebase'] as const) {
     const state = commitMenuState(info({ operation }), sel);
-    assert.deepEqual([state.reword, state.undoCommit, state.fixup, state.drop, state.interactiveRebase, state.rebaseOnto],
-      [false, false, false, false, false, false], operation);
+    assert.deepEqual([state.reword, state.undoCommit, state.fixup, state.drop, state.interactiveRebase, state.rebaseOnto, state.mergeCommit],
+      [false, false, false, false, false, false, false], operation);
     // commits can be applied while a rebase is stopped
     assert.deepEqual([state.cherryPick, state.revert], [operation === 'rebase', operation === 'rebase'], operation);
     assert.equal(state.reset, true);
@@ -71,6 +71,7 @@ test('Log menu › nothing is rewritten, merged or rebased while an operation is
 test('Log menu › a detached HEAD has no branch to rebase and is not checked out again', () => {
   const state = commitMenuState(info({ branch: undefined }), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true });
   assert.deepEqual([state.rebaseOnto, state.checkoutRevision], [false, false]);
+  assert.equal(state.mergeCommit, true); // a merge needs no branch
   assert.equal(commitMenuState(info({ branch: undefined }), { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true }).checkoutRevision, true);
 });
 

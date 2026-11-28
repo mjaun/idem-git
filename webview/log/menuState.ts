@@ -69,6 +69,7 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     interactiveRebase: one ?? rewrite('rebase'),
     pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES),
     rebaseOnto: info.head.branch ? during('rebase') : DETACHED,
+    mergeCommit: during('merge'),
     newBranch: one,
     newTag: one,
   } satisfies Record<string, Why>;

@@ -5,6 +5,10 @@
 - ***New Tag…* no longer hangs when `tag.gpgSign` is set**: Git waited for an editor that nobody could see.
   The message of the signed tag is asked for instead, creating the tag can be cancelled, and a passphrase
   prompt that cannot be shown fails with a message instead of waiting.
+- ***Rebase…* takes any revision as the upstream**, as its prompt says ("branch or hash"): a typed commit
+  hash, `HEAD~2` and the like are listed as a commit and can be chosen. Only branches and tags could be before.
+- The commit menu of the Git Log has ***Merge Selected Commit into 'current'*** below *Rebase 'current' onto
+  Selected Commit*, for a commit of another line of history that no branch points at.
 
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
   checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.

@@ -1328,6 +1328,14 @@ test('Rebase onto Selected Commit is not possible with a detached HEAD', () => w
   assert.equal(h.rev(), h.rev('feature'));
 }, { setup: ({ git }) => git('checkout', '-q', '--detach', 'feature') }));
 
+test('Merge Selected Commit merges it into the current branch', () => withHarness(async h => {
+  const [c] = await act(h, 'mergeCommit', ['change a']);
+  assert.equal(h.branch(), 'feature');
+  assert.equal(h.rev('HEAD^2'), c.hash);
+  assert.equal(h.subjects()[0], `Merge commit '${c.hash}' into feature`);
+  assert.deepEqual(ui.messages(), [`Merged ${c.hash} into feature`]);
+}, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
+
 // =================================================================== changed files of a commit
 
 test('Changed file › Open File (F4) opens the working tree file', () => withHarness(async h => {
