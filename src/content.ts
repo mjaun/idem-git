@@ -16,7 +16,13 @@ export function revUri(repo: Repository, rev: string, relPath: string): vscode.U
 }
 
 export class RevisionContentProvider implements vscode.TextDocumentContentProvider {
+  private readonly emitter = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this.emitter.event;
+
   constructor(private readonly repos: RepoManager) {}
+
+  /** The revision a URI names (HEAD, a branch) is another commit now: its content is read again. */
+  refresh(uri: vscode.Uri): void { this.emitter.fire(uri); }
 
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const q = JSON.parse(uri.query) as Query;
@@ -24,11 +30,24 @@ export class RevisionContentProvider implements vscode.TextDocumentContentProvid
     const repo = this.repos.byRoot(q.repo);
     if (!repo) return '';
     try {
-      return (await repo.show(q.rev, q.path)).toString('utf8');
+      return await decode(await repo.show(q.rev, q.path), vscode.Uri.file(repo.abs(q.path)));
     } catch {
       return '';
     }
   }
+}
+
+/**
+ * The text of a file at a revision, read the way VS Code reads the file itself (`files.encoding`, a byte order
+ * mark): otherwise a file that is not UTF-8 differs from its own revisions in every line that is not ASCII.
+ */
+async function decode(content: Buffer, file: vscode.Uri): Promise<string> {
+  // since VS Code 1.100
+  const api = vscode.workspace as { decode?: (content: Uint8Array, options: { uri: vscode.Uri }) => Thenable<string> };
+  if (typeof api.decode === 'function') {
+    try { return await api.decode(content, { uri: file }); } catch { /* as UTF-8 */ }
+  }
+  return content.toString('utf8').replace(/^\uFEFF/, '');
 }
 
 function revLabel(rev: string): string {

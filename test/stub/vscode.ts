@@ -408,6 +408,7 @@ interface State {
   output: string[];
   progress: ShownProgress[];
   folders: { uri: Uri; name: string; index: number }[];
+  sourceControls: StubSourceControl[];
 }
 
 export interface ShownProgress { title: string; location?: number; cancellable: boolean; reports: string[]; done: boolean; cancel(): void; }
@@ -415,7 +416,7 @@ export interface ShownProgress { title: string; location?: number; cancellable: 
 function freshState(): State {
   return {
     config: new Map(), configTargets: new Map(), commands: new Map(), executed: [], viewProviders: new Map(), treeProviders: new Map(), treeViews: new Map(), decorationProviders: [], contentProviders: new Map(),
-    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], trashed: [], clipboard: '', output: [], progress: [], folders: [],
+    hoverProviders: [], codeLensProviders: [], panels: [], statusBarItems: [], statusMessages: [], trashed: [], clipboard: '', output: [], progress: [], folders: [], sourceControls: [],
   };
 }
 
@@ -805,6 +806,21 @@ export const env = {
   clipboard: { writeText: async (s: string) => { state.clipboard = s; }, readText: async () => state.clipboard },
   openExternal: async (u: Uri) => { state.executed.push({ command: 'openExternal', args: [u] }); return true; },
   remoteName: undefined as string | undefined, appName: 'Stub', language: 'en', machineId: 'stub', uiKind: 1,
+};
+
+/** A source control an extension registered; `original` asks its quick diff for the original of a file. */
+export interface StubSourceControl {
+  id: string; label: string; rootUri?: Uri; count?: number; disposed: boolean;
+  inputBox: { value: string; visible: boolean };
+  quickDiffProvider?: { provideOriginalResource(uri: Uri): unknown };
+  dispose(): void;
+}
+export const scm = {
+  createSourceControl(id: string, label: string, rootUri?: Uri): StubSourceControl {
+    const control: StubSourceControl = { id, label, rootUri, disposed: false, inputBox: { value: '', visible: true }, dispose: () => { control.disposed = true; } };
+    state.sourceControls.push(control);
+    return control;
+  },
 };
 
 export const extensions = {

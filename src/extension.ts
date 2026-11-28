@@ -4,7 +4,7 @@ import * as setup from './actions/setup';
 import { Repository } from './git/repository';
 import { RepoManager, gitPathSetting } from './repoManager';
 import { ChangelistManager } from './changelists';
-import { Ctx, conflictCount, run, showError } from './ctx';
+import { Ctx, conflictCount, run, showError, status } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
@@ -12,7 +12,8 @@ import { ChangesViewProvider } from './views/changesView';
 import { mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRepositoriesDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
-import { PartialCommit } from './partial';
+import { LineChange, PartialCommit } from './partial';
+import { QuickDiff } from './quickDiff';
 import { MergeEditor } from './merge/mergeEditor';
 import { setupAskpass } from './askpass';
 import { trackMenuContext } from './menuContext';
@@ -64,11 +65,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const annotator = new Annotator(ctx);
   context.subscriptions.push(watchSavedChanges(ctx));
 
+  const content = new RevisionContentProvider(repos);
   context.subscriptions.push(
     repos,
     annotator,
     ...annotator.register(),
-    vscode.workspace.registerTextDocumentContentProvider(SCHEME, new RevisionContentProvider(repos)),
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, content),
+    new QuickDiff(repos, content),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, shelf),
@@ -201,6 +204,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
+  // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
+  reg('ideaGit.change.toggle', async (uri?: unknown, changes?: unknown, index?: unknown) => {
+    const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
+    if (!(uri instanceof vscode.Uri) || !change) return;
+    const included = await partial.toggleChange(uri, change);
+    if (included === undefined) return;
+    status(included ? 'Changes included in the commit' : 'Changes excluded from the commit');
+    // VS Code closes the view once a button of it has run; it is opened again on the same change, to go on to the next one
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document.uri.toString() !== uri.toString()) return;
+    const line = Math.max(0, change.modifiedStartLineNumber - 1);
+    setTimeout(() => {
+      if (vscode.window.activeTextEditor !== editor) return;
+      editor.selection = new vscode.Selection(line, 0, line, 0);
+      void vscode.commands.executeCommand('editor.action.dirtydiff.next').then(undefined, () => undefined);
+    }, 50);
+  });
   reg('ideaGit.commitFile', async (arg?: unknown, selected?: unknown) => {
     // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
     const uris: vscode.Uri[] = Array.isArray(selected) && selected.some(u => u instanceof vscode.Uri)

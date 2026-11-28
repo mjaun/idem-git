@@ -483,6 +483,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "ideaGit.change.toggle",
+        "title": "Include/Exclude Changes in Commit",
+        "category": "IDEA Git",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "ideaGit.includeLines",
         "title": "Split Hunk and Include Current Line into Commit",
         "category": "IDEA Git",
@@ -970,6 +976,10 @@
           "when": "ideaGit.hasRepository"
         },
         {
+          "command": "ideaGit.change.toggle",
+          "when": "false"
+        },
+        {
           "command": "ideaGit.excludeLines",
           "when": "ideaGit.hasRepository"
         },
@@ -980,6 +990,13 @@
         {
           "command": "ideaGit.unshelve",
           "when": "ideaGit.hasRepository"
+        }
+      ],
+      "scm/change/title": [
+        {
+          "command": "ideaGit.change.toggle",
+          "group": "navigation@1",
+          "when": "originalResourceScheme == idea-git"
         }
       ],
       "editor/context": [

@@ -11,6 +11,13 @@ VS Code's built-in Git extension shows the same repositories a second time (Sour
 bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` to `false` in the user settings
 (set it back to `true` to undo), **Don't Ask Again** leaves it on and stops the question.
 
+While the built-in Git extension is off, IDEA Git draws the **change markers in the gutter** of the editor in
+its place: added, modified and deleted lines against HEAD (there is no staging area), with VS Code's own view
+of a change (click a marker, *Show Next Change*), its *Revert Change* and `scm.diffDecorations` settings. The
+view has one more button: **Include/Exclude Changes in Commit** leaves the change out of the next commit or
+takes it back in. VS Code only draws the markers for a source control, so each repository is registered as
+one; the Source Control view stays empty for it.
+
 Without a Git repository in the workspace the Commit view and the Git Log offer **Create Git Repository…** and
 **Clone Repository…** (both also in the Command Palette). When Git itself is missing they say so and link to the
 download and to the `git.path` setting.
@@ -31,7 +38,9 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   *Include/Exclude Changes in Commit* command or the link in the hover. The file then shows "1 of 2 changes",
   and only the included blocks are committed. *Include Line* / *Exclude Line* in the hover (commands *Split
   Hunk and Include Current Line into Commit* / *… Exclude Current Line from Commit*) do the same for the line
-  at the caret or the selected lines; the split block then has a checkbox on every line.
+  at the caret or the selected lines; the split block then has a checkbox on every line. The view of a
+  change that opens from its marker in the gutter of the editor has the button too, and the editor of a
+  partially included file shows the checkboxes as the diff does.
 - Commit message editor with history, **Amend** (loads the message of the commit it rewrites and names that
   commit; unticking brings the draft back), author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`). When Commit finds nothing checked,

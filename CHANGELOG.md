@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Change markers in the gutter without the built-in Git extension**: while it is off (`git.enabled`, or
+  disabled as an extension) IDEA Git names the file in HEAD as the original, and VS Code marks the added,
+  modified and deleted lines of the editor and shows a change when its marker is clicked. The markers follow
+  commits, checkouts and pulls. The view of a change has a new button, *Include/Exclude Changes in Commit*
+  (the view stays on the change, and the editor of a partially included file shows the checkboxes of its
+  blocks). Each repository is registered as a source control
+  for that; it has nothing in the Source Control view.
+- Files at a revision (the sides of a diff) are read with the encoding VS Code reads the file itself with
+  (`files.encoding`, VS Code 1.100 or newer) and without a byte order mark, so that a file that is not UTF-8
+  does not differ from its own revisions in every line.
+
 - Fixed: the Git Log (and the other lists) could show only its first rows after another panel had been in front,
   until it was scrolled: a refresh that arrived while the view was hidden was laid out for the height VS Code
   shrinks a hidden view to.

@@ -78,6 +78,15 @@ The submenu is **hidden** unless blame is shown in the active editor. Its entrie
 | Blame Previous Commit | Blame is not shown | The line is not committed yet, or its commit has no earlier revision of the file |
 | Show in Git Log | Blame is not shown | The line is not committed yet |
 
+### View of a change (opened from a change marker in the gutter)
+
+The button is in the title of the view VS Code opens on a change (*Show Next Change*, a click on a marker),
+beside its own. The markers and the view are there while the built-in Git extension is off.
+
+| Entry | Hidden when | Disabled when |
+|---|---|---|
+| Include/Exclude Changes in Commit | The markers are not IDEA Git's | – (an unsaved file: asks to save it) |
+
 ## 3. View title bars and tree views
 
 ### Git Log view

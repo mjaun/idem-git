@@ -4,6 +4,11 @@ const DONT_ASK_KEY = 'ideaGit.builtinGit.dontAsk';
 export const DISABLE = 'Disable';
 export const DONT_ASK = "Don't Ask Again";
 
+/** Whether VS Code's built-in Git extension is at work: installed, enabled and not switched off by `git.enabled`. */
+export function builtinGitEnabled(): boolean {
+  return !!vscode.extensions.getExtension('vscode.git') && vscode.workspace.getConfiguration('git').get('enabled', true);
+}
+
 /**
  * VS Code's built-in Git extension shows the same repositories a second time (Source Control view, gutter,
  * status bar, file decorations). On startup this offers to switch it off through its `git.enabled` setting,
