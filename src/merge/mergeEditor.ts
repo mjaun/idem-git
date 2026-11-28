@@ -73,6 +73,8 @@ const COLORS: Record<ChunkKind, [number, number, number]> = {
 };
 
 const BACKUP_KEY = 'ideaGit.merge.interrupted';
+/** How the editor area was before the merges that are open, for a window that is reloaded during a merge. */
+const LAYOUT_KEY = 'ideaGit.merge.layoutBefore';
 /** Larger files are not kept for `recover`. */
 const MAX_BACKUP = 2 * 1024 * 1024;
 const plural = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
@@ -175,6 +177,7 @@ export class MergeEditor implements vscode.Disposable {
       ...SIDES.map(s => vscode.workspace.registerTextDocumentContentProvider(SCHEMES[s], content)),
       vscode.languages.registerCodeLensProvider([{ scheme: 'file' }, ...SIDES.map(s => ({ scheme: SCHEMES[s] }))], lensProvider),
       vscode.workspace.onDidChangeTextDocument(e => this.documentChanged(e)),
+      vscode.workspace.onDidOpenTextDocument(doc => { if (this.unsavedResults.has(doc.uri.toString())) setTimeout(() => void this.resultOpened(doc), 200); }),
       vscode.window.onDidChangeTextEditorVisibleRanges(e => this.scrolled(e)),
       vscode.window.onDidChangeTextEditorSelection(e => this.caretMoved(e)),
       vscode.window.onDidChangeVisibleTextEditors(() => this.decorate()),
@@ -259,9 +262,14 @@ export class MergeEditor implements vscode.Disposable {
   /** Three editor groups side by side, in a window of their own or instead of the current layout. */
   private async arrange(s: Session, newWindow: boolean): Promise<void> {
     s.ownWindow = newWindow && await this.openInNewWindow(s);
-    if (s.ownWindow) return;
+    if (s.ownWindow) {
+      if (!this.memento?.get(LAYOUT_KEY)) void this.memento?.update(LAYOUT_KEY, { ownWindow: true });
+      return;
+    }
     const show = (pane: Pane, viewColumn: number, preserveFocus = false) => this.show(s, pane, { viewColumn, preview: false, preserveFocus });
     s.layout ??= await vscode.commands.executeCommand('vscode.getEditorLayout');
+    // the layout of the first merge is the one from before the merges
+    if (!this.memento?.get<{ layout?: unknown }>(LAYOUT_KEY)?.layout) void this.memento?.update(LAYOUT_KEY, { layout: s.layout });
     await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}, {}, {}] });
     await show('left', 1, true);
     await show('right', 3, true);
@@ -789,18 +797,63 @@ export class MergeEditor implements vscode.Disposable {
   async recover(inConflict: (uri: vscode.Uri) => boolean): Promise<void> {
     const all = this.memento?.get<Record<string, string>>(BACKUP_KEY, {}) ?? {};
     const restored: string[] = [];
+    let interrupted = false;
     for (const [key, text] of Object.entries(all)) {
       if (this.sessions.has(key)) continue;
+      interrupted = true;
       this.backup(key, undefined);
       try {
         const uri = vscode.Uri.parse(key);
+        const name = path.posix.basename(uri.path);
+        if (!inConflict(uri)) continue;
         const original = Buffer.from(text, 'base64');
-        if (!inConflict(uri) || original.equals(Buffer.from(await vscode.workspace.fs.readFile(uri)))) continue;
-        await vscode.workspace.fs.writeFile(uri, original);
-        restored.push(path.posix.basename(uri.path));
+        if (!original.equals(Buffer.from(await vscode.workspace.fs.readFile(uri)))) {
+          await vscode.workspace.fs.writeFile(uri, original);
+          restored.push(name);
+        }
+        // The result that was not saved comes back with the window (hot exit) as an unsaved editor: the common
+        // ancestor with what was accepted so far. Saving it would replace the conflict markers by that.
+        const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === key);
+        if (open) { if (await this.discardUnsaved(open) && !restored.includes(name)) restored.push(name); }
+        else this.unsavedResults.add(key);
       } catch { /* the file is gone */ }
     }
+    if (interrupted) await this.restoreLayout();
     if (restored.length) void vscode.window.showInformationMessage(`The merge of ${restored.join(', ')} was interrupted: ${restored.length === 1 ? 'the file is' : 'the files are'} in conflict as before, with ${restored.length === 1 ? 'its' : 'their'} conflict markers.`);
+  }
+
+  /** Results of interrupted merges whose editors have not been loaded since the window came back. */
+  private readonly unsavedResults = new Set<string>();
+
+  /** An editor of an interrupted merge is loaded (its tab is shown for the first time after the reload). */
+  private async resultOpened(doc: vscode.TextDocument): Promise<void> {
+    if (!this.unsavedResults.delete(doc.uri.toString())) return;
+    if (await this.discardUnsaved(doc)) {
+      vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(doc.uri.path)} was interrupted: the file is in conflict as before, with its conflict markers`, 8000);
+    }
+  }
+
+  /** Throws away what an editor holds unsaved, so that it shows the file on disk. Returns whether there was something. */
+  private async discardUnsaved(doc: vscode.TextDocument): Promise<boolean> {
+    if (!doc.isDirty) return false;
+    try {
+      await vscode.window.showTextDocument(doc, { preview: false });
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    } catch { return false; }
+    return true;
+  }
+
+  /** The window was reloaded during a merge: the panes are gone, their editor groups (or their window) are not. */
+  private async restoreLayout(): Promise<void> {
+    const before = this.memento?.get<{ layout?: unknown; ownWindow?: boolean }>(LAYOUT_KEY);
+    if (!before || this.sessions.size) return;
+    void this.memento?.update(LAYOUT_KEY, undefined);
+    try {
+      if (before.layout) await vscode.commands.executeCommand('vscode.setEditorLayout', before.layout);
+      // the window of the merge comes back with empty groups: closing them closes it
+      const empty = vscode.window.tabGroups.all.filter(g => g.tabs.length === 0);
+      if (before.ownWindow && empty.length && empty.length < vscode.window.tabGroups.all.length) await vscode.window.tabGroups.close(empty);
+    } catch { /* keep the layout */ }
   }
 
   /**
@@ -887,6 +940,7 @@ export class MergeEditor implements vscode.Disposable {
     // the result may stay open: it is an ordinary editor again
     for (const { editor } of this.editors(s)) for (const type of this.decorationTypes()) editor.setDecorations(type, []);
     this.sessions.delete(s.key);
+    if (!this.sessions.size) void this.memento?.update(LAYOUT_KEY, undefined);
     for (const p of PANES) this.byUri.delete(s.uris[p].toString());
     this.changed(s);
   }

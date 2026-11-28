@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A reload of the window during a three-pane merge** left the result open as an unsaved editor holding the
+  common ancestor (saving it replaced the conflict markers while the file stayed in conflict), kept the
+  three editor columns and said nothing. The unsaved result is discarded, the layout from before the merge
+  comes back (the empty groups of a merge window are closed), and the message that the merge was interrupted
+  is shown in this case too.
 - **A force push that the server refuses** (`receive.denyNonFastForwards`, a protected branch) was told as
   an ordinary rejected push whose *Force Push* button came back to the same question for ever. It says that
   the remote does not allow replacing the commits of the branch.
