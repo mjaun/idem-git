@@ -252,6 +252,12 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const choice = await vscode.window.showInformationMessage(
     `Deleted branch ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
   if (choice === 'Restore') {
+    // the notification may be clicked much later: a branch of that name may exist again
+    await repo.refresh({ refs: true });
+    if (repo.localBranches.some(b => b.name === branch.name)) {
+      void vscode.window.showWarningMessage(`Branch ${branch.name} exists again, so the deleted one was not restored. It was at ${tip.slice(0, 8)}.`);
+      return;
+    }
     const rr = await run(ctx, repo, `Restoring branch ${branch.name}…`, async () => {
       await repo.createBranch(branch.name, tip);
       if (upstream) await repo.setUpstream(branch.name, upstream).catch(() => undefined);
@@ -260,7 +266,12 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   } else if (choice === 'View Commits') {
     viewCommits();
   } else if (choice === 'Delete Upstream Branch' && upstreamRef) {
-    await deleteRemoteBranch(ctx, repo, upstreamRef, true);
+    await repo.refresh({ refs: true });
+    const now = repo.remoteBranches.find(b => b.name === upstreamRef.name);
+    if (!now) { status(`${upstreamRef.name} is deleted already`); return; }
+    const user = repo.localBranches.find(b => b.upstream === upstreamRef.name);
+    if (user) { void vscode.window.showWarningMessage(`${upstreamRef.name} was not deleted: it is the upstream of ${user.name} now.`); return; }
+    await deleteRemoteBranch(ctx, repo, now, true);
   }
 }
 
@@ -308,6 +319,11 @@ export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<v
   if (repo.remotes.length) actions.push('Delete on Remote');
   const choice = await vscode.window.showInformationMessage(`Deleted tag ${tag.name}`, ...actions);
   if (choice === 'Restore') {
+    await repo.refresh({ refs: true });
+    if (repo.tags.some(t => t.name === tag.name)) {
+      void vscode.window.showWarningMessage(`Tag ${tag.name} exists again, so the deleted one was not restored. It was at ${object.slice(0, 8)}.`);
+      return;
+    }
     const rr = await run(ctx, repo, `Restoring tag ${tag.name}…`, () => repo.run(['update-ref', `refs/tags/${tag.name}`, object, '']), { failTitle: 'Tag was not restored' });
     if (rr.ok) status(`Restored tag ${tag.name}`);
   } else if (choice === 'Delete on Remote') {

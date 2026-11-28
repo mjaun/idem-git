@@ -178,6 +178,26 @@ test('Pull with conflicts stops and opens the Conflicts dialog', () => withHarne
   assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) Rebasing main');
 }));
 
+test('Abort in a "stopped due to conflicts" notification that is clicked after the rebase is over does nothing, and says so', () => withHarness(async h => {
+  remoteCommit(h, 'main', 'b.txt', 'theirs\n');
+  await localCommit(h, 'b.txt', 'mine\n');
+  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
+  // the notification stays open: its button is clicked later
+  let click!: (button: string) => void;
+  ui.answer(() => new Promise<string>(r => { click = r; }));
+  await h.run('ideaGit.updateProject', h.root);
+  h.git('rebase', '--abort');
+  // another operation is in progress by then: the old button is not a button for it
+  try { h.git('merge', 'origin/main'); } catch { /* stops on the conflict */ }
+  await h.refresh();
+  assert.match(h.status(), /^UU b\.txt$/m);
+  click('Abort');
+  await settle();
+  assert.ok(fs.existsSync(path.join(h.root, '.git/MERGE_HEAD')), 'the merge is not aborted');
+  assert.ok(!ui.messages().includes('Abort Merge'));
+  assert.equal(stub.state.statusMessages.at(-1), 'The rebase this was about is over already');
+}));
+
 test('Pull is refused in detached HEAD, without remotes and during an unfinished operation', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');
   await h.refresh();

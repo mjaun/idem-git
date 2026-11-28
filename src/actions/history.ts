@@ -473,7 +473,9 @@ export async function savePatch(repo: Repository, patch: string, nameHint: strin
   const uri = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(repo.root, `${safe}.patch`)), filters: { Patch: ['patch', 'diff'] } });
   if (!uri) return;
   await vscode.workspace.fs.writeFile(uri, Buffer.from(patch, 'utf8'));
-  void vscode.window.showInformationMessage(`Patch created: ${path.basename(uri.fsPath)}`, 'Open').then(open => { if (open) void vscode.window.showTextDocument(uri); });
+  void vscode.window.showInformationMessage(`Patch created: ${path.basename(uri.fsPath)}`, 'Open').then(open => {
+    if (open) vscode.window.showTextDocument(uri).then(undefined, () => void vscode.window.showWarningMessage(`${path.basename(uri.fsPath)} is not there any more`));
+  });
 }
 
 export async function compareWithLocal(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {

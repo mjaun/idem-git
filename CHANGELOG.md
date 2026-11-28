@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Buttons of notifications that have outlived their operation**: VS Code keeps a notification until it is
+  closed, so *Abort* of "… stopped due to conflicts", *Continue* / *Abort* of "Rebase stopped for editing",
+  *Commit Merge* of "All conflicts are resolved" and *Apply* of the merge editor could be clicked when that
+  operation was long over, and then acted on whatever was in progress by then. They do nothing now and say
+  that the operation is over. *Restore* after deleting a branch or tag says when one of that name exists
+  again, and *Delete Upstream Branch* checks that the branch is still there and nobody's upstream.
 - The **Alt shortcuts of the interactive rebase window** (`Alt+E`, `Alt+R`, `Alt+S`, `Alt+F`) also opened
   the *Edit*, *Run*, *Selection* and *File* menus of VS Code, which took the focus (so `Alt+R` never got to
   edit a message). The keys stay in the window.

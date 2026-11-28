@@ -334,6 +334,21 @@ export class Repository {
     if (changed.status || changed.refs) this.changeEmitter.fire(changed);
   }
 
+  /**
+   * Names the operation in progress and the very run of it (what it started from): a button of a notification
+   * that was shown for one merge is not a button for the next one. Undefined while there is none.
+   */
+  operationId(): string | undefined {
+    const op = this.detectOperation();
+    if (op === 'none') return undefined;
+    const files = op === 'rebase' ? ['rebase-merge/orig-head', 'rebase-apply/orig-head'] : op === 'merge' ? ['MERGE_HEAD'] : op === 'cherry-pick' ? ['CHERRY_PICK_HEAD', 'ORIG_HEAD'] : ['REVERT_HEAD', 'ORIG_HEAD'];
+    let mark = '';
+    for (const f of files) {
+      try { mark += fs.readFileSync(path.join(this.gitDir, f), 'utf8').trim() + ' '; } catch { /* not this kind */ }
+    }
+    return `${op} ${mark.trim()}`;
+  }
+
   /** The operation in progress right now, read from the files of the repository (`head.operation` is as of the last refresh). */
   detectOperation(): OperationState {
     const has = (f: string) => fs.existsSync(path.join(this.gitDir, f));

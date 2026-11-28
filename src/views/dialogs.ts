@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ConflictCause, Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
+import { ConflictCause, Ctx, PushRequest, cfg, conflictCount, isGitError, run, sameOperation, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { plural, shortHash, validateRefName } from '../util';
@@ -595,7 +595,9 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
         panel.dispose();
         if (!r.ok && !r.conflicts) void showError(ctx, 'Rebase failed', r.error);
         if (r.ok && repo.head.operation === 'rebase') {
+          const still = sameOperation(repo);
           void vscode.window.showInformationMessage(`Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`, 'Continue', 'Abort').then(c => {
+            if (!c || !still()) return;
             if (c === 'Continue') void vscode.commands.executeCommand('ideaGit.continueOperation', repo.root);
             if (c === 'Abort') void vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
           });
@@ -762,8 +764,9 @@ async function afterResolved(ctx: Ctx, repo: Repository): Promise<void> {
   panels.get(repo.root)?.dispose();
   const op = repo.head.operation;
   const label = op === 'merge' ? 'Commit Merge' : op === 'rebase' ? 'Continue Rebase' : op === 'cherry-pick' ? 'Continue Cherry-Pick' : 'Continue Revert';
+  const still = sameOperation(repo);
   const c = await vscode.window.showInformationMessage(`All conflicts are resolved. ${op === 'merge' ? 'Commit the merge' : 'Continue the ' + op}?`, label);
-  if (c) await continueOperation(ctx, repo);
+  if (c && still()) await continueOperation(ctx, repo);
 }
 
 /** Opens the merge editor for one conflicting file, as the Merge… button of the Conflicts dialog does. */

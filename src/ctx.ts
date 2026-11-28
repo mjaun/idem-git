@@ -179,9 +179,26 @@ async function conflictNotification(ctx: Ctx, repo: Repository, operation: strin
   // local changes that were stashed for the operation come back when it is over
   const saved = repo.savedChanges;
   const stashed = !saved ? '' : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.' : '. Local changes are stashed.';
+  const still = sameOperation(repo);
   const choice = await vscode.window.showWarningMessage(title + stashed, 'Abort', ...(saved ? ['View Stash'] : []));
   if (choice === 'View Stash') await vscode.commands.executeCommand('ideaGit.stash.focus');
-  else if (choice === 'Abort') await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
+  else if (choice === 'Abort' && still()) await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
+}
+
+/**
+ * A notification stays until it is closed, also when the operation it is about is long over: VS Code does not
+ * let an extension take it away. Call this when the notification is shown; the function it returns tells, when
+ * a button is clicked, whether that operation is still the one in progress. If not it says so, and the button
+ * must do nothing: it would act on whatever is in progress now.
+ */
+export function sameOperation(repo: Repository): () => boolean {
+  const shownFor = repo.operationId();
+  const name = shownFor?.split(' ')[0] ?? 'operation';
+  return () => {
+    if (shownFor !== undefined && repo.operationId() === shownFor) return true;
+    status(`The ${name} this was about is over already`);
+    return false;
+  };
 }
 
 export function isGitError(e: unknown): e is GitError {

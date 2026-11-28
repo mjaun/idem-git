@@ -350,7 +350,13 @@ export class MergeEditor implements vscode.Disposable {
     if (!s.model.unresolved.length && !s.announced && this.sessions.has(s.key)) {
       s.announced = true;
       void vscode.window.showInformationMessage('All changes have been processed. Save the result and mark the file as resolved?', 'Apply')
-        .then(c => { if (c && this.sessions.has(s.key)) return this.apply(s); });
+        .then(c => {
+          if (!c) return undefined;
+          // the notification outlives the merge (and a later merge of the same file is another one)
+          if (this.sessions.get(s.key) === s) return this.apply(s);
+          vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(s.req.result.path)} is over already`, 5000);
+          return undefined;
+        });
     } else if (s.model.unresolved.length) {
       s.announced = false;
     }
