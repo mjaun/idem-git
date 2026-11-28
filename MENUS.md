@@ -31,6 +31,7 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 |---|---|---|
 | Commit File… | – | The file has no changes (a folder: no changed files inside) ¹ |
 | Add | – | The file is neither untracked nor has changes that are not staged (a folder: no such files inside) ¹ |
+| Add to .gitignore ▸ .gitignore / .git/info/exclude | – | – (a file Git knows is taken out of the repository after a confirmation and stays on disk; where there is nothing to ignore, the entry says so) |
 | Blame | Blame is shown in the active editor (Close Blame takes its place) | Opened on a folder in the Explorer; the file is untracked ¹ |
 | Close Blame | Blame is not shown in the active editor | – |
 | Show Diff | – | Opened on a folder in the Explorer |
@@ -164,7 +165,7 @@ The view itself only exists while a comparison is open; it has its own container
 | Copy Path | – | No file is selected |
 | Delete… (`Del`); on a changelist: Delete N Files from Disk… | – | No file is selected, or one of them is a deleted file |
 | Add | – | No selected file is untracked or has changes that are not staged |
-| Add to .gitignore ▸ .gitignore / .git/info/exclude | – | No untracked file is selected (the submenu does not open) |
+| Add to .gitignore ▸ .gitignore / .git/info/exclude | – | Only conflicted or deleted files are selected (the submenu does not open). A file Git knows is taken out of the repository after a confirmation and stays on disk |
 | New Changelist… | – | – |
 | Delete Changelist | – | The selection belongs to no changelist, or it is the only changelist |
 | Set Active Changelist | – | The selection belongs to no changelist, or its changelist is already active |

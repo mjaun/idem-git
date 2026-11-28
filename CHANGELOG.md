@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- ***Add to .gitignore* in the Git submenu** of the editor, the editor tab and the Explorer, as in the Commit
+  view: *.gitignore* or *.git/info/exclude*. On a folder the files in it that Git does not know are ignored;
+  a folder Git knows no file of is ignored as a whole (`/build/`), so that what is created in it later is
+  ignored too.
+- ***Add to .gitignore* for files that are in the repository**, there and in the Commit view: after a
+  confirmation (*Stop Tracking*) the file is taken out of the repository and ignored, and stays on disk. It
+  is listed as deleted, and committing that deletes it from the repository only; *Discard Changes* tracks it
+  again and leaves the file as it is. A folder without files that Git does not know is taken out as a whole.
 - **Stash only the checked files**: the toolbar of the Commit view has *Stash the Checked Files…* next to
   *Shelve*. It asks for a message and stashes the files that are checked, untracked ones included; everything
   else stays in the working tree. (*Stash Changes…* of the Stash view still stashes all changes.)

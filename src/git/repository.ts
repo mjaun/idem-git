@@ -578,6 +578,25 @@ export class Repository {
     return r.stdout.split('\0').filter(Boolean);
   }
 
+  /** Repo-relative paths of the files in the index that are the file or below the folder. */
+  async trackedFilesIn(fileOrFolder: string): Promise<string[]> {
+    const r = await this.run(['ls-files', '-z', '--', `:(literal)${fileOrFolder}`], { silent: true });
+    return [...new Set(r.stdout.split('\0').filter(Boolean))];
+  }
+
+  /** Takes files and folders out of the index. They stay on disk: the next commit deletes them from the repository only. */
+  async untrack(paths: string[]): Promise<void> {
+    await this.run(['rm', '-r', '-q', '--cached', '--', ...paths.map(p => `:(literal)${p}`)]);
+  }
+
+  /**
+   * Whether the change is a file that was taken out of the index and kept on disk (see untrack): Git reports
+   * a deletion, and the file is there. Committing it must not read the file, discarding it must not write it.
+   */
+  isUntracking(c: Change): boolean {
+    return c.status === 'deleted' && c.xy === 'D.' && fs.existsSync(this.abs(c.path));
+  }
+
   async config(key: string): Promise<string | undefined> {
     const r = await this.run(['config', '--get', key], { okCodes: [1], silent: true });
     return r.code === 0 ? r.stdout.trim() : undefined;
@@ -711,8 +730,11 @@ export class Repository {
       else if (this.head.hash) await this.run(['read-tree', 'HEAD'], { env });
       const patches: Buffer[] = [];
       const reset = [...(unstage ?? [])];
+      const removed: string[] = [];
       for (const c of o.changes) {
         all.push(c.path);
+        // deleted from the repository and kept on disk: `add` would take the file in again
+        if (this.isUntracking(c)) { removed.push(c.path); continue; }
         const excluded = o.excludedHunks?.get(c.path);
         if (excluded?.length && c.status === 'modified') {
           const { header, hunks } = await this.rawHunks(c.path);
@@ -730,6 +752,7 @@ export class Repository {
       }
       if (reset.length) await this.run(['reset', '-q', 'HEAD', '--', ...reset], { env, okCodes: [1] });
       if (full.length) await this.run(['add', '-A', '--', ...full], { env });
+      if (removed.length) await this.run(['rm', '-q', '--cached', '--ignore-unmatch', '--', ...removed], { env });
       for (const patch of patches) await this.run(['apply', '--cached', '--unidiff-zero', '--whitespace=nowarn', '-'], { env, input: patch });
       const r = await this.run(commitArgs, { env, input: o.message });
       if (all.length) await this.run(['reset', '-q', 'HEAD', '--', ...all], { okCodes: [1] });
@@ -747,7 +770,9 @@ export class Repository {
 
   async commit(o: CommitOptions): Promise<ExecResult> {
     const inOperation = this.detectOperation() !== 'none';
-    const hasPartial = o.changes.some(c => c.status === 'modified' && o.excludedHunks?.get(c.path)?.length);
+    // a file that is deleted from the repository and kept on disk is committed through the temporary index too:
+    // `commit --only` and `add` read the file, which would commit it again
+    const hasPartial = o.changes.some(c => (c.status === 'modified' && o.excludedHunks?.get(c.path)?.length) || this.isUntracking(c));
     const untracked = o.changes.filter(c => c.status === 'untracked').map(c => c.path);
     if (untracked.length && !hasPartial && !inOperation) await this.run(['add', '--', ...untracked]);
     const paths = new Set<string>();
@@ -795,6 +820,9 @@ export class Repository {
         reset.push(c.path);
         remove.push(c.path);
         if (c.oldPath && c.status === 'renamed') tracked.push(c.oldPath);
+      } else if (this.isUntracking(c)) {
+        // tracked again; the file on disk is the user's and stays as it is
+        reset.push(c.path);
       } else {
         tracked.push(c.path);
       }

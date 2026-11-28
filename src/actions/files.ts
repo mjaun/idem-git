@@ -72,6 +72,53 @@ export async function addToGitignore(ctx: Ctx, repo: Repository, paths: string[]
 }
 
 /**
+ * Add to .gitignore of a file or folder.
+ * - The files below it that Git does not know are ignored. A folder Git knows no file of is ignored as a whole,
+ *   so that what is created in it later is ignored too.
+ * - Without such files, what Git knows is taken out of the repository and ignored: see untrackAndIgnore.
+ */
+export async function ignoreTarget(ctx: Ctx, t: FileTarget, exclude = false): Promise<void> {
+  const below = t.path ? t.path + '/' : '';
+  const inside = t.repo.changes.filter(c => c.path === t.path || c.path.startsWith(below));
+  const untracked = inside.filter(c => c.status === 'untracked').map(c => c.path);
+  const tracked = t.path ? await t.repo.trackedFilesIn(t.path) : [];
+  if (untracked.length) {
+    const wholeFolder = !!t.path && untracked[0] !== t.path && !tracked.length;
+    await addToGitignore(ctx, t.repo, wholeFolder ? [below] : untracked, exclude);
+  } else if (tracked.length) {
+    if (inside.some(c => c.status === 'conflict')) { void vscode.window.showWarningMessage('Cannot ignore a file with conflicts: resolve them first'); return; }
+    const isFile = tracked.length === 1 && tracked[0] === t.path;
+    await untrackAndIgnore(ctx, t.repo, tracked, isFile ? t.path : below, exclude);
+  } else {
+    void vscode.window.showInformationMessage('There are no files to ignore');
+  }
+}
+
+/**
+ * Add to .gitignore of files Git knows: they are taken out of the index and ignored, and stay on disk. The next
+ * commit deletes them from the repository, which is asked first; a file that was only added is in no commit yet.
+ * `folder` is given when the files are all that Git knows of a folder: the folder is ignored as a whole.
+ */
+export async function untrackAndIgnore(ctx: Ctx, repo: Repository, paths: string[], folder?: string, exclude = false): Promise<void> {
+  if (!paths.length) return;
+  const added = new Set(repo.changes.filter(c => c.status === 'added').map(c => c.path));
+  const committed = paths.filter(p => !added.has(p));
+  if (committed.length) {
+    const one = committed.length === 1 && !folder?.endsWith('/');
+    const name = folder?.endsWith('/') ? folder.slice(0, -1) : committed[0];
+    const title = one ? `Stop Tracking "${path.basename(name)}"?`
+      : folder?.endsWith('/') ? `Stop Tracking the ${plural(committed.length, 'File')} in "${path.basename(name)}"?` : `Stop Tracking ${committed.length} Files?`;
+    const listed = `${committed.slice(0, 10).join('\n')}${committed.length > 10 ? `\n… and ${committed.length - 10} more` : ''}`;
+    const [it, is, stays] = committed.length === 1 ? ['The file', 'is', 'stays'] : ['The files', 'are', 'stay'];
+    const detail = `${listed}\n\n${it} ${stays} on disk and ${is} added to ${exclude ? '.git/info/exclude' : '.gitignore'}. The next commit deletes ${committed.length === 1 ? 'it' : 'them'} from the repository.`;
+    const ok = await vscode.window.showWarningMessage(title, { modal: true, detail }, 'Stop Tracking');
+    if (!ok) return;
+  }
+  const r = await run(ctx, repo, 'Removing files from the index…', () => repo.untrack(folder?.endsWith('/') ? [folder.slice(0, -1)] : paths), { failTitle: 'Stop tracking failed' });
+  if (r.ok) await addToGitignore(ctx, repo, folder ? [folder] : paths, exclude);
+}
+
+/**
  * Deletes files from disk after one confirmation that says so and names them, whichever number of
  * repositories they are in. They go to the trash; where there is none, deleting them for good is asked first.
  */

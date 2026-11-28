@@ -422,7 +422,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'ignore':
       case 'exclude':
-        for (const [repo, changes] of byRepo) await files.addToGitignore(ctx, repo, changes.map(c => c.path), id === 'exclude');
+        for (const [repo, changes] of byRepo) {
+          const untracked = changes.filter(c => c.status === 'untracked').map(c => c.path);
+          // a file Git knows is taken out of the repository as well: it stays on disk
+          const tracked = changes.filter(c => c.status !== 'untracked' && c.status !== 'conflict' && c.status !== 'deleted').map(c => c.path);
+          if (untracked.length) await files.addToGitignore(ctx, repo, untracked, id === 'exclude');
+          await files.untrackAndIgnore(ctx, repo, tracked, undefined, id === 'exclude');
+        }
         break;
       case 'delete':
         await files.deleteFiles(ctx, [...byRepo].map(([repo, changes]): [Repository, string[]] => [repo, changes.map(c => c.path)]));

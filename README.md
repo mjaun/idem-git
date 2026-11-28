@@ -162,7 +162,7 @@ editor extensions work while merging.
 
 - **Blame** in the gutter (date and author, coloured by age in the theme colours `ideaGit.blame.*`) with hover
   actions: Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, and a link to the commit in the log.
-- **Git** submenu in the editor, tab and Explorer context menus: Commit File…, Add, Blame,
+- **Git** submenu in the editor, tab and Explorer context menus: Commit File…, Add, Add to .gitignore, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
   Resolve Conflicts…, Branches…, New Branch…, New Tag…, Reset HEAD…
 

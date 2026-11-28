@@ -297,6 +297,16 @@
         "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.addablePaths"
       },
       {
+        "command": "ideaGit.addToGitignore",
+        "title": ".gitignore",
+        "category": "IDEA Git"
+      },
+      {
+        "command": "ideaGit.addToExclude",
+        "title": ".git/info/exclude",
+        "category": "IDEA Git"
+      },
+      {
         "command": "ideaGit.annotate",
         "title": "Blame",
         "category": "IDEA Git",
@@ -653,6 +663,10 @@
         "label": "Git"
       },
       {
+        "id": "ideaGit.ignoreMenu",
+        "label": "Add to .gitignore"
+      },
+      {
         "id": "ideaGit.blameMenu",
         "label": "Blame"
       }
@@ -662,6 +676,14 @@
         {
           "command": "ideaGit.selectRepository",
           "when": "ideaGit.severalRepositories"
+        },
+        {
+          "command": "ideaGit.addToGitignore",
+          "when": "false"
+        },
+        {
+          "command": "ideaGit.addToExclude",
+          "when": "false"
         },
         {
           "command": "ideaGit.annotate.showDiff",
@@ -1025,6 +1047,16 @@
           "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
         }
       ],
+      "ideaGit.ignoreMenu": [
+        {
+          "command": "ideaGit.addToGitignore",
+          "group": "1_ignore@1"
+        },
+        {
+          "command": "ideaGit.addToExclude",
+          "group": "1_ignore@2"
+        }
+      ],
       "ideaGit.menu": [
         {
           "command": "ideaGit.commitFile",
@@ -1033,6 +1065,10 @@
         {
           "command": "ideaGit.add",
           "group": "1_commit@2"
+        },
+        {
+          "submenu": "ideaGit.ignoreMenu",
+          "group": "1_commit@3"
         },
         {
           "command": "ideaGit.annotate",

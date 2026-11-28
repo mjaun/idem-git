@@ -272,6 +272,21 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
   for (const e of entries) assert.match(e.when, /!\(resourcePath in ideaGit\.unversionedPaths\)/);
 }));
 
+test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two files Git reads', () => {
+  const { commands, menus, submenus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const git = menus['ideaGit.menu'].map((e: any) => e.command ?? e.submenu);
+  assert.equal(git[git.indexOf('ideaGit.add') + 1], 'ideaGit.ignoreMenu');
+  assert.equal(submenus.find((m: any) => m.id === 'ideaGit.ignoreMenu').label, 'Add to .gitignore');
+  const entries = menus['ideaGit.ignoreMenu'].map((e: any) => commands.find((c: any) => c.command === e.command));
+  assert.deepEqual(entries.map((c: any) => c.title), ['.gitignore', '.git/info/exclude']);
+  for (const c of entries) {
+    // for every file: one Git knows is taken out of the repository
+    assert.equal(c.enablement, undefined);
+    // the titles say nothing without the submenu around them
+    assert.equal(menus.commandPalette.find((m: any) => m.command === c.command).when, 'false');
+  }
+});
+
 test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   h.write('a.txt', 'stash me\n');
   h.git('stash', '-q');

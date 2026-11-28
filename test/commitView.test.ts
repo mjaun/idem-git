@@ -391,6 +391,26 @@ test('Add to .gitignore > .gitignore ignores the file', () => withHarness(async 
   assert.deepEqual(h.changes(), ['untracked .gitignore']);
 }));
 
+test('Add to .gitignore of a file Git knows: the commit deletes it from the repository and the file stays', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'local\n', 'new.txt': 'n\n', 'b.txt': null });
+  ui.answer('Stop Tracking');
+  // the deleted file has nothing to keep
+  await act(h, 'ignore', ['a.txt', 'new.txt', 'b.txt']);
+  assert.deepEqual(ui.messages(), ['Stop Tracking "a.txt"?']);
+  assert.equal(h.read('.gitignore'), '/new.txt\n/a.txt\n');
+  assert.deepEqual(h.changes(), ['deleted a.txt', 'deleted b.txt', 'untracked .gitignore']);
+  await commit(h, 'stop tracking a.txt', ['a.txt', '.gitignore']);
+  assert.equal(h.git('show', '--format=', '--name-status', 'HEAD'), 'A\t.gitignore\nD\ta.txt');
+  assert.equal(h.read('a.txt'), 'local\n');
+  assert.equal(h.status(), ' D b.txt');
+}));
+
+test('Add to .gitignore of a file Git knows: not without the answer', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'local\n' });
+  await act(h, 'exclude', ['a.txt']);
+  assert.equal(h.status(), ' M a.txt');
+}));
+
 test('Add to .gitignore > .git/info/exclude excludes the file locally', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n' });
   await act(h, 'exclude', ['new.txt']);

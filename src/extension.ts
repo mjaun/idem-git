@@ -201,6 +201,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
   reg('ideaGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
   reg('ideaGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
+  reg('ideaGit.addToGitignore', withFile(t => files.ignoreTarget(ctx, t)));
+  reg('ideaGit.addToExclude', withFile(t => files.ignoreTarget(ctx, t, true)));
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));

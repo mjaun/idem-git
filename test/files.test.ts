@@ -154,6 +154,85 @@ test('Add (ideaGit.add) outside a repository warns', () => withHarness(async h =
   assert.deepEqual(ui.messages(), ['The file is not under Git version control']);
 }));
 
+test('Add to .gitignore (ideaGit.addToGitignore) ignores the file', () => withHarness(async h => {
+  await edit(h, { 'new.txt': 'n\n', 'other.txt': 'o\n', '.gitignore': '*.bak' });
+  await h.run('ideaGit.addToGitignore', h.uri('new.txt'));
+  assert.equal(h.read('.gitignore'), '*.bak\n/new.txt\n');
+  assert.deepEqual(h.changes(), ['untracked .gitignore', 'untracked other.txt']);
+}));
+
+test('Add to .gitignore > .git/info/exclude (ideaGit.addToExclude) excludes the file of the active editor locally', () => withHarness(async h => {
+  await edit(h, { 'new.txt': 'n\n' });
+  await h.open('new.txt');
+  await h.run('ideaGit.addToExclude');
+  assert.match(h.read('.git/info/exclude'), /(^|\n)\/new\.txt\n$/);
+  assert.equal(h.exists('.gitignore'), false);
+  assert.deepEqual(h.changes(), []);
+}));
+
+test('Add to .gitignore on a folder ignores it as a whole, or its unversioned files while Git knows others in it', () => withHarness(async h => {
+  await edit(h, { 'build/out.js': 'x\n', 'build/deep/map.js': 'y\n', 'src/new.ts': 'n\n', 'src/deep/gen.ts': 'g\n', 'top.txt': 't\n' });
+  await h.run('ideaGit.addToGitignore', h.uri('build'));
+  assert.equal(h.read('.gitignore'), '/build/\n');
+  // src has tracked files, which an ignored folder would hide the new files of
+  await h.run('ideaGit.addToGitignore', h.uri('src'));
+  assert.equal(h.read('.gitignore'), '/build/\n/src/deep/gen.ts\n/src/new.ts\n');
+  assert.deepEqual(h.changes(), ['untracked .gitignore', 'untracked top.txt']);
+}));
+
+test('Add to .gitignore on a file Git knows takes it out of the repository and keeps it on disk', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'local\n' });
+  // asked first, and not done without the answer
+  await h.run('ideaGit.addToGitignore', h.uri('a.txt'));
+  assert.deepEqual(ui.messages(), ['Stop Tracking "a.txt"?']);
+  assert.match(ui.last('message')!.detail!, /^a\.txt\n\nThe file stays on disk and is added to \.gitignore\. The next commit deletes it from the repository\.$/);
+  assert.equal(h.status(), ' M a.txt');
+  assert.equal(h.exists('.gitignore'), false);
+
+  ui.answer('Stop Tracking');
+  await h.run('ideaGit.addToGitignore', h.uri('a.txt'));
+  assert.equal(h.status(), 'D  a.txt\n?? .gitignore');
+  assert.equal(h.read('.gitignore'), '/a.txt\n');
+  assert.equal(h.read('a.txt'), 'local\n');
+}));
+
+test('Add to .gitignore on a folder Git knows the files of ignores the folder as a whole', () => withHarness(async h => {
+  ui.answer('Stop Tracking');
+  await h.run('ideaGit.addToExclude', h.uri('src'));
+  assert.equal(ui.messages()[0], 'Stop Tracking the 1 File in "src"?');
+  assert.match(ui.last('message')!.detail!, /^src\/c\.ts\n\nThe file stays on disk and is added to \.git\/info\/exclude\./);
+  assert.equal(h.status(), 'D  src/c.ts');
+  assert.match(h.read('.git/info/exclude'), /(^|\n)\/src\/\n$/);
+  assert.equal(h.exists('src/c.ts'), true);
+}));
+
+test('Add to .gitignore on a file that was only added asks nothing: it is in no commit', () => withHarness(async h => {
+  await edit(h, { 'new.txt': 'n\n' });
+  h.git('add', 'new.txt');
+  await h.refresh();
+  await h.run('ideaGit.addToGitignore', h.uri('new.txt'));
+  assert.deepEqual(ui.messages(), []);
+  assert.equal(h.status(), '?? .gitignore');
+  assert.equal(h.read('new.txt'), 'n\n');
+}));
+
+test('Add to .gitignore on the repository without unversioned files says that there is nothing to ignore', () => withHarness(async h => {
+  await h.run('ideaGit.addToGitignore', stub.Uri.file(h.root));
+  assert.deepEqual(ui.messages(), ['There are no files to ignore']);
+  assert.equal(h.status(), '');
+}));
+
+test('Discard Changes of a file that was taken out of the repository tracks it again and leaves it as it is', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'local\n' });
+  ui.answer('Stop Tracking');
+  await h.run('ideaGit.addToExclude', h.uri('a.txt'));
+  assert.equal(h.status(), 'D  a.txt');
+  ui.answer('Discard');
+  await h.run('ideaGit.rollback', h.uri('a.txt'));
+  assert.equal(h.read('a.txt'), 'local\n');
+  assert.equal(h.status(), ' M a.txt');
+}));
+
 test('Commit… (ideaGit.commit) shows the Commit view and focuses the message', () => withHarness(async h => {
   await h.run('ideaGit.commit');
   assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);

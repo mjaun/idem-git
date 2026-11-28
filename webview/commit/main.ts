@@ -644,6 +644,8 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
   const tracked = files.filter(f => f.change.status !== 'untracked' && f.change.status !== 'conflict');
   const untracked = files.filter(f => f.change.status === 'untracked');
   const addable = files.filter(f => isAddable(f.change));
+  // a file Git knows is taken out of the repository and stays on disk; a deleted one has nothing to keep
+  const ignorable = files.filter(f => f.change.status !== 'conflict' && f.change.status !== 'deleted');
   const conflicts = files.filter(f => f.change.status === 'conflict');
   const list = selectedChangelist();
   const single = files.length === 1;
@@ -670,9 +672,9 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
       : { label: 'Delete…', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
     { label: 'Add', enabled: addable.length > 0, run: () => action('addToVcs', addable.map(ref)) },
     {
-      label: 'Add to .gitignore', enabled: untracked.length > 0, submenu: [
-        { label: '.gitignore', run: () => action('ignore', untracked.map(ref)) },
-        { label: '.git/info/exclude', run: () => action('exclude', untracked.map(ref)) },
+      label: 'Add to .gitignore', enabled: ignorable.length > 0, submenu: [
+        { label: '.gitignore', run: () => action('ignore', ignorable.map(ref)) },
+        { label: '.git/info/exclude', run: () => action('exclude', ignorable.map(ref)) },
       ],
     },
     { separator: true },
