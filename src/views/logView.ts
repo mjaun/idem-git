@@ -306,7 +306,24 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     if (!shown.length) shown.push(repo);
     if (m.key === 'users') {
       const authors = [...new Set((await Promise.all(shown.map(r => r.authors()))).flat())];
-      const sel = await vscode.window.showQuickPick(authors.map(a => ({ label: a, picked: (m.current ?? []).includes(a) })), { title: 'Select User', canPickMany: true, placeHolder: 'User name' });
+      const current: string[] = m.current ?? [];
+      const qp = vscode.window.createQuickPick();
+      qp.title = 'Select User';
+      qp.placeholder = 'User name';
+      qp.canSelectMany = true;
+      // "me" of the User menu is a user like the others here: it stays ticked when it is part of the filter
+      const items: vscode.QuickPickItem[] = [{ label: 'me', description: 'the user of this repository' }, ...authors.map(a => ({ label: a }))];
+      qp.items = items;
+      qp.selectedItems = items.filter(i => current.includes(i.label));
+      const sel = await new Promise<readonly vscode.QuickPickItem[] | undefined>(resolve => {
+        qp.onDidAccept(() => {
+          // a name was typed and Enter pressed without ticking anyone: the user that is highlighted is meant
+          resolve(qp.selectedItems.length || !qp.value.trim() ? [...qp.selectedItems] : qp.activeItems.slice(0, 1));
+          qp.hide();
+        });
+        qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
+        qp.show();
+      });
       if (sel) reply(sel.map(s => s.label));
     } else if (m.key === 'paths') {
       // a tree of our own in an editor tab: the host's open dialog cannot expand folders on remote and web hosts

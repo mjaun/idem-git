@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **User ▸ Select… in the Log**: typing a name and pressing Enter without ticking anyone removed the filter;
+  the highlighted user is taken. *me* is in the list, ticked when it is part of the filter, so it is not
+  dropped when other users are added.
 - **Files in the Stash view** carried the badge of what the file is in the working tree now (usually none).
   They have the letter and colour of what the stash holds for them, as in *View*.
 - The **"1 of 2 changes"** of a partially included file stayed as it was when the file was changed outside

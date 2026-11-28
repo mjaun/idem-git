@@ -208,8 +208,12 @@ test('A filter Git cannot evaluate reports the error to the page instead of fail
 test('User filter › Select… offers the authors of the repository', () => withHarness(async h => {
   ui.answer(['Olga']);
   await pick(h, 'users', { current: ['Tester'] });
-  assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester']);
+  assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester', 'me']);
   assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'users', value: ['Olga'] });
+  // a name is typed and Enter pressed without ticking: the highlighted user is taken, the filter is not cleared
+  ui.answer((qp: any) => { qp.value = 'Olg'; qp.activeItems = qp.items.filter((i: any) => i.label === 'Olga'); qp.selectedItems = []; qp.accept.fire(); });
+  await pick(h, 'users', { current: [] });
+  assert.deepEqual(h.log.last('filterValue').value, ['Olga']);
   h.log.clear();
   await pick(h, 'users'); // Esc
   assert.equal(h.log.last('filterValue'), undefined);
@@ -1585,7 +1589,7 @@ test('With several repositories the filter popups and Go To look in all of them'
   const repos = [h.root, libOf(h)];
   ui.answer([]);
   await pick(h, 'users', { repos });
-  assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester']);
+  assert.deepEqual(ui.last('quickPick')!.items.sort(), ['Olga', 'Tester', 'me']);
 
   // the path tree has one root per repository
   await pick(h, 'paths', { repos });
