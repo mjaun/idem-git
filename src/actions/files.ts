@@ -152,13 +152,15 @@ export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string
 export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {
   const untracked = changes.filter(c => c.status === 'untracked').map(c => c.path);
   if (untracked.length) await repo.run(['add', '-N', '--', ...untracked]);
+  let patch: string;
   try {
     const paths = changes.flatMap(c => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
-    const patch = await repo.diffPatch(paths);
-    await savePatch(repo, patch, 'local_changes');
+    patch = await repo.diffPatch(paths);
   } finally {
+    // the files are unversioned again once the patch is read: asking where to save it takes as long as the user likes
     if (untracked.length) await repo.run(['reset', '-q', '--', ...untracked]).catch(() => undefined);
   }
+  await savePatch(repo, patch, 'local_changes');
 }
 
 // ------------------------------------------------------------------ current file

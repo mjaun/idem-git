@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Create Patch from Local Changes… → Save Patch to File…** left the unversioned files of the patch added
+  (they moved to *Changes* with an *A*) until the *Patch created* notification was closed, or for good when
+  the window was closed before. They are unversioned again as soon as the patch is read.
 - **Stash the Checked Files… stashes the checked files only**: a file that was added (or otherwise staged)
   but not checked ended up in the stash too, and unstashing it later gave a conflict. What is staged of
   other files stays out of the stash and staged as it was.
