@@ -469,6 +469,29 @@ test('Unchecking a file in the Commit view (inclusion) shows its blocks as not i
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', TOP_ONLY);
 }));
 
+test('After a reload the files that were unchecked stay unchecked in the editor, before the Commit view is shown again', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
+  const editor = await openChanged(h, 'a.txt', 0);
+  assert.match(hover(h, 'a.txt', 0)!.text, /Not included in commit/);
+  assert.deepEqual(gutter(editor), [0, 2]);
+
+  // including a block checks the file: the view hears of it when it is there
+  await h.run('ideaGit.toggleHunk');
+  assert.deepEqual(gutter(editor), [1, 1]);
+  assert.deepEqual(h.context.workspaceState.get('ideaGit.checkedFiles').sort(), [`${h.root}\na.txt`, `${h.root}\nb.txt`]);
+  await h.showViews();
+  assert.deepEqual(h.commit.posted('check'), [{ type: 'check', files: [ref(h, 'a.txt')], value: true }]);
+  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  assert.ok(h.commit.webview.posted.findIndex((m: any) => m?.type === 'state') < h.commit.webview.posted.findIndex((m: any) => m?.type === 'check'), 'the list of changes comes first');
+}, { closedViews: true, workspaceState: root => ({ 'ideaGit.checkedFiles': [`${root}\nb.txt`] }) }));
+
+test('What the Commit view has checked is kept for a reload of the window', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
+  assert.equal(h.context.workspaceState.get('ideaGit.checkedFiles'), undefined);
+  await h.commit.send({ type: 'inclusion', files: [ref(h, 'b.txt')] });
+  assert.deepEqual(h.context.workspaceState.get('ideaGit.checkedFiles'), [`${h.root}\nb.txt`]);
+}));
+
 test('Checking a partially included file in the Commit view (clearPartial) includes all of it again', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await h.openDiff('a.txt', 0);

@@ -29,10 +29,27 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private pendingOnly: FileRef[] | undefined;
   private pendingFocus = false;
   private readonly post = debounce(() => this.sendState(), 50);
+  /** Files a change in the editor (un)checked before the webview could be told. */
+  private pendingChecks: { files: FileRef[]; value: boolean }[] = [];
+
+  private badgeFallback: { badge?: vscode.ViewBadge } | undefined;
+
+  /**
+   * Another view of the Commit view container. The webview exists only once the view has been shown in this
+   * window; until then the count of the changes is the badge of that view, so that the icon in the activity
+   * bar has it from the start.
+   */
+  setBadgeFallback(view: { badge?: vscode.ViewBadge }): void {
+    this.badgeFallback = view;
+    this.updateBadge();
+  }
 
   constructor(private readonly ctx: Ctx, private readonly shelf: Shelf, private readonly partial: PartialCommit) {
     partial.onDidChange(() => this.post());
-    partial.setFilesChecked = (files, value) => void this.view?.webview.postMessage({ type: 'check', files, value });
+    partial.setFilesChecked = (files, value) => {
+      if (this.loaded && !this.pendingChecks.length) void this.view?.webview.postMessage({ type: 'check', files, value });
+      else this.pendingChecks.push({ files, value });
+    };
     ctx.repos.onDidChange(() => this.post());
     ctx.changelists.onDidChange(() => this.post());
   }
@@ -42,7 +59,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
     view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
     view.onDidChangeVisibility(() => { if (view.visible) { this.ctx.repos.refreshAll({ status: true, refs: false }); this.post(); } });
-    view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.loaded = false; });
+    view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.loaded = false; this.updateBadge(); });
+    this.updateBadge();
   }
 
   setMessage(message: string, amend?: boolean, keepDraft = false): void {
@@ -90,14 +108,30 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.pendingFocus = false;
   }
 
+  /** The changes of a repository that the view lists. */
+  private changesOf(r: Repository): Change[] {
+    // a nested repository shows up as an untracked folder of the outer one; it has its own entry
+    const nested = this.ctx.repos.repositories.map(o => (o === r ? undefined : r.rel(o.root))).filter((p): p is string => !!p);
+    return r.changes.filter(c => { const p = c.path.replace(/\/$/, ''); return !nested.some(n => p === n || p.startsWith(n + '/')); });
+  }
+
+  /** The number of changes on the icon of the view container: it is there whether the view has been shown or not. */
+  private updateBadge(): void {
+    // untracked files count too; ignored ones are never part of the changes
+    const all = this.ctx.repos.repositories.flatMap(r => this.changesOf(r));
+    const unversioned = all.filter(c => c.status === 'untracked').length;
+    const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
+    const badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
+    if (this.view) this.view.badge = badge;
+    // the badges of the views of a container add up: only one of them has the count
+    if (this.badgeFallback) this.badgeFallback.badge = this.view ? undefined : badge;
+  }
+
   private buildState(): CommitViewState {
     const cl = this.ctx.changelists;
     const repos: RepoState[] = this.ctx.repos.repositories.map(r => {
       const changed = new Set<string>();
-      // a nested repository shows up as an untracked folder of the outer one; it has its own entry
-      const nested = this.ctx.repos.repositories.map(o => (o === r ? undefined : r.rel(o.root))).filter((p): p is string => !!p);
-      const own = r.changes.filter(c => { const p = c.path.replace(/\/$/, ''); return !nested.some(n => p === n || p.startsWith(n + '/')); });
-      const changes = own.map(c => {
+      const changes = this.changesOf(r).map(c => {
         if (c.status === 'untracked') return { ...c, changelist: '' };
         changed.add(c.path);
         return { ...c, changelist: cl.listOf(r.root, c.path) };
@@ -109,11 +143,6 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     // the repository of a pending fixup may have been closed
     if (this.fixup && !this.ctx.repos.repositories.includes(this.fixup.repo)) this.fixup = undefined;
     const fixup = this.fixup && { repo: this.fixup.repo.root, hash: this.fixup.commit.hash, subject: this.fixup.commit.subject };
-    // untracked files count too; ignored ones are never part of the changes
-    const all = repos.flatMap(r => r.changes);
-    const unversioned = all.filter(c => c.status === 'untracked').length;
-    const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
-    if (this.view) this.view.badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
     return { repos, activeRepo: this.ctx.repos.active?.root, setup: setupState(this.ctx), changelists: cl.lists, groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
   }
 
@@ -141,6 +170,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   private sendState(): void {
     void this.offerPreparedMessages();
+    this.updateBadge();
     if (!this.view) return;
     void this.view.webview.postMessage({
       type: 'state', state: this.buildState(),
@@ -148,6 +178,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       includeNew: this.pendingInclude || undefined,
     });
     this.pendingInclude = false;
+    // the webview restores what was checked with its first list of changes: what changed since comes after it
+    if (this.loaded && this.pendingChecks.length && this.ctx.repos.repositories.length) {
+      for (const c of this.pendingChecks.splice(0)) void this.view.webview.postMessage({ type: 'check', ...c });
+    }
   }
 
   private resolve(refs: FileRef[]): Map<Repository, Change[]> {
@@ -212,7 +246,6 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.sendState();
         break;
       case 'inclusion':
-        this.checked = m.files ?? [];
         this.partial.setChecked(m.files ?? []);
         break;
       case 'clearPartial':
@@ -234,16 +267,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  /** The files that are checked in the view, as it reported them. */
-  private checked: FileRef[] | undefined;
-
   /**
    * Shelve Changes… of the Shelf view and the palette: shelves what the view has checked, as its toolbar
-   * button does; before the view was shown, the changes of the active changelist.
+   * button does; before the view was ever shown, the changes of the active changelist.
    */
   async shelveChanges(): Promise<void> {
     const cl = this.ctx.changelists;
-    let refs = (this.checked ?? []).filter(f => this.ctx.repos.byRoot(f.repo)?.changes.some(c => c.path === f.path && c.status !== 'conflict'));
+    let refs = (this.partial.checkedFiles() ?? []).filter(f => this.ctx.repos.byRoot(f.repo)?.changes.some(c => c.path === f.path && c.status !== 'conflict'));
     if (!refs.length) {
       refs = this.ctx.repos.repositories.flatMap(r => r.changes
         .filter(c => c.status !== 'untracked' && c.status !== 'conflict' && cl.listOf(r.root, c.path) === cl.active.id)

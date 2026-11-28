@@ -67,6 +67,22 @@ test('The badge counts the changed and the untracked files, not the ignored ones
   assert.deepEqual(h.commitView.badge, { value: 1, tooltip: '1 untracked file' });
 }));
 
+test('The badge is there before the view is shown for the first time: another view of the container has it until then', () => withHarness(async h => {
+  const shelf = stub.state.treeViews.get('ideaGit.shelf');
+  assert.equal(shelf.badge, undefined);
+  for (const [p, text] of Object.entries({ 'a.txt': 'x\n', 'new.txt': 'n\n' })) h.write(p, text);
+  await h.refresh();
+  await settle(100);
+  assert.deepEqual(shelf.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+  // shown: the view has its badge itself, once
+  await h.showViews();
+  assert.deepEqual(h.commitView.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+  assert.equal(shelf.badge, undefined);
+  // hidden for good (its webview is gone): the count stays on the icon
+  h.commitView.disposeEmitter.fire();
+  assert.deepEqual(shelf.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+}, { closedViews: true }));
+
 test('Refresh re-reads the changes', () => withHarness(async h => {
   h.write('a.txt', 'x\n');
   assert.deepEqual(h.changes(), []);

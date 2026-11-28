@@ -326,13 +326,16 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<StashNode> {
   }
 }
 
-export function registerStashViews(ctx: Ctx, shelf: Shelf): vscode.Disposable[] {
+/** `shelfView`: receives the Shelf view, which exists from the start (the Commit view borrows it for its badge). */
+export function registerStashViews(ctx: Ctx, shelf: Shelf, shelfView?: (view: vscode.TreeView<unknown>) => void): vscode.Disposable[] {
   const stashProvider = new StashTreeProvider(ctx);
   const shelfProvider = new ShelfTreeProvider(ctx, shelf);
   const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
+  const shelfTree = vscode.window.createTreeView('ideaGit.shelf', { treeDataProvider: shelfProvider });
+  shelfView?.(shelfTree);
   return [
     vscode.window.registerTreeDataProvider('ideaGit.stash', stashProvider),
-    vscode.window.registerTreeDataProvider('ideaGit.shelf', shelfProvider),
+    shelfTree,
     reg('ideaGit.stash.refresh', () => stashProvider.refresh()),
     reg('ideaGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
     reg('ideaGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),

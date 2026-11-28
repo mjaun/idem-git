@@ -15,6 +15,7 @@ import { SCHEME } from './content';
 
 const key = (root: string, path: string) => `${root}\n${path}`;
 const STATE_KEY = 'ideaGit.partialCommit';
+const CHECKED_KEY = 'ideaGit.checkedFiles';
 
 function checkbox(checked: boolean, color: string): vscode.Uri {
   const mark = checked ? `<path d="M4 8.2l2.6 2.6L12 5.4" fill="none" stroke="${color}" stroke-width="1.6"/>` : '';
@@ -145,7 +146,11 @@ export function carryOver(ex: Set<string>, before: readonly Hunk[], now: readonl
 export class PartialCommit implements vscode.Disposable {
   private readonly excluded = new Map<string, Set<string>>();
   private readonly hunks = new Map<string, Hunk[]>();
-  /** Files checked in the Commit view; undefined until the view has reported. */
+  /**
+   * Files checked in the Commit view, as it reported them last. The view reports only once it has been shown
+   * in this window, so they are kept across a reload: an unchecked file is not taken for a checked one until
+   * then. Undefined: the view has never reported, everything counts as checked.
+   */
   private checked: Set<string> | undefined;
   private readonly included = decoration(true);
   private readonly excludedDeco = decoration(false);
@@ -164,6 +169,8 @@ export class PartialCommit implements vscode.Disposable {
     for (const [k, ex] of Object.entries(memento?.get<Record<string, string[]>>(STATE_KEY, {}) ?? {})) {
       if (Array.isArray(ex) && ex.length) this.excluded.set(k, new Set(ex));
     }
+    const checked = memento?.get<string[]>(CHECKED_KEY);
+    if (Array.isArray(checked)) this.checked = new Set(checked);
     this.onDidChange(() => this.save());
     const refresh = debounce(() => void this.refresh(), 250);
     this.disposables.push(
@@ -188,6 +195,20 @@ export class PartialCommit implements vscode.Disposable {
     if (text === this.saved) return;
     this.saved = text;
     void this.memento?.update(STATE_KEY, Object.keys(state).length ? state : undefined);
+  }
+
+  private savedChecked = '';
+  private saveChecked(): void {
+    if (!this.checked) return;
+    const text = JSON.stringify([...this.checked]);
+    if (text === this.savedChecked) return;
+    this.savedChecked = text;
+    void this.memento?.update(CHECKED_KEY, [...this.checked]);
+  }
+
+  /** The files that are checked in the Commit view; undefined when it has never said. */
+  checkedFiles(): FileRef[] | undefined {
+    return this.checked && [...this.checked].map(k => { const [repo, path] = k.split('\n'); return { repo, path }; });
   }
 
   private target(uri: vscode.Uri | undefined): { repo: Repository; path: string; k: string } | undefined {
@@ -236,6 +257,7 @@ export class PartialCommit implements vscode.Disposable {
   /** The Commit view reports which files are checked. */
   setChecked(files: FileRef[]): void {
     this.checked = new Set(files.map(f => key(f.repo, f.path)));
+    this.saveChecked();
     this.decorate();
   }
 
@@ -285,6 +307,7 @@ export class PartialCommit implements vscode.Disposable {
     }));
     if (uncheck.length) {
       for (const f of uncheck) this.checked?.delete(key(f.repo, f.path));
+      this.saveChecked();
       this.setFilesChecked(uncheck, false);
     }
     if (changed) this.emitter.fire();
@@ -464,6 +487,7 @@ export class PartialCommit implements vscode.Disposable {
         this.setFilesChecked([ref], true);
       }
     }
+    this.saveChecked();
     this.emitter.fire();
     this.decorate();
     return include;

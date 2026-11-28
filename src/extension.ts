@@ -74,7 +74,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     new QuickDiff(repos, content),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
-    ...registerStashViews(ctx, shelf),
+    ...registerStashViews(ctx, shelf, view => commitView.setBadgeFallback(view)),
     br.createBranchStatusBar(ctx),
     br.createRepositoryStatusBar(ctx),
     trackMenuContext(ctx, shelf),

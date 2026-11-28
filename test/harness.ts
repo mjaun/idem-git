@@ -59,6 +59,10 @@ export class Page {
 export interface Fixture {
   /** Skip the remote (`origin` is a bare repository next to the working copy otherwise). */
   noRemote?: boolean;
+  /** The window opens with another view container showing: the Commit and the Log view do not exist until `showViews`. */
+  closedViews?: boolean;
+  /** What the workspace state holds from the window before the reload, given the root of the repository. */
+  workspaceState?: (root: string) => Record<string, unknown>;
   /** Called after the standard history exists and before the extension starts. */
   setup?: (h: { root: string; git: (...args: string[]) => string; write: (rel: string, content: string) => void }) => void;
 }
@@ -142,13 +146,19 @@ export class Harness {
     this.fixture(f);
     stub.control.setFolders([this.root]);
     this.context = stub.createContext(path.resolve(__dirname, '..'), path.join(this.base, 'storage'));
+    for (const [k, v] of Object.entries(f.workspaceState?.(this.root) ?? {})) await this.context.workspaceState.update(k, v);
     await activate(this.context);
+    if (!f.closedViews) await this.showViews();
+    return this;
+  }
+
+  /** The user opens the views for the first time in this window: VS Code creates their webviews only then. */
+  async showViews(): Promise<void> {
     this.commitView = stub.control.resolveView('ideaGit.commit');
     this.commit = new Page(this.commitView.webview);
     this.log = new Page(stub.control.resolveView('ideaGit.log').webview);
     await this.commit.send({ type: 'ready' });
     await this.log.send({ type: 'ready' });
-    return this;
   }
 
   /** Runs a command of the extension like the command palette or a menu would. */

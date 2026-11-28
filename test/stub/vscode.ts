@@ -764,7 +764,7 @@ export const window = {
   },
   createTreeView(id: string, o: { treeDataProvider: unknown }) {
     state.treeProviders.set(id, o.treeDataProvider);
-    const view = { dispose: () => undefined, reveal: async () => undefined, onDidChangeSelection: new EventEmitter().event, selection: [], visible: true };
+    const view = { dispose: () => undefined, reveal: async () => undefined, onDidChangeSelection: new EventEmitter().event, selection: [], visible: true, badge: undefined as unknown };
     state.treeViews.set(id, view);
     return view;
   },
