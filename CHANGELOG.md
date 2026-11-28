@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The status bar during a rebase** showed *Rebasing <hash>* with a warning and the tooltip *Detached
+  HEAD*. It names the branch that is being rebased, and Pull… / Push… in the Branches popup say *Unfinished
+  rebase*.
 - **The history of a file is that of the current branch**: *Show History* and *Compare with Commit…* listed
   the commits of all branches that touched the file, without saying which are not in the current branch.
   They list those of the current branch, as IDEA does; the Branch filter of the history tab shows other

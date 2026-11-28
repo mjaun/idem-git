@@ -305,13 +305,14 @@ export class Repository {
         ]);
         const parsed = parseStatus(r.stdout);
         const operation = this.detectOperation();
-        const sig = r.stdout + '|' + operation + '|' + ignored;
+        const rebasing = operation === 'rebase' ? this.rebasedBranch() : undefined;
+        const sig = r.stdout + '|' + operation + '|' + (rebasing ?? '') + '|' + ignored;
         if (sig !== this.statusSignature) {
           this.statusSignature = sig;
           this.ignored = ignored.split('\0').filter(Boolean);
           this.ignoredSet = undefined;
           const headChanged = parsed.head.hash !== this.head.hash || parsed.head.branch !== this.head.branch;
-          this.head = { ...parsed.head, operation };
+          this.head = { ...parsed.head, operation, rebasing };
           this.changes = parsed.changes;
           changed.status = true;
           if (headChanged) want.refs = true;
@@ -341,6 +342,17 @@ export class Repository {
     if (has('CHERRY_PICK_HEAD')) return 'cherry-pick';
     if (has('REVERT_HEAD')) return 'revert';
     return 'none';
+  }
+
+  /** The branch a rebase in progress is rebasing; undefined when it rebases a detached HEAD. */
+  private rebasedBranch(): string | undefined {
+    for (const dir of ['rebase-merge', 'rebase-apply']) {
+      try {
+        const name = fs.readFileSync(path.join(this.gitDir, dir, 'head-name'), 'utf8').trim();
+        if (name.startsWith('refs/heads/')) return name.slice('refs/heads/'.length);
+      } catch { /* not this kind of rebase */ }
+    }
+    return undefined;
   }
 
   private async loadRemotes(): Promise<string[]> {

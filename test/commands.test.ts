@@ -166,7 +166,8 @@ test('Pull with conflicts stops and opens the Conflicts dialog', () => withHarne
   await h.run('ideaGit.updateProject', h.root);
   assert.deepEqual(ui.messages(), ['Rebase stopped due to conflicts']);
   assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
-  assert.match(stub.state.statusBarItems[0].text, /^\$\(warning\) Rebasing [0-9a-f]{8}/);
+  // the HEAD is detached meanwhile, but it is main that is rebased
+  assert.equal(stub.state.statusBarItems[0].text, '$(git-branch) Rebasing main');
 }));
 
 test('Pull is refused in detached HEAD, without remotes and during an unfinished operation', () => withHarness(async h => {

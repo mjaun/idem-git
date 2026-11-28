@@ -92,6 +92,8 @@ export interface HeadInfo {
   ahead: number;
   behind: number;
   operation: OperationState;
+  /** During a rebase (the HEAD is detached then): the branch that is being rebased, if it is one. */
+  rebasing?: string;
 }
 
 export interface StashEntry {

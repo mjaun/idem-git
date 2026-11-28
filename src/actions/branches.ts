@@ -604,7 +604,8 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
     ? { label, description: why, unavailable: true }
     : { label, run: () => vscode.commands.executeCommand(command, repo.root) });
   const noRemote = !repo.remotes.length && 'No remotes are defined';
-  const detached = !cur && 'Detached HEAD';
+  // a rebase detaches the HEAD for as long as it takes: that is not what is in the way then
+  const detached = !cur && (op === 'rebase' ? 'Unfinished rebase' : 'Detached HEAD');
   const items: Item[] = [
     // Fetch comes first: the entry that Enter runs when the popup opens.
     cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
@@ -675,12 +676,13 @@ export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
     const repo = ctx.repos.active;
     if (!repo) { item.hide(); return; }
     const h = repo.head;
-    const name = h.branch ?? (h.hash ? shortHash(h.hash) : 'no commits');
+    // during a rebase the HEAD is detached, yet it is a branch that is being rebased
+    const name = h.branch ?? h.rebasing ?? (h.hash ? shortHash(h.hash) : 'no commits');
     const prefix = h.operation === 'merge' ? 'Merging ' : h.operation === 'rebase' ? 'Rebasing ' : h.operation === 'cherry-pick' ? 'Cherry-picking in ' : h.operation === 'revert' ? 'Reverting in ' : '';
     const arrows = (h.behind ? ` ↙${h.behind}` : '') + (h.ahead ? ` ↗${h.ahead}` : '');
-    item.text = `$(${h.branch ? 'git-branch' : 'warning'}) ${prefix}${name}${arrows}`;
+    item.text = `$(${h.branch || h.rebasing ? 'git-branch' : 'warning'}) ${prefix}${name}${arrows}`;
     const tip = new vscode.MarkdownString();
-    tip.appendMarkdown(h.branch ? `Git Branch: **${h.branch}**` : `Detached HEAD: no branch is checked out`);
+    tip.appendMarkdown(h.branch ? `Git Branch: **${h.branch}**` : h.rebasing ? `Rebasing branch **${h.rebasing}**` : `Detached HEAD: no branch is checked out`);
     if (ctx.repos.repositories.length > 1) tip.appendMarkdown(`\n\nRepository: ${repo.name}`);
     if (h.ahead && h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming and ${h.ahead} outgoing commits`);
     else if (h.behind) tip.appendMarkdown(`\n\n${h.behind} incoming ${h.behind === 1 ? 'commit' : 'commits'}`);
