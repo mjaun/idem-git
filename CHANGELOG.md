@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Revert Change in the gutter**: the view of a change that opens from its marker in the gutter had no
+  *Revert Change* button while the built-in Git extension is off (it is that extension's). IDEA Git brings
+  its own: the lines become what they are in HEAD, as an edit of the editor that undo takes back.
 - **A remote whose URL contains a space** was used by Fetch, Pull and Push but missing from the *Git
   Remotes* window, so it could be neither edited nor removed there. It is listed.
 - **The status bar during a rebase** showed *Rebasing <hash>* with a warning and the tooltip *Detached

@@ -199,6 +199,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
+  reg('ideaGit.change.revert', async (uri?: unknown, changes?: unknown, index?: unknown) => {
+    const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
+    if (uri instanceof vscode.Uri && change) await files.revertGutterChange(ctx, uri, change);
+  });
   // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
   reg('ideaGit.change.toggle', async (uri?: unknown, changes?: unknown, index?: unknown) => {
     const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;

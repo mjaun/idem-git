@@ -285,3 +285,35 @@ export async function cherryPickSelectedChanges(ctx: Ctx, repo: Repository, comm
   }, { failTitle: 'Could not apply the changes', operation: 'Cherry-pick' });
   if (r.ok) status(`Applied ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
 }
+
+/** A change as the view of a change marker in the gutter hands it over (1-based lines; an end of 0: nothing on that side). */
+interface GutterChange { originalStartLineNumber: number; originalEndLineNumber: number; modifiedStartLineNumber: number; modifiedEndLineNumber: number; }
+
+/**
+ * Revert Change of the view that opens from a change marker in the gutter: the lines of the editor become
+ * what they are in HEAD again. It is an edit of the editor, so undo brings the change back.
+ */
+export async function revertGutterChange(ctx: Ctx, uri: vscode.Uri, change: GutterChange): Promise<void> {
+  const repo = ctx.repos.forUri(uri);
+  const rel = repo?.rel(uri.fsPath);
+  if (!repo || !rel) return;
+  const doc = await vscode.workspace.openTextDocument(uri);
+  const inHead = repo.changes.find(c => c.path === rel)?.oldPath ?? rel;
+  const original = (await repo.show('HEAD', inHead)).toString('utf8').split(/\r?\n/);
+  const eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+  const lines = change.originalEndLineNumber === 0 ? [] : original.slice(change.originalStartLineNumber - 1, change.originalEndLineNumber);
+  const edit = new vscode.WorkspaceEdit();
+  if (change.modifiedEndLineNumber === 0) {
+    // deleted lines come back below the line they followed
+    const after = change.modifiedStartLineNumber;
+    if (after < doc.lineCount) edit.replace(uri, new vscode.Range(after, 0, after, 0), lines.join(eol) + eol);
+    else { const end = doc.lineAt(doc.lineCount - 1).range.end; edit.replace(uri, new vscode.Range(end, end), eol + lines.join(eol)); }
+  } else {
+    const first = change.modifiedStartLineNumber - 1;
+    const last = change.modifiedEndLineNumber - 1;
+    if (lines.length) edit.replace(uri, new vscode.Range(first, 0, last, doc.lineAt(last).text.length), lines.join(eol));
+    else if (last + 1 < doc.lineCount) edit.replace(uri, new vscode.Range(first, 0, last + 1, 0), '');
+    else edit.replace(uri, new vscode.Range(first > 0 ? doc.lineAt(first - 1).range.end : new vscode.Position(0, 0), doc.lineAt(last).range.end), '');
+  }
+  await vscode.workspace.applyEdit(edit);
+}

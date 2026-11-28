@@ -131,3 +131,21 @@ test('Gutter markers: an unsaved file is to be saved before its changes are excl
   assert.equal(ui.log.at(-1)!.title, 'Save the file to include or exclude its changes');
   assert.deepEqual(state(h).partial, []);
 }));
+
+test('Gutter markers: Revert Change of the view of a change puts the lines of HEAD back (ideaGit.change.revert)', () => withHarness(async h => {
+  const head = h.git('show', 'HEAD:a.txt') + '\n';
+  const l = head.split('\n');
+  // line 1 modified, two lines added after line 3, line 6 deleted
+  const edited = ['changed', l[1], l[2], 'new 1', 'new 2', l[3], l[4], ...l.slice(6)].join('\n');
+  h.write('a.txt', edited);
+  await h.refresh();
+  await h.open('a.txt');
+  const uri = h.uri('a.txt');
+  const change = (o1: number, o2: number, m1: number, m2: number) => ({ originalStartLineNumber: o1, originalEndLineNumber: o2, modifiedStartLineNumber: m1, modifiedEndLineNumber: m2 });
+  // from the bottom, so that the lines of the changes above stay where they are
+  await h.run('ideaGit.change.revert', uri, [change(6, 6, 7, 0)], 0);
+  await h.run('ideaGit.change.revert', uri, [change(3, 0, 4, 5)], 0);
+  await h.run('ideaGit.change.revert', uri, [change(1, 1, 1, 1)], 0);
+  assert.deepEqual(ui.messages(), []);
+  assert.equal((await stub.workspace.openTextDocument(uri)).getText(), head);
+}));

@@ -440,6 +440,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "ideaGit.change.revert",
+        "title": "Revert Change",
+        "category": "IDEA Git",
+        "icon": "$(discard)"
+      },
+      {
         "command": "ideaGit.includeLines",
         "title": "Split Hunk and Include Current Line into Commit",
         "category": "IDEA Git",
@@ -901,6 +907,10 @@
           "when": "false"
         },
         {
+          "command": "ideaGit.change.revert",
+          "when": "false"
+        },
+        {
           "command": "ideaGit.excludeLines",
           "when": "ideaGit.hasRepository"
         }
@@ -909,6 +919,11 @@
         {
           "command": "ideaGit.change.toggle",
           "group": "navigation@1",
+          "when": "originalResourceScheme == idea-git"
+        },
+        {
+          "command": "ideaGit.change.revert",
+          "group": "navigation@2",
           "when": "originalResourceScheme == idea-git"
         }
       ],
