@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Go to Parent Commit / Go to Child Commit** (and the Right / Left keys) went to the first of several
+  parents or children without a word. With several, a menu asks which one, as in IDEA. (The history of a
+  file shows its restriction to the current branch as the *Branch* filter *HEAD*, which can be changed.)
 - *New Tag…* showed the full 40-character hash in its title; it shows the short one, like *New Branch…*.
 - **More failures told in a sentence** instead of Git's own words: a *Keep* reset with local changes in the
   way, *Continue Rebase* with uncommitted changes after *Stop to Edit*, and *New Tag…*, *Push…* and *Unstash

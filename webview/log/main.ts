@@ -318,11 +318,34 @@ function childRowOf(t: TabState, row: number, limit = Infinity): number | undefi
   return undefined;
 }
 
+/** The rows of the parents (or of the children that are loaded) of the commit of a row, from the top. */
+function relatedRows(t: TabState, row: number, parents: boolean): number[] {
+  const c = t.commits[row];
+  if (!c) return [];
+  if (parents) return c.parents.map(p => t.rowOf.get(key(c.repo, p))).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
+  const out: number[] = [];
+  for (let k = row - 1; k >= 0 && k > row - 2000; k--) if (t.commits[k].repo === c.repo && t.commits[k].parents.includes(c.hash)) out.push(k);
+  return out.reverse();
+}
+
+/** Go to Parent / Child Commit: with several of them (a merge, a commit branches start from) it is asked which, as in IDEA. */
+function goToRelated(t: TabState, row: number, parents: boolean): void {
+  const rows = relatedRows(t, row, parents);
+  if (rows.length <= 1) { if (rows.length) selectRow(t, rows[0]); return; }
+  const at = document.getElementById(`commit-row-${row}`)?.getBoundingClientRect() ?? table.el.getBoundingClientRect();
+  const short = (text: string) => (text.length > 40 ? text.slice(0, 40) + '…' : text);
+  showMenu(rows.map(r => {
+    const c = t.commits[r];
+    return { label: `${c.hash.slice(0, 8)} "${short(c.subject)}" by ${c.author}`, run: () => selectRow(t, r) };
+  }), at.left + 40, at.bottom);
+}
+
 // =================================================================== tabs
 
 function makeTab(tab: LogTab): TabState {
   return {
-    tab, filter: { ...emptyFilter(), ...ui.filters?.[tab.id] }, commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
+    // a tab may start with a branch filter (the history of a file: the current branch); the user can change it
+    tab, filter: { ...emptyFilter(), ...(tab.filter.branches?.length ? { branches: [...tab.filter.branches] } : {}), ...ui.filters?.[tab.id] }, commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
     graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), rewritable: new Set(), refsSig: '',
   };
 }
@@ -848,13 +871,11 @@ table.el.addEventListener('keydown', e => {
     case 'Home': go(0); break;
     case 'End': go(t.commits.length - 1); break;
     case 'ArrowRight': { // go to parent
-      const p = t.commits[cur] && parentRowOf(t, t.commits[cur]);
-      if (p !== undefined) { selectRow(t, p, undefined, false); e.preventDefault(); }
+      if (t.commits[cur] && relatedRows(t, cur, true).length) { goToRelated(t, cur, true); e.preventDefault(); }
       break;
     }
     case 'ArrowLeft': { // go to child
-      const k = childRowOf(t, cur);
-      if (k !== undefined) selectRow(t, k);
+      goToRelated(t, cur, false);
       e.preventDefault();
       break;
     }
@@ -1010,8 +1031,8 @@ function commitMenu(t: TabState): MenuItem[] {
     { label: 'New Branch…', ...on('newBranch'), run: a('newBranch') },
     { label: 'New Tag…', ...on('newTag'), run: a('newTag') },
     { separator: true },
-    { label: 'Go to Child Commit', hint: 'Left', enabled: single && childRow !== undefined, run: () => selectRow(t, childRow!) },
-    { label: 'Go to Parent Commit', hint: 'Right', enabled: single && parentRow !== undefined, run: () => selectRow(t, parentRow!) },
+    { label: 'Go to Child Commit', hint: 'Left', enabled: single && childRow !== undefined, run: () => goToRelated(t, t.rowOf.get(idOf(c)) ?? 0, false) },
+    { label: 'Go to Parent Commit', hint: 'Right', enabled: single && parentRow !== undefined, run: () => goToRelated(t, t.rowOf.get(idOf(c)) ?? 0, true) },
   ].filter(Boolean) as MenuItem[];
 }
 
