@@ -648,13 +648,16 @@ window.addEventListener('message', e => {
       break;
     case 'setMessage':
       // a message that is offered leaves the one that is being written alone: it is in the history then
-      if (m.keepDraft && message.value.trim() && message.value !== m.message) {
+      if (m.keepDraft && message.value.trim() && message.value !== m.message && message.value !== m.replaces) {
         history = [m.message, ...history.filter(x => x !== m.message)];
         setStatus('Your message was kept: the prepared one is in the Commit Message History', false);
         break;
       }
       setMessage(m.message);
       if (m.amend !== undefined) { saved.draft = undefined; setAmend(m.amend); }
+      break;
+    case 'withdrawMessage':
+      if (message.value === m.message) setMessage('');
       break;
     case 'amendMessage': {
       // the message of the commit to amend; what was typed is kept as the draft that unticking brings back

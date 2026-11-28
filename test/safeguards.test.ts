@@ -167,6 +167,11 @@ test('A merge that waits to be committed puts its prepared message into the Comm
   assert.deepEqual(offered.map(m => [m.message, m.keepDraft]), [["Merge branch 'feature'", true]]);
   await h.refresh();
   assert.equal(h.commit.posted('setMessage').length, 1);
+  // once the merge is committed (or aborted) the message leaves the box: it is not the one of the next commit
+  assert.deepEqual(h.commit.posted('withdrawMessage'), []);
+  h.git('commit', '-q', '--no-edit');
+  await h.refresh();
+  assert.deepEqual(h.commit.posted('withdrawMessage').map(m => m.message), ["Merge branch 'feature'"]);
 }));
 
 // ------------------------------------------------------------------ push

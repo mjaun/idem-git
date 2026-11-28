@@ -62,14 +62,20 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.updateBadge();
   }
 
-  setMessage(message: string, amend?: boolean, keepDraft = false): void {
-    if (this.view) void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft });
+  setMessage(message: string, amend?: boolean, keepDraft = false, replaces?: string): void {
+    if (this.view) void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft, replaces });
     else this.pendingMessage = { message, amend, keepDraft };
   }
 
+  /** Takes a message that was offered out of the message box again, unless it was edited since. */
+  private withdrawMessage(message: string): void {
+    if (this.pendingMessage?.message === message) this.pendingMessage = undefined;
+    void this.view?.webview.postMessage({ type: 'withdrawMessage', message });
+  }
+
   /** Offers a message (of a commit that was taken back): it does not replace one that is being written, and is in the history either way. */
-  offerMessage(message: string): void {
-    void this.remember(message).then(() => this.setMessage(message, undefined, true));
+  offerMessage(message: string, replaces?: string): void {
+    void this.remember(message).then(() => this.setMessage(message, undefined, true, replaces));
   }
 
   private async remember(message: string): Promise<void> {
@@ -141,7 +147,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   /**
    * A merge that waits to be committed (conflicts, `--no-commit`) and a squash come with a message that git
-   * prepared: it is put into the message box, once, unless something is being written there.
+   * prepared: it is put into the message box, once, unless something is being written there. It leaves the
+   * box when the merge is over, unless it was edited.
    */
   private async offerPreparedMessages(): Promise<void> {
     for (const repo of this.ctx.repos.repositories) {
@@ -151,10 +158,19 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
           text = (await fs.promises.readFile(path.join(repo.gitDir, name), 'utf8')).split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
         } catch { /* nothing prepared */ }
       }
-      if (!text) { this.prepared.delete(repo.root); continue; }
-      if (this.prepared.get(repo.root) === text) continue;
+      const offered = this.prepared.get(repo.root);
+      if (!text) {
+        // the merge was committed or aborted: its message is not the one of the next commit
+        if (offered !== undefined) { this.prepared.delete(repo.root); this.withdrawMessage(offered); }
+        continue;
+      }
+      if (offered === text) continue;
       this.prepared.set(repo.root, text);
-      this.offerMessage(text);
+      this.offerMessage(text, offered);
+    }
+    // a repository that is gone took its merge with it
+    for (const [root, offered] of [...this.prepared]) {
+      if (!this.ctx.repos.byRoot(root)) { this.prepared.delete(root); this.withdrawMessage(offered); }
     }
   }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The message of a merge does not stay for the next commit**: "Merge branch 'x'" stayed in the message box
+  of the Commit view after *Commit Merge* or an abort, and a later merge that was committed with the
+  *Commit* button got the message of the earlier one. The prepared message is taken out when the merge is
+  over (unless it was edited), and the one of the next merge replaces it.
 - **Lines left out of a partial commit stay out**: after a commit that took only some lines of a block
   (*Include Line* / *Exclude Line*), the rest of the file was checked again and the next *Commit* took the
   lines that had been left out. The file is unchecked now, as after leaving out whole blocks.
