@@ -201,6 +201,8 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   if (branch.name === repo.head.branch) return;
   const tip = branch.hash;
   const upstream = branch.upstream && !branch.upstreamGone ? branch.upstream : undefined;
+  // The upstream may be a local branch (git branch --track feature main): only one on a remote can be deleted there.
+  const upstreamRef = upstream ? repo.remoteBranches.find(r => r.name === upstream) : undefined;
   const viewCommits = () => ctx.openLogTab(repo, `Unmerged: ${branch.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${tip}` }, 'compare');
   let notMerged = false;
   const first = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
@@ -234,7 +236,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const actions = ['Restore'];
   if (unmerged) actions.push('View Commits');
   const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
-  if (upstream && !trackedByOthers) actions.push('Delete Upstream Branch');
+  if (upstreamRef && !trackedByOthers) actions.push('Delete Upstream Branch');
   const choice = await vscode.window.showInformationMessage(
     `Deleted branch ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
   if (choice === 'Restore') {
@@ -245,9 +247,8 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
     if (rr.ok) status(`Restored branch ${branch.name}`);
   } else if (choice === 'View Commits') {
     viewCommits();
-  } else if (choice === 'Delete Upstream Branch' && upstream) {
-    const remoteRef = repo.findRef(upstream);
-    if (remoteRef) await deleteRemoteBranch(ctx, repo, remoteRef, true);
+  } else if (choice === 'Delete Upstream Branch' && upstreamRef) {
+    await deleteRemoteBranch(ctx, repo, upstreamRef, true);
   }
 }
 

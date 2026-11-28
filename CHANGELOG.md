@@ -5,6 +5,8 @@
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
   checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.
 
+- Deleting a local branch offers *Delete Upstream Branch* only when its upstream is a branch on a remote, not
+  when it tracks another local branch.
 - The Branches pane of the Git Log shows the upstream branch after the name of a local branch, small and gray
   (struck through when it no longer exists).
 - ***Pull…* is named *Pull* while the method is stored** (*Always Merge* / *Always Rebase*, or the *Pull Method*

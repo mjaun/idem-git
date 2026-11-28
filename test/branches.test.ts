@@ -391,6 +391,12 @@ test('Local branch → Delete (unmerged, but its commits are on the remote) dele
   assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
 }));
 
+test('Local branch → Delete does not offer Delete Upstream Branch when the upstream is a local branch', () => withHarness(async h => {
+  await popup(h, 'feature', 'Delete');
+  assert.equal(h.git('branch', '--list', 'feature'), '');
+  assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
+}, { setup: ({ git }) => { git('branch', '-q', '-u', 'main', 'feature'); } }));
+
 test('Local branch → Delete, then Delete Upstream Branch', () => withHarness(async h => {
   await popup(h, 'feature', 'Delete', 'Delete Upstream Branch');
   assert.equal(h.git('branch', '--list', 'feature'), '');
