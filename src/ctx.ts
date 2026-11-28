@@ -116,7 +116,9 @@ export async function run<T>(
   outer?.addEventListener('abort', onOuter);
   try {
     const value = await vscode.window.withProgress(
-      opts.cancellable
+      // a window that stops the operation with its own Cancel button (the Push window) shows the progress in the
+      // status bar: the notification would lie over that very button
+      opts.cancellable && !outer
         ? { location: vscode.ProgressLocation.Notification, title: progressTitle, cancellable: true }
         : { location: vscode.ProgressLocation.Window, title: progressTitle },
       (progress, token) => {

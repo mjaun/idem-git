@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The **"Pushing…" notification** lay over the *Push* / *Cancel* buttons of the Push window, so its Cancel
+  could not be clicked. While that window is open the progress is in the status bar; the window's own Cancel
+  stops the push.
 - A click on a collapsed-edge **arrow of the commit graph** selected the row instead of jumping when it hit
   the spot where the line of another edge crosses the arrow.
 - **Cancelling Fetch, Pull or Push** stopped git but left its helper (`git remote-http`) running until the
