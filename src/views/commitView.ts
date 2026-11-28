@@ -444,7 +444,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (first) await files.createPatchFromChanges(ctx, first[0], first[1]);
         break;
       case 'history':
-        if (first) files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
+        if (first) await files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
         break;
       case 'stash':
         await stashFiles(ctx, byRepo);

@@ -884,7 +884,7 @@
         },
         {
           "command": "ideaGit.showHistoryForSelection",
-          "when": "ideaGit.hasRepository"
+          "when": "ideaGit.hasRepository && editorHasSelection"
         },
         {
           "command": "ideaGit.stash.refresh",

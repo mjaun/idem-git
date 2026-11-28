@@ -166,7 +166,13 @@ export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, change
 // ------------------------------------------------------------------ current file
 
 /** The history of a file is that of the current branch, as in IDEA; the Branch filter of the tab shows others. */
-export function showHistory(ctx: Ctx, t: FileTarget): void {
+export async function showHistory(ctx: Ctx, t: FileTarget): Promise<void> {
+  // a folder of unversioned files only (the menu cannot tell: Git lists the files, not their folders)
+  if (t.path && !(await t.repo.run(['ls-files', '--', t.path], { silent: true }).then(r => r.stdout.trim(), () => 'unknown'))
+    && !(await t.repo.run(['rev-list', '-n', '1', 'HEAD', '--', t.path], { silent: true }).then(r => r.stdout.trim(), () => 'unknown'))) {
+    void vscode.window.showInformationMessage(`${t.path} has no history: it is not under version control`);
+    return;
+  }
   // the root of the repository is '.' as in the path filter of the Log: Git refuses an empty pathspec
   ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path || '.'], follow: true, branches: ['HEAD'] }, 'history');
 }
@@ -185,6 +191,9 @@ export async function compareWithBranch(_ctx: Ctx, t: FileTarget): Promise<void>
   ];
   const sel = await vscode.window.showQuickPick(items, { title: 'Select Branch to Compare', placeHolder: 'Branch or tag' });
   if (!sel) return;
+  // as IDEA: a file the branch does not have is not compared with nothing
+  const there = await repo.run(['cat-file', '-e', `${sel.ref}:${t.path}`], { silent: true }).then(() => true, () => false);
+  if (!there) { void vscode.window.showWarningMessage(`File ${t.path} does not exist in ${sel.ref}`); return; }
   await vscode.commands.executeCommand('vscode.diff', revUri(repo, sel.ref, t.path), vscode.Uri.file(repo.abs(t.path)),
     `${path.posix.basename(t.path)} (${sel.ref} ↔ Local)`, { preview: false });
 }

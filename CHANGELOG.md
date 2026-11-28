@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- *Show History for Selection* was in the Command Palette without a selection. *Show History* on a folder of
+  unversioned files opened an empty history; it says that the folder is not under version control. *Compare
+  with Branch or Tag…* of a file the branch does not have opened a diff against nothing; it says that the
+  file does not exist there.
 - **User ▸ Select… in the Log**: typing a name and pressing Enter without ticking anyone removed the filter;
   the highlighted user is taken. *me* is in the list, ticked when it is part of the filter, so it is not
   dropped when other users are added.
