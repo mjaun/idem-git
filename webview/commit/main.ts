@@ -102,17 +102,15 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
-// Discard acts on the selection (the rows that are highlighted), Shelve and Stash on the checked files: what the commit would take
+// Discard acts on the selection (the rows that are highlighted), Stash on the checked files: what the commit would take
 const rollbackBtn = iconButton('discard', 'Discard Changes of the Selected Files…', () => action('rollback', selectedFiles()));
 const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const shelveBtn = iconButton('inbox', 'Shelve the Checked Files…', () => action('shelve', shelveFiles()));
-const stashBtn = iconButton('archive', 'Stash the Checked Files…', () => action('stash', shelveFiles()));
+const stashBtn = iconButton('archive', 'Stash the Checked Files…', () => action('stash', stashableFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
   diffBtn,
   iconButton('list-tree', 'Changelists', e => showDropdown(e.currentTarget as HTMLElement, changelistMenu(selectedChangelist(), selectedFiles()))),
-  shelveBtn,
   stashBtn,
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
@@ -206,8 +204,8 @@ function selectedChangelist(): Changelist | undefined {
   }
   return undefined;
 }
-/** Shelve… and Stash… of the toolbar take the checked files; a file in conflict cannot be shelved or stashed. */
-function shelveFiles(): FileRef[] {
+/** Stash… of the toolbar takes the checked files; a file in conflict cannot be stashed. */
+function stashableFiles(): FileRef[] {
   return checkedFiles().filter(f => f.change.status !== 'conflict').map(ref);
 }
 /** Ids of the tracked changes of the active changelist, and of those of the other changelists. */
@@ -305,7 +303,7 @@ function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !selected.some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
-  shelveBtn.disabled = stashBtn.disabled = !shelveFiles().length;
+  stashBtn.disabled = !stashableFiles().length;
 }
 
 function updateButtons(): void {
@@ -683,7 +681,6 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     { label: 'Set Active Changelist', enabled: !!list && !list.active, run: () => action('setActiveChangelist', [], { changelist: list!.id }) },
     { label: 'Edit Changelist…', enabled: !!list, run: () => action('editChangelist', [], { changelist: list!.id }) },
     { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },
-    { label: 'Shelve Changes…', enabled: tracked.length + untracked.length > 0, run: () => action('shelve', [...tracked, ...untracked].map(ref), { changelist: list?.id }) },
     { separator: true },
     { label: 'Refresh', run: () => post({ type: 'refresh' }) },
     { separator: true },

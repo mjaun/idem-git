@@ -23,7 +23,7 @@ import * as hist from './actions/history';
 import * as remote from './actions/remote';
 import * as files from './actions/files';
 import { watchSavedChanges } from './autoStash';
-import { registerStashViews, Shelf, stashDialog, unstashDialog } from './actions/stash';
+import { registerStashViews, stashDialog, unstashDialog } from './actions/stash';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('Git (IDEA Git Console)');
@@ -41,10 +41,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const repos = new RepoManager(context.workspaceState);
   const changelists = new ChangelistManager(context.workspaceState);
   const ctx = { context, repos, changelists, output } as Ctx;
-  const shelf = new Shelf(ctx);
   const partial = new PartialCommit(repos, context.workspaceState);
   context.subscriptions.push(partial);
-  const commitView = new CommitViewProvider(ctx, shelf, partial);
+  const commitView = new CommitViewProvider(ctx, partial);
   const logView = new LogViewProvider(ctx);
   ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
   ctx.compareInLog = (repo, ref, base) => logView.openComparison(repo, ref, base);
@@ -74,10 +73,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     new QuickDiff(repos, content),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
-    ...registerStashViews(ctx, shelf, view => commitView.setBadgeFallback(view)),
+    ...registerStashViews(ctx, view => commitView.setBadgeFallback(view)),
     br.createBranchStatusBar(ctx),
     br.createRepositoryStatusBar(ctx),
-    trackMenuContext(ctx, shelf),
+    trackMenuContext(ctx),
   );
 
   const mergeEditor = new MergeEditor(context.workspaceState);
@@ -170,22 +169,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const [uri] = (await vscode.window.showOpenDialog({ title: 'Apply Patch', filters: { Patch: ['patch', 'diff'] }, defaultUri: vscode.Uri.file(r.root) })) ?? [];
     if (!uri) return;
     const patch = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
-    // as Unshelve: a patch that only applies with conflicts leaves them to be resolved in the Conflicts dialog
+    // a patch that only applies with conflicts leaves them to be resolved in the Conflicts dialog
     const done = await run(ctx, r, 'Applying patch…', async () => {
       await r.applyPatch(patch, { threeWay: true });
       await r.run(['reset', '-q'], { okCodes: [1] });
     }, { failTitle: 'Could not apply the patch', operation: 'Apply Patch' });
     if (done.ok) void vscode.window.showInformationMessage('Patch applied');
   }));
-  reg('ideaGit.shelveSilently', async () => {
-    let any = false;
-    for (const r of repos.repositories) {
-      const changes = r.changes.filter(c => c.status !== 'untracked' && changelists.listOf(r.root, c.path) === changelists.active.id);
-      if (changes.length) { any = true; await shelf.shelve(r, changes, changelists.active.name); }
-    }
-    if (!any) void vscode.window.showInformationMessage(`There are no changes to shelve in the changelist '${changelists.active.name}'`);
-  });
-  reg('ideaGit.shelveChanges', () => commitView.shelveChanges());
 
   // current file
   reg('ideaGit.showHistory', withFile(t => files.showHistory(ctx, t)));
@@ -239,7 +229,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // The IDEA keymap (`ideaGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
   // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the
   // binding's `when` holds, so the commands themselves must not carry a shortcut that is switched off.
-  for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches', 'shelveSilently', 'shelf.unshelveSilently']) {
+  for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches']) {
     reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
   }
   // Pull… has twins named Pull, listed in its place while the method is stored (`ideaGit.updateMethod`) and

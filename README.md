@@ -26,8 +26,7 @@ download and to the `git.path` setting.
 
 ### Commit view (activity bar → Commit)
 
-Its views are **Local Changes** (the changes, the commit message and the Commit buttons), **Shelf** and
-**Stash**.
+Its views are **Local Changes** (the changes, the commit message and the Commit buttons) and **Stash**.
 
 - Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Untracked
   Files* and *Merge Conflicts* nodes, directory grouping and file-status colours.
@@ -46,20 +45,18 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`). When Commit finds nothing checked,
   *Check All* in its message checks the changes of the active changelist.
 - Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete…,
-  Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch from Local Changes…, Shelve
-  Changes….
+  Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch from Local Changes….
 - A **click** on a file shows its diff in a preview tab, **double click, Enter or `Ctrl+D`** in a tab that
   stays (the merge, for a file in conflict). With VS Code's setting *Workbench › List: Open Mode*
   (`workbench.list.openMode`) set to `doubleClick`, a click only selects, as in the Explorer; the files of a
   commit in the Log, of the Push dialog and of the Changes view follow the same setting.
   `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
-- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* and *Stash* on the checked
+- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Stash* on the checked
   ones: *Stash the Checked Files…* asks for a message and stashes these files only, untracked ones included.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
-- **Shelf** and **Stash** views with *Shelve Changes…* / *Unshelve Changes…* and *Stash Changes…* /
-  *Unstash Changes…* in their title bars. Stashing is offered here and in the Command Palette only, not in
+- **Stash** view with *Stash Changes…* / *Unstash Changes…* in its title bar. Stashing is offered here and in the Command Palette only, not in
   the Git submenu.
 
 ### Git Log (panel → Git)
@@ -176,7 +173,6 @@ editor extensions work while merging.
 | Push… | | `Ctrl+Shift+K` |
 | Pull… | | `Ctrl+T` |
 | Branches… | | ``Ctrl+Shift+` `` |
-| Shelve / Unshelve Silently | | `Ctrl+Shift+H` / `Ctrl+Alt+U` |
 
 The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord prefix), so they are opt-in.
 In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
@@ -186,7 +182,7 @@ In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
 - Local changes that are in the way of a **pull, merge or rebase** are stashed and come back afterwards (when the
   operation stops on conflicts: once it is continued or aborted). Checkout asks (*Smart Checkout*), cherry-pick
   and revert offer *Stash Changes and Retry*.
-- Conflicts open the **Conflicts** dialog, whatever caused them (also *Apply Patch…*, unstash and unshelve). The
+- Conflicts open the **Conflicts** dialog, whatever caused them (also *Apply Patch…* and unstash). The
   notification next to it has what the dialog lacks: *Abort*, and *View Stash* for stashed local changes.
 - Known failures (no connection, wrong credentials, a rejected push, a lock file, local changes in the way, an
   unfinished operation) are told in a sentence, with the thing to do as a button (*Manage Remotes…*, *Pull…*,

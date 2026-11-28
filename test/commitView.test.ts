@@ -68,19 +68,19 @@ test('The badge counts the changed and the untracked files, not the ignored ones
 }));
 
 test('The badge is there before the view is shown for the first time: another view of the container has it until then', () => withHarness(async h => {
-  const shelf = stub.state.treeViews.get('ideaGit.shelf');
-  assert.equal(shelf.badge, undefined);
+  const stash = stub.state.treeViews.get('ideaGit.stash');
+  assert.equal(stash.badge, undefined);
   for (const [p, text] of Object.entries({ 'a.txt': 'x\n', 'new.txt': 'n\n' })) h.write(p, text);
   await h.refresh();
   await settle(100);
-  assert.deepEqual(shelf.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+  assert.deepEqual(stash.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
   // shown: the view has its badge itself, once
   await h.showViews();
   assert.deepEqual(h.commitView.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
-  assert.equal(shelf.badge, undefined);
+  assert.equal(stash.badge, undefined);
   // hidden for good (its webview is gone): the count stays on the icon
   h.commitView.disposeEmitter.fire();
-  assert.deepEqual(shelf.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+  assert.deepEqual(stash.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
 }, { closedViews: true }));
 
 test('Refresh re-reads the changes', () => withHarness(async h => {
@@ -227,32 +227,13 @@ test('Amend: ticking the box loads the message of the last commit', () => withHa
   assert.equal(state(h).activeRepo, h.root);
 }));
 
-test('Shelve Changes… (Shelf view title) shelves the checked files; Unshelve… brings them back', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  await h.commit.send({ type: 'inclusion', files: [ref(h, 'a.txt')] });
-  ui.answer('Later');
-  await h.run('ideaGit.shelveChanges');
-  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (1 file)');
-  assert.equal(h.status(), ' M b.txt');
-  const [node] = await h.tree('ideaGit.shelf');
-  assert.deepEqual([node.entry.name, node.entry.changes.map((c: any) => c.path)], ['Later', ['a.txt']]);
-
-  ui.answer('Later', 'Unshelve and Remove from the Shelf');
-  await h.run('ideaGit.unshelve');
-  assert.equal(h.status(), ' M a.txt\n M b.txt');
-  assert.deepEqual(await h.tree('ideaGit.shelf'), []);
-  await h.run('ideaGit.unshelve');
-  assert.equal(ui.messages().at(-1), 'There are no shelved changes');
-}));
-
-test('The Stash and Shelf views have their main actions as title buttons', () => {
+test('The Stash view has its main actions as title buttons', () => {
   const { menus, commands } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
   const buttons = (view: string) => menus['view/title'].filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))
     .sort((a: any, b: any) => a.group.localeCompare(b.group)).map((m: any) => m.command);
   assert.deepEqual(buttons('ideaGit.stash'), ['ideaGit.stash', 'ideaGit.unstash', 'ideaGit.stash.refresh']);
-  assert.deepEqual(buttons('ideaGit.shelf'), ['ideaGit.shelveChanges', 'ideaGit.unshelve']);
   // a title button needs an icon
-  for (const id of [...buttons('ideaGit.stash'), ...buttons('ideaGit.shelf')]) assert.ok(commands.find((c: any) => c.command === id).icon, id);
+  for (const id of buttons('ideaGit.stash')) assert.ok(commands.find((c: any) => c.command === id).icon, id);
 });
 
 test('Amend Commit adds the checked files to the last commit', () => withHarness(async h => {
@@ -492,35 +473,6 @@ test('Reveal in Explorer reveals the file', () => withHarness(async h => {
   assert.deepEqual(stub.control.executed('revealInExplorer').map(a => a[0].fsPath), [h.abs('src/c.ts')]);
 }));
 
-// ------------------------------------------------------------------ shelf
-
-test('Shelve Changes… asks for a name, stores the changes in the Shelf and removes them', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
-  ui.answer('work in progress');
-  await act(h, 'shelve', ['a.txt', 'new.txt'], { changelist: 'default' });
-  const prompt = ui.last('input')!;
-  assert.deepEqual([prompt.title, prompt.value], ['Shelve Changes', 'Changes']);
-  assert.equal(ui.log.filter(l => l.kind === 'input').length, 1);
-  assert.equal(prompt.prompt, 'Name of the shelved changes (2 files)');
-  assert.equal(h.read('a.txt'), A);
-  assert.equal(h.exists('new.txt'), false);
-  assert.equal(h.status(), ' M b.txt');
-  assert.deepEqual(h.changes(), ['modified b.txt']);
-  const [node] = await h.tree('ideaGit.shelf');
-  assert.equal(node.entry.name, 'work in progress');
-  assert.deepEqual(node.entry.changes.map((c: any) => `${c.status} ${c.path}`).sort(), ['added new.txt', 'modified a.txt']);
-  const patch = fs.readFileSync(path.join(h.root, '.git/idea-git/shelf', node.entry.id + '.patch'), 'utf8');
-  assert.match(patch, /\n\+x\n/);
-  assert.match(patch, /\n\+n\n/);
-  assert.deepEqual(stub.state.statusMessages, ['Changes shelved']);
-}));
-
-test('Shelve Changes… cancelled keeps the changes', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n' });
-  await act(h, 'shelve', ['a.txt']);
-  assert.equal(h.read('a.txt'), 'x\n');
-  assert.deepEqual(await h.tree('ideaGit.shelf'), []);
-}));
 
 // ------------------------------------------------------------------ stash the checked files
 
@@ -841,10 +793,3 @@ test('Commit on a branch, and while a rebase is stopped, does not warn', () => w
   assert.deepEqual(ui.messages().slice(1), ['1 file committed: while rebasing']);
 }));
 
-test('Shelve… of files of several kinds asks once and names the number of files', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
-  ui.answer('three');
-  await act(h, 'shelve', ['a.txt', 'b.txt', 'new.txt']);
-  assert.equal(ui.last('input')!.prompt, 'Name of the shelved changes (3 files)');
-  assert.equal(h.status(), '');
-}));

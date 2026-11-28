@@ -10,7 +10,7 @@ import { setupWebview } from '../iconTheme';
 import { PartialCommit } from '../partial';
 import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
-import { Shelf, stashFiles } from '../actions/stash';
+import { stashFiles } from '../actions/stash';
 import { runSetupAction, setupState } from '../actions/setup';
 import { abortOperation, continueOperation } from '../actions/remote';
 import { fixupCommit } from '../actions/history';
@@ -44,7 +44,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.updateBadge();
   }
 
-  constructor(private readonly ctx: Ctx, private readonly shelf: Shelf, private readonly partial: PartialCommit) {
+  constructor(private readonly ctx: Ctx, private readonly partial: PartialCommit) {
     partial.onDidChange(() => this.post());
     partial.setFilesChecked = (files, value) => {
       if (this.loaded && !this.pendingChecks.length) void this.view?.webview.postMessage({ type: 'check', files, value });
@@ -268,22 +268,6 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   }
 
   /**
-   * Shelve Changes… of the Shelf view and the palette: shelves what the view has checked, as its toolbar
-   * button does; before the view was ever shown, the changes of the active changelist.
-   */
-  async shelveChanges(): Promise<void> {
-    const cl = this.ctx.changelists;
-    let refs = (this.partial.checkedFiles() ?? []).filter(f => this.ctx.repos.byRoot(f.repo)?.changes.some(c => c.path === f.path && c.status !== 'conflict'));
-    if (!refs.length) {
-      refs = this.ctx.repos.repositories.flatMap(r => r.changes
-        .filter(c => c.status !== 'untracked' && c.status !== 'conflict' && cl.listOf(r.root, c.path) === cl.active.id)
-        .map(c => ({ repo: r.root, path: c.path })));
-    }
-    if (!refs.length) { void vscode.window.showInformationMessage('There are no changes to shelve: check the files to shelve in the Commit view'); return; }
-    await this.action('shelve', refs);
-  }
-
-  /**
    * A commit takes the files as they are on disk: what is edited but not saved in the repositories is saved
    * first, as IDEA does, so that it is not left out without a word. False when a file could not be saved.
    */
@@ -469,16 +453,6 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       case 'history':
         if (first) files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
         break;
-      case 'shelve': {
-        const count = [...byRepo.values()].reduce((n, changes) => n + changes.length, 0);
-        if (!count) return;
-        // one question for all files, also when they are of several repositories
-        const name = cl.lists.find(l => l.id === changelistId)?.name ?? cl.active.name;
-        const v = await vscode.window.showInputBox({ title: 'Shelve Changes', prompt: `Name of the shelved changes (${plural(count, 'file')})`, value: name });
-        if (v === undefined) return;
-        for (const [repo, changes] of byRepo) await this.shelf.shelve(repo, changes, v || name);
-        break;
-      }
       case 'stash':
         await stashFiles(ctx, byRepo);
         break;

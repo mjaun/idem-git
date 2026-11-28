@@ -181,7 +181,7 @@ test('Menus › every context key an enablement refers to is one the extension s
 test('Menus › a shortcut that a setting switches on is shown only while it works', () => withHarness(async h => {
   const { commands, menus, keybindings } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
   const optional = keybindings.filter((k: any) => /^config\.[\w.]+$/.test(k.when ?? ''));
-  assert.equal(optional.length, 8);
+  assert.equal(optional.length, 6);
   for (const k of optional) {
     const listed = Object.values(menus).flat().filter((m: any) => m.command === k.command) as any[];
     assert.ok(menus.commandPalette.some((m: any) => m.command === k.command), `${k.command} is in the palette unconditionally`);
@@ -318,26 +318,6 @@ test('Menus › Continue, Abort and Skip Commit need an operation in progress', 
   await pause(h, 'rebase');
   assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [true, true]);
 }, conflicting));
-
-test('Menus › Shelve Silently needs a tracked change in the active changelist, Unshelve Silently a shelf', () => withHarness(async h => {
-  const settled = () => new Promise(r => setTimeout(r, 200));
-  await settled();
-  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [false, false]);
-  h.write('new.txt', 'new\n');
-  await h.refresh();
-  assert.equal(context('ideaGit.canShelve'), false, 'a file Git does not know is not shelved');
-  h.write('a.txt', 'edited\n');
-  await h.refresh();
-  assert.equal(context('ideaGit.canShelve'), true);
-  await h.run('ideaGit.shelveSilently');
-  await h.refresh();
-  await settled();
-  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [false, true]);
-  await h.run('ideaGit.shelf.unshelveSilently');
-  await h.refresh();
-  await settled();
-  assert.deepEqual([context('ideaGit.canShelve'), context('ideaGit.hasShelves')], [true, false]);
-}));
 
 test('Menus › Show History for Selection is for the file whose editor has the selection', () => withHarness(async h => {
   await h.open('b.txt');

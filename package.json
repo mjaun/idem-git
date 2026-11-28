@@ -1,7 +1,7 @@
 {
   "name": "idea-git",
   "displayName": "IDEA Git",
-  "description": "JetBrains IDEA-style Git integration: Commit view with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, shelf and more.",
+  "description": "JetBrains IDEA-style Git integration: Commit view with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
   "version": "0.1.0",
   "publisher": "idea-git",
   "license": "Apache-2.0",
@@ -211,32 +211,6 @@
         "category": "IDEA Git",
         "enablement": "ideaGit.hasStashes",
         "icon": "$(fold-up)"
-      },
-      {
-        "command": "ideaGit.shelveChanges",
-        "title": "Shelve Changes…",
-        "category": "IDEA Git",
-        "icon": "$(inbox)",
-        "enablement": "ideaGit.hasTrackedChanges"
-      },
-      {
-        "command": "ideaGit.unshelve",
-        "title": "Unshelve Changes…",
-        "category": "IDEA Git",
-        "icon": "$(fold-up)",
-        "enablement": "ideaGit.hasShelves"
-      },
-      {
-        "command": "ideaGit.shelveSilently",
-        "title": "Shelve Silently",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.canShelve"
-      },
-      {
-        "command": "ideaGit.keymap.shelveSilently",
-        "title": "Shelve Silently",
-        "category": "IDEA Git Keymap",
-        "enablement": "ideaGit.canShelve"
       },
       {
         "command": "ideaGit.rollback",
@@ -455,38 +429,6 @@
         "icon": "$(close)"
       },
       {
-        "command": "ideaGit.shelf.unshelve",
-        "title": "Unshelve",
-        "category": "IDEA Git"
-      },
-      {
-        "command": "ideaGit.shelf.unshelveAndRemove",
-        "title": "Unshelve and Remove",
-        "category": "IDEA Git"
-      },
-      {
-        "command": "ideaGit.shelf.unshelveSilently",
-        "title": "Unshelve Silently",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.hasShelves"
-      },
-      {
-        "command": "ideaGit.keymap.shelf.unshelveSilently",
-        "title": "Unshelve Silently",
-        "category": "IDEA Git Keymap",
-        "enablement": "ideaGit.hasShelves"
-      },
-      {
-        "command": "ideaGit.shelf.rename",
-        "title": "Rename…",
-        "category": "IDEA Git"
-      },
-      {
-        "command": "ideaGit.shelf.delete",
-        "title": "Delete…",
-        "category": "IDEA Git"
-      },
-      {
         "command": "ideaGit.toggleHunk",
         "title": "Include/Exclude Changes in Commit",
         "category": "IDEA Git",
@@ -598,11 +540,6 @@
           "contextualTitle": "Commit"
         },
         {
-          "id": "ideaGit.shelf",
-          "name": "Shelf",
-          "visibility": "collapsed"
-        },
-        {
           "id": "ideaGit.stash",
           "name": "Stash",
           "visibility": "collapsed"
@@ -626,21 +563,6 @@
       ]
     },
     "viewsWelcome": [
-      {
-        "view": "ideaGit.shelf",
-        "when": "ideaGit.hasRepository",
-        "contents": "No shelved changes.\nShelving sets changes aside without committing them."
-      },
-      {
-        "view": "ideaGit.shelf",
-        "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
-        "contents": "There is no Git repository. The Local Changes view above shows how to get one."
-      },
-      {
-        "view": "ideaGit.shelf",
-        "when": "ideaGit.gitMissing",
-        "contents": "Git is not installed."
-      },
       {
         "view": "ideaGit.stash",
         "when": "ideaGit.hasRepository",
@@ -750,22 +672,6 @@
           "when": "false"
         },
         {
-          "command": "ideaGit.shelf.unshelve",
-          "when": "false"
-        },
-        {
-          "command": "ideaGit.shelf.unshelveAndRemove",
-          "when": "false"
-        },
-        {
-          "command": "ideaGit.shelf.rename",
-          "when": "false"
-        },
-        {
-          "command": "ideaGit.shelf.delete",
-          "when": "false"
-        },
-        {
           "command": "ideaGit.closeAnnotations",
           "when": "ideaGit.annotated"
         },
@@ -839,22 +745,6 @@
         },
         {
           "command": "ideaGit.keymap.branches",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.shelveSilently",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.keymap.shelveSilently",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.shelf.unshelveSilently",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.keymap.shelf.unshelveSilently",
           "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
         },
         {
@@ -1003,14 +893,6 @@
         },
         {
           "command": "ideaGit.excludeLines",
-          "when": "ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.shelveChanges",
-          "when": "ideaGit.hasRepository"
-        },
-        {
-          "command": "ideaGit.unshelve",
           "when": "ideaGit.hasRepository"
         }
       ],
@@ -1214,16 +1096,6 @@
           "command": "ideaGit.unstash",
           "when": "view == ideaGit.stash && ideaGit.hasRepository",
           "group": "navigation@2"
-        },
-        {
-          "command": "ideaGit.shelveChanges",
-          "when": "view == ideaGit.shelf && ideaGit.hasRepository",
-          "group": "navigation@1"
-        },
-        {
-          "command": "ideaGit.unshelve",
-          "when": "view == ideaGit.shelf && ideaGit.hasRepository",
-          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -1251,26 +1123,6 @@
           "command": "ideaGit.stash.clear",
           "when": "view == ideaGit.stash && viewItem =~ /^stashRepo/",
           "group": "1@1"
-        },
-        {
-          "command": "ideaGit.shelf.unshelve",
-          "when": "view == ideaGit.shelf && viewItem == shelf",
-          "group": "1@1"
-        },
-        {
-          "command": "ideaGit.shelf.unshelveAndRemove",
-          "when": "view == ideaGit.shelf && viewItem == shelf",
-          "group": "1@2"
-        },
-        {
-          "command": "ideaGit.shelf.rename",
-          "when": "view == ideaGit.shelf && viewItem == shelf",
-          "group": "2@1"
-        },
-        {
-          "command": "ideaGit.shelf.delete",
-          "when": "view == ideaGit.shelf && viewItem == shelf",
-          "group": "2@2"
         },
         {
           "command": "ideaGit.changes.jumpToSource",
@@ -1412,18 +1264,6 @@
         "when": "config.ideaGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.keymap.shelveSilently",
-        "key": "ctrl+shift+h",
-        "mac": "cmd+shift+h",
-        "when": "config.ideaGit.ideaKeymap"
-      },
-      {
-        "command": "ideaGit.keymap.shelf.unshelveSilently",
-        "key": "ctrl+alt+u",
-        "mac": "cmd+alt+u",
-        "when": "config.ideaGit.ideaKeymap"
-      },
-      {
         "command": "ideaGit.mergeEditor.acceptLeft",
         "key": "ctrl+alt+r",
         "when": "ideaGit.inMergeEditor && editorTextFocus"
@@ -1458,7 +1298,7 @@
           "ideaGit.ideaKeymap": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n| Shelve Silently | `Ctrl+Shift+H` | `Cmd+Shift+H` | Replace in Files |\n| Unshelve Silently | `Ctrl+Alt+U` | `Cmd+Alt+U` | |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
+            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
             "order": 1
           },
           "ideaGit.updateMethod": {

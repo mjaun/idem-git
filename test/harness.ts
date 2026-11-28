@@ -202,7 +202,7 @@ export class Harness {
     return editor;
   }
 
-  /** Nodes of a tree view (Stash, Shelf, Changes) of the extension. */
+  /** Nodes of a tree view (Stash, Changes) of the extension. */
   async tree(id: string, parent?: unknown): Promise<any[]> {
     const provider = stub.state.treeProviders.get(id);
     assert.ok(provider, `no tree ${id}`);

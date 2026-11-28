@@ -280,7 +280,7 @@ test('Commit File… (ideaGit.commitFile) without a file under Git warns', () =>
   assert.equal(stub.control.executed('ideaGit.commit.focus').length, 0);
 }));
 
-// ------------------------------------------------------------------ patches, shelf, compare, refresh
+// ------------------------------------------------------------------ patches, compare, refresh
 
 test('Create Patch… (ideaGit.createPatch) saves all local changes to a patch file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n' });
@@ -341,25 +341,6 @@ test('Apply Patch… (ideaGit.applyPatch) cancelled does nothing', () => withHar
   assert.deepEqual(ui.messages(), []);
 }));
 
-test('Shelve Silently (ideaGit.shelveSilently) shelves the changes of the active changelist', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
-  ui.answer('Other');
-  await h.commit.send({ type: 'action', id: 'newChangelist', files: [ref(h, 'b.txt')] });
-  await h.run('ideaGit.shelveSilently');
-  assert.equal(h.status(), ' M b.txt\n?? new.txt', 'other changelists and untracked files stay');
-  const [node, ...rest] = await h.tree('ideaGit.shelf');
-  assert.deepEqual(rest, []);
-  assert.equal(node.entry.name, 'Changes');
-  assert.deepEqual(node.entry.changes.map((c: any) => c.path), ['a.txt']);
-  assert.deepEqual(stub.state.statusMessages, ['Changes shelved']);
-  assert.deepEqual(ui.log.filter(l => l.kind !== 'input' && l.kind !== 'quickPick'), [], 'nothing is asked');
-}));
-
-test('Shelve Silently (ideaGit.shelveSilently) without changes says so', () => withHarness(async h => {
-  await h.run('ideaGit.shelveSilently');
-  assert.deepEqual(await h.tree('ideaGit.shelf'), []);
-  assert.deepEqual(ui.messages(), ["There are no changes to shelve in the changelist 'Changes'"]);
-}));
 
 test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });

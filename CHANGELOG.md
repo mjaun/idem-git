@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The Shelf is gone**: the *Shelf* view, *Shelve Changes…* (toolbar and context menu of the Commit view),
+  *Unshelve Changes…*, *Shelve Silently* / *Unshelve Silently* and their IDEA shortcuts (`Ctrl+Shift+H`,
+  `Ctrl+Alt+U`) are removed. Changes are set aside with the **Stash**. Changes that are still shelved stay on
+  disk as patches in `.git/idea-git/shelf/*.patch` and can be brought back with *Apply Patch…*.
 - ***Add to .gitignore* in the Git submenu** of the editor, the editor tab and the Explorer, as in the Commit
   view: *.gitignore* or *.git/info/exclude*. On a folder the files in it that Git does not know are ignored;
   a folder Git knows no file of is ignored as a whole (`/build/`), so that what is created in it later is
@@ -10,8 +14,8 @@
   confirmation (*Stop Tracking*) the file is taken out of the repository and ignored, and stays on disk. It
   is listed as deleted, and committing that deletes it from the repository only; *Discard Changes* tracks it
   again and leaves the file as it is. A folder without files that Git does not know is taken out as a whole.
-- **Stash only the checked files**: the toolbar of the Commit view has *Stash the Checked Files…* next to
-  *Shelve*. It asks for a message and stashes the files that are checked, untracked ones included; everything
+- **Stash only the checked files**: the toolbar of the Commit view has *Stash the Checked Files…*.
+  It asks for a message and stashes the files that are checked, untracked ones included; everything
   else stays in the working tree. (*Stash Changes…* of the Stash view still stashes all changes.)
 - *Stash Changes…* and *Unstash Changes…* are no longer in the **Git** submenu of the editor, tab and Explorer
   context menus: they are in the title bar of the Stash view of the Commit view (and in the Command Palette).

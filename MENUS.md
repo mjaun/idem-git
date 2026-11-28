@@ -107,17 +107,6 @@ beside its own. The markers and the view are there while the built-in Git extens
 | Context menu | Apply | Not opened on a stash entry | – |
 | Context menu | Drop… | Not opened on a stash entry | – |
 
-### Shelf view
-
-| Where | Entry | Hidden when | Disabled when |
-|---|---|---|---|
-| Toolbar | Shelve Changes… (the files checked in the Commit view) | No repository | There are no tracked changes |
-| Toolbar | Unshelve Changes… (asks which) | No repository | Nothing is shelved |
-| Context menu | Unshelve | Not opened on a shelf entry (e.g. on a file inside it) | – |
-| Context menu | Unshelve and Remove | Not opened on a shelf entry | – |
-| Context menu | Rename… | Not opened on a shelf entry | – |
-| Context menu | Delete… | Not opened on a shelf entry | – |
-
 ### Changes view
 
 The view itself only exists while a comparison is open; it has its own container in the activity bar.
@@ -171,7 +160,6 @@ The view itself only exists while a comparison is open; it has its own container
 | Set Active Changelist | – | The selection belongs to no changelist, or its changelist is already active |
 | Edit Changelist… | – | The selection belongs to no changelist |
 | Create Patch from Local Changes… | – | No file is selected |
-| Shelve Changes… | – | No tracked or untracked file is selected |
 | Refresh | – | – |
 | Reveal in Explorer | – | Not exactly one file is selected; the file is deleted |
 | Show History | – | Not exactly one file is selected; the file is untracked or newly added |
@@ -460,10 +448,6 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Continue Rebase / Commit Merge / Continue Cherry-Pick | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Abort Rebase / Merge / Cherry-Pick / Revert | No rebase, merge, cherry-pick or revert is in progress in any repository |
 | Skip Commit (Rebase) | No rebase is in progress in any repository |
-| Shelve Changes… | There are no tracked changes |
-| Unshelve Changes… | Nothing is shelved |
-| Shelve Silently | The active changelist has no tracked changes |
-| Unshelve Silently | Nothing is shelved |
 | Repositories… | – |
 | Create Git Repository… | Git is not installed |
 | Clone Repository… | Git is not installed |
@@ -491,5 +475,4 @@ They need the item they were invoked on.
 |---|---|
 | Blame | Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, Show in Git Log |
 | Stash view | Apply, Pop, Drop, Show Diff (of a file) |
-| Shelf view | Unshelve, Unshelve and Remove, Rename…, Delete… |
 | Changes view | Show Diff, Jump to Source, Restore from Commit…, Group by Directory, View as List, Refresh, Close |

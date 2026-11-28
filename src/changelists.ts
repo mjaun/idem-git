@@ -8,7 +8,7 @@ interface Stored {
   files: Record<string, string>;
   /**
    * Files of a non-active list whose changes went away without being committed or discarded here (they were
-   * stashed or shelved, by hand or for a pull or checkout): when they are changed again they are back in
+   * stashed, by hand or for a pull or checkout): when they are changed again they are back in
    * their list instead of the active one.
    */
   parked?: Record<string, string>;

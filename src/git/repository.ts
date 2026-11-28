@@ -1150,34 +1150,6 @@ export class Repository {
     args.push('-');
     return this.run(args, { input: patch });
   }
-
-  /**
-   * The blobs of the files a patch touches, before and after it, by path. The patch is applied to a temporary
-   * index made of the blobs its `index` lines name: neither the working tree nor the real index is touched.
-   * Fails when the patch does not name its blobs or they are no longer in the repository.
-   */
-  async patchBlobs(patch: string): Promise<{ before: Map<string, string>; after: Map<string, string> }> {
-    const tmp = path.join(this.gitDir, `idea-git-index-${process.pid}-${Date.now()}`);
-    const env = { GIT_INDEX_FILE: tmp };
-    const blobs = async () => {
-      const r = await this.run(['ls-files', '-s', '-z'], { env, silent: true });
-      const map = new Map<string, string>();
-      for (const line of r.stdout.split('\0')) {
-        const m = /^\d+ ([0-9a-f]+) \d\t(.*)$/s.exec(line);
-        if (m) map.set(m[2], m[1]);
-      }
-      return map;
-    };
-    try {
-      await this.run(['apply', `--build-fake-ancestor=${tmp}`, '-'], { input: patch, silent: true });
-      const before = await blobs();
-      await this.run(['apply', '--cached', '--whitespace=nowarn', '-'], { env, input: patch, silent: true });
-      return { before, after: await blobs() };
-    } finally {
-      await fs.promises.rm(tmp, { force: true });
-      await fs.promises.rm(tmp + '.lock', { force: true });
-    }
-  }
 }
 
 type RawHunk = Hunk & { text: string };

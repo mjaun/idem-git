@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { Ctx, conflictCount } from './ctx';
 import { debounce } from './util';
-import type { Shelf } from './actions/stash';
 import type { Repository } from './git/repository';
 import { isAddable } from './git/types';
 
@@ -42,7 +41,7 @@ function isInside(file: string, folder: string): boolean {
  * What depends on the repository is true when it holds for one of the repositories: with several of them
  * the entry asks which one is meant.
  */
-export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
+export function trackMenuContext(ctx: Ctx): vscode.Disposable {
   const sent = new Map<string, string>();
   const set = (key: string, value: unknown) => {
     const json = JSON.stringify(value);
@@ -65,9 +64,6 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
     set('canUpdate', idle.some(r => !!r.head.branch && r.remotes.length > 0));
     set('operationInProgress', idle.length < repos.length);
     set('rebaseInProgress', repos.some(r => r.head.operation === 'rebase'));
-    // Shelve Silently shelves the tracked changes of the active changelist
-    const active = ctx.changelists.active.id;
-    set('canShelve', repos.some(r => r.changes.some(c => c.status !== 'untracked' && ctx.changelists.listOf(r.root, c.path) === active)));
 
     // files with changes, and the folders they are in (up to the file system root: a folder above a repository counts too)
     const changed = new Set<string>(), rollback = new Set<string>(), addable = new Set<string>(), untracked: string[] = [];
@@ -110,13 +106,6 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
     unversionedLater();
   };
 
-  let shelfCheck = 0;
-  const updateShelves = async () => {
-    const check = ++shelfCheck;
-    const lists = await Promise.all(ctx.repos.repositories.map(r => shelf.list(r)));
-    if (check === shelfCheck) set('hasShelves', lists.some(l => l.length > 0));
-  };
-
   // Show History for Selection is for the file whose editor has the selection, wherever the menu is opened
   const updateSelection = () => {
     const ed = vscode.window.activeTextEditor;
@@ -125,18 +114,16 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
 
   const later = debounce(update, 100);
   const subs = [
-    ctx.repos.onDidChange(() => { later(); unversionedLater(); void updateShelves(); }),
+    ctx.repos.onDidChange(() => { later(); unversionedLater(); }),
     vscode.window.registerFileDecorationProvider({ provideFileDecoration: uri => { show(uri); return undefined; } }),
     vscode.workspace.onDidOpenTextDocument(d => show(d.uri)),
     ctx.changelists.onDidChange(later),
-    shelf.onDidChange(() => void updateShelves()),
     vscode.window.onDidChangeActiveTextEditor(updateSelection),
     vscode.window.onDidChangeTextEditorSelection(updateSelection),
   ];
   update();
   vscode.workspace.textDocuments.forEach(d => show(d.uri));
   updateUnversioned();
-  void updateShelves();
   updateSelection();
   return vscode.Disposable.from(...subs);
 }

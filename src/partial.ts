@@ -206,11 +206,6 @@ export class PartialCommit implements vscode.Disposable {
     void this.memento?.update(CHECKED_KEY, [...this.checked]);
   }
 
-  /** The files that are checked in the Commit view; undefined when it has never said. */
-  checkedFiles(): FileRef[] | undefined {
-    return this.checked && [...this.checked].map(k => { const [repo, path] = k.split('\n'); return { repo, path }; });
-  }
-
   private target(uri: vscode.Uri | undefined): { repo: Repository; path: string; k: string } | undefined {
     if (!uri || uri.scheme !== 'file') return undefined;
     const repo = this.repos.forUri(uri);
