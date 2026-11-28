@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The **buttons of the Commit view with *Amend* ticked** (*Amend Commit*, *Amend Commit and Push…*) wrap
+  onto two lines in a narrow side bar, and the second one was cut off. The panel is as high as its content
+  needs.
 - The **Conflicts window after an unstash or *Apply Patch…*** said *The following files have conflicts:*
   above a bare *Theirs* column. It names the stash or the patch, and what the other side is.
 - The **"Pushing…" notification** lay over the *Push* / *Cancel* buttons of the Push window, so its Cancel
