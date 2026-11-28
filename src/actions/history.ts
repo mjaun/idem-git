@@ -258,6 +258,18 @@ export async function undoable(ctx: Ctx, repo: Repository, message: string, oldH
   return choice;
 }
 
+/**
+ * A rewrite went through, but the local changes that were stashed for it could not be brought back (that has
+ * been told). Undo would reset over the half-restored files, so it is not offered: the message says where the
+ * branch was, which is what is needed to get there.
+ */
+export function rewrittenWithoutUndo(repo: Repository, before: string, oldHead: string): void {
+  if (repo.head.hash === oldHead) return;
+  void vscode.window.showInformationMessage(
+    `${repo.head.branch ?? 'HEAD'} was at ${shortHash(oldHead)} before ${before}: reset to that commit to take this back, once the local changes are sorted out.`,
+    'Copy Hash').then(c => { if (c) void vscode.env.clipboard.writeText(oldHead); });
+}
+
 /** Whether HEAD is still `head`: a message was edited for the history as it was then. */
 async function headUnchanged(repo: Repository, head: string): Promise<boolean> {
   await repo.refresh({ status: true });
@@ -317,6 +329,7 @@ export async function dropCommits(ctx: Ctx, repo: Repository, commits: Commit[])
     for (const e of entries) if (set.has(e.hash)) e.action = 'drop';
   });
   if (done.ok && done.restored) void undoable(ctx, repo, `Dropped ${plural(commits.length, 'commit')}`, oldHead);
+  else if (done.ok && oldHead) rewrittenWithoutUndo(repo, commits.length === 1 ? 'the commit was dropped' : 'the commits were dropped', oldHead);
 }
 
 export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
@@ -346,6 +359,7 @@ export async function squashCommits(ctx: Ctx, repo: Repository, commits: Commit[
     entries.push(...before, ...selected, ...after);
   });
   if (done.ok && done.restored) void undoable(ctx, repo, 'Commits squashed', oldHead);
+  else if (done.ok && oldHead) rewrittenWithoutUndo(repo, 'the commits were squashed', oldHead);
 }
 
 /** "Fixup…": turns the Commit view into a fixup of the commit; "Fixup Commit" there folds the checked changes into it. */

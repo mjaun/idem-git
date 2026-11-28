@@ -11,7 +11,7 @@ import { runSetupAction as runSetupLink } from '../actions/setup';
 import { openChangeDiff, revUri } from '../content';
 import { pull } from '../actions/branches';
 import { continueOperation, noRemotes } from '../actions/remote';
-import { undoable } from '../actions/history';
+import { undoable, rewrittenWithoutUndo } from '../actions/history';
 import { withSavedChanges } from '../autoStash';
 
 function createPanel(ctx: Ctx, id: string, title: string, script: string): vscode.WebviewPanel {
@@ -602,7 +602,7 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
         } else if (r.ok && r.value) {
           if (oldHead) await undoable(ctx, repo, 'Rebase successful', oldHead);
           else void vscode.window.showInformationMessage('Rebase successful');
-        }
+        } else if (r.ok && oldHead) rewrittenWithoutUndo(repo, 'the rebase', oldHead);
         break;
       }
     }

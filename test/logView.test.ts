@@ -1683,6 +1683,8 @@ test('Drop Commit whose local changes cannot be restored says so, without a succ
   assert.deepEqual(warning.items, ['Resolve…', 'View Stash']);
   assert.equal(h.git('stash', 'list', '--format=%gs'), 'On main: Uncommitted changes before Dropping commits');
   assert.ok(!ui.messages().some(m => m.startsWith('Dropped')));
+  // there is no Undo over half-restored files, but it says where the branch was
+  assert.ok(ui.messages().some(m => /^main was at [0-9a-f]{8} before the commit was dropped: reset to that commit to take this back/.test(m)));
 }, { setup: ({ git, write }) => { write('b.txt', 'bx\n'); git('commit', '-qam', 'set bx'); } }));
 
 test('Undo of an old notification is refused once the branch has moved on', () => withHarness(async h => {

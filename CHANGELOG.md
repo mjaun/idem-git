@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **No Undo, but the way back**: when *Drop Commit*, *Squash Commits…* or an interactive rebase went through
+  but the stashed local changes could not be brought back, there was no *Undo* and no word about the old
+  commits. The message names the commit the branch was at (*Copy Hash*), to reset to once the local changes
+  are sorted out.
 - **New Branch… with *Checkout branch* on** failed when local changes were in the way of the checkout; it
   offers *Smart Checkout* / *Force Checkout* like every other checkout. The question says that *Force
   Checkout* discards all local changes, not only those of the files it lists.
