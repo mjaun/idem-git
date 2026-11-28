@@ -321,7 +321,7 @@ export async function pushTag(ctx: Ctx, repo: Repository, tag: Ref, remote: stri
 export async function newTag(ctx: Ctx, repo: Repository, target = 'HEAD'): Promise<void> {
   const hash = (await repo.resolve(target)) ?? target;
   const name = await vscode.window.showInputBox({
-    title: `Create New Tag on ${/^[0-9a-f]{40}$/.test(hash) ? hash : target}`,
+    title: `Create New Tag on ${/^[0-9a-f]{40}$/.test(hash) ? shortHash(hash) : target}`,
     prompt: 'Name of the new tag',
     validateInput: v => !v ? undefined : /\s/.test(v) ? 'Tag name must not contain spaces' : repo.tags.some(t => t.name === v) ? `Tag ${v} already exists` : validateRefName(v)?.replace('Branch', 'Tag'),
   });

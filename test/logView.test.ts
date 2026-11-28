@@ -682,7 +682,7 @@ test('New Branch… with the name of an existing branch overwrites it', () => wi
 test('New Tag… creates a tag on the commit', () => withHarness(async h => {
   ui.answer('v2');
   const [c] = await act(h, 'newTag', ['change a']);
-  assert.equal(ui.last('input')!.title, `Create New Tag on ${c.hash}`);
+  assert.equal(ui.last('input')!.title, `Create New Tag on ${c.hash.slice(0, 8)}`);
   assert.equal(h.rev('v2'), c.hash);
   assert.equal(stub.state.statusMessages.at(-1), 'Created tag v2');
   assert.ok(h.log.last('repos').repos[0].refs.some((r: any) => r.name === 'v2' && r.type === 'tag'));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- *New Tag…* showed the full 40-character hash in its title; it shows the short one, like *New Branch…*.
 - **More failures told in a sentence** instead of Git's own words: a *Keep* reset with local changes in the
   way, *Continue Rebase* with uncommitted changes after *Stop to Edit*, and *New Tag…*, *Push…* and *Unstash
   Changes…* in a repository without commits. *Unstash failed* no longer lists files that are not in the way.

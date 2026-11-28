@@ -482,7 +482,7 @@ test('New Branch… rejects an invalid name', () => withHarness(async h => {
 test('New Tag… tags the current commit', () => withHarness(async h => {
   ui.answer('v2');
   await h.run('ideaGit.newTag', h.root);
-  assert.equal(ui.log[0].title, `Create New Tag on ${h.rev()}`);
+  assert.equal(ui.log[0].title, `Create New Tag on ${h.rev().slice(0, 8)}`);
   assert.equal(h.rev('v2'), h.rev('HEAD'));
   assert.deepEqual(stub.state.statusMessages, ['Created tag v2']);
 }));
