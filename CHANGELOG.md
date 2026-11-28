@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Pull by rebase** counted the own commits it had rebased as incoming ("1 file changed in 3 commits"), and
+  *View Commits* listed them. The summary and the list are about the commits that came in.
 - **Interactive rebase window**: after a click on a button of its toolbar the keys (arrows, Delete, Escape)
   did nothing until a row was clicked; they keep working. Dropping every commit down to the first one of the
   repository left a single empty commit without a message; it is refused.

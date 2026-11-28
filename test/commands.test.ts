@@ -96,6 +96,14 @@ test('Pull reports the number of updated files and incoming commits', () => with
   assert.deepEqual(ui.messages(), ['2 files changed in 2 commits']);
 }));
 
+test('Pull by rebase does not count the own commits it rebased as incoming', () => withHarness(async h => {
+    remoteCommit(h);
+    await localCommit(h);
+    stub.control.setConfig('ideaGit.updateMethod', 'rebase');
+    await h.run('ideaGit.updateProject', h.root);
+    assert.deepEqual(ui.messages(), ['1 file changed in 1 commit']);
+  }));
+
 test('Pull by merge does not count its own merge commit as incoming', () => withHarness(async h => {
     remoteCommit(h);
     await localCommit(h);

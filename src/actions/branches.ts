@@ -480,17 +480,23 @@ export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: s
     return true;
   }
   let summary = 'Pull successful';
+  let incoming = after;
   try {
     const files = (await repo.diffNameStatus(before, after)).length;
     // a merge commit this update created is not an incoming commit
     const parents = (await repo.run(['rev-list', '--parents', '-n', '1', after], { silent: true })).stdout.trim().split(' ').slice(1);
-    const incoming = parents.length === 2 && parents[0] === before ? parents[1] : after;
+    incoming = parents.length === 2 && parents[0] === before ? parents[1] : after;
+    if (mode === 'rebase') {
+      // neither are the own commits that were rebased: the incoming ones end at what was fetched
+      const fetched = await repo.resolve('FETCH_HEAD');
+      if (fetched && await repo.isAncestor(fetched, after)) incoming = fetched;
+    }
     const commits = (await repo.run(['rev-list', '--count', `${before}..${incoming}`], { silent: true })).stdout.trim();
     summary = `${files} ${files === 1 ? 'file' : 'files'} changed in ${commits} ${commits === '1' ? 'commit' : 'commits'}`;
   } catch { /* keep generic summary */ }
   // not awaited: the notification stays until it is closed, and what follows a pull (the push that was rejected) does not wait for that
   void vscode.window.showInformationMessage(summary, 'View Commits').then(choice => {
-    if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${after}` }, 'compare');
+    if (choice) ctx.openLogTab(repo, 'Pull Info', { range: `${before}..${mode === 'rebase' ? incoming : after}` }, 'compare');
   });
   return true;
 }
