@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
+import { ConflictCause, Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
 import { plural, shortHash, validateRefName } from '../util';
@@ -775,13 +775,14 @@ export async function mergeConflict(ctx: Ctx, repo: Repository, relPath: string)
   }
 }
 
-export async function showConflictsDialog(ctx: Ctx, repo: Repository): Promise<void> {
+export async function showConflictsDialog(ctx: Ctx, repo: Repository, cause?: ConflictCause): Promise<void> {
   const existing = panels.get(repo.root);
   if (existing) { existing.reveal(); return; }
   if (!conflictCount(repo)) { void vscode.window.showInformationMessage('There are no conflicts'); return; }
   const panel = createPanel(ctx, 'ideaGit.conflicts', 'Conflicts', 'conflicts');
   panels.set(repo.root, panel);
-  const labels = await describeMerge(repo);
+  // no operation of git is in progress after a stash or a patch left conflicts: the one that did it tells
+  const labels = repo.head.operation === 'none' && cause ? { description: cause.description, yours: repo.head.branch ?? '', theirs: cause.theirs } : await describeMerge(repo);
   const rebase = repo.head.operation === 'rebase';
   const send = () => {
     const filesList = repo.changes.filter(c => c.status === 'conflict').map(c => ({

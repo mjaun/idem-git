@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The **Conflicts window after an unstash or *Apply Patch…*** said *The following files have conflicts:*
+  above a bare *Theirs* column. It names the stash or the patch, and what the other side is.
 - The **"Pushing…" notification** lay over the *Push* / *Cancel* buttons of the Push window, so its Cancel
   could not be clicked. While that window is open the progress is in the status bar; the window's own Cancel
   stops the push.

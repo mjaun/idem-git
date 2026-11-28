@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'node:path';
 import { configureGit } from './git/exec';
 import * as setup from './actions/setup';
 import { Repository } from './git/repository';
@@ -53,7 +54,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(changesView);
   ctx.showChanges = (repo, title, from, to) => changesView.show(repo, title, from, to);
   ctx.showCommitChanges = (repo, title, files) => changesView.showCommitChanges(repo, title, files);
-  ctx.showConflicts = repo => void showConflictsDialog(ctx, repo);
+  ctx.showConflicts = (repo, cause) => void showConflictsDialog(ctx, repo, cause);
   ctx.mergeConflict = (repo, path) => mergeConflict(ctx, repo, path);
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto);
@@ -176,7 +177,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const done = await run(ctx, r, 'Applying patch…', async () => {
       await r.applyPatch(patch, { threeWay: true });
       await r.run(['reset', '-q'], { okCodes: [1] });
-    }, { failTitle: 'Could not apply the patch', operation: 'Apply Patch' });
+    }, { failTitle: 'Could not apply the patch', operation: 'Apply Patch', conflictCause: { description: `Conflicts while applying the patch ${path.basename(uri.fsPath)}:`, theirs: 'Patch' } });
     if (done.ok) void vscode.window.showInformationMessage('Patch applied');
   }));
 

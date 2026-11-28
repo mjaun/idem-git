@@ -99,7 +99,7 @@ async function viewStash(ctx: Ctx, repo: Repository, entry: StashEntry): Promise
 
 export async function applyStash(ctx: Ctx, repo: Repository, entry: StashEntry, pop: boolean, reinstateIndex = false): Promise<void> {
   const r = await run(ctx, repo, pop ? 'Popping stash…' : 'Applying stash…', () => repo.unstash(entry.ref, { pop, reinstateIndex }),
-    { failTitle: 'Unstash failed', operation: 'Unstash' });
+    { failTitle: 'Unstash failed', operation: 'Unstash', conflictCause: { description: `Conflicts while unstashing ${entry.ref}: ${entry.message}`, theirs: entry.ref } });
   if (r.ok) status(pop ? 'Stash popped' : 'Stash applied');
 }
 

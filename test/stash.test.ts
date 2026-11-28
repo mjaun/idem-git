@@ -195,7 +195,7 @@ test('Unstash with conflicts opens the Conflicts dialog', () => withHarness(asyn
   assert.ok(stub.state.statusMessages.includes('Unstash: there are conflicts to resolve'));
   const page = h.panel('ideaGit.conflicts');
   await page.send({ type: 'ready' });
-  assert.deepEqual(page.last('state'), { type: 'state', description: 'The following files have conflicts:', yours: 'main', theirs: '', files: [{ path: 'a.txt', yours: 'Modified', theirs: 'Modified' }] });
+  assert.deepEqual(page.last('state'), { type: 'state', description: 'Conflicts while unstashing stash@{0}: wip', yours: 'main', theirs: 'stash@{0}', files: [{ path: 'a.txt', yours: 'Modified', theirs: 'Modified' }] });
   await page.send({ type: 'accept', side: 'theirs', paths: ['a.txt'] });
   assert.equal(h.read('a.txt'), EDITED);
 }));

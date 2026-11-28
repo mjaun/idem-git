@@ -47,7 +47,7 @@ export async function restoreSavedChanges(ctx: Ctx, repo: Repository, saved: Sav
     : `Local changes were not restored after ${saved.what}. They are in the stash "Uncommitted changes before ${saved.what}".`;
   const actions = problem ? [] : conflicts ? ['Resolve…', 'View Stash'] : ['View Stash'];
   // conflicts open the Conflicts window, whatever caused them: the notification is gone after a while, the conflicts are not
-  if (!problem && conflicts) ctx.showConflicts(repo);
+  if (!problem && conflicts) ctx.showConflicts(repo, { description: `Conflicts while bringing back the local changes that were stashed before ${saved.what}:`, theirs: 'Stashed changes' });
   void vscode.window.showWarningMessage(text, ...actions).then(c => {
     if (c === 'Resolve…') ctx.showConflicts(repo);
     if (c === 'View Stash') void vscode.commands.executeCommand('ideaGit.stash.focus');

@@ -28,7 +28,8 @@ export interface Ctx {
   showChanges(repo: Repository, title: string, from: string, to?: string): Promise<void>;
   /** Lists the files that commits changed in the Changes view, each with the diff of its own commit. */
   showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void>;
-  showConflicts(repo: Repository): void;
+  /** `cause`: what brought the conflicts, where no operation of git is in progress that tells (a stash, a patch). */
+  showConflicts(repo: Repository, cause?: ConflictCause): void;
   /** Opens the merge of one conflicting file. */
   mergeConflict(repo: Repository, path: string): Promise<void>;
   /** Opens the three-pane merge editor for a conflicting file. */
@@ -72,9 +73,14 @@ export async function reportError(ctx: Ctx, repo: Repository | undefined, title:
   return choice;
 }
 
+/** Where the conflicts of the Conflicts window come from: the text above its table and the name of the other side. */
+export interface ConflictCause { description: string; theirs: string }
+
 export interface RunOptions {
   failTitle?: string;
   operation?: string;
+  /** For the Conflicts window, when the operation leaves conflicts without git being in an operation. */
+  conflictCause?: ConflictCause;
   quietError?: boolean;
   /**
    * The operation talks to a remote: it is shown as a notification that follows what git reports and has a
@@ -146,7 +152,7 @@ export async function run<T>(
       return { ok: false, error: e, conflicts: false, cancelled: true };
     }
     if (conflicts) {
-      void conflictNotification(ctx, repo, opts.operation ?? name);
+      void conflictNotification(ctx, repo, opts.operation ?? name, opts.conflictCause);
     } else if (!opts.quietError) {
       // the real reason, also when conflicts of an earlier stop are still there
       const unresolved = conflictCount(repo) > 0;
@@ -162,8 +168,8 @@ export async function run<T>(
  * Conflicts open the Conflicts dialog. The notification next to it does not offer that a second time: it is
  * there for what the dialog does not have (aborting the operation, the stash of the local changes).
  */
-async function conflictNotification(ctx: Ctx, repo: Repository, operation: string): Promise<void> {
-  ctx.showConflicts(repo);
+async function conflictNotification(ctx: Ctx, repo: Repository, operation: string, cause?: ConflictCause): Promise<void> {
+  ctx.showConflicts(repo, cause);
   const op = repo.head.operation;
   if (op === 'none') { status(`${operation}: there are conflicts to resolve`); return; }
   const title = op === 'rebase' ? 'Rebase stopped due to conflicts'
