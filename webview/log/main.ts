@@ -1502,6 +1502,10 @@ function refsSignature(t: TabState): string {
 window.addEventListener('message', e => {
   const m = e.data;
   switch (m.type) {
+    case 'config':
+      // the next page that is loaded has the new size
+      pageSize = m.config.pageSize;
+      break;
     case 'init': {
       repos = m.repos;
       setup = m.setup;

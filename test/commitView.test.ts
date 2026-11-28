@@ -141,6 +141,13 @@ test('Group By > Directory toggles the setting', () => withHarness(async h => {
   assert.equal(stub.state.config.get('ideaGit.commit.groupBy'), 'none');
 }));
 
+test('A change of the grouping in the Settings shows in the Commit view at once', () => withHarness(async h => {
+  assert.equal(state(h).groupBy, 'directory');
+  stub.control.setConfig('ideaGit.commit.groupBy', 'none');
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(state(h).groupBy, 'none');
+}));
+
 test('Group By > Repository toggles the setting', () => withHarness(async h => {
   assert.equal(state(h).groupByRepository, true);
   await h.commit.send({ type: 'setGroupByRepository', value: false });

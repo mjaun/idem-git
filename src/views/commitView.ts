@@ -51,6 +51,8 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       else this.pendingChecks.push({ files, value });
     };
     ctx.repos.onDidChange(() => this.post());
+    // the grouping of the tree is a setting: it applies when it is changed, not at the next change of a file
+    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.commit')) this.post(); }));
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Settings apply when they are changed**: the grouping of the Commit view (`ideaGit.commit.groupBy`,
+  `ideaGit.commit.groupByRepository`) changed in the Settings only showed at the next refresh, the page size
+  of the Log only after a reload.
 - **No Undo, but the way back**: when *Drop Commit*, *Squash Commits…* or an interactive rebase went through
   but the stashed local changes could not be brought back, there was no *Undo* and no word about the old
   commits. The message names the commit the branch was at (*Copy Hash*), to reset to once the local changes

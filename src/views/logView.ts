@@ -31,6 +31,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     if (Array.isArray(saved)) this.tabs = saved.filter(t => t && typeof t.id === 'string' && typeof t.repo === 'string' && !!t.filter);
     const changed = debounce(() => this.sendRepos(), 100);
     ctx.repos.onDidChange(e => { if (e.change.refs || e.listChanged || e.change.status) changed(); });
+    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('ideaGit.log.pageSize')) this.postMessage({ type: 'config', config: { pageSize: cfg('log.pageSize', 2000) } });
+    }));
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
