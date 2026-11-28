@@ -919,8 +919,12 @@ function commitAction(id: string, extra: Record<string, unknown> = {}): void {
 
 const q = (name: string) => `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 
-/** Per-ref actions (Branches panel context menu and the "Branch 'x'" submenus of the commit menu). */
-function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
+/**
+ * Per-ref actions (Branches panel context menu and the "Branch 'x'" submenus of the commit menu).
+ * In the menu of a commit the ref is on that commit, so what the commit menu itself offers for the commit
+ * (checking it out, comparing it with the working tree, merging it, a new branch on it) is left out.
+ */
+function refMenu(repo: LogRepoInfo, ref: Ref, ofCommit = false): MenuItem[] {
   const cur = repo.head.branch;
   const curQ = cur ? q(cur) : 'current branch';
   const x = q(ref.name);
@@ -929,6 +933,12 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const why = refMenuWhy(repo, ref);
   const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
   if (ref.type === 'tag') {
+    const own: MenuItem[] = [
+      ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
+      { separator: true },
+      { label: 'Delete', run: act('delete') },
+    ];
+    if (ofCommit) return own;
     return [
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
@@ -936,18 +946,16 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
       { separator: true },
       { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
       { separator: true },
-      ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
-      { separator: true },
-      { label: 'Delete', run: act('delete') },
+      ...own,
     ];
   }
   const local = ref.type === 'local';
   return [
     !isCurrent && { label: 'Checkout', run: act('checkout') },
-    { label: `New Branch from ${x}…`, run: act('newBranch') },
+    !ofCommit && { label: `New Branch from ${x}…`, run: act('newBranch') },
     { separator: true },
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
-    { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
+    !ofCommit && { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
     { separator: true },
     !isCurrent && { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
     !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },
@@ -995,15 +1003,15 @@ function commitMenu(t: TabState): MenuItem[] {
   const branchOps: MenuItem[] = [];
   if (single) {
     if (branchRefs.length) {
-      const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r) }));
+      const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r, true) }));
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
     } else if (!t.inHead.has(idOf(c))) {
       branchOps.push({ label: `Merge Selected Commit into ${cur ? q(cur) : 'current branch'}`, ...on('mergeCommit'), run: a('mergeCommit') });
       branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
       branchOps.push({ label: `Interactively Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit…`, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit') });
     }
-    if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
-    else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });
+    if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0], true) });
+    else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r, true) })) });
   }
 
   const parentRow = parentRowOf(t, c);

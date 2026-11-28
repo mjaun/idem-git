@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Shorter context menus**, without the entries that were there twice:
+  - The **Git submenu** of the editor, the tab and the Explorer no longer has *Branches…*, *New Branch…*,
+    *New Tag…* and *Reset HEAD…*, which are not about the file (they are in the Command Palette, and the
+    branch in the status bar opens *Branches…*). *Resolve Conflicts…* is only there while a repository has conflicts, and *Close Blame*
+    is not repeated next to the *Blame* submenu of the editor.
+  - In the **menu of a commit in the Log**, the submenu of a tag on the commit is down to *Push to remote*
+    and *Delete*, and the submenu of a branch has no *New Branch from…* and *Show Diff with Working Tree*:
+    the commit menu has *Checkout Commit*, *Compare with Local*, *Merge Selected Commit* and *New Branch…*
+    for the same commit. The menus of the Branches pane are as they were.
 - **Interactively Rebase '*current*' onto '*x*'…** in the menu of a branch (Log, Branches pane, Branches
   popup) and **Interactively Rebase '*current*' onto Selected Commit…** in the menu of a commit of another
   branch: the *Rebasing Commits* window plans the rebase onto that branch or commit, which was only to be

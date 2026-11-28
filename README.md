@@ -167,7 +167,7 @@ editor extensions work while merging.
   actions: Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, and a link to the commit in the log.
 - **Git** submenu in the editor, tab and Explorer context menus: Commit File…, Add, Add to .gitignore, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
-  Resolve Conflicts…, Branches…, New Branch…, New Tag…, Reset HEAD…
+  Resolve Conflicts… (while there are conflicts)
 
 ## Keyboard shortcuts
 

@@ -984,7 +984,7 @@
         {
           "command": "ideaGit.closeAnnotations",
           "group": "2_file@1",
-          "when": "resourcePath in ideaGit.annotatedPaths"
+          "when": "resourcePath in ideaGit.annotatedPaths && (!ideaGit.annotated || !editorTextFocus)"
         },
         {
           "command": "ideaGit.compareWithSame",
@@ -1013,29 +1013,8 @@
         },
         {
           "command": "ideaGit.resolveConflicts",
-          "group": "3_conflicts@1"
-        },
-        {
-          "command": "ideaGit.branches",
-          "group": "6_branches@1",
-          "when": "!config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.keymap.branches",
-          "group": "6_branches@1",
-          "when": "config.ideaGit.ideaKeymap"
-        },
-        {
-          "command": "ideaGit.newBranch",
-          "group": "6_branches@2"
-        },
-        {
-          "command": "ideaGit.newTag",
-          "group": "6_branches@3"
-        },
-        {
-          "command": "ideaGit.resetHead",
-          "group": "6_branches@4"
+          "group": "3_conflicts@1",
+          "when": "ideaGit.hasConflicts"
         }
       ],
       "editor/lineNumber/context": [

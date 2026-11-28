@@ -376,3 +376,15 @@ test('Menus › Stash and Unstash are in the title of the Stash view, not in the
   assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
     ['view == ideaGit.stash && ideaGit.hasRepository', 'view == ideaGit.stash && ideaGit.hasRepository']);
 });
+
+test('Menus › the Git submenu has only what is about the file', () => {
+  const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const git: any[] = menus['ideaGit.menu'];
+  assert.deepEqual(git.filter(m => /^ideaGit\.(keymap\.)?(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);
+  assert.deepEqual(git.filter(m => m.group.startsWith('6_branches')), []);
+  // not a greyed-out row in every menu
+  assert.equal(git.find(m => m.command === 'ideaGit.resolveConflicts').when, 'ideaGit.hasConflicts');
+  // the editor has Close Blame in its Blame submenu, the tab and the Explorer have it here
+  assert.equal(menus['ideaGit.blameMenu'][0].command, 'ideaGit.closeAnnotations');
+  assert.match(git.find(m => m.command === 'ideaGit.closeAnnotations').when, /!ideaGit\.annotated \|\| !editorTextFocus/);
+});

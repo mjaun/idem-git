@@ -32,19 +32,15 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 | Commit File… | – | The file has no changes (a folder: no changed files inside) ¹ |
 | Add | – | The file is neither untracked nor has changes that are not staged (a folder: no such files inside) ¹ |
 | Add to .gitignore ▸ .gitignore / .git/info/exclude | – | – (a file Git knows is taken out of the repository after a confirmation and stays on disk; where there is nothing to ignore, the entry says so) |
-| Blame | Blame is shown in the active editor (Close Blame takes its place) | Opened on a folder in the Explorer; the file is untracked ¹ |
-| Close Blame | Blame is not shown in the active editor | – |
+| Blame | Blame is shown for the file (Close Blame takes its place; in the editor context menu the *Blame* submenu does) | Opened on a folder in the Explorer; the file is untracked ¹ |
+| Close Blame | Blame is not shown for the file; in the editor context menu, where the *Blame* submenu below has it (section 2) | – |
 | Show Diff | – | Opened on a folder in the Explorer |
 | Compare with Commit… | – | Opened on a folder in the Explorer; the file is untracked ¹ |
 | Compare with Branch or Tag… | – | Opened on a folder in the Explorer; the file is untracked ¹ |
 | Show History | – | The file is untracked ¹ |
 | Show History for Selection | The file is not the one of the active editor, or that editor has no selection | The file is untracked ¹ |
 | Discard Changes… | – | The file has no tracked changes (a folder: none inside) ¹ |
-| Resolve Conflicts… | – | No repository has conflicts |
-| Branches… | – | – |
-| New Branch… | – | – |
-| New Tag… | – | – |
-| Reset HEAD… | – | – |
+| Resolve Conflicts… | No repository has conflicts | – |
 
 ¹ With more than 5000 changed paths (files plus their folders) the per-file lists are not handed to VS Code, and these entries stay enabled regardless of the file.
 
@@ -233,14 +229,16 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 
 Used as the context menu of a branch or tag in the Branches pane and as the *Branch 'x'* / *Tag 'x'* submenus of the commit menu. '*x*' is the branch or tag, '*current*' the checked-out branch (shown as "current branch" when HEAD is detached).
 
+In the commit menu the branch or tag is on the commit the menu was opened on, so the entries that the commit menu has for the commit itself are left out of the submenu ("in the commit menu" below): of a tag, only *Push to remote* and *Delete* remain.
+
 **Branches**
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
 | Checkout | It is the current branch | – |
-| New Branch from '*x*'… | – | – |
+| New Branch from '*x*'… | In the commit menu (*New Branch…* is there) | – |
 | Compare with '*current*' | It is the current branch | – |
-| Show Diff with Working Tree | – | – |
+| Show Diff with Working Tree | In the commit menu (*Compare with Local* is there) | – |
 | Merge '*x*' into '*current*' | It is the current branch | Not idle |
 | Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
 | Interactively Rebase '*current*' onto '*x*'… | It is the current branch | HEAD is detached; not idle |
@@ -257,9 +255,9 @@ Used as the context menu of a branch or tag in the Branches pane and as the *Bra
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Checkout | – | HEAD is detached at the tag's commit |
-| Show Diff with Working Tree | – | – |
-| Merge '*x*' into '*current*' | – | Not idle |
+| Checkout | In the commit menu (*Checkout Commit* is there) | HEAD is detached at the tag's commit |
+| Show Diff with Working Tree | In the commit menu (*Compare with Local* is there) | – |
+| Merge '*x*' into '*current*' | In the commit menu (*Merge Selected Commit*, or the *Branch* submenu, is there) | Not idle |
 | Push to *remote* (one per remote) | The repository has no remote | – |
 | Delete | – | – |
 
@@ -423,7 +421,11 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 | Commit… | – |
 | Show Git Log | – |
 | Refresh Changes | – |
+| Branches… | – |
 | Checkout Tag or Commit… | – |
+| New Branch… | – |
+| New Tag… | – |
+| Reset HEAD… | – |
 | Create Patch from Local Changes… | – |
 | Apply Patch… | – |
 | Pull… (Pull while the *Pull Method* setting stores the method) | No repository is idle, on a branch and has a remote |
@@ -450,7 +452,7 @@ While **no repository** is registered, the palette lists only *Create Git Reposi
 
 | Command | Hidden when |
 |---|---|
-| The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
+| The commands of the [Git submenu](#1-git-submenu-editor-editor-tab-explorer) | When disabled, see section 1. *Resolve Conflicts…*: no repository has conflicts. *Close Blame*: blame is not shown in the active editor. *Show History for Selection*: the active editor has no selection |
 | Stash view: Refresh Stashes, Clear Stashes… | *Clear Stashes…*: no repository has a stash (with several repositories it asks which one) |
 | Include/Exclude Changes in Commit | – |
 | Merge editor: Previous Change, Next Change, Apply All Non-Conflicting Changes, Apply Non-Conflicting Changes from Yours (Left) / Theirs (Right), Apply (Save and Mark as Resolved), Cancel Merge of This File | The three-pane merge editor is not active |
