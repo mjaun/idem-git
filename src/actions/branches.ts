@@ -139,6 +139,11 @@ function branchNameInput(repo: Repository, title: string, initial: string, okLab
       if (!name) { input.validationMessage = undefined; return false; }
       const invalid = validateRefName(name);
       if (invalid) { input.validationMessage = invalid; return false; }
+      // names Git takes but that are trouble afterwards: `origin/main` as a local branch makes that name ambiguous
+      if (repo.remoteBranches.some(b => b.name === name)) { input.validationMessage = `Branch name ${name} clashes with the remote branch of the same name`; return false; }
+      // a branch is a file in .git/refs/heads: `feature` cannot be next to `feature/x`
+      const clash = repo.localBranches.find(b => b.name !== oldName && (b.name.startsWith(name + '/') || name.startsWith(b.name + '/')));
+      if (clash) { input.validationMessage = `Branch name ${name} clashes with the existing branch ${clash.name}`; return false; }
       if (name !== oldName && repo.localBranches.some(b => b.name === name)) {
         exists = true;
         if (oldName !== undefined) { input.validationMessage = `Branch name ${name} already exists`; return false; }
@@ -152,9 +157,9 @@ function branchNameInput(repo: Repository, title: string, initial: string, okLab
     input.onDidTriggerButton(() => { doCheckout = !doCheckout; refreshPrompt(); });
     let done = false;
     input.onDidAccept(() => {
-      if (!validate()) return;
       const name = sanitizeBranchName(input.value);
-      if (!name) { input.validationMessage = 'Specify name for the new branch'; return; }
+      if (!name) { input.validationMessage = oldName === undefined ? 'Specify name for the new branch' : 'Specify the new name of the branch'; return; }
+      if (!validate()) return;
       done = true;
       input.hide();
       resolve({ name, checkout: doCheckout, overwrite: exists });

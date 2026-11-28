@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Branch names are checked more strictly**: *New Branch…* and *Rename…* reject `@`, a part that starts
+  with a dot or ends with `.lock`, the name of a remote branch (`origin/main`) and a name that cannot exist
+  next to another branch (`feature` and `feature/x`) while typing; Enter on an empty name says to specify
+  one. The target of the Push window does not take a name that is not a branch name.
 - **Push All up to Here… on a commit that is pushed already** said the push would be rejected and offered
   *Merge* / *Rebase* (which looped) and *Force Push* (which moved the remote branch back to that commit). It
   says that there is nothing to push now, in the Log and in the Push window.

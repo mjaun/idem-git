@@ -63,7 +63,8 @@ export function sanitizeBranchName(s: string): string {
 export function validateRefName(name: string): string | undefined {
   if (!name) return undefined;
   if (name === 'HEAD') return 'HEAD is a reserved keyword';
-  if (/[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\.lock$/.test(name)) return `Branch name ${name} is not valid`;
+  // `@` alone is Git's short form of HEAD; no part of the name starts with a dot or ends with ".lock"
+  if (name === '@' || /[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\/\.|\.lock(\/|$)/.test(name)) return `Branch name ${name} is not valid`;
   return undefined;
 }
 

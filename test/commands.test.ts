@@ -468,11 +468,13 @@ test('New Branch… cannot overwrite the current branch without checking it out'
 test('New Branch… rejects an invalid name', () => withHarness(async h => {
   const seen: unknown[] = [];
   ui.answer((input: any) => {
-    for (const v of ['bad..name', 'HEAD', 'ends.lock', '-dash']) { input.value = v; input.valueEmitter.fire(v); input.accept.fire(); seen.push(input.validationMessage); }
+    for (const v of ['bad..name', 'HEAD', 'ends.lock', '-dash', '@', 'a/.b', 'a.lock/b', 'origin/main', 'feature/sub', ' ']) { input.value = v; input.valueEmitter.fire(v); input.accept.fire(); seen.push(input.validationMessage); }
     input.hide();
   });
   await h.run('ideaGit.newBranch', h.root);
-  assert.deepEqual(seen, ['Branch name bad..name is not valid', 'HEAD is a reserved keyword', 'Branch name ends.lock is not valid', 'Branch name -dash is not valid']);
+  assert.deepEqual(seen, ['Branch name bad..name is not valid', 'HEAD is a reserved keyword', 'Branch name ends.lock is not valid', 'Branch name -dash is not valid',
+    'Branch name @ is not valid', 'Branch name a/.b is not valid', 'Branch name a.lock/b is not valid',
+    'Branch name origin/main clashes with the remote branch of the same name', 'Branch name feature/sub clashes with the existing branch feature', 'Specify name for the new branch']);
   assert.deepEqual(h.git('branch', '--format=%(refname:short)').split('\n'), ['feature', 'main']);
 }));
 

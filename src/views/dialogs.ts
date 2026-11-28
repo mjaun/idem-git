@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { Ctx, PushRequest, cfg, conflictCount, isGitError, run, showError, status } from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { plural, shortHash } from '../util';
+import { plural, shortHash, validateRefName } from '../util';
 import { setupWebview } from '../iconTheme';
 import { runSetupAction as runSetupLink } from '../actions/setup';
 import { openChangeDiff, revUri } from '../content';
@@ -400,13 +400,26 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
           qp.title = `Push ${sourceLabel} → ${remote}`;
           qp.placeholder = 'Remote branch name (type a new name to create a branch)';
           qp.value = target;
+          // a new name is a branch name: what New Branch… would not take is not offered here either
+          const invalid = (v: string) => (/\s/.test(v) ? `Branch name ${v} is not valid` : validateRefName(v));
           const update = () => {
             const v = qp.value.trim();
-            qp.items = [...(v && !branches.includes(v) ? [{ label: v, description: 'New' }] : []), ...branches.map(b => ({ label: b }))];
+            const bad = v && !branches.includes(v) ? invalid(v) : undefined;
+            const items: (vscode.QuickPickItem & { invalid?: boolean })[] = [
+              ...(bad ? [{ label: `$(error) ${bad}`, alwaysShow: true, invalid: true }] : v && !branches.includes(v) ? [{ label: v, description: 'New' }] : []),
+              ...branches.map(b => ({ label: b })),
+            ];
+            qp.items = items;
           };
           update();
           qp.onDidChangeValue(update);
-          qp.onDidAccept(async () => { const v = qp.selectedItems[0]?.label ?? qp.value.trim(); qp.hide(); if (v && !busy) { target = v; await sendState(); } });
+          qp.onDidAccept(async () => {
+            const item = qp.selectedItems[0] as (vscode.QuickPickItem & { invalid?: boolean }) | undefined;
+            const v = item?.invalid ? '' : item?.label ?? qp.value.trim();
+            if (!v || (!branches.includes(v) && invalid(v))) return; // stays open until the name is one that can be pushed to
+            qp.hide();
+            if (!busy) { target = v; await sendState(); }
+          });
           qp.onDidHide(() => qp.dispose());
           qp.show();
           break;
