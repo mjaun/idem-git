@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **New Branch… with *Checkout branch* on** failed when local changes were in the way of the checkout; it
+  offers *Smart Checkout* / *Force Checkout* like every other checkout. The question says that *Force
+  Checkout* discards all local changes, not only those of the files it lists.
 - **Smart Checkout whose local changes conflict on the new branch** (and any other operation that cannot
   bring the stashed changes back cleanly) only showed a notification with *Resolve…*; once it was gone the
   file sat in conflict with nothing open. The *Conflicts* window opens with it.

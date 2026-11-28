@@ -9,7 +9,7 @@ import { plural, q, sanitizeBranchName, shortHash, validateRefName } from '../ut
 
 // ------------------------------------------------------------------ checkout
 
-async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doCheckout: (force: boolean) => Promise<unknown>): Promise<boolean> {
+async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doCheckout: (force: boolean) => Promise<unknown>, failTitle = 'Could not check out'): Promise<boolean> {
   const r = await run(ctx, repo, title, () => doCheckout(false), { quietError: true });
   if (r.ok) return true;
   const msg = isGitError(r.error) ? r.error.stderr : String(r.error);
@@ -27,7 +27,7 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
       {
         modal: true,
         detail: `Local changes to these files would be overwritten by the checkout:\n${files.slice(0, 15).join('\n')}${files.length > 15 ? '\n…' : ''}\n\n` +
-          'Smart Checkout stashes the local changes, checks out and unstashes them. Force Checkout discards them.',
+          'Smart Checkout stashes the local changes, checks out and unstashes them. Force Checkout discards all local changes, those of other files too.',
       },
       'Smart Checkout', 'Force Checkout',
     );
@@ -36,12 +36,12 @@ async function smartCheckout(ctx: Ctx, repo: Repository, title: string, doChecko
       return r2.ok;
     }
     if (choice === 'Force Checkout') {
-      const r2 = await run(ctx, repo, title, () => doCheckout(true), { failTitle: 'Could not check out' });
+      const r2 = await run(ctx, repo, title, () => doCheckout(true), { failTitle });
       return r2.ok;
     }
     return false;
   }
-  void showError(ctx, 'Could not check out', r.error);
+  void showError(ctx, failTitle, r.error);
   return false;
 }
 
@@ -187,10 +187,17 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
     }, 'Overwrite');
     if (!ok) return;
   }
+  if (res.checkout) {
+    // checking out the new branch is a checkout like any other: local changes in the way get Smart / Force Checkout
+    const ok = await smartCheckout(ctx, repo, `Creating branch ${res.name}…`,
+      discard => repo.createBranch(res.name, startPoint, { checkout: true, force: res.overwrite, discard }), `Could not create branch ${res.name}`);
+    if (ok) status(`Branch ${res.name} was created and checked out`);
+    return;
+  }
   const r = await run(ctx, repo, `Creating branch ${res.name}…`,
-    () => repo.createBranch(res.name, startPoint, { checkout: res.checkout, force: res.overwrite }),
+    () => repo.createBranch(res.name, startPoint, { force: res.overwrite }),
     { failTitle: `Could not create branch ${res.name}` });
-  if (r.ok) status(res.checkout ? `Branch ${res.name} was created and checked out` : `Branch ${res.name} was created`);
+  if (r.ok) status(`Branch ${res.name} was created`);
 }
 
 export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {

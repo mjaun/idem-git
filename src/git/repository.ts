@@ -894,10 +894,11 @@ export class Repository {
     return this.run(['checkout', '-b', localName, '--track', remoteBranch]);
   }
 
-  async createBranch(name: string, startPoint: string | undefined, opts: { checkout?: boolean; force?: boolean } = {}): Promise<void> {
+  /** `force`: an existing branch of that name is moved; `discard` (with `checkout`): local changes in the way are thrown away. */
+  async createBranch(name: string, startPoint: string | undefined, opts: { checkout?: boolean; force?: boolean; discard?: boolean } = {}): Promise<void> {
     const sp = startPoint ? [startPoint] : [];
     if (opts.checkout) {
-      await this.run(['checkout', opts.force ? '-B' : '-b', name, '--no-track', ...sp]);
+      await this.run(['checkout', ...(opts.discard ? ['-f'] : []), opts.force ? '-B' : '-b', name, '--no-track', ...sp]);
     } else {
       await this.run(['branch', ...(opts.force ? ['-f'] : []), '--no-track', name, ...sp]);
     }
