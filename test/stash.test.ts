@@ -209,7 +209,9 @@ test('Stash tree lists the stashes and their files', () => withHarness(async h =
   assert.deepEqual(rows.map(r => [r.label, r.description, r.contextValue]), [['second', 'stash@{0} on main', 'stash'], ['first', 'stash@{1} on main', 'stash']]);
   const [file] = await h.tree('ideaGit.stash', nodes[0]);
   const row = treeItem('ideaGit.stash', file);
-  assert.deepEqual([row.label.fsPath, row.description, row.contextValue, row.command.command], [h.abs('src/c.ts'), 'src', 'stashFile', 'ideaGit.stash.showFileDiff']);
+  assert.deepEqual([row.label, row.description, row.contextValue, row.command.command], ['c.ts', 'src', 'stashFile', 'ideaGit.stash.showFileDiff']);
+  // the letter of what the stash did to the file, whatever the file is in the working tree
+  assert.deepEqual([row.resourceUri.scheme, row.resourceUri.path, row.resourceUri.query], ['idea-git-change', '/src/c.ts', 'modified']);
 }));
 
 test('Stash tree → Refresh', () => withHarness(async h => {

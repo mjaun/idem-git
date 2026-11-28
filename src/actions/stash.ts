@@ -4,6 +4,7 @@ import { parseNameStatus, Repository } from '../git/repository';
 import { Change, StashEntry } from '../git/types';
 import { Ctx, run, status } from '../ctx';
 import { openChangeDiff, revUri } from '../content';
+import { changeItemUri } from '../views/changesView';
 import { plural } from '../util';
 import { BACK, StepPos, inputStep, pickManyStep, runSteps } from '../steps';
 
@@ -174,7 +175,10 @@ type StashNode =
   | { kind: 'file'; repo: Repository; change: Change; stash: StashEntry };
 
 function fileItem(n: Extract<StashNode, { kind: 'file' }>): vscode.TreeItem {
-  const item = new vscode.TreeItem(vscode.Uri.file(n.repo.abs(n.change.path)), vscode.TreeItemCollapsibleState.None);
+  // the letter and colour of what the stash did to the file, not of what the file is in the working tree now
+  const item = new vscode.TreeItem(path.posix.basename(n.change.path), vscode.TreeItemCollapsibleState.None);
+  item.resourceUri = changeItemUri(n.change);
+  item.tooltip = n.change.path;
   const dir = path.posix.dirname(n.change.path);
   item.description = dir === '.' ? '' : dir;
   item.contextValue = 'stashFile';
