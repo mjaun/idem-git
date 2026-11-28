@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A failed commit keeps unversioned files checked**: when a commit with a checked unversioned file failed
+  (a hook, no user name), the file was left added and unchecked, so the next try committed without it. It is
+  unversioned and checked as before.
 - **A reload of the window during a three-pane merge** left the result open as an unsaved editor holding the
   common ancestor (saving it replaced the conflict markers while the file stayed in conflict), kept the
   three editor columns and said nothing. The unsaved result is discarded, the layout from before the merge

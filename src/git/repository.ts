@@ -798,7 +798,14 @@ export class Repository {
     // Like IDEA: commit exactly the selected files regardless of what is staged.
     args.push('--only');
     if (paths.size) args.push('--', ...paths);
-    return this.run(args, { input: o.message });
+    try {
+      return await this.run(args, { input: o.message });
+    } catch (e) {
+      // nothing was committed (a hook, no identity): the files that were added for it are unversioned as before,
+      // and stay checked for the next try
+      if (untracked.length) await this.run(['rm', '-q', '--cached', '--ignore-unmatch', '--', ...untracked], { okCodes: [1, 128] }).catch(() => undefined);
+      throw e;
+    }
   }
 
   /**

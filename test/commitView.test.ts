@@ -263,15 +263,17 @@ test('Commit with an Author uses that author', () => withHarness(async h => {
 test('Commit runs the Git hooks unless "Run Git hooks" is off', () => withHarness(async h => {
   fs.writeFileSync(path.join(h.root, '.git/hooks/pre-commit'), '#!/bin/sh\necho "hook says no" >&2\nexit 1\n', { mode: 0o755 });
   const head = h.rev();
-  await edit(h, { 'b.txt': 'y\n' });
-  await commit(h, 'hooked', ['b.txt']);
+  await edit(h, { 'b.txt': 'y\n', 'new.txt': 'n\n' });
+  await commit(h, 'hooked', ['b.txt', 'new.txt']);
   assert.equal(h.rev(), head);
   assert.match(ui.messages()[0], /^Commit failed: [\s\S]*hook says no/);
   assert.equal(h.commit.last('committed'), undefined);
-  assert.deepEqual(h.changes(), ['modified b.txt']);
+  // the unversioned file that was checked is not left added (it would be another, unchecked entry for the retry)
+  assert.deepEqual(h.changes(), ['modified b.txt', 'untracked new.txt']);
 
-  await commit(h, 'hooked', ['b.txt'], { noVerify: true });
+  await commit(h, 'hooked', ['b.txt', 'new.txt'], { noVerify: true });
   assert.equal(h.subjects()[0], 'hooked');
+  assert.equal(h.status(), '');
 }));
 
 test('Commit and Push… commits and opens the Push dialog with the new commit', () => withHarness(async h => {
