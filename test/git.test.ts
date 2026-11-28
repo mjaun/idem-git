@@ -311,3 +311,25 @@ test('commit during a merge: unselected staged files and excluded hunks stay out
   assert.equal(fs.readFileSync(repo.abs('big.txt'), 'utf8'), edited.join('\n') + '\n');
   assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
 });
+
+test('cancelling a transfer stops the helper process git started for it', { skip: process.platform === 'win32' }, async () => {
+  const net = await import('node:net');
+  const repo = await makeRepo();
+  // a server that takes the connection and never answers
+  const sockets: import('node:net').Socket[] = [];
+  const server = net.createServer(s => { sockets.push(s); });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const port = (server.address() as import('node:net').AddressInfo).port;
+  sh(repo.root, 'remote', 'add', 'slow', `http://127.0.0.1:${port}/r.git`);
+  const helpers = () => { try { return execFileSync('pgrep', ['-f', `127.0.0.1:${port}/r.git`], { encoding: 'utf8' }).trim().split('\n').filter(Boolean); } catch { return []; } };
+  const abort = new AbortController();
+  const fetching = repo.run(['fetch', 'slow'], { signal: abort.signal }).then(() => 'done', () => 'stopped');
+  for (let i = 0; i < 100 && helpers().length < 2; i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(helpers().length >= 2, 'git and its remote helper are running');
+  abort.abort();
+  assert.equal(await fetching, 'stopped');
+  for (let i = 0; i < 40 && helpers().length; i++) await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual(helpers(), []);
+  for (const s of sockets) s.destroy();
+  server.close();
+});

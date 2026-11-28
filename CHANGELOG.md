@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Cancelling Fetch, Pull or Push** stopped git but left its helper (`git remote-http`) running until the
+  server gave up. The helpers are stopped with it.
 - **Tabs of a file at a commit** (*Open File at Commit*, *Blame* of a file of a commit, *Blame Commit*,
   *Blame Previous Commit*) were named like the tab of the working file. Their name starts with the commit:
   `4fc2dbee · app.js`.

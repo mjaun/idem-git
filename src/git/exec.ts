@@ -113,7 +113,16 @@ export function git(cwd: string, args: string[], options: ExecOptions = {}): Pro
       env: { ...process.env, ...baseEnv, LC_ALL: 'C', LANG: 'C', GIT_OPTIONAL_LOCKS: '0', ...options.env },
       signal: options.signal,
       windowsHide: true,
+      // a command that can be cancelled leads its own process group, so that its helpers can be stopped with it
+      detached: !!options.signal && process.platform !== 'win32',
     });
+    if (options.signal && process.platform !== 'win32') {
+      // git hands a transfer to a helper (git-remote-http, ssh): stopping git alone leaves that one running
+      // until the server gives up
+      const stopGroup = () => { try { if (child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* gone already */ } };
+      options.signal.addEventListener('abort', stopGroup, { once: true });
+      child.on('close', () => options.signal?.removeEventListener('abort', stopGroup));
+    }
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     const command = `[${cwd}] git ${args.map(quote).join(' ')}`;
