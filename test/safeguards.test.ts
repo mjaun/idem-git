@@ -186,6 +186,14 @@ test('Push All up to Here… is not offered on a detached HEAD, and refused', ()
   assert.equal(commitMenuWhy(info, { commits: [{ hash: 'c', parents: ['p'] } as any], allInHead: true, rewritable: true }).pushUpTo, 'Check out a branch to push: the HEAD is detached');
 }));
 
+test('Push All up to Here… of a commit the upstream has already says so instead of offering a push that is rejected', () => withHarness(async h => {
+  await localCommit(h);
+  const pushed = h.git('log', '-1', '--format=%s', 'origin/main');
+  await logAct(h, 'pushUpTo', pushed);
+  assert.deepEqual(ui.messages(), [`Nothing to push: origin/main has commit ${h.git('rev-parse', 'origin/main').slice(0, 8)} already.`]);
+  assert.equal(stub.state.panels.filter((p: any) => p.viewType === 'ideaGit.push').length, 0);
+}));
+
 test('Push to another branch name leaves the upstream of the branch as it is', () => withHarness(async h => {
   await localCommit(h);
   await h.run('ideaGit.push', h.root);

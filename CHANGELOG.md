@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Push All up to Here… on a commit that is pushed already** said the push would be rejected and offered
+  *Merge* / *Rebase* (which looped) and *Force Push* (which moved the remote branch back to that commit). It
+  says that there is nothing to push now, in the Log and in the Push window.
 - **The message of a merge does not stay for the next commit**: "Merge branch 'x'" stayed in the message box
   of the Commit view after *Commit Merge* or an abort, and a later merge that was committed with the
   *Commit* button got the message of the earlier one. The prepared message is taken out when the merge is

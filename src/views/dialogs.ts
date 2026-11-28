@@ -288,6 +288,9 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       const r = await repo.run(['rev-list', '--count', `${source}..${targetRef.name}`], { silent: true, okCodes: [128] });
       behind = Number(r.stdout.trim()) || 0;
     }
+    // "Push All up to Here…" of a commit the target has already: nothing is rejected, there is nothing to push
+    const contained = !!req.upTo && !!targetRef && behind > 0 && list.length === 0 && await repo.isAncestor(source, targetRef.name);
+    if (contained) behind = 0;
     if (disposed) return;
     commits = list;
     shown = at;
@@ -330,6 +333,10 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       if (!ok) return;
     }
     const isNew = !repo.findRef(`${remote}/${target}`);
+    if (req.upTo && !o.force && !isNew && await repo.isAncestor(source, `${remote}/${target}`)) {
+      void vscode.window.showInformationMessage(`Nothing to push: ${remote}/${target} has commit ${shortHash(source)} already.`);
+      return;
+    }
     // a branch that has an upstream keeps it, also when it is pushed to another name this once
     const setUpstream = !!branch && !req.upTo && !(local?.upstream && !local.upstreamGone);
     const n = commits.length;

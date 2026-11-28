@@ -348,7 +348,17 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'drop': await hist.dropCommits(ctx, repo, commits); break;
       case 'squash': await hist.squashCommits(ctx, repo, commits); break;
       case 'interactiveRebase': await hist.interactiveRebase(ctx, repo, c); break;
-      case 'pushUpTo': ctx.showPushDialog(repo, { upTo: c.hash }); break;
+      case 'pushUpTo': {
+        // a commit the upstream branch has already: pushing "up to" it could only move the remote branch back
+        const head = repo.head.branch ? repo.findRef(repo.head.branch) : undefined;
+        const upstream = head?.upstream && !head.upstreamGone ? head.upstream : undefined;
+        if (upstream && await repo.isAncestor(c.hash, upstream)) {
+          void vscode.window.showInformationMessage(`Nothing to push: ${upstream} has commit ${c.hash.slice(0, 8)} already.`);
+          break;
+        }
+        ctx.showPushDialog(repo, { upTo: c.hash });
+        break;
+      }
       case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
       case 'mergeCommit': await br.merge(ctx, repo, c.hash); break;
       case 'newBranch': await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name); break;
