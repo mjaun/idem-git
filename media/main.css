@@ -1,4 +1,4 @@
-/* Shared styles for all IDEA Git webviews. Only VS Code theme variables are used for colors. */
+/* Shared styles for all IDEA Git webviews. Only theme variables are used for colors: those of VS Code and the ideaGit.* colors of package.json. */
 html, body { height: 100%; }
 body {
   margin: 0; padding: 0; overflow: hidden;
@@ -7,12 +7,13 @@ body {
   background: transparent;
   user-select: none;
   --row-h: 22px;
-  --st-modified: var(--vscode-gitDecoration-modifiedResourceForeground);
-  --st-added: var(--vscode-gitDecoration-addedResourceForeground);
+  /* The ids of these colors have a single dot: VS Code turns only the first dot of an id into a dash. */
+  --st-modified: var(--vscode-ideaGit-modifiedFileForeground);
+  --st-added: var(--vscode-ideaGit-addedFileForeground);
   --st-deleted: var(--vscode-gitDecoration-deletedResourceForeground);
-  --st-untracked: var(--vscode-gitDecoration-untrackedResourceForeground);
+  --st-untracked: var(--vscode-ideaGit-untrackedFileForeground);
   --st-conflict: var(--vscode-gitDecoration-conflictingResourceForeground);
-  --st-renamed: var(--vscode-gitDecoration-renamedResourceForeground, var(--vscode-gitDecoration-modifiedResourceForeground));
+  --st-renamed: var(--vscode-ideaGit-renamedFileForeground);
   --border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128,128,128,.35)));
   --muted: var(--vscode-descriptionForeground);
 }
@@ -289,7 +290,7 @@ table.grid tbody tr.selected:hover td { background: var(--vscode-list-activeSele
 .rb-drop td { text-decoration: line-through; opacity: .55; }
 .rb-drop td:first-child { text-decoration: none; }
 .rb-fixup .rb-subject, .rb-squash .rb-subject { padding-left: 22px; }
-.rb-reword .rb-subject { color: var(--vscode-gitDecoration-modifiedResourceForeground); }
+.rb-reword .rb-subject { color: var(--st-modified); }
 .side-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .side-buttons .button { text-align: center; }
 

@@ -65,8 +65,8 @@ test('Changes view › a file shows its status and opens its diff when clicked',
     const d = stub.state.decorationProviders[0].provideFileDecoration(item(shown.node(rel)).resourceUri) as any;
     return [d.badge, d.color.id];
   };
-  assert.deepEqual(decoration('a.txt'), ['M', 'gitDecoration.modifiedResourceForeground']);
-  assert.deepEqual(decoration('renamed.txt'), ['R', 'gitDecoration.renamedResourceForeground']);
+  assert.deepEqual(decoration('a.txt'), ['M', 'ideaGit.modifiedFileForeground']);
+  assert.deepEqual(decoration('renamed.txt'), ['R', 'ideaGit.renamedFileForeground']);
   assert.deepEqual(decoration('src/c.ts'), ['D', 'gitDecoration.deletedResourceForeground']);
   const renamed = item(shown.node('renamed.txt'));
   assert.deepEqual([renamed.label, renamed.description, renamed.contextValue], ['renamed.txt', '← b.txt', 'change']);

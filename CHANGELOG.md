@@ -10,6 +10,12 @@
 - The commit menu of the Git Log has ***Merge Selected Commit into 'current'*** below *Rebase 'current' onto
   Selected Commit*, for a commit of another line of history that no branch points at.
 
+- **File-status colours of their own, in IDEA's shades**: modified and renamed files are blue, added files green,
+  unversioned files rust-red (deleted and conflicting files stay red). VS Code's own colours for modified and
+  added files, a brown and an olive, were hard to tell apart in the light themes. The colours are theme colours
+  (`ideaGit.modifiedFileForeground`, `addedFileForeground`, `renamedFileForeground`, `untrackedFileForeground`) and can be
+  changed under `workbench.colorCustomizations`; the high-contrast themes keep VS Code's colours.
+
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
   checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.
 

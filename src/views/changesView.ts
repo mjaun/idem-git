@@ -39,11 +39,11 @@ export interface CommitChange { change: Change; from: string | undefined; to: st
 const revsOf = (c: Comparison, change: Change): Revs => c.revs?.get(change.path) ?? c;
 
 const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; tooltip: string }>> = {
-  modified: { badge: 'M', color: 'gitDecoration.modifiedResourceForeground', tooltip: 'Modified' },
-  added: { badge: 'A', color: 'gitDecoration.addedResourceForeground', tooltip: 'Added' },
+  modified: { badge: 'M', color: 'ideaGit.modifiedFileForeground', tooltip: 'Modified' },
+  added: { badge: 'A', color: 'ideaGit.addedFileForeground', tooltip: 'Added' },
   deleted: { badge: 'D', color: 'gitDecoration.deletedResourceForeground', tooltip: 'Deleted' },
-  renamed: { badge: 'R', color: 'gitDecoration.renamedResourceForeground', tooltip: 'Renamed' },
-  copied: { badge: 'C', color: 'gitDecoration.addedResourceForeground', tooltip: 'Copied' },
+  renamed: { badge: 'R', color: 'ideaGit.renamedFileForeground', tooltip: 'Renamed' },
+  copied: { badge: 'C', color: 'ideaGit.addedFileForeground', tooltip: 'Copied' },
 };
 
 /** Directory tree of the changes; chains of directories with a single child are shown as one node, as in IDEA. */

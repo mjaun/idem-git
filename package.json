@@ -1746,6 +1746,46 @@
     ],
     "colors": [
       {
+        "id": "ideaGit.modifiedFileForeground",
+        "description": "Name of a modified file in the Commit view, the Log and the other lists of changes.",
+        "defaults": {
+          "light": "#0032a0",
+          "dark": "#6897bb",
+          "highContrast": "gitDecoration.modifiedResourceForeground",
+          "highContrastLight": "gitDecoration.modifiedResourceForeground"
+        }
+      },
+      {
+        "id": "ideaGit.addedFileForeground",
+        "description": "Name of an added file in the Commit view, the Log and the other lists of changes.",
+        "defaults": {
+          "light": "#0a7700",
+          "dark": "#629755",
+          "highContrast": "gitDecoration.addedResourceForeground",
+          "highContrastLight": "gitDecoration.addedResourceForeground"
+        }
+      },
+      {
+        "id": "ideaGit.renamedFileForeground",
+        "description": "Name of a renamed or moved file in the Commit view, the Log and the other lists of changes.",
+        "defaults": {
+          "light": "#0032a0",
+          "dark": "#6897bb",
+          "highContrast": "gitDecoration.renamedResourceForeground",
+          "highContrastLight": "gitDecoration.renamedResourceForeground"
+        }
+      },
+      {
+        "id": "ideaGit.untrackedFileForeground",
+        "description": "Name of an unversioned file in the Commit view.",
+        "defaults": {
+          "light": "#993300",
+          "dark": "#d1675a",
+          "highContrast": "gitDecoration.untrackedResourceForeground",
+          "highContrastLight": "gitDecoration.untrackedResourceForeground"
+        }
+      },
+      {
         "id": "ideaGit.blame.foreground",
         "description": "Text of the blame gutter.",
         "defaults": {
