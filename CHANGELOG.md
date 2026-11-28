@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In a **narrow Git panel** the buttons of the Branches pane that did not fit were drawn over the toolbar of
+  the log (over the *Branch* filter), and the name of the current branch shrank to nothing next to its
+  incoming/outgoing counters. The buttons are cut off at the pane, and the counters give way to the name.
 - The **buttons of the Commit view with *Amend* ticked** (*Amend Commit*, *Amend Commit and Push…*) wrap
   onto two lines in a narrow side bar, and the second one was cut off. The panel is as high as its content
   needs.

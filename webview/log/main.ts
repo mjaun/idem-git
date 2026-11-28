@@ -1203,7 +1203,7 @@ function renderBranches(): void {
     const one = (fn: (r: RepoRef) => void) => () => { const r = selectedRefs()[0]; if (r) fn(r); };
     const act = (id: string) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
     branchesPane.append(
-      h('div.toolbar',
+      h('div.toolbar.branches-toolbar',
         iconButton('chevron-left', 'Hide Git Branches', () => { ui.showBranches = false; saveUi(); activate(active); }),
         iconButton('add', 'New Branch', () => { const r = selectedRefs()[0]; const repo = r?.info.root ?? panelRepos()[0]; if (repo) post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName }); }),
         branchButtons.update = iconButton('arrow-down', 'Pull', act('update')),
