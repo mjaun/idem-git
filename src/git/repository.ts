@@ -917,8 +917,26 @@ export class Repository {
     return this.run(['rebase', ...options, onto], { env: { GIT_EDITOR: 'true' } });
   }
 
-  cherryPick(hashes: string[], opts: { recordOrigin?: boolean } = {}): Promise<ExecResult> {
-    return this.run(['cherry-pick', ...(opts.recordOrigin ? ['-x'] : []), ...hashes], { env: { GIT_EDITOR: 'true' } });
+  cherryPick(hashes: string[], opts: { recordOrigin?: boolean } = {}): Promise<ExecResult & { skipped: number }> {
+    return this.pickSkippingEmpty(['cherry-pick', ...(opts.recordOrigin ? ['-x'] : []), ...hashes]);
+  }
+
+  /**
+   * Runs a cherry-pick or its continuation. A commit whose changes the branch has already would leave the
+   * cherry-pick stopped on an empty commit that `--continue` never gets past: it is skipped, as IDEA does, and
+   * the cherry-pick goes on with the commits after it. `skipped` says how many were.
+   */
+  private async pickSkippingEmpty(args: string[]): Promise<ExecResult & { skipped: number }> {
+    let skipped = 0;
+    for (let next = args; ; next = ['cherry-pick', '--skip']) {
+      try {
+        return { ...await this.run(next, { env: { GIT_EDITOR: 'true' } }), skipped };
+      } catch (e) {
+        const empty = e instanceof GitError && /The previous cherry-pick is now empty/.test(e.stderr + e.stdout) && this.detectOperation() === 'cherry-pick';
+        if (!empty || skipped >= 1000) throw e;
+        skipped++;
+      }
+    }
   }
 
   revert(hashes: string[]): Promise<ExecResult> {
@@ -934,6 +952,7 @@ export class Repository {
     const env = { GIT_EDITOR: 'true' };
     if (op === 'merge') return this.run(['commit', '--no-edit'], { env });
     if (op === 'none') return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+    if (op === 'cherry-pick') return this.pickSkippingEmpty(['cherry-pick', '--continue']);
     return this.run([op, '--continue'], { env });
   }
 

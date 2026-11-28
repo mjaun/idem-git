@@ -93,8 +93,10 @@ export async function editMessage(
  * failure offers to stash them and retry. They come back by themselves when the operation succeeds; when it
  * stops on conflicts they stay in the stash and Restore is offered once it is continued or aborted.
  */
-async function applyCommits(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' | 'Revert', title: string, fn: () => Promise<unknown>, success: string): Promise<void> {
+async function applyCommits<T>(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' | 'Revert', title: string, apply: () => Promise<T>, done: string | ((result: T) => string)): Promise<void> {
   const opts = { failTitle: `${name === 'Revert' ? 'Revert' : 'Cherry-pick'} failed`, operation: name === 'Revert' ? 'Revert' : 'Cherry-pick' };
+  let success = typeof done === 'string' ? done : '';
+  const fn = typeof done === 'string' ? apply : async () => { const result = await apply(); success = done(result); return result; };
   const r = await run(ctx, repo, title, fn, { ...opts, quietError: true });
   if (r.ok) { void vscode.window.showInformationMessage(success); return; }
   if (r.conflicts) return;
@@ -118,7 +120,17 @@ export async function cherryPick(ctx: Ctx, repo: Repository, commits: Commit[]):
   const ordered = commits.slice().reverse();
   await applyCommits(ctx, repo, 'Cherry-Pick', ordered.length === 1 ? `Cherry-picking '${ordered[0].subject}'…` : `Cherry-picking ${ordered.length} commits…`,
     () => repo.cherryPick(ordered.map(c => c.hash), { recordOrigin: cfg('cherryPick.addSuffix', false) }),
-    `Cherry-pick successful: ${ordered.length === 1 ? `${shortHash(ordered[0].hash)} ${ordered[0].subject}` : plural(ordered.length, 'commit')}`);
+    ({ skipped }) => {
+      const where = repo.head.branch ?? 'the current branch';
+      if (skipped >= ordered.length) {
+        return ordered.length === 1
+          ? `Nothing was cherry-picked: ${where} has the changes of ${shortHash(ordered[0].hash)} ${ordered[0].subject} already`
+          : `Nothing was cherry-picked: ${where} has the changes of these ${ordered.length} commits already`;
+      }
+      const picked = ordered.length - skipped;
+      return `Cherry-pick successful: ${ordered.length === 1 ? `${shortHash(ordered[0].hash)} ${ordered[0].subject}` : plural(picked, 'commit')}`
+        + (skipped ? ` (${plural(skipped, 'commit')} skipped: ${where} has ${skipped === 1 ? 'its' : 'their'} changes already)` : '');
+    });
 }
 
 export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {

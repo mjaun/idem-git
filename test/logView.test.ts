@@ -713,6 +713,19 @@ test('Cherry-Pick of several commits applies them oldest first', () => withHarne
   assert.deepEqual(ui.messages(), ['Cherry-pick successful: 2 commits']);
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('f.txt', 'feature\nmore\n'); git('commit', '-qam', 'feature 2'); git('checkout', '-q', 'main'); } }));
 
+test('Cherry-Pick of a commit whose changes the branch has already skips it instead of staying stopped on an empty commit', () => withHarness(async h => {
+  await act(h, 'cherryPick', ['feature work']);
+  const head = h.rev();
+  const [c] = await act(h, 'cherryPick', ['feature work']);
+  assert.equal(h.rev(), head);
+  assert.equal(fs.existsSync(path.join(h.root, '.git/CHERRY_PICK_HEAD')), false);
+  assert.equal(ui.messages().at(-1), `Nothing was cherry-picked: main has the changes of ${short(c.hash)} feature work already`);
+  // among others: the rest is applied
+  await act(h, 'cherryPick', ['feature 2', 'feature work']);
+  assert.deepEqual(h.subjects().slice(0, 2), ['feature 2', 'feature work']);
+  assert.equal(ui.messages().at(-1), 'Cherry-pick successful: 1 commit (1 commit skipped: main has its changes already)');
+}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('f.txt', 'feature\nmore\n'); git('commit', '-qam', 'feature 2'); git('checkout', '-q', 'main'); } }));
+
 test('Cherry-Pick records the origin when the setting is on', () => withHarness(async h => {
   stub.control.setConfig('ideaGit.cherryPick.addSuffix', true);
   const [c] = await act(h, 'cherryPick', ['feature work']);

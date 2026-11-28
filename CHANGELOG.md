@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Cherry-picking a commit whose changes are in the branch already** left the repository in
+  *Cherry-picking*, and *Continue Cherry-Pick* failed with the same error every time. Such a commit is
+  skipped, as in IDEA (also when it is one of several, and after conflicts were resolved to nothing), and
+  the message says so.
 - **Apply in VS Code's merge editor**: with the built-in Git extension off, the three-way merge editor that
   *Merge…* opens by default had no button to finish (the file was only marked as resolved by saving and
   closing the tab). Its title bar has **Apply (Save and Mark as Resolved)** now.
