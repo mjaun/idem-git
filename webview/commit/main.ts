@@ -83,7 +83,11 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   onKey: (e, nodes) => {
     const fileNodes = nodes.flatMap(n => tree.leaves(n)).filter(n => n.data.kind === 'file');
     const refs = fileNodes.map(n => ref(n.data as any));
-    if (e.key === 'F4' && refs.length) { refs.forEach(f => post({ type: 'open', file: f })); return true; }
+    if (e.key === 'F4' && refs.length) {
+      // Jump to Source: a deleted file has none (the entry of the menu is disabled for it)
+      fileNodes.filter(n => (n.data as any).change?.status !== 'deleted').forEach(n => post({ type: 'open', file: ref(n.data as any) }));
+      return true;
+    }
     if (e.key === 'd' && cmdKey(e) && refs.length) { post({ type: 'diff', file: refs[0], preview: false }); return true; }
     if (e.key === 'Delete') {
       if (canDelete(fileNodes.map(n => n.data as Extract<NodeData, { kind: 'file' }>))) action('delete', refs);

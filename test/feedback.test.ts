@@ -335,6 +335,12 @@ test('Known failures are explained in a sentence, with the thing to do as a butt
   assert.equal(dirty.text, 'Local changes to a.txt, src/b.ts are in the way. Commit, stash or discard them first.');
   assert.equal(dirty.action!.label, 'Stash Changes…');
   assert.match(x('error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nPlease move or remove them')!.text, /^Untracked file new\.txt would be overwritten/);
+  // a failed `stash pop` prints the status below the message: its files are not those in the way
+  assert.equal(x('error: Your local changes to the following files would be overwritten by merge:\n\tREADME.md\nPlease commit your changes or stash them before you merge.\nAborting\nOn branch main\nChanges not staged for commit:\n\tmodified:   README.md\n\tmodified:   index.html\n')!.text,
+    'Local changes to README.md are in the way. Commit, stash or discard them first.');
+  assert.equal(x("error: Entry 'README.md' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'abc'.")!.text, 'Local changes to README.md are in the way. Commit, stash or discard them first.');
+  assert.match(x('error: You must edit all merge conflicts and then mark them as resolved using git add')!.text, /^There are uncommitted changes, and the rebase cannot continue over them/);
+  for (const out of ["fatal: bad revision 'HEAD'", "fatal: Failed to resolve 'HEAD' as a valid ref.", 'error: src refspec dev does not match any']) assert.equal(x(out)!.text, 'The repository has no commits yet. Commit something first.');
   assert.equal(x('fatal: something nobody has seen before'), undefined);
   // git's own words are cut to what a notification can show
   assert.equal(brief('one\ntwo\n\nthree\nfour\n'), 'one\ntwo\nthree …');

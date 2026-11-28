@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **More failures told in a sentence** instead of Git's own words: a *Keep* reset with local changes in the
+  way, *Continue Rebase* with uncommitted changes after *Stop to Edit*, and *New Tag…*, *Push…* and *Unstash
+  Changes…* in a repository without commits. *Unstash failed* no longer lists files that are not in the way.
+  `F4` on a deleted file of the Commit view does nothing instead of failing to open it.
 - **Revert Change in the gutter**: the view of a change that opens from its marker in the gutter had no
   *Revert Change* button while the built-in Git extension is off (it is that extension's). IDEA Git brings
   its own: the lines become what they are in HEAD, as an edit of the editor that undo takes back.
