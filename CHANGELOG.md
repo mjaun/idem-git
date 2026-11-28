@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The **hover of a change in the diff** tells the new state after a click on *Include*, *Exclude*, *Include Line*
   or *Exclude Line*: it is shown again where it was (the caret goes there), instead of staying open with the
