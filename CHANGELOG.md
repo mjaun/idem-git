@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Interactively Rebase '*current*' onto '*x*'…** in the menu of a branch (Log, Branches pane, Branches
+  popup) and **Interactively Rebase '*current*' onto Selected Commit…** in the menu of a commit of another
+  branch: the *Rebasing Commits* window plans the rebase onto that branch or commit, which was only to be
+  had from *Rebase…* with `--interactive` in the Command Palette. The entries are in the order *Merge*,
+  *Rebase*, *Interactively Rebase*.
 - **The Changes view names its comparison above the files**: VS Code capitalises the words of a view title,
   so the title read "Changes: F0120200 ↔ 4fc2dbee" or "Main ↔ Feature". The title is *Changes*, and the
   hashes and branch names are in a line of their own, as they are.

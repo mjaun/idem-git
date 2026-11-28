@@ -485,6 +485,22 @@ function localChangesInTheWay(e: unknown): boolean {
 }
 
 /** `signal`: aborting it stops the pull, as its own Cancel button does. Answers once the pull is over; its summary does not hold it up. */
+/**
+ * Rebase onto `onto` with --interactive: the rebase dialog plans the rebase of the current branch onto it;
+ * nothing is rebased before Start Rebasing.
+ */
+export async function rebaseInteractivelyOnto(ctx: Ctx, repo: Repository, onto: string, options: string[] = []): Promise<void> {
+  if (!repo.head.branch) { void vscode.window.showErrorMessage('Rebase is not possible in the detached HEAD state'); return; }
+  const base = await repo.resolve(onto);
+  if (base && (await repo.commitsSince(base)).length) {
+    // the todo list is written by the dialog: of the options only --update-refs has a say then
+    ctx.showRebaseDialog(repo, base, { name: onto, options: options.filter(o => o === '--update-refs') });
+    return;
+  }
+  // no commits of its own: there is nothing to edit, the branch is only moved
+  await rebaseOnto(ctx, repo, onto, options);
+}
+
 export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = [], signal?: AbortSignal): Promise<boolean> {
   const before = repo.head.hash;
   // Like IDEA's update, local changes that are in the way are stashed and come back afterwards (when the
@@ -570,8 +586,9 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
   add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
   items.push(sep());
-  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
   add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
+  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
+  add(`Interactively Rebase ${curQ} onto ${x}…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
   items.push(sep());
   if (ref.type === 'local') {
     // another branch is updated by a fetch; the current one is pulled into

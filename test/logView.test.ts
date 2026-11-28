@@ -1346,6 +1346,17 @@ test('Rebase onto Selected Commit rebases the current branch onto it', () => wit
   assert.deepEqual(ui.messages(), [`Rebased feature onto ${c.hash}`]);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
+test('Interactively Rebase onto Selected Commit… opens the rebase dialog for the commits that are not in it', () => withHarness(async h => {
+  const before = h.rev();
+  const [c] = await act(h, 'rebaseInteractivelyOntoCommit', ['change a']);
+  const dialog = h.panel('ideaGit.rebase');
+  await dialog.send({ type: 'ready' });
+  const state = dialog.last('state');
+  assert.equal(state.onto, c.hash);
+  assert.deepEqual(state.commits.map((x: any) => x.subject), ['feature work']);
+  assert.equal(h.rev(), before);
+}, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
+
 test('Rebase onto Selected Commit is not possible with a detached HEAD', () => withHarness(async h => {
   await act(h, 'rebaseOntoCommit', ['change a']);
   assert.deepEqual(ui.messages(), ['Rebase is not possible in the detached HEAD state']);

@@ -219,8 +219,9 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 | Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the HEAD is detached; the repository has no remote |
 | Branch '*name*' ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; no branch other than the current one points at the commit; more than two do (see next row) | – |
 | Branches ▸ *name* ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; two or fewer other branches point at the commit | – |
-| Rebase '*current*' onto Selected Commit | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
 | Merge Selected Commit into '*current*' | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | Not idle |
+| Rebase '*current*' onto Selected Commit | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
+| Interactively Rebase '*current*' onto Selected Commit… | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
 | Tag '*name*' ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; not exactly one tag on the commit | – |
 | Tags ▸ *name* ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; fewer than two tags on the commit | – |
 | New Branch… | – | Several commits selected |
@@ -240,8 +241,9 @@ Used as the context menu of a branch or tag in the Branches pane and as the *Bra
 | New Branch from '*x*'… | – | – |
 | Compare with '*current*' | It is the current branch | – |
 | Show Diff with Working Tree | – | – |
-| Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
 | Merge '*x*' into '*current*' | It is the current branch | Not idle |
+| Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
+| Interactively Rebase '*current*' onto '*x*'… | It is the current branch | HEAD is detached; not idle |
 | Pull | It is a remote branch | The repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch | – |
 | Unset Upstream | It is a remote branch | No upstream branch is configured for it |
@@ -386,8 +388,9 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | New Branch from '*x*'… | – |
 | Compare with '*current*' | It is the current branch |
 | Show Diff with Working Tree | – |
-| Rebase '*current*' onto '*x*' | It is the current branch; HEAD is detached; not idle |
 | Merge '*x*' into '*current*' | It is the current branch; not idle |
+| Rebase '*current*' onto '*x*' | It is the current branch; HEAD is detached; not idle |
+| Interactively Rebase '*current*' onto '*x*'… | It is the current branch; HEAD is detached; not idle |
 | Pull | It is a remote branch; the repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch |
 | Unset Upstream | It is a remote branch; no upstream branch is configured for it |

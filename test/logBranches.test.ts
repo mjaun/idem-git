@@ -397,6 +397,17 @@ test('Rebase \'main\' onto \'feature\' rebases the current branch onto the selec
   assert.deepEqual(ui.messages(), ['Rebased main onto feature']);
 }));
 
+test('Interactively Rebase \'main\' onto \'feature\'… opens the rebase dialog for the commits that are not in the branch', () => withHarness(async h => {
+  const before = h.rev();
+  await act(h, 'rebaseInteractivelyOnto', local('feature'));
+  const dialog = h.panel('ideaGit.rebase');
+  await dialog.send({ type: 'ready' });
+  const state = dialog.last('state');
+  assert.equal(state.onto, 'feature');
+  assert.deepEqual(state.commits.map((c: any) => c.subject), ['change a']);
+  assert.equal(h.rev(), before); // nothing is rebased before Start Rebasing
+}));
+
 test('Rebase onto a branch that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
   await act(h, 'rebaseOnto', local('feature'));
   assert.ok(ui.messages().includes('Rebase stopped due to conflicts'));

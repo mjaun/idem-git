@@ -204,13 +204,13 @@ test('Local branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   // Pull needs a tracked branch
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
-    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Push…', 'Rename…', 'Delete']);
+    'Show Diff with Working Tree', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Push…', 'Rename…', 'Delete']);
 }));
 
 test('Local branch with a tracked branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
-    'Show Diff with Working Tree', "Rebase 'main' onto 'feature'", "Merge 'feature' into 'main'", 'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete']);
+    'Show Diff with Working Tree', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete']);
 }, tracking));
 
 test('Branch actions while an operation is in progress: nothing that merges, rebases or pulls into the current branch', () => withHarness(async h => {
@@ -286,6 +286,15 @@ test("Local branch → Rebase 'main' onto 'feature'", () => withHarness(async h 
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
   assert.ok(ui.messages().includes('Rebased main onto feature'));
+}));
+
+test("Local branch → Interactively Rebase 'main' onto 'feature'… opens the rebase dialog", () => withHarness(async h => {
+  const before = h.rev();
+  await popup(h, 'feature', "Interactively Rebase 'main' onto 'feature'…");
+  const dialog = h.panel('ideaGit.rebase');
+  await dialog.send({ type: 'ready' });
+  assert.equal(dialog.last('state').onto, 'feature');
+  assert.equal(h.rev(), before);
 }));
 
 test("Local branch → Rebase 'main' onto 'feature' with conflicts opens the Conflicts dialog", () => withHarness(async h => {
@@ -460,7 +469,7 @@ test('Current branch → Rename…', () => withHarness(async h => {
 test('Remote branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…",
-    "Compare with 'main'", 'Show Diff with Working Tree', "Rebase 'main' onto 'origin/feature'", "Merge 'origin/feature' into 'main'",
+    "Compare with 'main'", 'Show Diff with Working Tree', "Merge 'origin/feature' into 'main'", "Rebase 'main' onto 'origin/feature'", "Interactively Rebase 'main' onto 'origin/feature'…",
     "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Delete']);
 }));
 

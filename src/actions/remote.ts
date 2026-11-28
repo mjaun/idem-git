@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ctx, cfg, conflictCount, run, showError, status } from '../ctx';
-import { merge, pull, rebaseOnto } from './branches';
+import { merge, pull, rebaseInteractivelyOnto, rebaseOnto } from './branches';
 import { q } from '../util';
 import { BACK, Back, StepPos, inputStep, pickManyStep, pickStep, runSteps } from '../steps';
 
@@ -200,16 +200,7 @@ export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
   const upstream = sel.label;
   if (opts.includes('--interactive')) {
     // The dialog plans the rebase onto the upstream; nothing is rebased before Start Rebasing.
-    if (!repo.head.branch) { void vscode.window.showErrorMessage('Rebase is not possible in the detached HEAD state'); return; }
-    const rest = opts.filter(o => o !== '--interactive');
-    const base = await repo.resolve(upstream);
-    if (base && (await repo.commitsSince(base)).length) {
-      // the todo list is written by the dialog: of the options only --update-refs has a say then
-      ctx.showRebaseDialog(repo, base, { name: upstream, options: rest.filter(o => o === '--update-refs') });
-      return;
-    }
-    // no commits of its own: there is nothing to edit, the branch is only moved
-    await rebaseOnto(ctx, repo, upstream, rest);
+    await rebaseInteractivelyOnto(ctx, repo, upstream, opts.filter(o => o !== '--interactive'));
     return;
   }
   await rebaseOnto(ctx, repo, upstream, opts);

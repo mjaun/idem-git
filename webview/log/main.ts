@@ -949,8 +949,9 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
     { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
     { separator: true },
-    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },
     !isCurrent && { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
+    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },
+    !isCurrent && { label: `Interactively Rebase ${curQ} onto ${x}…`, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
     { separator: true },
     local && { label: 'Pull', ...on('update'), run: act('update') },
     local && { label: 'Push…', run: act('push') },
@@ -997,8 +998,9 @@ function commitMenu(t: TabState): MenuItem[] {
       const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r) }));
       if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
     } else if (!t.inHead.has(idOf(c))) {
-      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
       branchOps.push({ label: `Merge Selected Commit into ${cur ? q(cur) : 'current branch'}`, ...on('mergeCommit'), run: a('mergeCommit') });
+      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
+      branchOps.push({ label: `Interactively Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit…`, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit') });
     }
     if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0]) });
     else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r) })) });

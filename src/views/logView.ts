@@ -379,8 +379,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         ctx.showPushDialog(repo, { upTo: c.hash });
         break;
       }
-      case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
       case 'mergeCommit': await br.merge(ctx, repo, c.hash); break;
+      case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
+      case 'rebaseInteractivelyOntoCommit': await br.rebaseInteractivelyOnto(ctx, repo, c.hash); break;
       case 'newBranch': await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name); break;
       case 'newTag': await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'); break;
       // ---- branch actions
@@ -389,8 +390,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'compareBranches': ctx.compareInLog(repo, m.b, m.a); break;
       case 'showFilesDiff': await br.showFilesDiff(ctx, repo, m.a, m.b); break;
       case 'diffWithWorkingTree': if (ref) await br.showDiffWithWorkingTree(ctx, repo, ref.name); break;
-      case 'rebaseOnto': if (ref) await br.rebaseOnto(ctx, repo, ref.name); break;
       case 'merge': if (ref) await br.merge(ctx, repo, ref.name); break;
+      case 'rebaseOnto': if (ref) await br.rebaseOnto(ctx, repo, ref.name); break;
+      case 'rebaseInteractivelyOnto': if (ref) await br.rebaseInteractivelyOnto(ctx, repo, ref.name); break;
       case 'update': if (ref) await br.updateBranch(ctx, repo, ref); break;
       case 'push': ctx.showPushDialog(repo, { branch: ref?.name }); break;
       case 'pullRebase':
