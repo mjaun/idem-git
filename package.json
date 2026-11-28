@@ -434,12 +434,6 @@
         "icon": "$(checklist)"
       },
       {
-        "command": "ideaGit.change.toggle",
-        "title": "Include/Exclude Changes in Commit",
-        "category": "IDEA Git",
-        "icon": "$(checklist)"
-      },
-      {
         "command": "ideaGit.change.revert",
         "title": "Revert Change",
         "category": "IDEA Git",
@@ -903,10 +897,6 @@
           "when": "ideaGit.hasRepository"
         },
         {
-          "command": "ideaGit.change.toggle",
-          "when": "false"
-        },
-        {
           "command": "ideaGit.change.revert",
           "when": "false"
         },
@@ -917,13 +907,8 @@
       ],
       "scm/change/title": [
         {
-          "command": "ideaGit.change.toggle",
-          "group": "navigation@1",
-          "when": "originalResourceScheme == idea-git"
-        },
-        {
           "command": "ideaGit.change.revert",
-          "group": "navigation@2",
+          "group": "navigation@1",
           "when": "originalResourceScheme == idea-git"
         }
       ],

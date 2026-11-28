@@ -2,8 +2,7 @@
 // The state is "hunks excluded per file"; everything else of a checked file is committed.
 // A block can be split: single new lines of it are left out ("<hunk key>#<line>" instead of the hunk key).
 // The checkboxes, the hover and the toolbar button are offered where the file is compared with HEAD
-// (Show Diff): the blocks of that diff are exactly the ones that can be left out. The view of a change that
-// opens from its marker in the gutter of the editor has a button for the block too; a file of which something
+// (Show Diff): the blocks of that diff are exactly the ones that can be left out. A file of which something
 // is left out shows its checkboxes in the editor as well.
 import * as vscode from 'vscode';
 import { Hunk } from './git/types';
@@ -464,35 +463,6 @@ export class PartialCommit implements vscode.Disposable {
       return;
     }
     this.apply(t, all, picked, how);
-  }
-
-  /**
-   * Includes or excludes a change picked at its marker in the gutter of the editor (the view that opens from
-   * it): the blocks it covers. Returns whether they are included now; undefined when there was nothing to do.
-   */
-  async toggleChange(uri: vscode.Uri, change: LineChange): Promise<boolean | undefined> {
-    const t = this.target(uri);
-    const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri.toString());
-    if (!t || doc?.isDirty) {
-      // the blocks are those of the file on disk: the lines of an unsaved editor are others
-      void vscode.window.showInformationMessage(t ? 'Save the file to include or exclude its changes' : 'Changes can be included or excluded in a modified file');
-      return undefined;
-    }
-    const all = await t.repo.hunks(t.path);
-    this.hunks.set(t.k, all);
-    const deletion = change.modifiedEndLineNumber === 0;
-    const from = change.modifiedStartLineNumber - 1;
-    const to = deletion ? from : change.modifiedEndLineNumber - 1;
-    // deleted lines sit between two lines: Git may tell them apart from a change of the line beside them
-    let hunks = all.filter(h => (h.newLines === 0
-      ? (deletion ? h.newStart - 1 === from : h.newStart - 1 >= from && h.newStart <= to)
-      : !deletion && h.newStart - 1 <= to && h.newStart + h.newLines - 2 >= from));
-    if (!hunks.length) hunks = this.hunksAt(t.k, from, deletion ? from + 1 : to);
-    if (!hunks.length) {
-      void vscode.window.showInformationMessage('No changes to include or exclude here');
-      return undefined;
-    }
-    return this.apply(t, all, hunks.map(h => ({ h, from: 0, to: Math.max(1, h.newLines) - 1 })), 'toggle');
   }
 
   /** Sets the picked lines of blocks; returns whether they are included now. */

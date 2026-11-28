@@ -1,23 +1,18 @@
 // The change markers in the gutter of the editor: the extension names the original of a file (VS Code's
-// quick diff) while the built-in Git extension is off, and adds a button to the view of a change.
+// quick diff) while the built-in Git extension is off, and adds Revert Change to the view of a change.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
 
 const A_TWO = 'a1 top\na2\na3\na4\na5\na6\na7\na8 bottom\n';
-const BOTTOM_ONLY = 'a1 changed\na2\na3\na4\na5\na6\na7\na8 bottom\n';
 
 const controls = () => stub.state.sourceControls.filter(c => !c.disposed);
 const original = async (h: Harness, rel: string): Promise<stub.Uri | undefined> =>
   await controls()[0].quickDiffProvider!.provideOriginalResource(h.uri(rel)) as stub.Uri | undefined;
 const content = (uri: stub.Uri) => stub.state.contentProviders.get('idea-git')!.provideTextDocumentContent(uri) as Promise<string>;
-const state = (h: Harness) => h.commit.last('state').state;
 const commit = (h: Harness, message: string, paths: string[]) =>
   h.commit.send({ type: 'commit', message, files: paths.map(p => ({ repo: h.root, path: p })), amend: false, push: false, signOff: false, noVerify: false, author: '' });
-/** A change as the gutter knows it: the lines `from`..`to` (1-based) of the editor; `to` 0 for deleted lines after `from`. */
-const lines = (from: number, to = from) => ({ originalStartLineNumber: from, originalEndLineNumber: to, modifiedStartLineNumber: from, modifiedEndLineNumber: to });
-const gutter = (e: stub.StubEditor) => [...e.decorations.values()].map(r => r.length);
 const builtin: Fixture = { setup: () => { stub.extensions.all = [{ id: 'vscode.git' }]; ui.answer("Don't Ask Again"); } };
 
 test('Gutter markers: a source control per repository names the file in HEAD as the original', () => withHarness(async h => {
@@ -80,57 +75,6 @@ test('Gutter markers: left to the built-in Git extension while it is on', () => 
   assert.equal(controls().length, 0);
   assert.equal(stub.state.sourceControls.length, 1);
 }, builtin));
-
-test('Gutter markers: the view of a change excludes it from the commit and includes it again (ideaGit.change.toggle)', () => withHarness(async h => {
-  h.write('a.txt', A_TWO);
-  await h.refresh();
-  const editor = await h.open('a.txt');
-  assert.deepEqual(gutter(editor), [], 'no checkboxes in the editor of a file that is committed as a whole');
-  const changes = [lines(1), lines(8)];
-  await h.run('ideaGit.change.toggle', h.uri('a.txt'), changes, 0);
-  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
-  assert.equal(stub.state.statusMessages.at(-1), 'Changes excluded from the commit');
-  // the editor shows what is left out
-  assert.deepEqual(gutter(editor), [1, 1]);
-
-  await h.run('ideaGit.change.toggle', h.uri('a.txt'), changes, 0);
-  assert.deepEqual(state(h).partial, []);
-  assert.equal(stub.state.statusMessages.at(-1), 'Changes included in the commit');
-  assert.deepEqual(gutter(editor), [0, 0]);
-
-  await h.run('ideaGit.change.toggle', h.uri('a.txt'), changes, 0);
-  await commit(h, 'bottom only', ['a.txt']);
-  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);
-  assert.equal(h.read('a.txt'), A_TWO);
-}));
-
-test('Gutter markers: excluding the only change of a file unchecks the file', () => withHarness(async h => {
-  h.write('b.txt', 'b1\nb2\n');
-  await h.refresh();
-  await h.run('ideaGit.change.toggle', h.uri('b.txt'), [lines(2)], 0);
-  assert.deepEqual(h.commit.last('check'), { type: 'check', files: [{ repo: h.root, path: 'b.txt' }], value: false });
-  assert.deepEqual(state(h).partial, []);
-}));
-
-test('Gutter markers: deleted lines are a change of their own (ideaGit.change.toggle)', () => withHarness(async h => {
-  // a2 deleted, a8 changed
-  h.write('a.txt', 'a1 changed\na3\na4\na5\na6\na7\na8 bottom\n');
-  await h.refresh();
-  await h.run('ideaGit.change.toggle', h.uri('a.txt'), [{ originalStartLineNumber: 2, originalEndLineNumber: 2, modifiedStartLineNumber: 1, modifiedEndLineNumber: 0 }, lines(7)], 0);
-  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
-  await commit(h, 'bottom only', ['a.txt']);
-  assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);
-}));
-
-test('Gutter markers: an unsaved file is to be saved before its changes are excluded', () => withHarness(async h => {
-  h.write('a.txt', A_TWO);
-  await h.refresh();
-  const editor = await h.open('a.txt');
-  editor.document.isDirty = true;
-  await h.run('ideaGit.change.toggle', h.uri('a.txt'), [lines(1)], 0);
-  assert.equal(ui.log.at(-1)!.title, 'Save the file to include or exclude its changes');
-  assert.deepEqual(state(h).partial, []);
-}));
 
 test('Gutter markers: Revert Change of the view of a change puts the lines of HEAD back (ideaGit.change.revert)', () => withHarness(async h => {
   const head = h.git('show', 'HEAD:a.txt') + '\n';

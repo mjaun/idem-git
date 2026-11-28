@@ -80,7 +80,7 @@ beside its own. The markers and the view are there while the built-in Git extens
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Include/Exclude Changes in Commit | The markers are not IDEA Git's | – (an unsaved file: asks to save it) |
+| Revert Change | The markers are not IDEA Git's | – |
 
 ## 3. View title bars and tree views
 

@@ -13,10 +13,9 @@ bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` t
 
 While the built-in Git extension is off, IDEA Git draws the **change markers in the gutter** of the editor in
 its place: added, modified and deleted lines against HEAD (there is no staging area), with VS Code's own view
-of a change (click a marker, *Show Next Change*), its *Revert Change* and `scm.diffDecorations` settings. The
-view has one more button: **Include/Exclude Changes in Commit** leaves the change out of the next commit or
-takes it back in. VS Code only draws the markers for a source control, so each repository is registered as
-one; the Source Control view stays empty for it.
+of a change (click a marker, *Show Next Change*), its *Revert Change* and `scm.diffDecorations` settings.
+VS Code only draws the markers for a source control, so each repository is registered as one; the Source
+Control view stays empty for it.
 
 In the same way it marks the **changed files in the Explorer** (and on editor tabs, in *Open Editors* and the
 breadcrumbs) while the built-in Git extension is off: the badges of VS Code (`M` modified, `A` added, `U`
@@ -42,8 +41,7 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   *Include/Exclude Changes in Commit* command or the link in the hover. The file then shows "1 of 2 changes",
   and only the included blocks are committed. *Include Line* / *Exclude Line* in the hover (commands *Split
   Hunk and Include Current Line into Commit* / *… Exclude Current Line from Commit*) do the same for the line
-  at the caret or the selected lines; the split block then has a checkbox on every line. The view of a
-  change that opens from its marker in the gutter of the editor has the button too, and the editor of a
+  at the caret or the selected lines; the split block then has a checkbox on every line. The editor of a
   partially included file shows the checkboxes as the diff does.
 - Commit message editor with history, **Amend** (loads the message of the commit it rewrites and names that
   commit; unticking brings the draft back), author, sign-off and "Run Git hooks" options,

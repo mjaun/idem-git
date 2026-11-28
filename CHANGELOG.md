@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The view of a change that opens from its marker in the gutter of the editor no longer has the
+  *Include/Exclude Changes in Commit* button: *Revert Change* is the only button IDEA Git adds there. Changes
+  are included and excluded in the diff of the file (*Show Diff*), with the toolbar button, the hover or the
+  commands.
 - **Shorter context menus**, without the entries that were there twice:
   - The **Git submenu** of the editor, the tab and the Explorer no longer has *Branches…*, *New Branch…*,
     *New Tag…* and *Reset HEAD…*, which are not about the file (they are in the Command Palette, and the

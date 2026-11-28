@@ -200,26 +200,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
   reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
   reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
+  // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
   reg('ideaGit.change.revert', async (uri?: unknown, changes?: unknown, index?: unknown) => {
     const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
     if (uri instanceof vscode.Uri && change) await files.revertGutterChange(ctx, uri, change);
-  });
-  // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
-  reg('ideaGit.change.toggle', async (uri?: unknown, changes?: unknown, index?: unknown) => {
-    const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
-    if (!(uri instanceof vscode.Uri) || !change) return;
-    const included = await partial.toggleChange(uri, change);
-    if (included === undefined) return;
-    status(included ? 'Changes included in the commit' : 'Changes excluded from the commit');
-    // VS Code closes the view once a button of it has run; it is opened again on the same change, to go on to the next one
-    const editor = vscode.window.activeTextEditor;
-    if (editor?.document.uri.toString() !== uri.toString()) return;
-    const line = Math.max(0, change.modifiedStartLineNumber - 1);
-    setTimeout(() => {
-      if (vscode.window.activeTextEditor !== editor) return;
-      editor.selection = new vscode.Selection(line, 0, line, 0);
-      void vscode.commands.executeCommand('editor.action.dirtydiff.next').then(undefined, () => undefined);
-    }, 50);
   });
   reg('ideaGit.commitFile', async (arg?: unknown, selected?: unknown) => {
     // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
