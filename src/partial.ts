@@ -181,12 +181,26 @@ export class PartialCommit implements vscode.Disposable {
       vscode.window.tabGroups.onDidChangeTabs(refresh),
       vscode.window.onDidChangeTextEditorSelection(e => { if (e.textEditor === vscode.window.activeTextEditor) this.caretContext(); }),
       vscode.workspace.onDidSaveTextDocument(refresh),
+      // a partially included file that is changed outside the editor has other blocks: the status of the
+      // repository stays the same ("modified"), so nothing else tells
+      this.watchFiles(refresh),
       vscode.languages.registerHoverProvider({ scheme: 'file' }, { provideHover: (doc, pos) => this.hover(doc, pos) }),
     );
     refresh();
   }
 
   dispose(): void { this.disposables.forEach(d => d.dispose()); }
+
+  private watchFiles(refresh: () => void): vscode.Disposable {
+    const watcher = vscode.workspace.createFileSystemWatcher('**');
+    const changed = (uri: vscode.Uri) => {
+      if (uri.scheme !== 'file' || !this.excluded.size) return;
+      const repo = this.repos.forUri(uri);
+      const rel = repo?.rel(uri.fsPath);
+      if (repo && rel && this.excluded.has(key(repo.root, rel))) refresh();
+    };
+    return vscode.Disposable.from(watcher, watcher.onDidChange(changed));
+  }
 
   private saved = '';
   private save(): void {
@@ -311,6 +325,8 @@ export class PartialCommit implements vscode.Disposable {
       this.hunks.set(k, hunks);
       const ex = this.excluded.get(k);
       if (!ex) return;
+      // "1 of 2 changes" is about the blocks there are now
+      if (before.length && before.map(h => h.key).join('\n') !== hunks.map(h => h.key).join('\n')) changed = true;
       if (carryOver(ex, before, hunks)) changed = true;
       if (ex.size === 0) { this.excluded.delete(k); changed = true; }
       else if (hunks.every(h => ex.has(h.key))) {

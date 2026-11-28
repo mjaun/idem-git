@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The **"1 of 2 changes"** of a partially included file stayed as it was when the file was changed outside
+  the editor, until the window was reloaded. It follows the file.
 - **Settings apply when they are changed**: the grouping of the Commit view (`ideaGit.commit.groupBy`,
   `ideaGit.commit.groupByRepository`) changed in the Settings only showed at the next refresh, the page size
   of the Log only after a reload.
