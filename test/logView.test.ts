@@ -1433,17 +1433,27 @@ test('Changed file › Cherry-Pick Selected Changes merges the change into a fil
   assert.deepEqual(ui.messages(), []);
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8 feature\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
-// Current behaviour, see the report: Git's 3-way apply needs the file to be unmodified, IDEA would merge.
-test('Changed file › Cherry-Pick and Revert Selected Changes report a failure when the file has local edits, and leave it alone', () => withHarness(async h => {
+test('Changed file › Cherry-Pick and Revert Selected Changes apply to a file with local edits elsewhere in it; edits in the way are told', () => withHarness(async h => {
   h.write('a.txt', 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8\n');
   await h.refresh();
+  // the change of the commit (the last line) is away from the local edit
   await fileAct(h, 'cherryPickChanges', 'feature a', { path: 'a.txt', status: 'modified' });
-  assert.match(ui.messages()[0], /^Could not apply the changes: /);
+  assert.deepEqual(ui.messages(), []);
+  assert.equal(h.read('a.txt'), 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8 feature\n');
+  // the change of this commit (the first line) has the local edit among the lines it relies on
   await fileAct(h, 'revertChanges', 'change a', { path: 'a.txt', status: 'modified' });
-  assert.match(ui.messages()[1], /^Could not revert the changes: /);
-  assert.equal(h.read('a.txt'), 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8\n');
+  assert.equal(ui.messages()[0], 'Could not revert the changes: The local changes of a.txt are in the way: the changes of the commit do not fit the file as it is now. Commit, stash or discard the local changes first.');
+  assert.equal(h.read('a.txt'), 'a1 changed\na2\na3\nlocal\na5\na6\na7\na8 feature\n');
   assert.equal(h.status(), ' M a.txt');
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8 feature\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
+
+test('Changed file › Revert Selected Changes works on a file that was only touched', () => withHarness(async h => {
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(h.abs('a.txt'), later, later);
+  await fileAct(h, 'revertChanges', 'change a', { path: 'a.txt', status: 'modified' });
+  assert.deepEqual(ui.messages(), []);
+  assert.equal(h.read('a.txt'), A1);
+}));
 
 test('Changed file › Restore from Commit overwrites the working tree file with the version of the commit', () => withHarness(async h => {
   // not confirmed: the file stays as it is

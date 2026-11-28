@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Revert Selected Changes / Cherry-Pick Selected Changes** failed with "does not match index" as soon as
+  the file had any local change, or had merely been touched. The changes are applied when they fit the file
+  as it is; when local changes are in the way, that is said in a sentence.
 - **Cherry-picking a commit whose changes are in the branch already** left the repository in
   *Cherry-picking*, and *Continue Cherry-Pick* failed with the same error every time. Such a commit is
   skipped, as in IDEA (also when it is one of several, and after conflicts were resolved to nothing), and

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { Ctx, run, status } from '../ctx';
+import { Ctx, isGitError, run, status } from '../ctx';
 import { SCHEME, openChangeDiff, revUri } from '../content';
 import { plural, shortHash } from '../util';
 import { savePatch } from './history';
@@ -239,6 +239,29 @@ export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, c
   }, { failTitle: 'Restore from commit failed' });
 }
 
+/**
+ * Applies the changes of some files of a commit to the working tree. Where the lines are as the patch expects
+ * them it is simply applied, whatever else was changed in the file. Otherwise Git merges (`--3way`, leaving
+ * conflicts), which it only does for files that have no local changes.
+ */
+async function applyToWorkingTree(repo: Repository, patch: string, paths: string[], reverse: boolean): Promise<void> {
+  try {
+    await repo.applyPatch(patch, { reverse });
+    return;
+  } catch { /* does not apply as it is: merge */ }
+  // a file that was only touched counts as changed until the index is refreshed
+  await repo.run(['update-index', '-q', '--refresh'], { okCodes: [1], silent: true });
+  try {
+    await repo.applyPatch(patch, { reverse, threeWay: true });
+  } catch (e) {
+    const changed = isGitError(e) ? [...(e.stderr + e.stdout).matchAll(/^error: (.+): does not match index$/gm)].map(m => m[1]) : [];
+    if (!changed.length) throw e;
+    throw new Error(`The local changes of ${changed.length === 1 ? changed[0] : plural(changed.length, 'file')} are in the way: the changes of the commit do not fit the ${changed.length === 1 ? 'file' : 'files'} as ${changed.length === 1 ? 'it is' : 'they are'} now. Commit, stash or discard the local changes first.`);
+  } finally {
+    await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
+  }
+}
+
 /** "Revert Selected Changes" of a commit: apply the reverse patch of those files to the working tree. */
 export async function revertSelectedChanges(ctx: Ctx, repo: Repository, commit: Commit, changes: Change[]): Promise<void> {
   const parent = commit.parents[0];
@@ -246,8 +269,7 @@ export async function revertSelectedChanges(ctx: Ctx, repo: Repository, commit: 
   const r = await run(ctx, repo, 'Reverting changes…', async () => {
     const args = parent ? ['diff', '--binary', parent, commit.hash, '--', ...paths] : ['show', '--binary', '--format=', commit.hash, '--', ...paths];
     const patch = (await repo.run(args, { silent: true })).stdout;
-    await repo.applyPatch(patch, { reverse: true, threeWay: true });
-    await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
+    await applyToWorkingTree(repo, patch, paths, true);
   }, { failTitle: 'Could not revert the changes', operation: 'Revert' });
   if (r.ok) status(`Reverted ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
 }
@@ -258,8 +280,7 @@ export async function cherryPickSelectedChanges(ctx: Ctx, repo: Repository, comm
   const r = await run(ctx, repo, 'Applying changes…', async () => {
     const args = parent ? ['diff', '--binary', parent, commit.hash, '--', ...paths] : ['show', '--binary', '--format=', commit.hash, '--', ...paths];
     const patch = (await repo.run(args, { silent: true })).stdout;
-    await repo.applyPatch(patch, { threeWay: true });
-    await repo.run(['reset', '-q', '--', ...paths], { okCodes: [1] });
+    await applyToWorkingTree(repo, patch, paths, false);
   }, { failTitle: 'Could not apply the changes', operation: 'Cherry-pick' });
   if (r.ok) status(`Applied ${plural(changes.length, 'change')} from ${shortHash(commit.hash)}`);
 }
