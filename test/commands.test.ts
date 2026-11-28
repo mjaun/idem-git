@@ -697,10 +697,12 @@ async function remotesWindow(h: Harness, root = h.root) {
 test('Manage Remotes… opens a window that lists the remotes with their URLs', () => withHarness(async h => {
   h.git('remote', 'add', 'upstream', 'https://example.com/upstream.git');
   h.git('remote', 'set-url', '--push', 'upstream', 'https://example.com/push.git');
+  h.git('remote', 'add', 'spaced', '/srv/my repos/mirror one.git');
   const page = await remotesWindow(h);
   assert.equal(page.panel.title, 'Git Remotes');
-  assert.deepEqual(page.rows(), [`origin ${h.origin}`, 'upstream https://example.com/upstream.git']);
-  assert.equal(page.last('state').remotes[1].pushUrl, 'https://example.com/push.git');
+  // a URL with spaces in it is listed like any other
+  assert.deepEqual(page.rows(), [`origin ${h.origin}`, 'spaced /srv/my repos/mirror one.git', 'upstream https://example.com/upstream.git']);
+  assert.equal(page.last('state').remotes[2].pushUrl, 'https://example.com/push.git');
   assert.equal(ui.log.length, 0);
   // once more: the same window
   await h.run('ideaGit.manageRemotes', h.root);

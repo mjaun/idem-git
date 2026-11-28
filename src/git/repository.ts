@@ -1034,7 +1034,7 @@ export class Repository {
     const r = await this.run(['remote', '-v'], { silent: true });
     const map = new Map<string, { name: string; fetchUrl: string; pushUrl: string }>();
     for (const line of r.stdout.split('\n')) {
-      const m = /^(\S+)\t(\S+) \((fetch|push)\)$/.exec(line);
+      const m = /^(\S+)\t(.+) \((fetch|push)\)$/.exec(line);
       if (!m) continue;
       const e = map.get(m[1]) ?? { name: m[1], fetchUrl: '', pushUrl: '' };
       if (m[3] === 'fetch') e.fetchUrl = m[2]; else e.pushUrl = m[2];

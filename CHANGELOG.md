@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A remote whose URL contains a space** was used by Fetch, Pull and Push but missing from the *Git
+  Remotes* window, so it could be neither edited nor removed there. It is listed.
 - **The status bar during a rebase** showed *Rebasing <hash>* with a warning and the tooltip *Detached
   HEAD*. It names the branch that is being rebased, and Pull… / Push… in the Branches popup say *Unfinished
   rebase*.
