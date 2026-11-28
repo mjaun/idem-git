@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A force push that the server refuses** (`receive.denyNonFastForwards`, a protected branch) was told as
+  an ordinary rejected push whose *Force Push* button came back to the same question for ever. It says that
+  the remote does not allow replacing the commits of the branch.
 - **Branch names are checked more strictly**: *New Branch…* and *Rename…* reject `@`, a part that starts
   with a dot or ends with `.lock`, the name of a remote branch (`origin/main`) and a name that cannot exist
   next to another branch (`feature` and `feature/x`) while typing; Enter on an empty name says to specify

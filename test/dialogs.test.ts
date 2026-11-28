@@ -257,6 +257,19 @@ test('Push rejected → Force Push (after a fetch) overwrites the remote commits
   assert.equal(ui.last('message')!.title, 'Force pushed main to origin/main');
 }));
 
+test('A force push that the server refuses (receive.denyNonFastForwards) says so and does not offer to force again', () => withHarness(async h => {
+  const incoming = remoteCommit(h);
+  h.git({ cwd: h.origin } as any, 'config', 'receive.denyNonFastForwards', 'true');
+  await localCommit(h);
+  const page = await openPush(h);
+  await page.send({ type: 'fetch' });
+  ui.answer('Force Push', 'Force Push');
+  await push(page);
+  assert.equal(originRef(h, 'main'), incoming);
+  assert.deepEqual(ui.messages(), ['Push Rejected', 'Force Push', 'Force Push Refused']);
+  assert.match(ui.last('message')!.detail!, /^origin does not allow replacing the commits of main/);
+}));
+
 // Current behaviour (see report): the force push uses --force-with-lease, so remote commits that were
 // never fetched are not overwritten and the "Push Rejected" dialog simply comes up again.
 test('Push rejected → Force Push does not overwrite remote commits that were not fetched', () => withHarness(async h => {

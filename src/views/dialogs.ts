@@ -365,6 +365,15 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
       }
       return;
     }
+    if (o.force && /\[remote rejected\]|non-fast-forward|denying/.test(err)) {
+      // the server itself refuses to have commits replaced (receive.denyNonFastForwards, a protected branch):
+      // merging, rebasing or forcing again does not change that
+      void vscode.window.showErrorMessage('Force Push Refused', {
+        modal: true,
+        detail: `${remote} does not allow replacing the commits of ${target}: it refuses force pushes to this branch.\nPull to keep the remote commits and push again, or have the protection of the branch lifted.`,
+      });
+      return;
+    }
     if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
       const choice = await vscode.window.showWarningMessage('Push Rejected', {
         modal: true,
