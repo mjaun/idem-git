@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The history of a file is that of the current branch**: *Show History* and *Compare with Commit…* listed
+  the commits of all branches that touched the file, without saying which are not in the current branch.
+  They list those of the current branch, as IDEA does; the Branch filter of the history tab shows other
+  branches.
 - **Edit Commit Message… on an empty commit**: rewording the last commit failed when it had no changes
   ("would make it empty"). Its message is changed like any other.
 - **Revert Selected Changes / Cherry-Pick Selected Changes** failed with "does not match index" as soon as

@@ -445,7 +445,7 @@ test('Show History opens a history tab for the file in the Log', () => withHarne
   await act(h, 'history', ['src/c.ts']);
   const { tab } = h.log.last('openTab');
   assert.deepEqual([tab.title, tab.kind, tab.repo, tab.closable], ['History: c.ts', 'history', h.root, true]);
-  assert.deepEqual(tab.filter, { paths: ['src/c.ts'], follow: true });
+  assert.deepEqual(tab.filter, { paths: ['src/c.ts'], follow: true, branches: ['HEAD'] });
 }));
 
 test('Copy Path puts the absolute paths on the clipboard', () => withHarness(async h => {

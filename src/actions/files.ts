@@ -165,9 +165,10 @@ export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, change
 
 // ------------------------------------------------------------------ current file
 
+/** The history of a file is that of the current branch, as in IDEA; the Branch filter of the tab shows others. */
 export function showHistory(ctx: Ctx, t: FileTarget): void {
   // the root of the repository is '.' as in the path filter of the Log: Git refuses an empty pathspec
-  ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path || '.'], follow: true }, 'history');
+  ctx.openLogTab(t.repo, `History: ${path.posix.basename(t.path) || t.repo.name}`, { paths: [t.path || '.'], follow: true, branches: ['HEAD'] }, 'history');
 }
 
 export async function compareWithSame(_ctx: Ctx, t: FileTarget): Promise<void> {
@@ -190,7 +191,7 @@ export async function compareWithBranch(_ctx: Ctx, t: FileTarget): Promise<void>
 
 export async function compareWithRevision(_ctx: Ctx, t: FileTarget): Promise<void> {
   const repo = t.repo;
-  const commits = await repo.log({ paths: [t.path], follow: true }, 0, 500);
+  const commits = await repo.log({ paths: [t.path], follow: true, branches: ['HEAD'] }, 0, 500);
   if (!commits.length) { void vscode.window.showInformationMessage('The file has no history'); return; }
   const items = commits.map((c: Commit) => ({
     label: c.subject, description: `${shortHash(c.hash)}  ${c.author}`, detail: new Date(c.authorDate * 1000).toLocaleString(), commit: c,

@@ -392,7 +392,7 @@ test('Show History opens a history tab for the file, once', () => withHarness(as
   assert.equal(tab.kind, 'history');
   assert.equal(tab.repo, h.root);
   assert.equal(tab.closable, true);
-  assert.deepEqual(tab.filter, { paths: ['a.txt'], follow: true });
+  assert.deepEqual(tab.filter, { paths: ['a.txt'], follow: true, branches: ['HEAD'] });
   assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
   assert.deepEqual(subjectsOf(await loadPage(h, tab.filter, { tab: tab.id })), ['change a', 'initial']);
 
@@ -432,7 +432,7 @@ test('Show History of the root folder shows the history of the whole repository'
   await h.run('ideaGit.showHistory', h.uri(''));
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, `History: ${path.basename(h.root)}`);
-  assert.deepEqual(tab.filter, { paths: ['.'], follow: true });
+  assert.deepEqual(tab.filter, { paths: ['.'], follow: true, branches: ['HEAD'] });
   assert.ok(subjectsOf(await loadPage(h, tab.filter, { tab: tab.id })).includes('initial'));
 }));
 

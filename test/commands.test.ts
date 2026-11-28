@@ -1086,7 +1086,7 @@ test('Show History opens a Log tab for the file', () => withHarness(async h => {
   await h.open('src/c.ts');
   await h.run('ideaGit.showHistory');
   const t = h.log.last('openTab').tab;
-  assert.deepEqual([t.title, t.kind, t.filter], ['History: c.ts', 'history', { paths: ['src/c.ts'], follow: true }]);
+  assert.deepEqual([t.title, t.kind, t.filter], ['History: c.ts', 'history', { paths: ['src/c.ts'], follow: true, branches: ['HEAD'] }]);
 }));
 
 test('Show History for Selection opens a Log tab for the selected lines', () => withHarness(async h => {
