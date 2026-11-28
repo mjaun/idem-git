@@ -418,6 +418,9 @@ test('Hover over a changed block offers Exclude/Include (ideaGit.toggleHunk uri,
 
   await h.run('ideaGit.toggleHunk', ...before.args);
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  // the hover that was clicked is shown again where it was, to tell the new state
+  assert.deepEqual(stub.state.executed.map(x => x.command).filter(c => /Hover$/.test(c)), ['editor.action.hideHover', 'editor.action.showHover']);
+  assert.equal(stub.window.activeTextEditor!.selection.active.line, 7);
   const after = hover(h, 'a.txt', 7)!;
   assert.match(after.text, /Not included in commit — \[Include\]/);
   assert.match(hover(h, 'a.txt', 0)!.text, /Included in commit — \[Exclude\]/);

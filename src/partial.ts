@@ -406,11 +406,13 @@ export class PartialCommit implements vscode.Disposable {
     const state = on ? 'Included in commit' : lines.some(Boolean) ? 'Partially included in commit' : 'Not included in commit';
     const link = (command: string, args: unknown[], label: string, title: string) =>
       `[${label}](command:${command}?${encodeURIComponent(JSON.stringify(args))} "${title}")`;
+    // where the hover is shown: a click on one of its links shows it again there, with the new state
+    const at = [pos.line, pos.character];
     let text = `$(${on ? 'pass-filled' : 'circle-large-outline'}) ${state} — ` +
-      link('ideaGit.toggleHunk', [doc.uri.toString(), h.key], on ? 'Exclude' : 'Include', on ? 'Exclude these changes from the commit' : 'Include these changes into the commit');
+      link('ideaGit.toggleHunk', [doc.uri.toString(), h.key, null, at], on ? 'Exclude' : 'Include', on ? 'Exclude these changes from the commit' : 'Include these changes into the commit');
     const n = pos.line - (h.newStart - 1);
     if (h.splittable && n >= 0 && n < h.newLines) {
-      text += ' · ' + link(lines[n] ? 'ideaGit.excludeLines' : 'ideaGit.includeLines', [doc.uri.toString(), h.key, n], lines[n] ? 'Exclude Line' : 'Include Line',
+      text += ' · ' + link(lines[n] ? 'ideaGit.excludeLines' : 'ideaGit.includeLines', [doc.uri.toString(), h.key, n, at], lines[n] ? 'Exclude Line' : 'Include Line',
         lines[n] ? 'Split hunk and exclude the current line from the commit' : 'Split hunk and include the current line into the commit');
     }
     const md = new vscode.MarkdownString(text, true);
@@ -420,11 +422,12 @@ export class PartialCommit implements vscode.Disposable {
 
   /**
    * Includes or excludes the changes at the caret / selection (or the given hunk or line).
-   * Accepts: nothing (active editor), (uriString, hunkKey[, line of the hunk]) from the hover, or {uri, lineNumber}
+   * Accepts: nothing (active editor), (uriString, hunkKey, line of the hunk or null, [line, character] of the
+   * hover) from the hover, or {uri, lineNumber}
    * from the gutter menu. 'toggle' switches whole blocks; 'include' and 'exclude' set only the lines at the
    * caret / in the selection, which splits their block (a block that cannot be split is set as a whole).
    */
-  async toggle(how: 'toggle' | 'include' | 'exclude', a?: unknown, b?: unknown, c?: unknown): Promise<void> {
+  async toggle(how: 'toggle' | 'include' | 'exclude', a?: unknown, b?: unknown, c?: unknown, d?: unknown): Promise<void> {
     const byLine = how !== 'toggle';
     let uri: vscode.Uri | undefined;
     let hunkKey: string | undefined;
@@ -463,6 +466,22 @@ export class PartialCommit implements vscode.Disposable {
       return;
     }
     this.apply(t, all, picked, how);
+    if (hunkKey && Array.isArray(d)) await this.showHoverAgain(uri!, d[0], d[1]);
+  }
+
+  /**
+   * The hover whose link was clicked stays open and VS Code does not ask for its text again: it would go on
+   * telling the state before the click. It is shown again at the same place, which is where the caret goes.
+   */
+  private async showHoverAgain(uri: vscode.Uri, line: unknown, character: unknown): Promise<void> {
+    const e = vscode.window.activeTextEditor;
+    if (!e || e.document.uri.toString() !== uri.toString() || typeof line !== 'number' || typeof character !== 'number') return;
+    const pos = new vscode.Position(line, character);
+    e.selection = new vscode.Selection(pos, pos);
+    try {
+      await vscode.commands.executeCommand('editor.action.hideHover');
+      await vscode.commands.executeCommand('editor.action.showHover', { focus: 'noAutoFocus' });
+    } catch { /* the hover just closes */ }
   }
 
   /** Sets the picked lines of blocks; returns whether they are included now. */

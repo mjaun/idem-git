@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The **hover of a change in the diff** tells the new state after a click on *Include*, *Exclude*, *Include Line*
+  or *Exclude Line*: it is shown again where it was (the caret goes there), instead of staying open with the
+  state from before the click.
 - The view of a change that opens from its marker in the gutter of the editor no longer has the
   *Include/Exclude Changes in Commit* button: *Revert Change* is the only button IDEA Git adds there. Changes
   are included and excluded in the diff of the file (*Show Diff*), with the toolbar button, the hover or the

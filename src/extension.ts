@@ -197,9 +197,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
   reg('ideaGit.addToGitignore', withFile(t => files.ignoreTarget(ctx, t)));
   reg('ideaGit.addToExclude', withFile(t => files.ignoreTarget(ctx, t, true)));
-  reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown) => partial.toggle('toggle', a, b));
-  reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('include', a, b, c));
-  reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown) => partial.toggle('exclude', a, b, c));
+  reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('toggle', a, b, undefined, d));
+  reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('include', a, b, c, d));
+  reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('exclude', a, b, c, d));
   // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
   reg('ideaGit.change.revert', async (uri?: unknown, changes?: unknown, index?: unknown) => {
     const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
