@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: the Git Log (and the other lists) could show only its first rows after another panel had been in front,
+  until it was scrolled: a refresh that arrived while the view was hidden was laid out for the height VS Code
+  shrinks a hidden view to.
+
 - ***New Tag…* no longer hangs when `tag.gpgSign` is set**: Git waited for an editor that nobody could see.
   The message of the signed tag is asked for instead, creating the tag can be cancelled, and a passphrase
   prompt that cannot be shown fails with a message instead of waiting.

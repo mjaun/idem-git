@@ -7,6 +7,12 @@ export class VirtualList {
   private readonly rows = new Map<number, HTMLElement>();
   private count = 0;
   private raf = 0;
+  /**
+   * The height the ResizeObserver saw last. The rows are laid out for at least this one, whatever the height of
+   * the moment: a hidden webview is shrunk by VS Code and its frames stop, so what is rendered meanwhile (a
+   * refresh of the repository) would fit the shrunk height, and no resize is reported when the old size is back.
+   */
+  private observed = 0;
 
   constructor(
     readonly rowHeight: number,
@@ -16,7 +22,7 @@ export class VirtualList {
     this.spacer = h('div.vlist-spacer');
     this.el = h('div.vlist', { tabindex: 0, className }, this.spacer);
     this.el.addEventListener('scroll', () => this.schedule());
-    new ResizeObserver(() => this.schedule()).observe(this.el);
+    new ResizeObserver(() => { this.observed = this.el.clientHeight; this.schedule(); }).observe(this.el);
   }
 
   setCount(n: number): void {
@@ -41,10 +47,14 @@ export class VirtualList {
     for (const [i, el] of this.rows) cb(i, el);
   }
 
+  private viewHeight(): number {
+    return Math.max(this.observed, this.el.clientHeight);
+  }
+
   visibleRange(): [number, number] {
     const top = this.el.scrollTop;
     const first = Math.max(0, Math.floor(top / this.rowHeight) - 5);
-    const last = Math.min(this.count - 1, Math.ceil((top + (this.el.clientHeight || 600)) / this.rowHeight) + 5);
+    const last = Math.min(this.count - 1, Math.ceil((top + (this.viewHeight() || 600)) / this.rowHeight) + 5);
     return [first, last];
   }
 
@@ -71,7 +81,7 @@ export class VirtualList {
 
   scrollToIndex(i: number, center = false): void {
     const top = i * this.rowHeight;
-    const view = this.el.clientHeight;
+    const view = this.viewHeight();
     if (center) this.el.scrollTop = Math.max(0, top - view / 2 + this.rowHeight / 2);
     else if (top < this.el.scrollTop) this.el.scrollTop = top;
     else if (top + this.rowHeight > this.el.scrollTop + view) this.el.scrollTop = top + this.rowHeight - view;
@@ -79,6 +89,6 @@ export class VirtualList {
   }
 
   pageSize(): number {
-    return Math.max(1, Math.floor(this.el.clientHeight / this.rowHeight) - 1);
+    return Math.max(1, Math.floor(this.viewHeight() / this.rowHeight) - 1);
   }
 }
