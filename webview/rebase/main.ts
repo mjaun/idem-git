@@ -57,6 +57,9 @@ const toolbar = h('div.toolbar',
   buttons.reword, buttons.squash, buttons.fixup, buttons.drop,
   h('span.spacer'), resetLink);
 
+// a click on a button of the toolbar leaves the keys with the table (not while a message is edited in a row)
+toolbar.addEventListener('click', () => { if (!(document.activeElement instanceof HTMLInputElement)) tableBox.focus(); });
+
 function updateToolbar(): void {
   const none = selected.size === 0;
   const squashable = [...selected].some(canSquash);

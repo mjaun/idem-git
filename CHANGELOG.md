@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Interactive rebase window**: after a click on a button of its toolbar the keys (arrows, Delete, Escape)
+  did nothing until a row was clicked; they keep working. Dropping every commit down to the first one of the
+  repository left a single empty commit without a message; it is refused.
 - **Go to Parent Commit / Go to Child Commit** (and the Right / Left keys) went to the first of several
   parents or children without a word. With several, a menu asks which one, as in IDEA. (The history of a
   file shows its restriction to the current branch as the *Branch* filter *HEAD*, which can be changed.)

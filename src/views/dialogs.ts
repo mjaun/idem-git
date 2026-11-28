@@ -566,6 +566,11 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
           if (!disposed) void vscode.window.showWarningMessage(`The rebase was not started: ${repo.head.branch ?? 'HEAD'} has changed. Check the commits and start again.`);
           return;
         }
+        if (!base && entries.every(e => e.action === 'drop')) {
+          // down to the first commit of the repository: Git would leave one empty commit without a message
+          void panel.webview.postMessage({ type: 'failed', message: 'every commit of the branch is dropped, which would leave nothing of it. Keep at least one commit.' });
+          break;
+        }
         starting = true;
         void panel.webview.postMessage({ type: 'busy', label: 'Rebasing…' });
         const oldHead = repo.head.hash;
