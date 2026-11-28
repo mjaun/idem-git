@@ -216,14 +216,22 @@ test('Menus › the entries of a file follow its changes: Commit File, Discard C
   // a changed file and the folders it is in, up to those above the repository
   assert.deepEqual(['src/c.ts', 'src', '', 'docs/new.md', 'docs', 'a.txt'].map(p => has('changedPaths', p)), [true, true, true, true, true, false]);
   assert.ok((context('ideaGit.changedPaths') as string[]).includes(path.dirname(h.root)));
-  // only what Git knows can be rolled back, only what it does not know can be added
+  // only what Git knows can be rolled back; what it does not know and what is not staged can be added
   assert.deepEqual(['src/c.ts', 'src', 'docs/new.md', 'docs', ''].map(p => has('rollbackPaths', p)), [true, true, false, false, true]);
-  assert.deepEqual(['src/c.ts', 'src', 'docs/new.md', 'docs', ''].map(p => has('addablePaths', p)), [false, false, true, true, true]);
+  assert.deepEqual(['src/c.ts', 'src', 'docs/new.md', 'docs', ''].map(p => has('addablePaths', p)), [true, true, true, true, true]);
+  // once staged there is nothing left to add, until the file is changed again
+  h.git('add', '--', 'src/c.ts');
+  await h.refresh();
+  assert.deepEqual(['src/c.ts', 'src', 'docs'].map(p => has('addablePaths', p)), [false, false, true]);
+  assert.ok(has('rollbackPaths', 'src/c.ts'));
+  h.write('src/c.ts', 'export const c = 3;\n');
+  await h.refresh();
+  assert.ok(has('addablePaths', 'src/c.ts'));
   // a file Git does not know has no history, nothing to compare with and no annotations
   assert.deepEqual(context('ideaGit.untrackedFiles'), [h.abs('docs/new.md')]);
   assert.deepEqual([context('ideaGit.hasChanges'), context('ideaGit.hasTrackedChanges')], [true, true]);
 
-  h.git('checkout', '-q', '--', 'src/c.ts');
+  h.git('checkout', '-q', 'HEAD', '--', 'src/c.ts');
   await h.refresh();
   assert.deepEqual([context('ideaGit.hasChanges'), context('ideaGit.hasTrackedChanges')], [true, false]);
   assert.deepEqual(context('ideaGit.rollbackPaths'), []);

@@ -377,6 +377,13 @@ test('Add stages an untracked file', () => withHarness(async h => {
   assert.equal(listOf(h, 'new.txt'), 'Changes');
 }));
 
+test('Add stages the changes of a tracked file', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'changed\n' });
+  assert.equal(h.status(), ' M a.txt');
+  await act(h, 'addToVcs', ['a.txt']);
+  assert.equal(h.status(), 'M  a.txt');
+}));
+
 test('Add to .gitignore > .gitignore ignores the file', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n', 'tmp.log': 'l\n', '.gitignore': '*.bak' });
   await act(h, 'ignore', ['new.txt', 'tmp.log']);

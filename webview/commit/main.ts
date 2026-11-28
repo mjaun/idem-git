@@ -4,7 +4,7 @@ import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
 import type { Changelist, CommitViewState, FileRef, RepoState } from '../../src/protocol';
-import type { Change } from '../../src/git/types';
+import { isAddable, type Change } from '../../src/git/types';
 import { noteIncluded, syncInclusion } from './inclusion';
 
 type FileChange = Change & { changelist: string };
@@ -641,6 +641,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
   const refs = files.map(ref);
   const tracked = files.filter(f => f.change.status !== 'untracked' && f.change.status !== 'conflict');
   const untracked = files.filter(f => f.change.status === 'untracked');
+  const addable = files.filter(f => isAddable(f.change));
   const conflicts = files.filter(f => f.change.status === 'conflict');
   const list = selectedChangelist();
   const single = files.length === 1;
@@ -665,7 +666,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     nodes.length === 1 && nodes[0].data.kind === 'changelist'
       ? { label: `Delete ${files.length === 1 ? 'File' : `${files.length} Files`} from Disk…`, enabled: canDelete(files), run: () => action('delete', refs) }
       : { label: 'Delete…', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
-    { label: 'Add', enabled: untracked.length > 0, run: () => action('addToVcs', untracked.map(ref)) },
+    { label: 'Add', enabled: addable.length > 0, run: () => action('addToVcs', addable.map(ref)) },
     {
       label: 'Add to .gitignore', enabled: untracked.length > 0, submenu: [
         { label: '.gitignore', run: () => action('ignore', untracked.map(ref)) },

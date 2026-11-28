@@ -9,6 +9,8 @@
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
   checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.
 
+- Fixed: *Add* was disabled for a tracked file. It is enabled while the file has changes that are not staged
+  (Git submenu and the menu of the Changes view), and stages them.
 - Deleting a local branch offers *Delete Upstream Branch* only when its upstream is a branch on a remote, not
   when it tracks another local branch.
 - The Branches pane of the Git Log shows the upstream branch after the name of a local branch, small and gray

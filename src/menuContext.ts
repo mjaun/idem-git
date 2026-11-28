@@ -4,6 +4,7 @@ import { Ctx, conflictCount } from './ctx';
 import { debounce } from './util';
 import type { Shelf } from './actions/stash';
 import type { Repository } from './git/repository';
+import { isAddable } from './git/types';
 
 /**
  * A changed path takes its folders along, so more paths than this are not handed to VS Code:
@@ -77,7 +78,8 @@ export function trackMenuContext(ctx: Ctx, shelf: Shelf): vscode.Disposable {
       for (const c of r.changes) {
         const file = r.abs(c.path);
         withFolders(changed, file);
-        if (c.status === 'untracked') { withFolders(addable, file); untracked.push(file); }
+        if (isAddable(c)) withFolders(addable, file);
+        if (c.status === 'untracked') untracked.push(file);
         else withFolders(rollback, file);
       }
     }

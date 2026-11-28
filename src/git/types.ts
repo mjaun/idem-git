@@ -1,4 +1,4 @@
-// Shared between extension host and webviews (types only).
+// Shared between extension host and webviews (types, and what can be told from them alone).
 
 export type FileStatus =
   | 'modified'
@@ -18,6 +18,15 @@ export interface Change {
   status: FileStatus;
   /** Raw XY from porcelain (for conflicts e.g. "UU", "AA", "DU"). */
   xy?: string;
+}
+
+/**
+ * Whether Add has something to do for the file: Git does not know it, or its changes are not all in the index
+ * (Y of the porcelain XY). A conflict is not added: that would mark it as resolved.
+ */
+export function isAddable(c: Change): boolean {
+  if (c.status === 'untracked') return true;
+  return c.status !== 'conflict' && !!c.xy && c.xy[1] !== '.';
 }
 
 export type RefType = 'local' | 'remote' | 'tag';

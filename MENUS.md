@@ -30,7 +30,7 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 | Entry | Hidden when | Disabled when |
 |---|---|---|
 | Commit File… | – | The file has no changes (a folder: no changed files inside) ¹ |
-| Add | – | The file is not untracked (a folder: no untracked files inside) ¹ |
+| Add | – | The file is neither untracked nor has changes that are not staged (a folder: no such files inside) ¹ |
 | Blame | Blame is shown in the active editor (Close Blame takes its place) | Opened on a folder in the Explorer; the file is untracked ¹ |
 | Close Blame | Blame is not shown in the active editor | – |
 | Show Diff | – | Opened on a folder in the Explorer |
@@ -156,7 +156,7 @@ The view itself only exists while a comparison is open; it has its own container
 | Jump to Source | – | No file is selected, or all selected files are deleted |
 | Copy Path | – | No file is selected |
 | Delete… (`Del`); on a changelist: Delete N Files from Disk… | – | No file is selected, or one of them is a deleted file |
-| Add | – | No untracked file is selected |
+| Add | – | No selected file is untracked or has changes that are not staged |
 | Add to .gitignore ▸ .gitignore / .git/info/exclude | – | No untracked file is selected (the submenu does not open) |
 | New Changelist… | – | – |
 | Delete Changelist | – | The selection belongs to no changelist, or it is the only changelist |
