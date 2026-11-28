@@ -165,9 +165,10 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
 
   private update(): void {
     const c = this.comparison;
-    // the header then reads "Changes: 1a2b3c4d ↔ Local" (a container with one view shows no description)
-    this.view.title = c?.title ?? 'Changes';
-    this.view.message = c && c.changes.length === 0 ? 'There are no differences' : undefined;
+    // What is compared is a line above the files, not the title of the view: VS Code capitalises the words of
+    // a title, which turns a hash or the name of a branch into another one ("F0120200", "Main ↔ Feature").
+    this.view.title = 'Changes';
+    this.view.message = !c ? undefined : c.changes.length === 0 ? `${c.title}: there are no differences` : c.title;
     this.treeEmitter.fire();
     this.decorationEmitter.fire(undefined);
   }

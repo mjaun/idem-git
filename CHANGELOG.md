@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The Changes view names its comparison above the files**: VS Code capitalises the words of a view title,
+  so the title read "Changes: F0120200 ↔ 4fc2dbee" or "Main ↔ Feature". The title is *Changes*, and the
+  hashes and branch names are in a line of their own, as they are.
 - **Buttons of notifications that have outlived their operation**: VS Code keeps a notification until it is
   closed, so *Abort* of "… stopped due to conflicts", *Continue* / *Abort* of "Rebase stopped for editing",
   *Commit Merge* of "All conflicts are resolved" and *Apply* of the merge editor could be clicked when that

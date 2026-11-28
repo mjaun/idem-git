@@ -42,8 +42,9 @@ test('Changes view › appears with the comparison and goes away with Close', ()
   const hash = await compareWithLocal(h, 'initial');
   assert.equal(context('ideaGit.changes.active'), true);
   assert.equal(stub.control.executed(`${VIEW}.focus`).length, 1);
-  // the comparison is the title of the view: its container shows no description
-  assert.equal(stub.state.treeViews.get(VIEW).title, `${hash.slice(0, 8)} ↔ Local`);
+  // the comparison is a line above the files: VS Code capitalises the words of a title, hashes and branch names too
+  assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
+  assert.equal(stub.state.treeViews.get(VIEW).message, `${hash.slice(0, 8)} ↔ Local`);
   const top = await h.tree(VIEW);
   assert.deepEqual(outline(top), ['src/ (1)', '  c.ts', 'a.txt']);
   const dir = item(top[0]);
@@ -53,6 +54,7 @@ test('Changes view › appears with the comparison and goes away with Close', ()
   assert.equal(context('ideaGit.changes.active'), false);
   assert.deepEqual(await h.tree(VIEW), []);
   assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
+  assert.equal(stub.state.treeViews.get(VIEW).message, undefined);
 }));
 
 test('Changes view › a file shows its status and opens its diff when clicked', () => withHarness(async h => {
@@ -100,7 +102,7 @@ test('Changes view › a comparison with the working tree follows the local chan
   h.git('checkout', '-q', 'v1', '--', '.');
   await h.refresh();
   assert.deepEqual((await h.compared()).files, []);
-  assert.equal(stub.state.treeViews.get(VIEW).message, 'There are no differences');
+  assert.match(stub.state.treeViews.get(VIEW).message, /^[0-9a-f]{8} ↔ Local: there are no differences$/);
 }));
 
 test('Changes view › Jump to Source opens the file of the working tree', () => withHarness(async h => {

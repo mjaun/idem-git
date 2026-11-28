@@ -219,7 +219,8 @@ export class Harness {
     };
     await walk();
     return {
-      title: stub.state.treeViews.get('ideaGit.changes').title,
+      // what is compared: the line above the files
+      title: stub.state.treeViews.get('ideaGit.changes').message,
       files: files.map(n => n.change.path).sort(),
       node: rel => { const n = files.find(x => x.change.path === rel); assert.ok(n, `${rel} is not listed`); return n; },
     };
