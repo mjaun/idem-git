@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A click on a collapsed-edge **arrow of the commit graph** selected the row instead of jumping when it hit
+  the spot where the line of another edge crosses the arrow.
 - **Cancelling Fetch, Pull or Push** stopped git but left its helper (`git remote-http`) running until the
   server gave up. The helpers are stopped with it.
 - **Tabs of a file at a commit** (*Open File at Commit*, *Blame* of a file of a commit, *Blame Commit*,

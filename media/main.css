@@ -242,6 +242,8 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .ref-label svg { flex: none; }
 .ref-label.detached { color: var(--vscode-editorWarning-foreground); }
 .graph-arrow { cursor: pointer; }
+/* the lines of other edges cross the area of an arrow: a click on them there is a click on the arrow (or the row) */
+svg.graph > path, svg.graph > circle { pointer-events: none; }
 .loading-row { padding: 0 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .loading-row.error { color: var(--vscode-errorForeground); }
 .loading-row.error .link { flex: none; }
