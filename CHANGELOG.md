@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Stash the Checked Files… stashes the checked files only**: a file that was added (or otherwise staged)
+  but not checked ended up in the stash too, and unstashing it later gave a conflict. What is staged of
+  other files stays out of the stash and staged as it was.
 - **A failed commit keeps unversioned files checked**: when a commit with a checked unversioned file failed
   (a hook, no user name), the file was left added and unchecked, so the next try committed without it. It is
   unversioned and checked as before.

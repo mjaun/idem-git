@@ -55,9 +55,27 @@ export async function stashFiles(ctx: Ctx, byRepo: Map<Repository, Change[]>): P
     const oldPaths = changes.flatMap(c => (c.oldPath ? [c.oldPath] : []));
     const r = await run(ctx, repo, 'Stashing changes…', async () => {
       if (oldPaths.length) await repo.run(['reset', '-q', '--', ...oldPaths]);
-      return repo.stash(message.trim() || undefined, {
-        includeUntracked: changes.some(c => c.status === 'untracked'), paths: [...changes.map(c => c.path), ...oldPaths],
-      });
+      const paths = [...changes.map(c => c.path), ...oldPaths];
+      // `git stash push -- <paths>` records the whole index: what is staged of other files (a file that was
+      // added) would be in the stash as well, and conflict when it is unstashed. Those entries are taken out
+      // of the index for the stash and put back as they were.
+      const chosen = new Set(paths);
+      const others = (await repo.stagedPaths()).filter(p => !chosen.has(p));
+      let entries = '';
+      if (others.length) {
+        entries = (await repo.run(['ls-files', '-s', '-z', '--', ...others], { silent: true })).stdout;
+        await repo.run(['reset', '-q', '--', ...others], { okCodes: [1] });
+      }
+      try {
+        return await repo.stash(message.trim() || undefined, { includeUntracked: changes.some(c => c.status === 'untracked'), paths });
+      } finally {
+        if (others.length) {
+          const kept = new Set(entries.split('\0').filter(Boolean).map(e => e.slice(e.indexOf('\t') + 1)));
+          const removed = others.filter(p => !kept.has(p));
+          if (entries) await repo.run(['update-index', '-z', '--index-info'], { input: entries, silent: true }).catch(() => undefined);
+          if (removed.length) await repo.run(['update-index', '--force-remove', '--', ...removed], { silent: true }).catch(() => undefined);
+        }
+      }
     }, { failTitle: 'Stash failed' });
     if (!r.ok) return;
     if (!/^No local changes to save/m.test(r.value.stdout + r.value.stderr)) stashed += changes.length;

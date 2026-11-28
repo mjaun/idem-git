@@ -269,3 +269,18 @@ test('Stash tree → Show Diff of a stashed file', () => withHarness(async h => 
   assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [`${hash}^1`, hash]);
   assert.equal((await stub.workspace.openTextDocument(d.right)).getText(), EDITED);
 }));
+
+test('Stash the Checked Files… leaves files that are staged but not checked out of the stash, and staged as they were', () => withHarness(async h => {
+  h.write('c.txt', 'c\n'); h.git('add', 'c.txt'); h.git('commit', '-q', '-m', 'c'); h.git('rm', '-q', '--cached', 'c.txt');
+  h.write('added.txt', 'new\n'); h.git('add', 'added.txt');
+  h.write('b.txt', 'b staged\n'); h.git('add', 'b.txt'); h.write('b.txt', 'b staged\nand more\n');
+  h.write('a.txt', EDITED);
+  await h.refresh();
+  const before = h.status();
+  ui.answer('only a');
+  await h.commit.send({ type: 'action', id: 'stash', files: [{ repo: h.root, path: 'a.txt' }] });
+  assert.equal(h.git('stash', 'show', '--name-only', '--include-untracked', 'stash@{0}'), 'a.txt');
+  assert.equal(h.git('diff', '--name-only', 'stash@{0}^1', 'stash@{0}^2'), '', 'nothing of the index is in the stash');
+  assert.equal(h.status(), before.split('\n').filter(l => !l.endsWith('a.txt')).join('\n'));
+  assert.equal(h.git('show', ':b.txt'), 'b staged');
+}));
