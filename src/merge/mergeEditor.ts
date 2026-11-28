@@ -926,7 +926,8 @@ export class MergeEditor implements vscode.Disposable {
         await this.arrange(s, !!s.ownWindow);
         // the result is in its pane again: the tab it was left in is not needed (it is not the last one, so nothing is asked)
         if (!s.wasOpen && this.tabsOf(s.key).some(t => !leftIn.has(t))) {
-          await vscode.window.tabGroups.close(this.tabsOf(s.key).filter(t => leftIn.has(t)));
+          // the editor that shows instead (the Conflicts dialog, in the main window) must not take the focus from the merge
+          await vscode.window.tabGroups.close(this.tabsOf(s.key).filter(t => leftIn.has(t)), true);
         }
         this.changed(s);
       }
