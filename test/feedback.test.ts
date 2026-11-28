@@ -330,6 +330,7 @@ test('Known failures are explained in a sentence, with the thing to do as a butt
   assert.match(x('git@example.com: Permission denied (publickey).\nfatal: Could not read from remote repository.')!.text, /SSH/);
   assert.equal(x("fatal: unable to access 'https://nowhere.example/r.git/': Could not resolve host: nowhere.example")!.text, 'Cannot reach nowhere.example. Check the network connection and the URL of the remote.');
   assert.deepEqual(x(' ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs')!.action, { label: 'Pull…', command: 'ideaGit.updateProject' });
+  assert.match(x('error: gpg failed to sign the data\nerror: unable to sign the tag')!.text, /^Signing failed\. A passphrase cannot be asked for here/);
   const dirty = x('error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\n\tsrc/b.ts\nPlease commit your changes or stash them before you merge.\nAborting')!;
   assert.equal(dirty.text, 'Local changes to a.txt, src/b.ts are in the way. Commit, stash or discard them first.');
   assert.equal(dirty.action!.label, 'Stash Changes…');

@@ -912,12 +912,20 @@ export class Repository {
     return this.run(['rebase', '--skip'], { env: { GIT_EDITOR: 'true' } });
   }
 
-  createTag(name: string, target: string, message?: string, force = false): Promise<ExecResult> {
+  /** Whether `git tag` signs every tag it creates (tag.gpgSign): such a tag needs a message. */
+  async signsTags(): Promise<boolean> {
+    const r = await this.run(['config', '--type=bool', '--get', 'tag.gpgSign'], { okCodes: [1, 128], silent: true });
+    return r.code === 0 && r.stdout.trim() === 'true';
+  }
+
+  createTag(name: string, target: string, message?: string, force = false, io: ExecIo = {}): Promise<ExecResult> {
     const args = ['tag'];
     if (force) args.push('-f');
     if (message) args.push('-a', '-m', message);
     args.push(name, target);
-    return this.run(args);
+    // Nobody could answer an editor or a passphrase prompt on a terminal: without the editor git fails for
+    // lack of a message, and without a terminal to draw on the passphrase prompt of gpg fails as well.
+    return this.run(args, { env: { GIT_EDITOR: 'true', GPG_TTY: undefined }, ...io });
   }
 
   deleteTag(name: string): Promise<ExecResult> {

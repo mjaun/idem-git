@@ -51,6 +51,9 @@ export function explainFailure(output: string): Explanation | undefined {
   if (m(/Please tell me who you are|unable to auto-detect email address|empty ident name/i)) {
     return { text: 'Git does not know who you are. Set user.name and user.email (git config --global user.name "…", git config --global user.email "…").' };
   }
+  if (m(/gpg failed to sign the data|unable to sign the tag|failed to sign the data/i)) {
+    return { text: 'Signing failed. A passphrase cannot be asked for here: if the key needs one, unlock the key first (sign something in a terminal), then try again.' };
+  }
   return undefined;
 }
 

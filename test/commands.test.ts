@@ -5,6 +5,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { Repository } from '../src/git/repository';
 import { A, buttons, conflicting, items, localCommit, pause, remoteCommit } from './commands.util';
 
 const parents = (h: Harness, rev = 'HEAD') => h.git('log', '-1', '--format=%P', rev).split(' ').filter(Boolean);
@@ -473,6 +474,66 @@ test('New Tag… rejects existing and invalid names', () => withHarness(async h 
   assert.deepEqual(ui.log.map(l => l.detail), ['invalid: Tag v1 already exists', 'invalid: Tag name must not contain spaces', 'invalid: Tag name bad..name is not valid']);
   assert.equal(h.git('tag', '--list'), 'v1');
 }));
+
+// tag.gpgSign with a program that stands in for gpg: it signs, or fails like gpg without a passphrase prompt
+const signingTags = (ok: boolean): Fixture => ({
+  setup: ({ git, root }) => {
+    const gpg = path.join(root, '..', `fake-gpg-${path.basename(root)}.sh`);
+    fs.writeFileSync(gpg, ok
+      ? `#!/bin/sh\ncat >/dev/null\necho "\${GPG_TTY-no terminal}" >"${gpg}.tty"\nprintf '\\n[GNUPG:] SIG_CREATED D\\n' >&2\nprintf -- '-----BEGIN PGP SIGNATURE-----\\nfake\\n-----END PGP SIGNATURE-----\\n'\n`
+      : '#!/bin/sh\ncat >/dev/null\necho "gpg: signing failed: Inappropriate ioctl for device" >&2\nexit 2\n', { mode: 0o755 });
+    git('config', 'tag.gpgSign', 'true');
+    git('config', 'gpg.program', gpg);
+    // an editor that would never return, were it started
+    git('config', 'core.editor', 'sleep 600;:');
+  },
+});
+
+/** Without the GIT_EDITOR of the test environment and with a terminal for gpg, like a VS Code started from a shell. */
+async function likeADesktop(fn: () => Promise<void>): Promise<void> {
+  const editor = process.env.GIT_EDITOR;
+  delete process.env.GIT_EDITOR;
+  process.env.GPG_TTY = '/dev/pts/99';
+  try { await fn(); } finally { process.env.GIT_EDITOR = editor; delete process.env.GPG_TTY; }
+}
+
+test('New Tag… asks for the message of the tag when tag.gpgSign is set, and signs it', () => withHarness(h => likeADesktop(async () => {
+  ui.answer('v2', 'Second release');
+  await h.run('ideaGit.newTag', h.root);
+  const asked = ui.last('input')!;
+  assert.deepEqual([asked.title, asked.value], ['Create Signed Tag v2', 'v2']);
+  assert.equal(h.git('cat-file', '-t', 'refs/tags/v2'), 'tag');
+  const body = h.git('cat-file', '-p', 'refs/tags/v2');
+  assert.match(body, /\n\nSecond release\n-----BEGIN PGP SIGNATURE-----\nfake/);
+  assert.equal(h.rev('v2^{commit}'), h.rev('HEAD'));
+  assert.deepEqual(stub.state.statusMessages, ['Created tag v2']);
+  // the signing can be stopped, and gpg has no terminal to ask for a passphrase on
+  assert.deepEqual(stub.state.progress.map(p => [p.title, p.cancellable]), [['Creating tag v2…', true]]);
+  assert.equal(fs.readFileSync(path.join(h.root, '..', `fake-gpg-${path.basename(h.root)}.sh.tty`), 'utf8').trim(), 'no terminal');
+}), signingTags(true)));
+
+test('New Tag… creates no tag when the message of a signed tag is not given', () => withHarness(h => likeADesktop(async () => {
+  ui.answer('v2');
+  await h.run('ideaGit.newTag', h.root);
+  assert.equal(ui.last('input')!.title, 'Create Signed Tag v2');
+  assert.equal(h.git('tag', '--list'), 'v1');
+  assert.deepEqual(stub.state.progress, []);
+}), signingTags(true)));
+
+test('New Tag… reports that the tag could not be signed', () => withHarness(h => likeADesktop(async () => {
+  ui.answer('v2', 'Second release');
+  await h.run('ideaGit.newTag', h.root);
+  assert.deepEqual(ui.messages(), ['Could not create tag v2: Signing failed. A passphrase cannot be asked for here: if the key needs one, unlock the key first (sign something in a terminal), then try again.']);
+  assert.equal(h.git('tag', '--list'), 'v1');
+}), signingTags(false)));
+
+test('Creating a tag never waits for an editor', () => withHarness(h => likeADesktop(async () => {
+  // a signed tag without a message: git would open the editor for it
+  const started = Date.now();
+  await assert.rejects((await Repository.open(h.root))!.createTag('v2', 'HEAD'), /no tag message/);
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(h.git('tag', '--list'), 'v1');
+}), signingTags(true)));
 
 test('Checkout Tag or Commit… with a tag detaches HEAD', () => withHarness(async h => {
   ui.answer('v1');

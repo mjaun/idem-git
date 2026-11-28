@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- ***New Tag…* no longer hangs when `tag.gpgSign` is set**: Git waited for an editor that nobody could see.
+  The message of the signed tag is asked for instead, creating the tag can be cancelled, and a passphrase
+  prompt that cannot be shown fails with a message instead of waiting.
+
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
   checkout of a branch. *Commit Anyway* commits; a stopped rebase does not ask.
 

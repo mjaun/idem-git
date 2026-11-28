@@ -321,7 +321,17 @@ export async function newTag(ctx: Ctx, repo: Repository, target = 'HEAD'): Promi
     validateInput: v => !v ? undefined : /\s/.test(v) ? 'Tag name must not contain spaces' : repo.tags.some(t => t.name === v) ? `Tag ${v} already exists` : validateRefName(v)?.replace('Branch', 'Tag'),
   });
   if (!name) return;
-  const r = await run(ctx, repo, `Creating tag ${name}…`, () => repo.createTag(name, hash), { failTitle: `Could not create tag ${name}` });
+  // tag.gpgSign makes every tag a signed one, which has a message: git would open an editor for it
+  const signed = await repo.signsTags();
+  const message = signed ? (await vscode.window.showInputBox({
+    title: `Create Signed Tag ${name}`,
+    prompt: 'Message of the tag (tag.gpgSign is set: the tag is signed, and a signed tag has a message)',
+    value: name,
+    validateInput: v => v.trim() ? undefined : 'A signed tag needs a message',
+  }))?.trim() : undefined;
+  if (signed && !message) return;
+  // signing may wait for a key to be unlocked: that can be stopped
+  const r = await run(ctx, repo, `Creating tag ${name}…`, io => repo.createTag(name, hash, message, false, io), { failTitle: `Could not create tag ${name}`, cancellable: signed });
   if (r.ok) status(`Created tag ${name}`);
 }
 
