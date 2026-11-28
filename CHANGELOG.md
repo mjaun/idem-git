@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Edit Commit Message… on an empty commit**: rewording the last commit failed when it had no changes
+  ("would make it empty"). Its message is changed like any other.
 - **Revert Selected Changes / Cherry-Pick Selected Changes** failed with "does not match index" as soon as
   the file had any local change, or had merely been touched. The changes are applied when they fit the file
   as it is; when local changes are in the way, that is said in a sentence.

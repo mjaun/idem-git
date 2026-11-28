@@ -782,6 +782,8 @@ export class Repository {
     }
     const args = ['commit'];
     if (o.amend) args.push('--amend');
+    // amending the message alone: a commit that has no changes (an empty one) stays what it is
+    if (o.amend && !o.changes.length) args.push('--allow-empty');
     if (o.author) args.push(`--author=${o.author}`);
     if (o.signOff) args.push('--signoff');
     if (o.noVerify) args.push('--no-verify');

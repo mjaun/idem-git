@@ -892,6 +892,13 @@ test('Edit Commit Message… rewords the last commit', () => withHarness(async h
   assert.deepEqual(done.items, ['Undo']);
 }));
 
+test('Edit Commit Message… rewords a last commit that has no changes', () => withHarness(async h => {
+  ui.answer('empty, better');
+  await act(h, 'reword', ['empty one']);
+  assert.deepEqual(h.subjects().slice(0, 2), ['empty, better', 'change a']);
+  assert.equal(h.git('diff', '--name-only', 'HEAD~1', 'HEAD'), '');
+}, { setup: ({ git }) => { git('commit', '-q', '--allow-empty', '-m', 'empty one'); } }));
+
 test('Edit Commit Message… › Undo restores the old commit', () => withHarness(async h => {
   const old = h.rev();
   ui.answer('something else', 'Undo');
