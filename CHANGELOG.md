@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Smart Checkout whose local changes conflict on the new branch** (and any other operation that cannot
+  bring the stashed changes back cleanly) only showed a notification with *Resolve…*; once it was gone the
+  file sat in conflict with nothing open. The *Conflicts* window opens with it.
 - **Pull by rebase** counted the own commits it had rebased as incoming ("1 file changed in 3 commits"), and
   *View Commits* listed them. The summary and the list are about the commits that came in.
 - **Interactive rebase window**: after a click on a button of its toolbar the keys (arrows, Delete, Escape)
