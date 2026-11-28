@@ -346,7 +346,7 @@ test('A failure without a remote to reach offers Manage Remotes…, which opens 
   await h.run('ideaGit.fetch', h.root);
   await settle();
   assert.match(ui.messages()[0], /^Fetch failed: The remote repository .*nowhere\.git was not found\. Check the URL of the remote and your access to it\.$/);
-  assert.equal(ui.last('quickPick')!.title, 'Git Remotes');
+  assert.equal(h.panel('ideaGit.remotes').panel.title, 'Git Remotes');
 }));
 
 test('Apply Patch… with conflicts leaves them to the Conflicts dialog', () => withHarness(async h => {

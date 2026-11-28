@@ -9,7 +9,7 @@ import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
 import { LogViewProvider } from './views/logView';
 import { ChangesViewProvider } from './views/changesView';
-import { mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRepositoriesDialog } from './views/dialogs';
+import { mergeConflict, showConflictsDialog, showPushDialog, showRebaseDialog, showRemotesDialog, showRepositoriesDialog } from './views/dialogs';
 import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { LineChange, PartialCommit } from './partial';
@@ -141,7 +141,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('ideaGit.resetHead', withRepo(r => hist.resetHead(ctx, r)));
   reg('ideaGit.stash', withRepo(r => stashDialog(ctx, r)));
   reg('ideaGit.unstash', withRepo(r => unstashDialog(ctx, r)));
-  reg('ideaGit.manageRemotes', withRepo(r => remote.manageRemotes(ctx, r)));
+  reg('ideaGit.manageRemotes', withRepo(r => showRemotesDialog(ctx, r)));
   reg('ideaGit.continueOperation', withRepo(r => remote.continueOperation(ctx, r)));
   reg('ideaGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
   reg('ideaGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));

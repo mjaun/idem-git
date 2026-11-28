@@ -329,9 +329,12 @@ test('Push… in detached HEAD state is refused', () => withHarness(async h => {
 }));
 
 test('Push… without remotes offers to define one', () => withHarness(async h => {
-  ui.answer('Define Remote', 'Add Remote…', 'origin', path.join(h.base, 'new.git'));
+  ui.answer('Define Remote', 'origin', path.join(h.base, 'new.git'));
   await h.run('ideaGit.push', h.root);
+  await settle();
   assert.equal(ui.messages()[0], 'Cannot push: no remotes are defined');
+  // the Git Remotes window asks for the first remote at once
+  await h.panel('ideaGit.remotes').send({ type: 'ready' });
   assert.equal(h.git('remote', 'get-url', 'origin'), path.join(h.base, 'new.git'));
 }, { noRemote: true }));
 

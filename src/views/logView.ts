@@ -12,8 +12,8 @@ import * as br from '../actions/branches';
 import { runSetupAction, setupState } from '../actions/setup';
 import * as hist from '../actions/history';
 import * as files from '../actions/files';
-import { fetch, manageRemotes } from '../actions/remote';
-import { showPathsDialog } from './dialogs';
+import { fetch } from '../actions/remote';
+import { showPathsDialog, showRemotesDialog } from './dialogs';
 
 const FAV_KEY = 'ideaGit.favoriteBranches';
 const TABS_KEY = 'ideaGit.logTabs';
@@ -373,7 +373,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'delete': if (ref) await br.deleteBranch(ctx, repo, ref); break;
       case 'pushTag': if (ref) await br.pushTag(ctx, repo, ref, m.remote); break;
       case 'fetch': await fetch(ctx, repo); break;
-      case 'manageRemotes': await manageRemotes(ctx, repo); break;
+      case 'manageRemotes': showRemotesDialog(ctx, repo); break;
       case 'refresh': await repo.refresh(); await this.sendRepos(); break;
       // ---- changed files
       case 'openFile':

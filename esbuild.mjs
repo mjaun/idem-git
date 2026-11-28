@@ -22,7 +22,7 @@ const configs = test
       { ...common, platform: 'browser', format: 'iife', target: 'es2022',
         entryPoints: { commit: 'webview/commit/main.ts', log: 'webview/log/main.ts', push: 'webview/push/main.ts',
                        rebase: 'webview/rebase/main.ts', conflicts: 'webview/conflicts/main.ts', paths: 'webview/paths/main.ts',
-                       repositories: 'webview/repositories/main.ts' },
+                       repositories: 'webview/repositories/main.ts', remotes: 'webview/remotes/main.ts' },
         outdir: 'media/dist' },
     ];
 

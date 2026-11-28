@@ -683,44 +683,107 @@ test('Reset HEAD… rejects an unknown commit and can be cancelled', () => withH
 
 // ------------------------------------------------------------------ remotes
 
-test('Manage Remotes… → Add Remote…', () => withHarness(async h => {
-  ui.answer('Add Remote…', 'upstream', 'https://example.com/upstream.git');
+/** Opens the Git Remotes window; `rows()` are its rows as "name url". */
+async function remotesWindow(h: Harness, root = h.root) {
+  await h.run('ideaGit.manageRemotes', root);
+  const page = h.panel('ideaGit.remotes');
+  await page.send({ type: 'ready' });
+  return Object.assign(page, { rows: () => (page.last('state').remotes as any[]).map(r => `${r.name} ${r.fetchUrl}`) });
+}
+
+test('Manage Remotes… opens a window that lists the remotes with their URLs', () => withHarness(async h => {
+  h.git('remote', 'add', 'upstream', 'https://example.com/upstream.git');
+  h.git('remote', 'set-url', '--push', 'upstream', 'https://example.com/push.git');
+  const page = await remotesWindow(h);
+  assert.equal(page.panel.title, 'Git Remotes');
+  assert.deepEqual(page.rows(), [`origin ${h.origin}`, 'upstream https://example.com/upstream.git']);
+  assert.equal(page.last('state').remotes[1].pushUrl, 'https://example.com/push.git');
+  assert.equal(ui.log.length, 0);
+  // once more: the same window
   await h.run('ideaGit.manageRemotes', h.root);
-  assert.deepEqual(items('Git Remotes'), ['origin', 'Add Remote…']);
+  assert.equal(stub.state.panels.filter(p => !p.disposed && p.viewType === 'ideaGit.remotes').length, 1);
+  await page.send({ type: 'close' });
+  assert.ok(page.panel.disposed);
+}));
+
+test('Git Remotes → Add… asks for name and URL', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  ui.answer('upstream', 'https://example.com/upstream.git');
+  await page.send({ type: 'add' });
+  assert.deepEqual(ui.log.map(l => `${l.title}: ${l.prompt} [${l.value ?? ""}]`), ['Define Remote: Name []', 'Define Remote: URL []']);
   assert.equal(h.git('remote', 'get-url', 'upstream'), 'https://example.com/upstream.git');
+  assert.deepEqual(page.rows(), [`origin ${h.origin}`, 'upstream https://example.com/upstream.git']);
+  assert.deepEqual(page.last('select'), { type: 'select', name: 'upstream' });
   assert.deepEqual(stub.state.statusMessages, ['Added remote upstream']);
 }));
 
-test('Manage Remotes… → Add Remote… proposes "origin" for the first remote and validates the name', () => withHarness(async h => {
-  ui.answer('Add Remote…', 'bad name');
-  await h.run('ideaGit.manageRemotes', h.root);
-  assert.deepEqual([ui.last('input')!.value, ui.last('input')!.detail], ['origin', 'invalid: Invalid remote name']);
-  assert.equal(h.git('remote'), '');
-}, { noRemote: true }));
-
-test('Manage Remotes… → selecting a remote edits its URL', () => withHarness(async h => {
-  ui.answer('origin', keep, 'https://example.com/moved.git');
-  await h.run('ideaGit.manageRemotes', h.root);
-  assert.deepEqual(ui.log.slice(1).map(l => l.value), ['origin', h.origin]);
-  assert.equal(h.git('remote', 'get-url', 'origin'), 'https://example.com/moved.git');
+test('Git Remotes → Add… validates the name and the URL', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  const refused = async (...answers: string[]) => {
+    ui.answer(...answers);
+    await page.send({ type: 'add' });
+    return ui.last('input')!.detail;
+  };
+  assert.equal(await refused('bad name'), 'invalid: Invalid remote name');
+  assert.equal(await refused('origin'), "invalid: Remote 'origin' already exists");
+  assert.equal(await refused('upstream', ' '), 'invalid: Enter the URL of the remote');
+  assert.equal(h.git('remote'), 'origin');
 }));
 
-test('Manage Remotes… → Edit button renames the remote', () => withHarness(async h => {
-  ui.answer({ itemButton: ['origin', 0] }, 'renamed', keep);
-  await h.run('ideaGit.manageRemotes', h.root);
+test('Git Remotes of a repository without remotes asks for the first one at once, proposing "origin"', () => withHarness(async h => {
+  ui.answer(keep, 'https://example.com/first.git');
+  const page = await remotesWindow(h);
+  assert.deepEqual(ui.log.map(l => `${l.title}: ${l.prompt} [${l.value ?? ""}]`), ['Define Remote: Name [origin]', 'Define Remote: URL []']);
+  assert.deepEqual(page.rows(), ['origin https://example.com/first.git']);
+}, { noRemote: true }));
+
+test('Git Remotes → Edit… changes the URL', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  ui.answer(keep, 'https://example.com/moved.git');
+  await page.send({ type: 'edit', name: 'origin' });
+  assert.deepEqual(ui.log.map(l => `${l.title}: ${l.prompt} [${l.value ?? ""}]`), ["Edit Remote 'origin': Name [origin]", `Edit Remote 'origin': URL [${h.origin}]`]);
+  assert.equal(h.git('remote', 'get-url', 'origin'), 'https://example.com/moved.git');
+  assert.deepEqual(page.rows(), ['origin https://example.com/moved.git']);
+}));
+
+test('Git Remotes → Edit… renames the remote, with the upstream of its branches', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  ui.answer('renamed', keep);
+  await page.send({ type: 'edit', name: 'origin' });
   assert.equal(h.git('remote'), 'renamed');
   assert.equal(h.git('remote', 'get-url', 'renamed'), h.origin);
   assert.equal(upstream(h, 'main'), 'renamed/main');
+  assert.deepEqual(page.rows(), [`renamed ${h.origin}`]);
+  assert.deepEqual(page.last('select'), { type: 'select', name: 'renamed' });
 }));
 
-test('Manage Remotes… → Remove button removes the remote after confirmation', () => withHarness(async h => {
-  ui.answer({ itemButton: ['origin', 1] });
-  await h.run('ideaGit.manageRemotes', h.root);
-  assert.equal(ui.last('message')!.detail, 'Remove remote origin?');
+test('Git Remotes → Edit… refuses the name of another remote', () => withHarness(async h => {
+  h.git('remote', 'add', 'upstream', 'https://example.com/upstream.git');
+  const page = await remotesWindow(h);
+  ui.answer('origin');
+  await page.send({ type: 'edit', name: 'upstream' });
+  assert.equal(ui.last('input')!.detail, "invalid: Remote 'origin' already exists");
+  assert.equal(h.git('remote'), 'origin\nupstream');
+}));
+
+test('Git Remotes → Remove removes the remote after confirmation', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  await page.send({ type: 'remove', name: 'origin' });
+  assert.match(ui.last('message')!.detail!, /^Remove remote origin\?/);
   assert.equal(h.git('remote'), 'origin');
-  ui.answer({ itemButton: ['origin', 1] }, 'Remove');
-  await h.run('ideaGit.manageRemotes', h.root);
+  ui.answer('Remove');
+  await page.send({ type: 'remove', name: 'origin' });
   assert.equal(h.git('remote'), '');
+  assert.deepEqual(page.rows(), []);
+  assert.deepEqual(stub.state.statusMessages, ['Removed remote origin']);
+}));
+
+test('Git Remotes follows remotes that change outside the window', () => withHarness(async h => {
+  const page = await remotesWindow(h);
+  h.git('remote', 'add', 'outside', 'https://example.com/outside.git');
+  await h.run('ideaGit.refresh');
+  await settle();
+  assert.deepEqual(page.rows(), [`origin ${h.origin}`, 'outside https://example.com/outside.git']);
 }));
 
 // ------------------------------------------------------------------ paused operations

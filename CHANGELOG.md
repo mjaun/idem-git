@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- ***Manage Remotes…* opens a window of its own, *Git Remotes***, like *Repositories…*: the remotes of the
+  repository with their URLs (a separate push URL is shown too), and **Add…**, **Edit…** and **Remove**
+  beside the list. *Add…* and *Edit…* ask for name and URL at the top as before, and refuse an invalid or
+  used name. `Enter` or a double click edits, `Delete` removes, `Insert` adds, `Esc` closes. For a repository
+  without a remote the first one (`origin`) is asked for at once. The list follows remotes that are changed
+  elsewhere.
+
 - **Change markers in the gutter without the built-in Git extension**: while it is off (`git.enabled`, or
   disabled as an extension) IDEA Git names the file in HEAD as the original, and VS Code marks the added,
   modified and deleted lines of the editor and shows a change when its marker is clicked. The markers follow

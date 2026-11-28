@@ -556,10 +556,11 @@ test('Fetch without a remote says so', () => withHarness(async h => {
   assert.deepEqual(ui.messages(), ['Cannot fetch: no remotes are defined']);
 }, { noRemote: true }));
 
-test('Manage Remotes… of a repository adds a remote', () => withHarness(async h => {
-  ui.answer('Add Remote…', 'upstream', 'https://example.com/upstream.git');
+test('Manage Remotes… of a repository opens the Git Remotes window', () => withHarness(async h => {
   await act(h, 'manageRemotes');
-  assert.equal(h.git('remote', 'get-url', 'upstream'), 'https://example.com/upstream.git');
+  const page = h.panel('ideaGit.remotes');
+  await page.send({ type: 'ready' });
+  assert.deepEqual(page.last('state').remotes.map((r: any) => r.name), ['origin']);
 }));
 
 test('Refresh re-reads branches and tags changed outside the editor', () => withHarness(async h => {

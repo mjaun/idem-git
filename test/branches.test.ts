@@ -96,8 +96,8 @@ test('Branches popup → Fetch', () => withHarness(async h => {
 }));
 
 test('Branches popup → Manage Remotes…', () => withHarness(async h => {
-  await popup(h, 'Manage Remotes…', undefined);
-  assert.equal(ui.last('quickPick')?.title, 'Git Remotes');
+  await popup(h, 'Manage Remotes…');
+  assert.equal(h.panel('ideaGit.remotes').panel.title, 'Git Remotes');
 }));
 
 /** The descriptions of the command entries that carry one. */
