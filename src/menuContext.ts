@@ -117,7 +117,6 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
     ctx.repos.onDidChange(() => { later(); unversionedLater(); }),
     vscode.window.registerFileDecorationProvider({ provideFileDecoration: uri => { show(uri); return undefined; } }),
     vscode.workspace.onDidOpenTextDocument(d => show(d.uri)),
-    ctx.changelists.onDidChange(later),
     vscode.window.onDidChangeActiveTextEditor(updateSelection),
     vscode.window.onDidChangeTextEditorSelection(updateSelection),
   ];

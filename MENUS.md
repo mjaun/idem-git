@@ -137,7 +137,7 @@ The view itself only exists while a comparison is open; it has its own container
 
 ## 5. Commit view
 
-"Files" are the selected files, including those below a selected folder, changelist or repository node. "Tracked" excludes untracked and conflicted files. The changelist entries act on the changelist of the selection: the selected changelist node, or the changelist of the first selected file.
+"Files" are the selected files, including those below a selected folder, repository or group node (*Changes*, *Untracked Files*, *Merge Conflicts*). "Tracked" excludes untracked and conflicted files.
 
 ### Context menu of the changes tree
 
@@ -148,31 +148,16 @@ The view itself only exists while a comparison is open; it has its own container
 | Accept Yours | No conflicted file is selected | – |
 | Commit File… / Commit Files… | – | No tracked or untracked file is selected |
 | Discard Changes… | – | No tracked file is selected |
-| Move to Another Changelist… | – | No tracked file is selected |
 | Show Diff | – | No file is selected |
 | Jump to Source | – | No file is selected, or all selected files are deleted |
 | Copy Path | – | No file is selected |
-| Delete… (`Del`); on a changelist: Delete N Files from Disk… | – | No file is selected, or one of them is a deleted file |
+| Delete… (`Del`) | – | No file is selected, or one of them is a deleted file |
 | Add | – | No selected file is untracked or has changes that are not staged |
 | Add to .gitignore ▸ .gitignore / .git/info/exclude | – | Only conflicted or deleted files are selected (the submenu does not open). A file Git knows is taken out of the repository after a confirmation and stays on disk |
-| New Changelist… | – | – |
-| Delete Changelist | – | The selection belongs to no changelist, or it is the only changelist |
-| Set Active Changelist | – | The selection belongs to no changelist, or its changelist is already active |
-| Edit Changelist… | – | The selection belongs to no changelist |
 | Create Patch from Local Changes… | – | No file is selected |
 | Refresh | – | – |
 | Reveal in Explorer | – | Not exactly one file is selected; the file is deleted |
 | Show History | – | Not exactly one file is selected; the file is untracked or newly added |
-
-### Changelists dropdown (toolbar)
-
-| Entry | Hidden when | Disabled when |
-|---|---|---|
-| New Changelist… | – | – |
-| Edit Changelist… | – | The selection belongs to no changelist |
-| Delete Changelist | – | The selection belongs to no changelist, or it is the only changelist |
-| Set Active Changelist | – | The selection belongs to no changelist, or its changelist is already active |
-| Move to Another Changelist… | – | No file is selected |
 
 ### View Options dropdown (toolbar)
 

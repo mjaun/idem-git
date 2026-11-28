@@ -3,7 +3,6 @@ import { configureGit } from './git/exec';
 import * as setup from './actions/setup';
 import { Repository } from './git/repository';
 import { RepoManager, gitPathSetting } from './repoManager';
-import { ChangelistManager } from './changelists';
 import { Ctx, conflictCount, run, showError, status } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
 import { CommitViewProvider } from './views/commitView';
@@ -39,8 +38,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(...await initIconTheme(context.extensionUri, context.globalStorageUri));
 
   const repos = new RepoManager(context.workspaceState);
-  const changelists = new ChangelistManager(context.workspaceState);
-  const ctx = { context, repos, changelists, output } as Ctx;
+  // what the changelists of earlier versions stored
+  void context.workspaceState.update('ideaGit.changelists', undefined);
+  const ctx = { context, repos, output } as Ctx;
   const partial = new PartialCommit(repos, context.workspaceState);
   context.subscriptions.push(partial);
   const commitView = new CommitViewProvider(ctx, partial);

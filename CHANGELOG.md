@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Changelists are gone**: the Commit view lists all local changes under one *Changes* node. The
+  *Changelists* button of its toolbar, *New / Edit / Delete / Set Active Changelist* and *Move to Another
+  Changelist…* are removed. Files that were in other changelists are in *Changes* again; what a commit takes
+  is said by the checkboxes alone, and *Commit…* and *Check All* check all changes. `Del` on the *Changes*
+  node deletes its files, as on any other node (it deleted the changelist).
 - **The Shelf is gone**: the *Shelf* view, *Shelve Changes…* (toolbar and context menu of the Commit view),
   *Unshelve Changes…*, *Shelve Silently* / *Unshelve Silently* and their IDEA shortcuts (`Ctrl+Shift+H`,
   `Ctrl+Alt+U`) are removed. Changes are set aside with the **Stash**. Changes that are still shelved stay on

@@ -1,5 +1,5 @@
 // Work is not lost or changed unasked: what a continued merge commits, the editor for commit messages, tags,
-// partial commits whose blocks are edited, changelists across a stash, unsaved editors, the push target.
+// partial commits whose blocks are edited, unsaved editors, the push target.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
@@ -9,7 +9,6 @@ import { A, conflicting, localCommit, pause } from './commands.util';
 import { failureText, GitError } from '../src/git/exec';
 import { carryOver } from '../src/partial';
 import { editedMessage } from '../src/actions/history';
-import { ChangelistManager } from '../src/changelists';
 import { revUri } from '../src/content';
 import { commitMenuWhy } from '../webview/log/menuState';
 import type { Hunk } from '../src/git/types';
@@ -142,32 +141,6 @@ test('Partial commit: a block that is edited stays left out of the commit', () =
   assert.deepEqual([...gone], []);
   const same = new Set(['keep']);
   assert.equal(carryOver(same, [hunk('keep', 1, 1, 1, 1)], [hunk('keep', 1, 1, 1, 1)]), false);
-});
-
-// ------------------------------------------------------------------ changelists
-
-function memento(): any {
-  const data = new Map<string, unknown>();
-  return { get: (k: string, d?: unknown) => (data.has(k) ? data.get(k) : d), update: async (k: string, v: unknown) => { data.set(k, JSON.parse(JSON.stringify(v))); } };
-}
-
-test('Changelists: a file whose changes were stashed is back in its list; one that was committed is not', () => {
-  const cl = new ChangelistManager(memento());
-  const later = cl.create('Later');
-  cl.listOf('/r', 'a.txt');
-  cl.move([{ repo: '/r', path: 'a.txt' }, { repo: '/r', path: 'b.txt' }], later.id);
-  // stashed: the files are not changed any more, then they are again
-  cl.prune('/r', new Set());
-  assert.equal(cl.listOf('/r', 'a.txt'), later.id);
-  // committed (or discarded) here: the next change of the file is a new one, of the active list
-  cl.forget('/r', ['a.txt']);
-  cl.prune('/r', new Set(['b.txt']));
-  assert.equal(cl.listOf('/r', 'a.txt'), cl.active.id);
-  assert.equal(cl.listOf('/r', 'b.txt'), later.id);
-  // a list that is deleted takes what it remembered with it
-  cl.prune('/r', new Set(['a.txt']));
-  cl.remove(later.id);
-  assert.equal(cl.listOf('/r', 'b.txt'), cl.active.id);
 });
 
 // ------------------------------------------------------------------ commit

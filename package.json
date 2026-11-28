@@ -1,7 +1,7 @@
 {
   "name": "idea-git",
   "displayName": "IDEA Git",
-  "description": "JetBrains IDEA-style Git integration: Commit view with changelists, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
+  "description": "JetBrains IDEA-style Git integration: Commit view, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
   "version": "0.1.0",
   "publisher": "idea-git",
   "license": "Apache-2.0",
@@ -17,8 +17,7 @@
     "intellij",
     "idea",
     "jetbrains",
-    "git log",
-    "changelist"
+    "git log"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

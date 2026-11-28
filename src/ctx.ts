@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import { RepoManager } from './repoManager';
-import { ChangelistManager } from './changelists';
 import { Repository } from './git/repository';
 import { ExecIo, GitError, isCancelled } from './git/exec';
 import { brief, explainFailure } from './git/explain';
@@ -20,7 +19,6 @@ export interface PushRequest {
 export interface Ctx {
   context: vscode.ExtensionContext;
   repos: RepoManager;
-  changelists: ChangelistManager;
   output: vscode.OutputChannel;
   openLogTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare'): void;
   /** Opens a Log tab with the commits of `ref` that `base` lacks; the tab can be swapped to the opposite. */

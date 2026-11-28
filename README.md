@@ -28,8 +28,8 @@ download and to the `git.path` setting.
 
 Its views are **Local Changes** (the changes, the commit message and the Commit buttons) and **Stash**.
 
-- Local changes as a tree with **changelists** ("Changes" by default, the active list is bold), *Untracked
-  Files* and *Merge Conflicts* nodes, directory grouping and file-status colours.
+- Local changes as a tree with *Changes*, *Untracked Files* and *Merge Conflicts* nodes, directory grouping
+  and file-status colours.
 - **Checkbox inclusion instead of a staging area**: exactly the checked files are committed
   (`git commit --only`), regardless of what is staged. Untracked files are added when checked.
 - **Partial commits**: in the diff of a modified file against HEAD (*Show Diff*) every changed block has a
@@ -43,14 +43,14 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
 - Commit message editor with history, **Amend** (loads the message of the commit it rewrites and names that
   commit; unticking brings the draft back), author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`). When Commit finds nothing checked,
-  *Check All* in its message checks the changes of the active changelist.
-- Context menu: Commit File…, Discard Changes…, Move to Another Changelist…, Show Diff, Jump to Source, Delete…,
-  Add, Add to .gitignore, New/Edit/Delete/Set Active Changelist, Create Patch from Local Changes….
+  *Check All* in its message checks all changes.
+- Context menu: Commit File…, Discard Changes…, Show Diff, Jump to Source, Delete…, Add, Add to .gitignore,
+  Create Patch from Local Changes….
 - A **click** on a file shows its diff in a preview tab, **double click, Enter or `Ctrl+D`** in a tab that
   stays (the merge, for a file in conflict). With VS Code's setting *Workbench › List: Open Mode*
   (`workbench.list.openMode`) set to `doubleClick`, a click only selects, as in the Explorer; the files of a
   commit in the Log, of the Push dialog and of the Changes view follow the same setting.
-  `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
+  `F4` opens the file, `Del` deletes the selected files after asking.
 - Toolbar: *Discard* acts on the selected files (the dialog lists them), *Stash* on the checked
   ones: *Stash the Checked Files…* asks for a message and stashes these files only, untracked ones included.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
@@ -223,7 +223,8 @@ workspace settings (`ideaGit.registeredRepositories`).
 
 ## Differences from IDEA
 
-- Changelists work on whole files (no partial, per-hunk changelists).
+- There are no changelists: all local changes are in one *Changes* list, and the checkboxes say what a
+  commit takes.
 - Partial commits split a block by its new lines: a line that replaces an old one takes that old line with it,
   deleted lines cannot be picked on their own. The gutter checkboxes are toggled through a command or the
   hover rather than by clicking them (VS Code does not let extensions handle gutter clicks).

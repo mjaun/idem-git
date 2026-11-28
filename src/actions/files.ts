@@ -51,7 +51,7 @@ export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]
   let done = 0;
   for (const [repo, changes] of tracked) {
     const r = await run(ctx, repo, 'Discarding changes…', () => repo.rollback(changes, choice !== 'Discard' && (p => trashFile(repo, p))), { failTitle: 'Discard failed' });
-    if (r.ok) { done += changes.length; ctx.changelists.forget(repo.root, changes.map(c => c.path)); }
+    if (r.ok) done += changes.length;
   }
   if (done) status(`Discarded the changes of ${plural(done, 'file')}`);
 }

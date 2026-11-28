@@ -16,23 +16,10 @@ const act = (h: Harness, id: string, paths: string[] = [], extra: Record<string,
 const commit = (h: Harness, message: string, paths: string[], extra: Record<string, unknown> = {}) =>
   h.commit.send({ type: 'commit', message, files: paths.map(p => ref(h, p)), amend: false, push: false, signOff: false, noVerify: false, author: '', ...extra });
 const state = (h: Harness) => h.commit.last('state').state;
-const lists = (h: Harness): { id: string; name: string; comment?: string; active: boolean }[] => state(h).changelists;
-const listId = (h: Harness, name: string) => lists(h).find(l => l.name === name)!.id;
-/** Name of the changelist a changed file is shown in. */
-const listOf = (h: Harness, p: string) => {
-  const id = state(h).repos[0].changes.find((c: any) => c.path === p)?.changelist;
-  return lists(h).find(l => l.id === id)?.name;
-};
 /** Changes files behind the extension's back and lets it notice. */
 async function edit(h: Harness, files: Record<string, string | null>): Promise<void> {
   for (const [p, text] of Object.entries(files)) { if (text === null) fs.rmSync(h.abs(p)); else h.write(p, text); }
   await h.refresh();
-}
-/** Creates a changelist through the view. */
-async function newList(h: Harness, name: string, paths: string[] = [], active = false): Promise<void> {
-  // "Set active" is the toggle button of the input box
-  ui.answer(active ? { value: name, buttons: [0] } : name);
-  await act(h, 'newChangelist', paths);
 }
 const diffOptions = () => stub.control.executed('vscode.diff').map(a => a[3]);
 
@@ -49,11 +36,10 @@ const conflict: Fixture = {
 
 // ------------------------------------------------------------------ toolbar, tree
 
-test('Commit view shows the local changes with their changelist', () => withHarness(async h => {
+test('Commit view shows the local changes', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n', 'b.txt': null });
   assert.deepEqual(h.changes(), ['deleted b.txt', 'modified a.txt', 'untracked new.txt']);
-  assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['Changes', true]]);
-  assert.equal(listOf(h, 'a.txt'), 'Changes');
+  assert.equal('changelists' in state(h), false);
   assert.equal(state(h).repos[0].head.branch, 'main');
 }));
 
@@ -371,7 +357,6 @@ test('Add stages an untracked file', () => withHarness(async h => {
   await act(h, 'addToVcs', ['new.txt']);
   assert.equal(h.status(), 'A  new.txt');
   assert.deepEqual(h.changes(), ['added new.txt']);
-  assert.equal(listOf(h, 'new.txt'), 'Changes');
 }));
 
 test('Add stages the changes of a tracked file', () => withHarness(async h => {
@@ -525,135 +510,6 @@ test('Stash (toolbar) cancelled keeps the changes', () => withHarness(async h =>
   await act(h, 'stash', ['a.txt']);
   assert.equal(h.read('a.txt'), 'x\n');
   assert.deepEqual(stashList(h), []);
-}));
-
-// ------------------------------------------------------------------ changelists
-
-test('New Changelist… creates a list and moves the selected files into it', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  await newList(h, ' Feature X ', ['a.txt']);
-  assert.deepEqual([ui.log[0].title, ui.log[0].value], ['New Changelist', 'New changelist']);
-  assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['Changes', true], ['Feature X', false]]);
-  assert.equal(listOf(h, 'a.txt'), 'Feature X');
-  assert.equal(listOf(h, 'b.txt'), 'Changes');
-}));
-
-test('New Changelist… with "Set active" makes the list active: new changes land in it', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n' });
-  await newList(h, 'Feature X', [], true);
-  assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['Changes', false], ['Feature X', true]]);
-  await edit(h, { 'b.txt': 'y\n' });
-  assert.equal(listOf(h, 'a.txt'), 'Changes');
-  assert.equal(listOf(h, 'b.txt'), 'Feature X');
-}));
-
-test('New Changelist… suggests a free name and rejects an empty or existing one', () => withHarness(async h => {
-  await newList(h, 'New changelist');
-  ui.answer('Changes');
-  await act(h, 'newChangelist');
-  assert.equal(ui.last('input')!.value, 'New changelist (1)');
-  assert.equal(ui.last('input')!.detail, 'invalid: A changelist with that name already exists');
-  ui.answer('  ');
-  await act(h, 'newChangelist');
-  assert.equal(ui.last('input')!.detail, 'invalid: Cannot create new changelist with empty name');
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'New changelist']);
-}));
-
-test('Edit Changelist… renames the list and sets its comment', () => withHarness(async h => {
-  await newList(h, 'Feature X');
-  ui.answer('Feature Y', 'the why');
-  await act(h, 'editChangelist', [], { changelist: listId(h, 'Feature X') });
-  assert.deepEqual(ui.log.slice(-2).map(l => [l.title, l.value]), [['Edit Changelist', 'Feature X'], ['Edit Changelist', '']]);
-  assert.deepEqual(lists(h).map(l => [l.name, l.comment]), [['Changes', undefined], ['Feature Y', 'the why']]);
-
-  ui.answer('Changes');
-  await act(h, 'editChangelist', [], { changelist: listId(h, 'Feature Y') });
-  assert.equal(ui.last('input')!.detail, "invalid: A changelist named 'Changes' already exists");
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'Feature Y']);
-}));
-
-test('Edit Changelist…: Escape at the comment cancels the edit, an emptied comment removes it', () => withHarness(async h => {
-  await newList(h, 'Feature X');
-  const id = listId(h, 'Feature X');
-  ui.answer('Feature Y', 'the why');
-  await act(h, 'editChangelist', [], { changelist: id });
-  ui.answer('Feature Z', undefined);
-  await act(h, 'editChangelist', [], { changelist: id });
-  assert.deepEqual(lists(h).map(l => [l.name, l.comment]), [['Changes', undefined], ['Feature Y', 'the why']]);
-  ui.answer('Feature Y', '');
-  await act(h, 'editChangelist', [], { changelist: id });
-  assert.deepEqual(lists(h).map(l => [l.name, l.comment]), [['Changes', undefined], ['Feature Y', undefined]]);
-}));
-
-test('Set Active Changelist makes the list active', () => withHarness(async h => {
-  await newList(h, 'Feature X');
-  await act(h, 'setActiveChangelist', [], { changelist: listId(h, 'Feature X') });
-  assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['Changes', false], ['Feature X', true]]);
-}));
-
-test('Move to Another Changelist… moves the files to the chosen list', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  await newList(h, 'Feature X');
-  ui.answer('Feature X');
-  await act(h, 'moveToChangelist', ['b.txt']);
-  assert.deepEqual(ui.last('quickPick')!.items, ['Changes', 'Feature X', 'New Changelist…']);
-  assert.equal(listOf(h, 'b.txt'), 'Feature X');
-  assert.equal(listOf(h, 'a.txt'), 'Changes');
-}));
-
-test('Move to Another Changelist… > New Changelist… creates the list and moves the files', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n' });
-  ui.answer('New Changelist…', 'Fresh');
-  await act(h, 'moveToChangelist', ['a.txt']);
-  assert.equal(listOf(h, 'a.txt'), 'Fresh');
-}));
-
-test('Delete Changelist removes an empty list without asking', () => withHarness(async h => {
-  await newList(h, 'Feature X');
-  await act(h, 'deleteChangelist', [], { changelist: listId(h, 'Feature X') });
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes']);
-  assert.deepEqual(ui.messages(), []);
-}));
-
-test('Delete Changelist with changes asks and moves them to the active list', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n' });
-  await newList(h, 'Feature X', ['a.txt']);
-  const id = listId(h, 'Feature X');
-  await act(h, 'deleteChangelist', [], { changelist: id });
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'Feature X'], 'not confirmed');
-  const prompt = ui.last('message')!;
-  assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Delete Changelist', true, ['Delete']]);
-  ui.answer('Delete');
-  await act(h, 'deleteChangelist', [], { changelist: id });
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes']);
-  assert.equal(listOf(h, 'a.txt'), 'Changes');
-}));
-
-test('Delete Changelist of the active list asks which list becomes active', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n' });
-  await newList(h, 'One');
-  await newList(h, 'Two');
-  ui.answer('Delete', 'Two');
-  await act(h, 'deleteChangelist', [], { changelist: 'default' });
-  const pick = ui.last('quickPick')!;
-  assert.deepEqual([pick.title, pick.items], ['Delete Active Changelist', ['One', 'Two']]);
-  assert.match(ui.last('message')!.detail!, /All changes will be moved to the changelist you select next, which becomes the active one\.$/);
-  assert.deepEqual(lists(h).map(l => [l.name, l.active]), [['One', false], ['Two', true]]);
-  assert.equal(listOf(h, 'a.txt'), 'Two');
-}));
-
-test('Delete Changelist is not possible for the only list', () => withHarness(async h => {
-  await act(h, 'deleteChangelist', [], { changelist: 'default' });
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes']);
-}));
-
-test('Commit of all files of a non-active changelist removes the list', () => withHarness(async h => {
-  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
-  await newList(h, 'Feature X', ['a.txt', 'b.txt']);
-  await commit(h, 'part', ['a.txt']);
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes', 'Feature X']);
-  await commit(h, 'rest', ['b.txt']);
-  assert.deepEqual(lists(h).map(l => l.name), ['Changes']);
 }));
 
 // ------------------------------------------------------------------ conflicts and operations in progress

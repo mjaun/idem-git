@@ -1,18 +1,11 @@
 // Message shapes exchanged between the extension host and the webviews.
 import { Change, Commit, CommitDetails, HeadInfo, LogFilter, Ref } from './git/types';
 
-export interface Changelist {
-  id: string;
-  name: string;
-  comment?: string;
-  active: boolean;
-}
-
 export interface RepoState {
   root: string;
   name: string;
   head: HeadInfo;
-  changes: (Change & { changelist: string })[];
+  changes: Change[];
   /** Local changes are stashed for the operation in progress: restored after it (`auto`) or on request. */
   savedChanges?: 'auto' | 'offer';
 }
@@ -32,7 +25,6 @@ export interface CommitViewState {
   /** Root of the repository the status bar names: what Amend is about while no file is checked. */
   activeRepo?: string;
   setup: SetupState;
-  changelists: Changelist[];
   groupBy: 'directory' | 'none';
   /** Show a node per repository when there are several. */
   groupByRepository: boolean;
