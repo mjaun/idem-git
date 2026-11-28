@@ -20,6 +20,18 @@ export interface Change {
   xy?: string;
 }
 
+/** The letter a status has beside the name of a file (those of VS Code's Explorer), and what it stands for. */
+export const STATUS_BADGES: Record<FileStatus, { badge?: string; tooltip: string }> = {
+  modified: { badge: 'M', tooltip: 'Modified' },
+  added: { badge: 'A', tooltip: 'Added' },
+  deleted: { badge: 'D', tooltip: 'Deleted' },
+  renamed: { badge: 'R', tooltip: 'Renamed' },
+  copied: { badge: 'C', tooltip: 'Copied' },
+  untracked: { badge: 'U', tooltip: 'Unversioned' },
+  conflict: { badge: '!', tooltip: 'Conflict' },
+  ignored: { tooltip: 'Ignored' },
+};
+
 /**
  * Whether Add has something to do for the file: Git does not know it, or its changes are not all in the index
  * (Y of the porcelain XY). A conflict is not added: that would mark it as resolved.

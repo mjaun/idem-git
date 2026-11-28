@@ -1,4 +1,4 @@
-import { fileIcon, folderIcon } from '../shared/fileIcon';
+import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, setupEmptyState, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -437,6 +437,7 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       if (part) el.append(h('span.count', { title: 'Only some changes of this file are included in the commit' }, `${part.included} of ${part.total} changes`));
       const shownDir = d.display !== undefined ? d.display.slice(0, Math.max(0, d.display.lastIndexOf('/'))) : dir;
       if (state.groupBy === 'none' && shownDir) el.append(h('span.desc', shownDir));
+      el.append(statusBadge(c.status));
       break;
     }
   }

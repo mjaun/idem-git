@@ -13,6 +13,7 @@ import { Annotator } from './blame';
 import { initIconTheme } from './iconTheme';
 import { LineChange, PartialCommit } from './partial';
 import { QuickDiff } from './quickDiff';
+import { ExplorerDecorations } from './explorerDecorations';
 import { MergeEditor } from './merge/mergeEditor';
 import { setupAskpass } from './askpass';
 import { trackMenuContext } from './menuContext';
@@ -71,6 +72,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     ...annotator.register(),
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, content),
     new QuickDiff(repos, content),
+    new ExplorerDecorations(repos),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, view => commitView.setBadgeFallback(view)),

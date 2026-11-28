@@ -11,6 +11,14 @@
   *Unshelve Changes…*, *Shelve Silently* / *Unshelve Silently* and their IDEA shortcuts (`Ctrl+Shift+H`,
   `Ctrl+Alt+U`) are removed. Changes are set aside with the **Stash**. Changes that are still shelved stay on
   disk as patches in `.git/idea-git/shelf/*.patch` and can be brought back with *Apply Patch…*.
+- **Changed files are marked in the Explorer without the built-in Git extension**: while it is off
+  (`git.enabled`, or disabled as an extension) IDEA Git gives modified, added, unversioned, renamed, deleted
+  and conflicting files their badge (`M`, `A`, `U`, `R`, `D`, `!`) and the colour they have in the Commit
+  view, colours the folders they are in, and greys ignored files and folders. The same shows on editor tabs,
+  in *Open Editors* and in the breadcrumbs.
+- **The same letters in the lists of changes**: the files of the Commit view, of the details of a commit in the
+  Log and of the Push and Rebase windows have the letter of their status (`M`, `A`, `D`, `R`, `C`, `U`, `!`) at
+  the right of the row, as in the Explorer and in the Changes view.
 - ***Add to .gitignore* in the Git submenu** of the editor, the editor tab and the Explorer, as in the Commit
   view: *.gitignore* or *.git/info/exclude*. On a folder the files in it that Git does not know are ignored;
   a folder Git knows no file of is ignored as a whole (`/build/`), so that what is created in it later is

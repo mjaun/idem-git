@@ -1,4 +1,4 @@
-import { fileIcon, folderIcon } from '../shared/fileIcon';
+import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { checkBox, clear, h, icon, kb, vscode } from '../shared/dom';
 import { showDropdown } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
@@ -49,7 +49,7 @@ const filesTree = new Tree<FNode>({
     const c = n.data.change;
     el.classList.add(`st-${c.status}`, 'st');
     el.title = c.path;
-    el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
+    el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!), statusBadge(c.status));
   },
   label: 'Changed files',
   // a click (where VS Code's lists open on a click), double click and Enter show the diff

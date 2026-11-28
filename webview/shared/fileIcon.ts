@@ -1,6 +1,7 @@
 // File and folder icons from the active VS Code file icon theme (see src/iconTheme.ts).
 // Falls back to codicons when no icon theme is active.
 import type { IconAssociations, IconThemeData } from '../../src/protocol';
+import { STATUS_BADGES, type FileStatus } from '../../src/git/types';
 import { h, icon } from './dom';
 
 const theme: IconThemeData | undefined = (window as any).__iconTheme;
@@ -41,6 +42,13 @@ function first<S, T>(list: S[], pick: (s: S) => T | undefined): T | undefined {
 }
 
 /** Icon for a file path, resolved like the Explorer: file name, then extensions (longest first), then language. */
+/** The letter of the status of a file, at the right of its row as in the Explorer; in the colour of the row. */
+export function statusBadge(status: FileStatus): HTMLElement | string {
+  const b = STATUS_BADGES[status];
+  if (!b.badge) return '';
+  return h('span.badge', { title: b.tooltip }, b.badge);
+}
+
 export function fileIcon(path: string): HTMLElement {
   if (!theme) return icon('file');
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();

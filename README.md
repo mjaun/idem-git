@@ -18,6 +18,11 @@ view has one more button: **Include/Exclude Changes in Commit** leaves the chang
 takes it back in. VS Code only draws the markers for a source control, so each repository is registered as
 one; the Source Control view stays empty for it.
 
+In the same way it marks the **changed files in the Explorer** (and on editor tabs, in *Open Editors* and the
+breadcrumbs) while the built-in Git extension is off: the badges of VS Code (`M` modified, `A` added, `U`
+unversioned, `R` renamed, `D` deleted, `!` conflict) in the colours of the Commit view, the folders a changed
+file is in take its colour, and ignored files and folders are greyed.
+
 Without a Git repository in the workspace the Commit view and the Git Log offer **Create Git Repository…** and
 **Clone Repository…** (both also in the Command Palette). When Git itself is missing they say so and link to the
 download and to the `git.path` setting.

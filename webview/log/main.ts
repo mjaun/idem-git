@@ -1,4 +1,4 @@
-import { fileIcon, folderIcon } from '../shared/fileIcon';
+import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { clear, cmdKey, h, icon, iconButton, isDark, kb, linkButton, setupEmptyState, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { VirtualList } from '../shared/list';
@@ -1258,6 +1258,7 @@ function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement, expanded: boo
     el.title += `\nChanged by ${d.commits.length} of the selected commits: the diff shows what they did together`;
     el.append(h('span.count', `${d.commits.length} commits`));
   }
+  el.append(statusBadge(c.status));
 }
 
 function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): void {
