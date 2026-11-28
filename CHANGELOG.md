@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- (*Apply* of VS Code's merge editor is in its title bar only: the Command Palette keeps the one *Apply* of
+  the three-pane editor.)
 - In a **narrow Git panel** the buttons of the Branches pane that did not fit were drawn over the toolbar of
   the log (over the *Branch* filter), and the name of the current branch shrank to nothing next to its
   incoming/outgoing counters. The buttons are cut off at the pane, and the counters give way to the name.

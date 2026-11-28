@@ -728,7 +728,7 @@
         },
         {
           "command": "ideaGit.builtinMerge.apply",
-          "when": "isMergeEditor && ideaGit.builtinMergeOpen"
+          "when": "false"
         },
         {
           "command": "ideaGit.push",
