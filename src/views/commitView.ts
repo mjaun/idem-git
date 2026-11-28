@@ -10,7 +10,7 @@ import { setupWebview } from '../iconTheme';
 import { PartialCommit } from '../partial';
 import { openChangeDiff } from '../content';
 import * as files from '../actions/files';
-import { Shelf } from '../actions/stash';
+import { Shelf, stashFiles } from '../actions/stash';
 import { runSetupAction, setupState } from '../actions/setup';
 import { abortOperation, continueOperation } from '../actions/remote';
 import { fixupCommit } from '../actions/history';
@@ -443,6 +443,9 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         for (const [repo, changes] of byRepo) await this.shelf.shelve(repo, changes, v || name);
         break;
       }
+      case 'stash':
+        await stashFiles(ctx, byRepo);
+        break;
       case 'newChangelist': {
         const res = await newChangelistInput(cl.lists.map(l => l.name));
         if (!res) return;

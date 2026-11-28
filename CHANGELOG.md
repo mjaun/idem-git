@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Stash only the checked files**: the toolbar of the Commit view has *Stash the Checked Files…* next to
+  *Shelve*. It asks for a message and stashes the files that are checked, untracked ones included; everything
+  else stays in the working tree. (*Stash Changes…* of the Stash view still stashes all changes.)
+- *Stash Changes…* and *Unstash Changes…* are no longer in the **Git** submenu of the editor, tab and Explorer
+  context menus: they are in the title bar of the Stash view of the Commit view (and in the Command Palette).
+
 - ***Manage Remotes…* opens a window of its own, *Git Remotes***, like *Repositories…*: the remotes of the
   repository with their URLs (a separate push URL is shown too), and **Add…**, **Edit…** and **Remove**
   beside the list. *Add…* and *Edit…* ask for name and URL at the top as before, and refuse an invalid or

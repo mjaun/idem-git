@@ -44,8 +44,6 @@ The **Git** submenu appears in the editor context menu, the editor tab context m
 | New Branch… | – | – |
 | New Tag… | – | – |
 | Reset HEAD… | – | – |
-| Stash Changes… | – | No repository has local changes |
-| Unstash Changes… | – | No repository has a stash |
 
 ¹ With more than 5000 changed paths (files plus their folders) the per-file lists are not handed to VS Code, and these entries stay enabled regardless of the file.
 

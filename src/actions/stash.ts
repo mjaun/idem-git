@@ -38,6 +38,35 @@ export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
   } else status('Changes stashed');
 }
 
+/**
+ * Stash of the Commit view: stashes these changes only (the checked files), each repository into its own
+ * stash under the same message. Untracked files among them are stashed too; the rest stays as it is.
+ */
+export async function stashFiles(ctx: Ctx, byRepo: Map<Repository, Change[]>): Promise<void> {
+  const count = [...byRepo.values()].reduce((n, changes) => n + changes.length, 0);
+  if (!count) return;
+  const message = await vscode.window.showInputBox({ title: 'Stash Changes', prompt: `Stash message (${plural(count, 'file')})`, placeHolder: 'Enter stash message here' });
+  if (message === undefined) return;
+  let stashed = 0;
+  for (const [repo, changes] of byRepo) {
+    if (!changes.length) continue;
+    // A renamed file is two paths: without the old one its deletion would stay behind. Git only stashes
+    // paths that are in the index, where a staged rename has removed the old one: it is put back first, so
+    // the stash holds the rename as a deleted and an added file.
+    const oldPaths = changes.flatMap(c => (c.oldPath ? [c.oldPath] : []));
+    const r = await run(ctx, repo, 'Stashing changes…', async () => {
+      if (oldPaths.length) await repo.run(['reset', '-q', '--', ...oldPaths]);
+      return repo.stash(message.trim() || undefined, {
+        includeUntracked: changes.some(c => c.status === 'untracked'), paths: [...changes.map(c => c.path), ...oldPaths],
+      });
+    }, { failTitle: 'Stash failed' });
+    if (!r.ok) return;
+    if (!/^No local changes to save/m.test(r.value.stdout + r.value.stderr)) stashed += changes.length;
+  }
+  if (stashed) status(`${plural(stashed, 'file')} stashed`);
+  else void vscode.window.showInformationMessage('Nothing was stashed: the files have no changes');
+}
+
 /** The revisions a file of a stash is compared between: an untracked file is in the stash's third parent. */
 function stashRevs(entry: StashEntry, change: Change): { from: string | undefined; to: string } {
   return change.status === 'untracked' ? { from: undefined, to: `${entry.hash}^3` } : { from: `${entry.hash}^1`, to: entry.hash };

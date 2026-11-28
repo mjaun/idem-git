@@ -373,3 +373,11 @@ test('Changes view › Jump to Source is for files that exist in the working tre
   h.write('f.txt', 'now here\n');
   assert.equal(item(shown.node('f.txt')).contextValue, 'change');
 }));
+
+test('Menus › Stash and Unstash are in the title of the Stash view, not in the Git submenu', () => {
+  const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const ids = ['ideaGit.stash', 'ideaGit.unstash'];
+  assert.deepEqual(menus['ideaGit.menu'].filter((m: any) => ids.includes(m.command)), []);
+  assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
+    ['view == ideaGit.stash && ideaGit.hasRepository', 'view == ideaGit.stash && ideaGit.hasRepository']);
+});

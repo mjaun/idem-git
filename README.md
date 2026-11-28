@@ -53,12 +53,14 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   (`workbench.list.openMode`) set to `doubleClick`, a click only selects, as in the Explorer; the files of a
   commit in the Log, of the Push dialog and of the Changes view follow the same setting.
   `F4` opens the file, `Del` deletes the selected files (or the selected changelist) after asking.
-- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* on the checked ones.
+- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Shelve* and *Stash* on the checked
+  ones: *Stash the Checked Files…* asks for a message and stashes these files only, untracked ones included.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.
 - **Shelf** and **Stash** views with *Shelve Changes…* / *Unshelve Changes…* and *Stash Changes…* /
-  *Unstash Changes…* in their title bars.
+  *Unstash Changes…* in their title bars. Stashing is offered here and in the Command Palette only, not in
+  the Git submenu.
 
 ### Git Log (panel → Git)
 
@@ -162,7 +164,7 @@ editor extensions work while merging.
   actions: Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, and a link to the commit in the log.
 - **Git** submenu in the editor, tab and Explorer context menus: Commit File…, Add, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
-  Resolve Conflicts…, Branches…, New Branch…, New Tag…, Reset HEAD…, Stash / Unstash Changes…
+  Resolve Conflicts…, Branches…, New Branch…, New Tag…, Reset HEAD…
 
 ## Keyboard shortcuts
 

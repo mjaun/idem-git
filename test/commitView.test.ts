@@ -486,6 +486,59 @@ test('Shelve Changes… cancelled keeps the changes', () => withHarness(async h 
   assert.deepEqual(await h.tree('ideaGit.shelf'), []);
 }));
 
+// ------------------------------------------------------------------ stash the checked files
+
+const stashList = (h: Harness) => h.git('stash', 'list', '--format=%gd %gs').split('\n').filter(Boolean);
+
+test('Stash (toolbar) stashes the checked files only, untracked ones included', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n', 'other.txt': 'o\n' });
+  ui.answer('half of it');
+  await act(h, 'stash', ['a.txt', 'new.txt']);
+  const prompt = ui.last('input')!;
+  assert.deepEqual([prompt.title, prompt.prompt], ['Stash Changes', 'Stash message (2 files)']);
+  assert.deepEqual(stashList(h), ['stash@{0} On main: half of it']);
+  assert.equal(h.read('a.txt'), A);
+  assert.equal(h.exists('new.txt'), false);
+  assert.equal(h.status(), ' M b.txt\n?? other.txt');
+  assert.deepEqual(h.changes(), ['modified b.txt', 'untracked other.txt']);
+  assert.deepEqual(stub.state.statusMessages, ['2 files stashed']);
+  // the stash has both files and nothing else
+  assert.equal(h.git('stash', 'show', '--include-untracked', '--name-only', 'stash@{0}').split('\n').filter(Boolean).sort().join(' '), 'a.txt new.txt');
+  h.git('stash', 'pop', '-q');
+  assert.equal(h.status(), ' M a.txt\n M b.txt\n?? new.txt\n?? other.txt');
+}));
+
+test('Stash (toolbar) of tracked files leaves the untracked files alone; an empty message is Git\'s own', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n' });
+  ui.answer('');
+  await act(h, 'stash', ['a.txt']);
+  assert.match(stashList(h)[0], /^stash@\{0\} WIP on main: /);
+  assert.equal(h.status(), '?? new.txt');
+}));
+
+test('Stash (toolbar) takes a staged change, a deletion and both paths of a rename', () => withHarness(async h => {
+  h.git('mv', 'a.txt', 'renamed.txt');
+  fs.rmSync(h.abs('b.txt'));
+  await h.refresh();
+  assert.deepEqual(h.changes(), ['deleted b.txt', 'renamed renamed.txt']);
+  ui.answer('moved');
+  await act(h, 'stash', ['b.txt', 'renamed.txt']);
+  assert.equal(h.status(), '');
+  assert.equal(h.exists('a.txt'), true);
+  assert.equal(h.exists('b.txt'), true);
+  assert.equal(h.exists('renamed.txt'), false);
+  assert.equal(stashList(h).length, 1);
+  h.git('stash', 'pop', '-q');
+  assert.equal(h.status(), ' D a.txt\n D b.txt\nA  renamed.txt');
+}));
+
+test('Stash (toolbar) cancelled keeps the changes', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n' });
+  await act(h, 'stash', ['a.txt']);
+  assert.equal(h.read('a.txt'), 'x\n');
+  assert.deepEqual(stashList(h), []);
+}));
+
 // ------------------------------------------------------------------ changelists
 
 test('New Changelist… creates a list and moves the selected files into it', () => withHarness(async h => {

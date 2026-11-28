@@ -102,16 +102,18 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
-// Discard acts on the selection (the rows that are highlighted), Shelve on the checked files: what the commit would take
+// Discard acts on the selection (the rows that are highlighted), Shelve and Stash on the checked files: what the commit would take
 const rollbackBtn = iconButton('discard', 'Discard Changes of the Selected Files…', () => action('rollback', selectedFiles()));
 const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
 const shelveBtn = iconButton('inbox', 'Shelve the Checked Files…', () => action('shelve', shelveFiles()));
+const stashBtn = iconButton('archive', 'Stash the Checked Files…', () => action('stash', shelveFiles()));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
   diffBtn,
   iconButton('list-tree', 'Changelists', e => showDropdown(e.currentTarget as HTMLElement, changelistMenu(selectedChangelist(), selectedFiles()))),
   shelveBtn,
+  stashBtn,
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
     { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
@@ -204,7 +206,7 @@ function selectedChangelist(): Changelist | undefined {
   }
   return undefined;
 }
-/** Shelve… of the toolbar takes the checked files; a file in conflict cannot be shelved. */
+/** Shelve… and Stash… of the toolbar take the checked files; a file in conflict cannot be shelved or stashed. */
 function shelveFiles(): FileRef[] {
   return checkedFiles().filter(f => f.change.status !== 'conflict').map(ref);
 }
@@ -303,7 +305,7 @@ function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !selected.some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
-  shelveBtn.disabled = !shelveFiles().length;
+  shelveBtn.disabled = stashBtn.disabled = !shelveFiles().length;
 }
 
 function updateButtons(): void {

@@ -1094,14 +1094,6 @@
         {
           "command": "ideaGit.resetHead",
           "group": "6_branches@4"
-        },
-        {
-          "command": "ideaGit.stash",
-          "group": "7_stash@1"
-        },
-        {
-          "command": "ideaGit.unstash",
-          "group": "7_stash@2"
         }
       ],
       "editor/lineNumber/context": [
