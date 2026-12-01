@@ -2,7 +2,7 @@
   "name": "idea-git",
   "displayName": "IDEA Git",
   "description": "JetBrains IDEA-style Git integration: Commit view, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "idea-git",
   "license": "Apache-2.0",
   "engines": {

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - **Delete Branch '*x*'** and **Delete Tag '*x*'** in the menu of a commit in the Log, for a local branch
   (other than the current one) and a tag on the commit; with several of them, a submenu lists them. They
