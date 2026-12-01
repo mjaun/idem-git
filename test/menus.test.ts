@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, stub, ui } from './harness';
 import { conflicting, pause } from './commands.util';
-import { commitMenuState, fileMenuState, refMenuState } from '../webview/log/menuState';
+import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
 
 test('Shortcut hints of the pages are written as the platform writes them', () => {
@@ -52,6 +52,13 @@ test('Log menu › Fixup needs local changes, Push All up to Here a remote', () 
   const sel = { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true };
   assert.equal(commitMenuState(info({}, { hasChanges: false }), sel).fixup, false);
   assert.equal(commitMenuState(info({}, { remotes: [] }), sel).pushUpTo, false);
+});
+
+test('Log menu › Push All up to Here is disabled for a commit the upstream branch has already', () => {
+  const sel = { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true };
+  assert.equal(commitMenuState(info({}), sel).pushUpTo, true);
+  assert.equal(commitMenuState(info({}), { ...sel, pushed: true }).pushUpTo, false);
+  assert.equal(commitMenuWhy(info({ upstream: 'origin/main' }), { ...sel, pushed: true }).pushUpTo, 'Nothing to push: origin/main has the commit already');
 });
 
 test('Log menu › nothing is rewritten, merged or rebased while an operation is in progress', () => {

@@ -100,8 +100,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         if (c) commits = [c, ...commits];
       }
     }
-    const { inHead, rewritable } = await repo.headMembership(commits.map(c => c.hash));
-    return { commits: commits.map(c => ({ ...c, repo: repo.root, inHead: inHead.has(c.hash) || undefined, rewritable: rewritable.has(c.hash) || undefined })), hasMore };
+    const { inHead, rewritable, pushed } = await repo.headMembership(commits.map(c => c.hash));
+    return {
+      commits: commits.map(c => ({
+        ...c, repo: repo.root, inHead: inHead.has(c.hash) || undefined, rewritable: rewritable.has(c.hash) || undefined, pushed: pushed.has(c.hash) || undefined,
+      })),
+      hasMore,
+    };
   }
 
   /**

@@ -211,7 +211,7 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 | Drop Commit / Drop Commits | – | Not rewritable; not idle |
 | Squash Commits… | Fewer than two commits selected | Not rewritable; not idle |
 | Interactively Rebase from Here… | – | Several commits selected; not rewritable; not idle |
-| Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the HEAD is detached; the repository has no remote |
+| Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the HEAD is detached; the repository has no remote; the upstream branch has the commit already (nothing to push) |
 | Branch '*name*' ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; no branch other than the current one points at the commit; more than two do (see next row) | – |
 | Branches ▸ *name* ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; two or fewer other branches point at the commit | – |
 | Merge Selected Commit into '*current*' | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | Not idle |

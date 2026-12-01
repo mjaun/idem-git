@@ -13,6 +13,8 @@ export interface CommitSelection {
    * (reworded, dropped, squashed): a rebase would have to replay a merge commit otherwise.
    */
   rewritable: boolean;
+  /** The upstream of the current branch has all of them already: there is nothing to push up to them. */
+  pushed?: boolean;
 }
 
 /** Why an entry cannot be used; undefined when it can. The words are IDEA's where it has some. */
@@ -63,7 +65,8 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     drop: rewrite('drop'),
     squash: rewrite('squash'),
     interactiveRebase: one ?? rewrite('rebase'),
-    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES),
+    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES)
+      ?? (sel.pushed ? `Nothing to push: ${info.head.upstream ?? 'the upstream branch'} has the commit already` : undefined),
     rebaseOnto: info.head.branch ? during('rebase') : DETACHED,
     mergeCommit: during('merge'),
     newBranch: one,

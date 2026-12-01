@@ -572,8 +572,9 @@ export class Repository {
   /**
    * Which of the commits are in the current branch (`inHead`), and which of those lie on HEAD's first-parent
    * line before its first merge commit (`rewritable`: a rebase can rewrite them without replaying a merge).
+   * `pushed`: those of the current branch that its upstream branch has already (none without an upstream).
    */
-  async headMembership(hashes: Iterable<string>): Promise<{ inHead: Set<string>; rewritable: Set<string> }> {
+  async headMembership(hashes: Iterable<string>): Promise<{ inHead: Set<string>; rewritable: Set<string>; pushed: Set<string> }> {
     const wanted = new Set(hashes);
     const list = async (args: string[]): Promise<Set<string>> => {
       const r = await this.run(['rev-list', ...args], { silent: true, okCodes: [128, 129] });
@@ -581,12 +582,19 @@ export class Repository {
       if (r.code === 0) for (const h of r.stdout.split('\n')) if (wanted.has(h)) out.add(h);
       return out;
     };
-    if (!wanted.size || !this.head.hash) return { inHead: new Set(), rewritable: new Set() };
+    if (!wanted.size || !this.head.hash) return { inHead: new Set(), rewritable: new Set(), pushed: new Set() };
     const merge = (await this.run(['rev-list', '--first-parent', '--min-parents=2', '--max-count=1', 'HEAD'], { silent: true, okCodes: [128, 129] })).stdout.trim();
     const inHead = await list(['HEAD']);
     // without a merge commit on the way, HEAD's line is all of its history
     const rewritable = merge ? await list(['--first-parent', `${merge}..HEAD`]) : inHead;
-    return { inHead, rewritable };
+    // what the upstream branch lacks is short, what it has is all of its history: so the outgoing ones are listed
+    const pushed = new Set<string>();
+    const outgoing = this.head.branch ? await this.run(['rev-list', '@{upstream}..HEAD'], { silent: true, okCodes: [128, 129] }) : undefined;
+    if (outgoing?.code === 0) {
+      const local = new Set(outgoing.stdout.split('\n'));
+      for (const h of inHead) if (!local.has(h)) pushed.add(h);
+    }
+    return { inHead, rewritable, pushed };
   }
 
   async mergeBase(a: string, b: string): Promise<string | undefined> {

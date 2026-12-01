@@ -1301,6 +1301,23 @@ test('Interactively Rebase from Here… is refused outside the current branch an
 
 // =================================================================== commit menu: push, rebase
 
+test('Log: every commit tells whether the upstream of the current branch has it already', () => withHarness(async h => {
+  // commits of other branches are not in question: there is no pushing up to them
+  const pushed = async () => Object.fromEntries((await loadPage(h)).commits.filter((c: any) => c.inHead).map((c: any) => [c.subject, !!c.pushed]));
+  const all = await pushed();
+  assert.deepEqual([all['local 3'], all['local 2'], all['local 1']], [false, false, false]);
+  assert.deepEqual(Object.entries(all).filter(([s]) => !s.startsWith('local ')).map(([, p]) => p).filter(p => !p), []);
+  // pushed up to "local 2": only "local 3" is left to push
+  h.git('push', '-q', 'origin', 'HEAD~1:main');
+  await h.refresh();
+  const after = await pushed();
+  assert.deepEqual([after['local 3'], after['local 2'], after['local 1']], [false, true, true]);
+  // a branch without an upstream has everything to push
+  h.git('checkout', '-q', '-b', 'fresh');
+  await h.refresh();
+  assert.deepEqual(Object.values(await pushed()).filter(Boolean), []);
+}, locals));
+
 test('Push All up to Here… opens the push dialog for the commits up to the selected one and pushes them', () => withHarness(async h => {
   const [c] = await act(h, 'pushUpTo', ['local 2']);
   const dialog = h.panel('ideaGit.push');

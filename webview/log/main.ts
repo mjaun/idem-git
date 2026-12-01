@@ -52,6 +52,8 @@ interface TabState {
   focus: string | undefined;
   scrollTop: number;
   inHead: Set<string>;
+  /** Commits the upstream of the current branch has already. */
+  pushed: Set<string>;
   /** Commits on a HEAD's line of history before its first merge commit: a rebase can rewrite them. */
   rewritable: Set<string>;
   error?: string;
@@ -303,7 +305,9 @@ function rebuild(t: TabState): void {
   // commit: the rows of a filtered list are not connected, and HEAD need not be among the loaded ones.
   t.inHead = new Set();
   t.rewritable = new Set();
+  t.pushed = new Set();
   t.commits.forEach((c, i) => {
+    if (c.pushed) t.pushed.add(ids[i]);
     if (c.inHead) t.inHead.add(ids[i]);
     if (c.rewritable) t.rewritable.add(ids[i]);
   });
@@ -346,7 +350,7 @@ function makeTab(tab: LogTab): TabState {
   return {
     // a tab may start with a branch filter (the history of a file: the current branch); the user can change it
     tab, filter: { ...emptyFilter(), ...(tab.filter.branches?.length ? { branches: [...tab.filter.branches] } : {}), ...ui.filters?.[tab.id] }, commits: [], rowOf: new Map(), hasMore: false, loading: false, req: 0,
-    graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), rewritable: new Set(), refsSig: '',
+    graph: undefined, linear: false, selected: new Set(), anchor: undefined, focus: undefined, scrollTop: 0, inHead: new Set(), pushed: new Set(), rewritable: new Set(), refsSig: '',
   };
 }
 
@@ -990,6 +994,7 @@ function commitMenu(t: TabState): MenuItem[] {
     commits,
     allInHead: commits.every(x => t.inHead.has(idOf(x))),
     rewritable: commits.every(x => t.rewritable.has(idOf(x))),
+    pushed: commits.every(x => t.pushed.has(idOf(x))),
   });
   /** Whether the entry can be used, and if not, why: told with the entry. */
   const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });

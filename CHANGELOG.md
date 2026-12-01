@@ -12,6 +12,9 @@
 - **Soft Reset to Parent Commit is gone** from the menu of a commit in the Log: *Reset Current Branch to Here…*
   with *Soft* on the parent of the last commit does the same (it does not put the message of the commit into
   the Commit view).
+- ***Push All up to Here…*** in the menu of a commit in the Log is disabled when there is nothing to push: on
+  a commit the upstream of the current branch has already. The entry tells so, instead of answering the click
+  with a message.
 
 ## 0.2.0
 
