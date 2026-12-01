@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Harness, Fixture, withHarness, stub, ui, settle } from './harness';
 import { detectRepositories, isGitRoot } from '../src/repoScan';
+import { defaultRepoColor } from '../src/repoColor';
 
 const REGISTERED = 'ideaGit.registeredRepositories';
 const AUTO = 'ideaGit.autoRegisterRepositories';
@@ -242,6 +243,69 @@ test('The repositories of a folder removed from the workspace are unregistered w
   await settle();
   assert.deepEqual(registered(), ['.']);
 }));
+
+// ------------------------------------------------------------------ order and colours
+
+const COLORS = 'ideaGit.repositoryColors';
+const logRepos = (h: Harness): any[] => (h.log.last('repos') ?? h.log.last('init')).repos;
+
+test('The dialog orders the repositories: the order is that of the setting and of every list of repositories', () => withHarness(async h => {
+  const page = await dialog(h);
+  assert.deepEqual(page.rows(), ['+ .', '+ a', '+ b']);
+  const [work, a, b] = ['.', 'a', 'b'].map(p => page.root(p));
+  await page.send({ type: 'reorder', roots: [b, work, a] });
+  assert.deepEqual(registered(), ['b', '.', 'a']);
+  assert.equal(stub.state.configTargets.get(REGISTERED), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual(page.rows(), ['+ b', '+ .', '+ a']);
+  assert.deepEqual(await repositories(h), ['b', 'work', 'a']);
+  await settle();
+  assert.deepEqual(logRepos(h).map(r => r.name), ['b', 'work', 'a']);
+  // a scan keeps the order, and a repository it finds comes last
+  makeRepo(h.abs('0-first'));
+  await page.send({ type: 'rescan' });
+  assert.deepEqual(registered(), ['b', '.', 'a', '0-first']);
+  // roots that are not named stay behind the others; unknown ones are not registered
+  await page.send({ type: 'reorder', roots: [a, '/nowhere', a] });
+  assert.deepEqual(registered(), ['a', 'b', '.', '0-first']);
+}, withRepos('a', 'b')));
+
+test('A repository has the colour of its position until one is assigned; the Log marks its commits with it', () => withHarness(async h => {
+  const page = await dialog(h);
+  const colors = () => page.entries().map(e => [e.path, e.color, e.customColor]);
+  const defaults = [defaultRepoColor(0), defaultRepoColor(1), defaultRepoColor(2)];
+  assert.deepEqual(defaults, ['#428cd7', '#d74262', '#42d74c']);
+  assert.deepEqual(colors(), [['.', defaults[0], false], ['a', defaults[1], false], ['b', defaults[2], false]]);
+  await page.send({ type: 'setColor', roots: [page.root('a')], color: '#FA0' });
+  assert.deepEqual(stub.state.config.get(COLORS), { a: '#ffaa00' });
+  assert.equal(stub.state.configTargets.get(COLORS), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual(colors(), [['.', defaults[0], false], ['a', '#ffaa00', true], ['b', defaults[2], false]]);
+  await settle();
+  assert.deepEqual(logRepos(h).map(r => r.color), [defaults[0], '#ffaa00', defaults[2]]);
+  // the assigned colour moves with the repository, the others are those of the positions
+  await page.send({ type: 'reorder', roots: [page.root('a'), page.root('b')] });
+  assert.deepEqual(colors(), [['a', '#ffaa00', true], ['b', defaults[1], false], ['.', defaults[2], false]]);
+  // several at once, and back to the default
+  await page.send({ type: 'setColor', roots: [page.root('.'), page.root('b')], color: '#112233' });
+  assert.deepEqual(stub.state.config.get(COLORS), { a: '#ffaa00', '.': '#112233', b: '#112233' });
+  await page.send({ type: 'setColor', roots: [page.root('a'), page.root('b')], color: null });
+  assert.deepEqual(stub.state.config.get(COLORS), { '.': '#112233' });
+  assert.deepEqual(colors(), [['a', defaults[0], false], ['b', defaults[1], false], ['.', '#112233', true]]);
+  await page.send({ type: 'setColor', roots: [page.root('.')], color: null });
+  assert.equal(stub.state.config.get(COLORS), undefined);
+}, withRepos('a', 'b')));
+
+test('Colours of the settings: edited by hand they reach the views; what is not a colour is ignored and cannot be set', () => withHarness(async h => {
+  const page = await dialog(h);
+  stub.control.setConfig(COLORS, { './a/': '#abc', '.': 'red; background: url(x)', [h.abs('b')]: '#00FF00', c: 7 });
+  await settle();
+  assert.deepEqual(page.entries().map(e => [e.color, e.customColor]), [[defaultRepoColor(0), false], ['#aabbcc', true], ['#00ff00', true]]);
+  assert.deepEqual(logRepos(h).map(r => r.color), [defaultRepoColor(0), '#aabbcc', '#00ff00']);
+  await page.send({ type: 'setColor', roots: [page.root('a')], color: 'red' });
+  assert.match(String(ui.messages().at(-1)), /Could not change the repositories/);
+  // setting it again replaces the entry, however its path was written
+  await page.send({ type: 'setColor', roots: [page.root('a'), page.root('b')], color: '#000000' });
+  assert.deepEqual(stub.state.config.get(COLORS), { '.': 'red; background: url(x)', c: 7, a: '#000000', b: '#000000' });
+}, withRepos('a', 'b')));
 
 test('Select Repository… offers the Repositories dialog', () => withHarness(async h => {
   ui.answer('Repositories…');

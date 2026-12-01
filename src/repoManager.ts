@@ -5,10 +5,12 @@ import { Emitter, Repository, RepositoryChange } from './git/repository';
 import { configureGit, gitVersion } from './git/exec';
 import { debounce } from './util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
+import { defaultRepoColor, normalizeColor } from './repoColor';
 
 const SELECTED_KEY = 'ideaGit.selectedRepository';
 const REGISTERED = 'registeredRepositories';
 const AUTO = 'autoRegisterRepositories';
+const COLORS = 'repositoryColors';
 
 /** The Git executable of the `git.path` setting (the built-in Git extension's); null: the `git` of the PATH. */
 export function gitPathSetting(): string | null {
@@ -28,6 +30,10 @@ export interface RepositoryEntry {
   /** Registered: the last scan found it and registers it, while automatic registration is on. */
   scanned: boolean;
   branch?: string;
+  /** Registered with a repository: the colour that marks it, `#rrggbb`. */
+  color?: string;
+  /** The colour is assigned (`ideaGit.repositoryColors`), not the one of its position in the list. */
+  customColor?: boolean;
 }
 
 /**
@@ -73,6 +79,7 @@ export class RepoManager implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(e => {
         if (e.affectsConfiguration(`ideaGit.${AUTO}`) || e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
         else if (e.affectsConfiguration(`ideaGit.${REGISTERED}`)) void this.enqueue(() => this.sync());
+        if (e.affectsConfiguration(`ideaGit.${COLORS}`)) this.colorsChanged();
         if (e.affectsConfiguration('git.path')) {
           configureGit({ path: gitPathSetting() });
           void this.scan();
@@ -103,23 +110,79 @@ export class RepoManager implements vscode.Disposable {
     const base = this.folders()[0];
     const roots: string[] = [];
     for (const v of Array.isArray(value) ? value : []) {
-      if (typeof v !== 'string' || !v.trim()) continue;
-      const root = path.isAbsolute(v) ? path.normalize(v) : base ? path.resolve(base, v) : undefined;
+      const root = this.fromSetting(v, base);
       if (root && !roots.includes(root)) roots.push(root);
     }
     return roots;
   }
 
+  /** The root a path of the settings names. */
+  private fromSetting(v: unknown, base = this.folders()[0]): string | undefined {
+    if (typeof v !== 'string' || !v.trim()) return undefined;
+    return path.isAbsolute(v) ? path.normalize(v) : base ? path.resolve(base, v) : undefined;
+  }
+
+  /** A root as the settings have it: relative to the first workspace folder where it can be. */
+  private toSetting(root: string, base = this.folders()[0]): string {
+    const rel = base ? path.relative(base, root) : root;
+    if (rel === '') return '.';
+    // inside the first workspace folder or around it
+    if (!path.isAbsolute(rel) && (!rel.startsWith('..') || /^(\.\.[\\/]?)+$/.test(rel))) return rel.split(path.sep).join('/');
+    return root;
+  }
+
   private async writeRegistered(roots: string[]): Promise<void> {
-    const base = this.folders()[0];
-    const value = roots.map(root => {
-      const rel = base ? path.relative(base, root) : root;
-      if (rel === '') return '.';
-      // inside the first workspace folder or around it
-      if (!path.isAbsolute(rel) && (!rel.startsWith('..') || /^(\.\.[\\/]?)+$/.test(rel))) return rel.split(path.sep).join('/');
-      return root;
-    });
+    const value = roots.map(root => this.toSetting(root));
     await vscode.workspace.getConfiguration('ideaGit').update(REGISTERED, value, vscode.ConfigurationTarget.Workspace);
+  }
+
+  // ---------------------------------------------------------------- colours
+
+  /** The assigned colours (`ideaGit.repositoryColors`) by root. */
+  private assignedColors(): Map<string, string> {
+    const value = vscode.workspace.getConfiguration('ideaGit').get<unknown>(COLORS);
+    const colors = new Map<string, string>();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return colors;
+    for (const [key, v] of Object.entries(value)) {
+      const root = this.fromSetting(key);
+      const color = normalizeColor(v);
+      if (root && color) colors.set(root, color);
+    }
+    return colors;
+  }
+  private colorCache: Map<string, string> | undefined;
+
+  /**
+   * The colour that marks a repository where several are shown together, as `#rrggbb`: the one assigned to
+   * it, else that of its position among the repositories.
+   */
+  colorOf(repo: Repository): string {
+    this.colorCache ??= this.assignedColors();
+    const registered = this.registered.find(r => r.repo === repo)?.root;
+    return this.colorCache.get(registered ?? repo.root) ?? this.colorCache.get(repo.root) ?? defaultRepoColor(this.repositories.indexOf(repo));
+  }
+
+  /** Assigns a colour to registered roots; undefined gives them back the colour of their position. */
+  async setColor(roots: string[], color: string | undefined): Promise<void> {
+    const hex = color === undefined ? undefined : normalizeColor(color);
+    if (color !== undefined && !hex) throw new Error(`Not a colour: ${color}`);
+    const cfg = vscode.workspace.getConfiguration('ideaGit');
+    const current = cfg.get<unknown>(COLORS);
+    const value: Record<string, unknown> = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+    for (const root of roots) {
+      // however the path was written
+      for (const key of Object.keys(value)) if (this.fromSetting(key) === root) delete value[key];
+      if (hex) value[this.toSetting(root)] = hex;
+    }
+    // no colour left: the setting goes from the workspace settings
+    // the change of the setting tells the views
+    await cfg.update(COLORS, Object.keys(value).length ? value : undefined, vscode.ConfigurationTarget.Workspace);
+  }
+
+  private colorsChanged(): void {
+    this.colorCache = undefined;
+    this.emitter.fire({ change: { status: false, refs: false }, listChanged: true });
+    this.registrationEmitter.fire();
   }
 
   private queue: Promise<unknown> = Promise.resolve();
@@ -193,6 +256,8 @@ export class RepoManager implements vscode.Disposable {
   private async sync(): Promise<void> {
     const registered: { root: string; repo?: Repository }[] = [];
     const found = new Set<Repository>();
+    // the paths of the setting are relative to the first workspace folder, which may be another now
+    this.colorCache = undefined;
     for (const root of this.registeredRoots()) {
       let repo: Repository | undefined;
       // without Git a repository cannot be worked with: it is closed until Git is found again
@@ -224,7 +289,9 @@ export class RepoManager implements vscode.Disposable {
     }
     // in the order they are registered in
     const order = registered.map(r => r.repo);
+    const before = [...this.repositories];
     this.repositories.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    if (this.repositories.some((r, i) => r !== before[i])) listChanged = true;
     void vscode.commands.executeCommand('setContext', 'ideaGit.hasRepository', this.repositories.length > 0);
     void vscode.commands.executeCommand('setContext', 'ideaGit.gitMissing', this.gitMissing);
     if (this.gitChanged) { this.gitChanged = false; listChanged = true; }
@@ -250,8 +317,10 @@ export class RepoManager implements vscode.Disposable {
 
   /** The rows of the Repositories dialog: the registered roots, then what the last scan found besides. */
   entries(): RepositoryEntry[] {
+    const assigned = this.assignedColors();
     const rows: RepositoryEntry[] = this.registered.map(r => ({
       root: r.root, registered: true, valid: !!r.repo, ignored: false, scanned: this.scanned.has(r.root), branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
+      color: r.repo && this.colorOf(r.repo), customColor: r.repo ? assigned.has(r.root) || assigned.has(r.repo.root) : undefined,
     }));
     for (const d of this.detected) {
       if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored, scanned: false });
@@ -265,6 +334,20 @@ export class RepoManager implements vscode.Disposable {
       const known = this.registeredRoots();
       const add = roots.filter(r => !known.includes(r));
       if (add.length) await this.writeRegistered([...known, ...add]);
+      await this.sync();
+    });
+  }
+
+  /**
+   * Puts the registered roots in the order of `roots`: the order the repositories are listed in everywhere.
+   * Roots that are not named keep their order, after the others.
+   */
+  reorder(roots: string[]): Promise<void> {
+    return this.enqueue(async () => {
+      const known = this.registeredRoots();
+      const order = [...new Set(roots)].filter(r => known.includes(r));
+      const next = [...order, ...known.filter(r => !order.includes(r))];
+      if (next.some((r, i) => r !== known[i])) await this.writeRegistered(next);
       await this.sync();
     });
   }

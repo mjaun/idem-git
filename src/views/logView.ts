@@ -66,7 +66,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.users.set(repo.root, user);
     }
     return {
-      root: repo.root, name: repo.name, head: repo.head, refs: repo.refs, remotes: repo.remotes,
+      root: repo.root, name: repo.name, color: this.ctx.repos.colorOf(repo), head: repo.head, refs: repo.refs, remotes: repo.remotes,
       userName: user.name, userEmail: user.email, favorites: this.favorites(repo),
       hasChanges: repo.changes.some(c => c.status !== 'untracked'),
     };

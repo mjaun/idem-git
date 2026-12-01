@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Order and colours of the repositories**: in *Repositories…*, **Move Up** and **Move Down** (Alt+Up,
+  Alt+Down) put the registered repositories in the order they are listed in everywhere: the Log and its
+  Branches pane, the Commit view, the stashes, the lists to pick a repository from. The **Color** column
+  shows the colour that marks the commits of a repository in the Log; a click on it picks another one, from
+  a palette or any colour (*Custom…*), and *Default* gives back the colour of the position in the list. The
+  order is that of `ideaGit.registeredRepositories`, the colours are in the new `ideaGit.repositoryColors`
+  workspace setting.
+
 ## 0.2.0
 
 - The **hover of a change in the diff** tells the new state after a click on *Include*, *Exclude*, *Include Line*

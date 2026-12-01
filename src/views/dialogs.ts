@@ -81,7 +81,8 @@ export function showPathsDialog(
 let repositoriesPanel: vscode.WebviewPanel | undefined;
 
 /**
- * "Repositories": the registered repositories and the unregistered ones a scan of the workspace finds.
+ * "Repositories": the registered repositories, in their order and with their colours, and the unregistered
+ * ones a scan of the workspace finds.
  * Changes are stored in the workspace settings at once.
  */
 export function showRepositoriesDialog(ctx: Ctx): void {
@@ -124,6 +125,8 @@ export function showRepositoriesDialog(ctx: Ctx): void {
         case 'ready': case 'rescan': await scan(); break;
         case 'register': await repos.register(m.roots); break;
         case 'unregister': await repos.unregister(m.roots); break;
+        case 'reorder': await repos.reorder(m.roots); break;
+        case 'setColor': await repos.setColor(m.roots, m.color ?? undefined); break;
         case 'setAuto':
           scanning = true;
           try { await repos.setAuto(!!m.value); } finally { scanning = false; send(); }

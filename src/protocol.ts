@@ -49,6 +49,8 @@ export interface FileRef {
 export interface LogRepoInfo {
   root: string;
   name: string;
+  /** The colour that marks its commits among those of other repositories, `#rrggbb`. */
+  color: string;
   head: HeadInfo;
   refs: Ref[];
   remotes: string[];

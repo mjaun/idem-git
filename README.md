@@ -219,6 +219,12 @@ workspace settings (`ideaGit.registeredRepositories`).
   With the switch off the workspace is only scanned when that dialog opens, nothing is registered on its own,
   and every repository can be unregistered. With the switch on, **Unregister** takes the repositories that
   scanning does not find: one that was added from elsewhere, or one that the repository around it ignores.
+- **Order and colours**: **Move Up** and **Move Down** in that dialog (Alt+Up, Alt+Down) put the registered
+  repositories in the order they are listed in everywhere; it is the order of `ideaGit.registeredRepositories`,
+  and a repository that is found later comes last. The **Color** column has the colour that marks a
+  repository in the Git Log: click it to pick another one (a palette, *Custom…* for any colour, *Default* for
+  the colour of the position in the list). Assigned colours are stored in `ideaGit.repositoryColors`
+  (`{ "libs/payments": "#d78c42" }`) and stay with the repository when it moves.
 - **Status bar**: it names the repository that the branch widget and the Branches popup are about. With several
   repositories click it (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of
   the active editor; otherwise the click opens *Repositories…*.

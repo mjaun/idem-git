@@ -23,7 +23,7 @@ const enabled = (state: Record<string, boolean>) => Object.keys(state).filter(k 
 const commit = (hash: string, ...parents: string[]): Commit =>
   ({ hash, parents, author: 'A', email: 'a@x', authorDate: 0, committer: 'A', committerEmail: 'a@x', commitDate: 0, subject: hash });
 const info = (head: Partial<HeadInfo>, extra: Partial<LogRepoInfo> = {}): LogRepoInfo => ({
-  root: '/r', name: 'r', refs: [], remotes: ['origin'], favorites: [], hasChanges: true, ...extra,
+  root: '/r', name: 'r', color: '#808080', refs: [], remotes: ['origin'], favorites: [], hasChanges: true, ...extra,
   head: { branch: 'main', hash: 'c3', ahead: 0, behind: 0, operation: 'none', ...head },
 });
 const local = (name: string, extra: Partial<Ref> = {}): Ref => ({ name, fullName: `refs/heads/${name}`, type: 'local', hash: 'b1', ...extra });

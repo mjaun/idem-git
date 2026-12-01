@@ -120,7 +120,7 @@ function pathRoots(t: TabState): string[] {
 }
 const shownRoots = (t: TabState) => shownRepos(t).map(r => r.root);
 const multiRepo = (t: TabState) => shownRepos(t).length > 1;
-const repoColor = (root: string) => `hsl(${(repos.findIndex(r => r.root === root) * 137 + 210) % 360} 65% 55%)`;
+const repoColor = (root: string) => repoInfo(root)?.color ?? 'transparent';
 
 // =================================================================== DOM skeleton
 
