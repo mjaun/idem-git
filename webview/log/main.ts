@@ -923,30 +923,32 @@ function commitAction(id: string, extra: Record<string, unknown> = {}): void {
 
 const q = (name: string) => `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 
-/** What Merge, Rebase onto and Interactively Rebase onto… do with `x` (quoted) and what is checked out: their tips. */
-const mergeTips = (x: string, cur: string) => ({
-  merge: `Merge ${x} into ${cur}`,
-  rebase: `Rebase ${cur} onto ${x}`,
-  interactive: `Choose what to do with each commit of ${cur}, then rebase them onto ${x}`,
+/**
+ * The labels of the entries that merge into what is checked out (`cur`: the quoted branch, or HEAD), or
+ * rebase it. They name it as "Compare with 'main'" does, and not what the menu was opened on.
+ */
+const mergeLabels = (cur: string) => ({
+  merge: `Merge into ${cur}`,
+  rebase: `Rebase ${cur} onto`,
+  interactive: `Interactively Rebase ${cur} onto…`,
 });
 
 /** Per-ref actions: the context menu of a branch or tag in the Branches panel. */
 function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const cur = repo.head.branch;
   const curQ = cur ? q(cur) : 'HEAD';
-  const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   const act = (id: string, extra: Record<string, unknown> = {}) => () => post({ type: 'action', id, repo: repo.root, ref: ref.fullName, ...extra });
   const why = refMenuWhy(repo, ref);
   const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
-  const tips = mergeTips(x, curQ);
+  const labels = mergeLabels(curQ);
   if (ref.type === 'tag') {
     return [
       { label: 'Compare with Local', run: act('diffWithWorkingTree') },
       { separator: true },
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
-      { label: 'Merge', tip: tips.merge, ...on('merge'), run: act('merge') },
+      { label: labels.merge, ...on('merge'), run: act('merge') },
       { separator: true },
       ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
       { separator: true },
@@ -961,9 +963,9 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: 'Checkout', run: act('checkout') },
     { label: 'New Branch…', run: act('newBranch') },
     { separator: true },
-    !isCurrent && { label: 'Merge', tip: tips.merge, ...on('merge'), run: act('merge') },
-    !isCurrent && { label: 'Rebase onto', tip: tips.rebase, ...on('rebaseOnto'), run: act('rebaseOnto') },
-    !isCurrent && { label: 'Interactively Rebase onto…', tip: tips.interactive, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
+    !isCurrent && { label: labels.merge, ...on('merge'), run: act('merge') },
+    !isCurrent && { label: labels.rebase, ...on('rebaseOnto'), run: act('rebaseOnto') },
+    !isCurrent && { label: labels.interactive, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
     { separator: true },
     local && { label: 'Pull', ...on('update'), run: act('update') },
     local && { label: 'Push…', run: act('push') },
@@ -1029,7 +1031,7 @@ function commitMenu(t: TabState): MenuItem[] {
   // One group, by where the commits are. Those of the current branch can be rewritten and pushed; a commit
   // of another line of history is merged into the current branch, or the branch is rebased onto it.
   const inHead = commits.every(x => t.inHead.has(idOf(x)));
-  const tips = mergeTips(q(compared.name), cur ? q(cur) : 'HEAD');
+  const labels = mergeLabels(cur ? q(cur) : 'HEAD');
   const group: (MenuItem | undefined)[] = inHead ? [
     { label: 'Edit Commit Message…', hint: 'F2', ...on('reword'), run: a('reword') },
     { label: 'Fixup…', ...on('fixup'), run: a('fixup') },
@@ -1038,9 +1040,9 @@ function commitMenu(t: TabState): MenuItem[] {
     { label: 'Interactively Rebase from Here…', ...on('interactiveRebase'), run: a('interactiveRebase') },
     { label: 'Push All up to Here…', ...on('pushUpTo'), run: a('pushUpTo') },
   ] : [
-    { label: 'Merge', tip: tips.merge, ...on('mergeCommit'), run: a('mergeCommit', onto) },
-    { label: 'Rebase onto', tip: tips.rebase, ...on('rebaseOnto'), run: a('rebaseOntoCommit', onto) },
-    { label: 'Interactively Rebase onto…', tip: tips.interactive, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit', onto) },
+    { label: labels.merge, ...on('mergeCommit'), run: a('mergeCommit', onto) },
+    { label: labels.rebase, ...on('rebaseOnto'), run: a('rebaseOntoCommit', onto) },
+    { label: labels.interactive, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit', onto) },
   ];
 
   const parentRow = parentRowOf(t, c);

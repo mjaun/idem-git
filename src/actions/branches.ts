@@ -558,15 +558,13 @@ function trackText(b: Ref): string {
 export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   const cur = repo.head.branch;
   const curQ = cur ? q(cur) : 'HEAD';
-  const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   // a quick pick cannot disable an entry, so what the Log's branch menu disables is left out here
   const idle = repo.head.operation === 'none';
   const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
   const items: Item[] = [];
-  /** `description`: what the short label leaves out, as the tip of the entry in the Log's menus tells it. */
-  const add = (label: string, fn: () => unknown, enabled = true, description?: string) => {
-    if (enabled) items.push({ label, description, run: fn });
+  const add = (label: string, fn: () => unknown, enabled = true) => {
+    if (enabled) items.push({ label, run: fn });
   };
   if (ref.type === 'tag') {
     add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
@@ -574,7 +572,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     // a tag the detached HEAD is already at has nothing to check out
     add('Checkout', () => checkout(ctx, repo, ref), !!cur || ref.hash !== repo.head.hash);
     items.push(sep());
-    add('Merge', () => merge(ctx, repo, ref.name), idle, `${x} into ${curQ}`);
+    add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), idle);
     items.push(sep());
     for (const remote of repo.remotes) add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
     items.push(sep());
@@ -587,9 +585,9 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
   add('New Branch…', () => newBranch(ctx, repo, ref.name, ref.name));
   items.push(sep());
-  add('Merge', () => merge(ctx, repo, ref.name), !isCurrent && idle, `${x} into ${curQ}`);
-  add('Rebase onto', () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle, `${curQ} onto ${x}`);
-  add('Interactively Rebase onto…', () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle, `${curQ} onto ${x}`);
+  add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
+  add(`Rebase ${curQ} onto`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
+  add(`Interactively Rebase ${curQ} onto…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
   items.push(sep());
   if (ref.type === 'local') {
     // another branch is updated by a fetch; the current one is pulled into

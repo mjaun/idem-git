@@ -8,8 +8,6 @@ export interface MenuItem {
   enabled?: boolean;
   /** Why the entry is disabled: shown next to it while the pointer is on it. */
   reason?: string;
-  /** What the entry does, in more words than its label: shown next to it while the pointer is on it and it can be used. */
-  tip?: string;
   /** Check mark. A function is evaluated again whenever an item of the open menu is toggled. */
   checked?: boolean | (() => boolean);
   separator?: boolean;
@@ -122,13 +120,11 @@ function build(items: MenuItem[], level: number): HTMLElement {
       openSub = { el: sub, row };
     };
     const reason = enabled ? undefined : item.reason;
-    const tip = reason ?? (enabled ? item.tip : undefined);
-    if (reason) row.setAttribute('aria-disabled', 'true');
-    if (tip) row.setAttribute('aria-description', tip);
+    if (reason) { row.setAttribute('aria-description', reason); row.setAttribute('aria-disabled', 'true'); }
     row.addEventListener('mouseleave', hideTip);
     row.addEventListener('mouseenter', () => {
       setFocused(menu, row);
-      if (tip) showTip(row, tip); else hideTip();
+      if (reason) showTip(row, reason); else hideTip();
       if (item.submenu) showSub(); else closeSub();
     });
     row.addEventListener('click', e => {
