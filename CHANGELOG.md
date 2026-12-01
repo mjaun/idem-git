@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Delete… in the Commit view is fast with many files**: a folder with nothing but files to delete in it
+  is deleted (moved to the trash) as a whole, in one step instead of one per file, and is gone itself; the
+  files of a folder that holds anything else are deleted several at a time. The status bar shows
+  *Deleting files…* meanwhile.
 - **Order and colours of the repositories**: in *Repositories…*, **Move Up** and **Move Down** (Alt+Up,
   Alt+Down) put the registered repositories in the order they are listed in everywhere: the Log and its
   Branches pane, the Commit view, the stashes, the lists to pick a repository from. The **Color** column

@@ -118,6 +118,58 @@ export async function untrackAndIgnore(ctx: Ctx, repo: Repository, paths: string
   if (r.ok) await addToGitignore(ctx, repo, folder ? [folder] : paths, exclude);
 }
 
+/** What one call deletes: a file, or a folder with all that is in it. `files`: how many of the files to delete it stands for. */
+interface DeleteTarget { uri: vscode.Uri; name: string; files: number; }
+
+/**
+ * What to delete so that the files are gone: a folder in which there is nothing but files to delete is
+ * deleted as a whole, in one step instead of one per file (a move to the trash takes its time, and thousands
+ * of them take minutes). A folder with anything else in it (unchanged or ignored files, an empty folder, a
+ * repository) keeps that: its files are deleted one by one.
+ */
+export async function deleteTargets(repo: Repository, paths: string[]): Promise<DeleteTarget[]> {
+  const wanted = new Set(paths);
+  const parents = new Set<string>();
+  for (const p of paths) for (let i = p.indexOf('/'); i >= 0; i = p.indexOf('/', i + 1)) parents.add(p.slice(0, i));
+  const target = (rel: string, files: number): DeleteTarget => ({ uri: vscode.Uri.file(repo.abs(rel)), name: rel, files });
+  const found = new Set<string>();
+  /** The targets in a folder, and whether they are all there is in it. */
+  const walk = async (dir: string): Promise<{ targets: DeleteTarget[]; whole: boolean; files: number }> => {
+    const targets: DeleteTarget[] = [];
+    let whole = true, files = 0;
+    let entries: fs.Dirent[] = [];
+    try { entries = await fs.promises.readdir(repo.abs(dir), { withFileTypes: true }); } catch { whole = false; }
+    for (const e of entries) {
+      const rel = dir ? `${dir}/${e.name}` : e.name;
+      if (wanted.has(rel)) { found.add(rel); targets.push(target(rel, 1)); files++; }
+      else if (e.isDirectory() && parents.has(rel)) {
+        const sub = await walk(rel);
+        files += sub.files;
+        if (sub.whole) targets.push(target(rel, sub.files)); else { whole = false; targets.push(...sub.targets); }
+      } else whole = false;
+    }
+    return { targets, whole: whole && entries.length > 0, files };
+  };
+  const { targets } = await walk('');
+  // what the walk did not meet under its name (a file system that ignores case) is deleted on its own
+  for (const p of paths) if (!found.has(p) && fs.existsSync(repo.abs(p))) targets.push(target(p, 1));
+  return targets;
+}
+
+/** Deletes the targets, some at a time, and answers the ones that could not be deleted. */
+async function deleteAll(targets: DeleteTarget[], useTrash: boolean): Promise<DeleteTarget[]> {
+  const failed: DeleteTarget[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < targets.length) {
+      const t = targets[next++];
+      try { await vscode.workspace.fs.delete(t.uri, { useTrash, recursive: true }); } catch { failed.push(t); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, targets.length) }, worker));
+  return failed;
+}
+
 /**
  * Deletes files from disk after one confirmation that says so and names them, whichever number of
  * repositories they are in. They go to the trash; where there is none, deleting them for good is asked first.
@@ -130,23 +182,20 @@ export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string
   const listed = `${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
   const ok = await vscode.window.showWarningMessage(title, { modal: true, detail: `${listed}\n\n${names.length === 1 ? 'The file is' : 'The files are'} moved to the trash.` }, 'Delete');
   if (!ok) return;
-  const files = all.flatMap(([repo, paths]) => paths.map(p => ({ uri: vscode.Uri.file(repo.abs(p)), name: p })));
-  const noTrash: typeof files = [];
-  for (const f of files) {
-    try { await vscode.workspace.fs.delete(f.uri, { useTrash: true, recursive: true }); } catch { noTrash.push(f); }
-  }
-  const failed: string[] = [];
+  const progress = <T>(fn: () => Promise<T>) => vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Deleting files…' }, fn);
+  const noTrash = await progress(async () => deleteAll((await Promise.all(all.map(([repo, paths]) => deleteTargets(repo, paths)))).flat(), true));
+  let failed: DeleteTarget[] = [];
   if (noTrash.length) {
-    const what = noTrash.length === 1 ? `"${path.basename(noTrash[0].name)}"` : plural(noTrash.length, 'file');
+    const count = noTrash.reduce((n, t) => n + t.files, 0);
+    const what = count === 1 ? `"${path.basename(noTrash[0].name)}"` : plural(count, 'file');
     const forGood = await vscode.window.showWarningMessage(`Delete ${what} Permanently?`, {
-      modal: true, detail: `${what} could not be moved to the trash. Deleting ${noTrash.length === 1 ? 'it' : 'them'} permanently cannot be undone.`,
+      modal: true, detail: `${what} could not be moved to the trash. Deleting ${count === 1 ? 'it' : 'them'} permanently cannot be undone.`,
     }, 'Delete Permanently');
-    for (const f of forGood ? noTrash : []) {
-      try { await vscode.workspace.fs.delete(f.uri, { useTrash: false, recursive: true }); } catch { failed.push(f.name); }
-    }
+    if (forGood) failed = await progress(() => deleteAll(noTrash, false));
   }
   for (const [repo] of all) await repo.refresh({ status: true });
-  if (failed.length) void vscode.window.showErrorMessage(`Could not delete ${failed.length === 1 ? failed[0] : plural(failed.length, 'file')}`);
+  const count = failed.reduce((n, t) => n + t.files, 0);
+  if (count) void vscode.window.showErrorMessage(`Could not delete ${count === 1 ? failed[0].name : plural(count, 'file')}`);
 }
 
 export async function createPatchFromChanges(_ctx: Ctx, repo: Repository, changes: Change[]): Promise<void> {

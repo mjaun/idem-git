@@ -424,6 +424,34 @@ test('Delete removes the files after confirmation', () => withHarness(async h =>
   assert.deepEqual(h.changes(), ['deleted a.txt']);
 }));
 
+test('Delete removes a folder in one step when all that is in it is deleted', () => withHarness(async h => {
+  const gen = Array.from({ length: 30 }, (_, i) => `gen/sub${i % 3}/f${i}.txt`);
+  await edit(h, Object.fromEntries(gen.map(p => [p, 'x\n'])));
+  ui.answer('Delete');
+  await act(h, 'delete', gen);
+  assert.equal(ui.last('message')!.title, 'Delete 30 Files from Disk?');
+  assert.deepEqual(stub.state.trashed, [h.abs('gen')]);
+  assert.equal(h.exists('gen'), false);
+  assert.deepEqual(h.changes(), []);
+}));
+
+test('Delete keeps what else is in a folder: files that are not deleted, ignored files and empty folders', () => withHarness(async h => {
+  await edit(h, {
+    '.gitignore': 'build/*.log\n',
+    'part/a.txt': 'x\n', 'part/b.txt': 'x\n', 'part/full/c.txt': 'x\n', 'part/full/d.txt': 'x\n',
+    'build/out.txt': 'x\n', 'build/trace.log': 'x\n',
+    'holder/e.txt': 'x\n',
+  });
+  fs.mkdirSync(h.abs('holder/empty'));
+  ui.answer('Delete');
+  await act(h, 'delete', ['part/a.txt', 'part/full/c.txt', 'part/full/d.txt', 'build/out.txt', 'holder/e.txt']);
+  assert.deepEqual([...stub.state.trashed].sort(), ['build/out.txt', 'holder/e.txt', 'part/a.txt', 'part/full'].map(p => h.abs(p)));
+  assert.equal(h.exists('part/b.txt'), true);
+  assert.equal(h.exists('build/trace.log'), true);
+  assert.equal(h.exists('holder/empty'), true);
+  assert.deepEqual(h.changes(), ['untracked .gitignore', 'untracked part/b.txt']);
+}));
+
 test('Create Patch from Local Changes… copies the patch of the selected files to the clipboard', () => withHarness(async h => {
   await edit(h, { 'a.txt': A + 'a9\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('Copy as Patch to Clipboard');
