@@ -115,8 +115,8 @@ Fetch (first, so `Enter` fetches right after the popup opens), Pull…, Push…,
 New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags. Pull…, Push… and Fetch say why when
 they cannot be used.
 
-Each branch offers IDEA's actions: Checkout, New Branch from…, Compare with…, Compare with Local,
-Merge … into …, Rebase … onto …, Interactively Rebase … onto …, Pull, Push…, Unset Upstream, Pull into … Using Rebase/Merge, Set as Upstream
+Each branch offers IDEA's actions: Compare with…, Compare with Local, Checkout, New Branch…,
+Merge, Rebase onto, Interactively Rebase onto…, Pull, Push…, Unset Upstream, Pull into … Using Rebase/Merge, Set as Upstream
 for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the notification). Checkout offers
 **Smart Checkout** / **Force Checkout** when local changes are in the way.
 

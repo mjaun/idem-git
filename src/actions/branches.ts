@@ -557,38 +557,39 @@ function trackText(b: Ref): string {
 /** The per-branch submenu of the Branches popup, shared with the Log's branch tree and commit context menu. */
 export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   const cur = repo.head.branch;
-  const curQ = cur ? q(cur) : 'current branch';
+  const curQ = cur ? q(cur) : 'HEAD';
   const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   // a quick pick cannot disable an entry, so what the Log's branch menu disables is left out here
   const idle = repo.head.operation === 'none';
   const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
   const items: Item[] = [];
-  const add = (label: string, fn: () => unknown, enabled = true) => {
-    if (enabled) items.push({ label, run: fn });
+  /** `description`: what the short label leaves out, as the tip of the entry in the Log's menus tells it. */
+  const add = (label: string, fn: () => unknown, enabled = true, description?: string) => {
+    if (enabled) items.push({ label, description, run: fn });
   };
   if (ref.type === 'tag') {
+    add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+    items.push(sep());
     // a tag the detached HEAD is already at has nothing to check out
     add('Checkout', () => checkout(ctx, repo, ref), !!cur || ref.hash !== repo.head.hash);
     items.push(sep());
-    add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
-    items.push(sep());
-    add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), idle);
+    add('Merge', () => merge(ctx, repo, ref.name), idle, `${x} into ${curQ}`);
     items.push(sep());
     for (const remote of repo.remotes) add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
     items.push(sep());
     add('Delete', () => deleteTag(ctx, repo, ref));
     return trimSeps(items);
   }
-  add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
-  add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
-  items.push(sep());
   add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
   add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
   items.push(sep());
-  add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
-  add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
-  add(`Interactively Rebase ${curQ} onto ${x}…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
+  add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
+  add('New Branch…', () => newBranch(ctx, repo, ref.name, ref.name));
+  items.push(sep());
+  add('Merge', () => merge(ctx, repo, ref.name), !isCurrent && idle, `${x} into ${curQ}`);
+  add('Rebase onto', () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle, `${curQ} onto ${x}`);
+  add('Interactively Rebase onto…', () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle, `${curQ} onto ${x}`);
   items.push(sep());
   if (ref.type === 'local') {
     // another branch is updated by a fetch; the current one is pulled into

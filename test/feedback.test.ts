@@ -275,15 +275,22 @@ test('Log menu › a disabled commit entry tells why', () => {
   assert.deepEqual([merge.drop, merge.revert], ['The selected commit has 2 parents', 'A merge commit cannot be reverted here']);
   // during an operation
   const rebasing = commitMenuWhy(info({ operation: 'merge' }), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true });
-  assert.deepEqual([rebasing.reword, rebasing.drop, rebasing.cherryPick, rebasing.rebaseOnto],
-    ['Cannot reword during merge', 'Cannot drop during merge', 'Cannot cherry-pick during merge', 'Cannot rebase during merge']);
+  assert.deepEqual([rebasing.reword, rebasing.drop, rebasing.cherryPick],
+    ['Cannot reword during merge', 'Cannot drop during merge', 'Cannot cherry-pick during merge']);
+  assert.equal(commitMenuWhy(info({ operation: 'merge' }), { commits: [commit('x1', 'c1')], allInHead: false, rewritable: false }).rebaseOnto, 'Cannot rebase during merge');
+  // the HEAD commit has nothing to be compared with HEAD
+  assert.equal(commitMenuWhy(info(), { commits: [{ ...commit('c2', 'c1'), hash: info().head.hash! }], allInHead: true, rewritable: true }).compareWithHead, 'It is the commit that is checked out');
+  // merging a commit the current branch has, or rebasing onto it, does nothing
+  const sel0 = { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true };
+  assert.deepEqual([commitMenuWhy(info(), sel0).mergeCommit, commitMenuWhy(info(), sel0).rebaseOnto],
+    ['The commit is already in the current branch', 'The commit is already in the current branch']);
   // several commits, no local changes, no remote, detached HEAD
   const two = commitMenuWhy(info(), { commits: [commit('c3', 'c2'), commit('c2', 'c1')], allInHead: true, rewritable: true });
   assert.deepEqual([two.reset, two.reword, two.drop], ['Select a single commit', 'Select a single commit', undefined]);
   const sel = { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true };
   assert.equal(commitMenuWhy(info({}, { hasChanges: false }), sel).fixup, 'There are no local changes to fold into the commit');
   assert.equal(commitMenuWhy(info({}, { remotes: [] }), sel).pushUpTo, 'No remotes are defined');
-  assert.equal(commitMenuWhy(info({ branch: undefined }), sel).rebaseOnto, 'Rebase is not possible in the detached HEAD state');
+  assert.equal(commitMenuWhy(info({ branch: undefined }), { ...sel, allInHead: false }).rebaseOnto, 'Rebase is not possible in the detached HEAD state');
 });
 
 test('Log menu › an entry is enabled exactly when there is no reason against it', () => {

@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- The **menu of a commit in the Log** has one group that depends on where the commit is. A commit of the
+  current branch has what rewrites and pushes it, as before: *Edit Commit Message…*, *Fixup…*, *Drop Commit*,
+  *Squash Commits…*, *Interactively Rebase from Here…*, *Push All up to Here…*. Any other commit has
+  **Merge**, **Rebase onto** and **Interactively Rebase onto…** in their place, which merge it into the
+  current branch or rebase the current branch onto it. The entries of the other kind are no longer in the
+  menu, where they were disabled. The commit is merged or rebased onto by the name of the first branch on it
+  (in alphabetical order, a local branch before a remote one), else of its first tag, else by its hash, and
+  Git's merge message and the notifications say the same: "Merge branch 'feature/x' into main", *Rebased
+  main onto v1.0*. They replace *Merge Selected Commit into…* and *… onto Selected Commit*, which only a
+  commit without a branch had. The submenus *Branch '*x*'*, *Branches*, *Tag '*x*'* and *Tags* are gone
+  from this menu: the Branches pane has the menu of a branch or tag.
+- The **groups of the commit menu** in the Log are by what the entries do. On top what changes nothing:
+  *Copy Commit Hash* and *Create Patch…*, then the *Compare* entries. Below, what changes the current
+  branch: *Cherry-Pick* (it was with *Create Patch…*), *Revert Commit* and *Reset Current Branch to Here…*,
+  then the group above. *Checkout* (it was with the *Compare* entries) is with *New Branch…* and *New Tag…*.
+- The **menu of a branch or tag**, in the Branches pane of the Log and in the Branches popup, says
+  **Merge**, **Rebase onto** and **Interactively Rebase onto…** instead of *Merge '*x*' into '*current*'*
+  and so on, and **New Branch…** instead of *New Branch from '*x*'…*. It starts with the two *Compare*
+  entries, which change nothing; *Checkout* and *New Branch…* follow. A detached HEAD is named *HEAD*
+  instead of "current branch" (*Compare with HEAD*).
+- **Merge**, **Rebase onto** and **Interactively Rebase onto…** tell what is merged into or rebased onto
+  what: in the Log (menu of a commit, of a branch, of a tag) while the pointer is on the entry ("Rebase
+  'main' onto 'feature/x'"), in the Branches popup next to the entry.
+- **Checkout ▸ *origin/branch*** in the menu of a commit in the Log, for a remote branch on the commit that
+  has no local branch of its name yet: it creates the local branch that tracks it and checks it out.
+- **Compare with '*branch*'** in the menu of a commit in the Log, above *Compare with Local*: a Log tab lists
+  the commits that only the commit has, and those that only the checked-out branch has. With a detached HEAD
+  the entry is *Compare with HEAD*.
+
 - **The registered repositories are no longer workspace settings**: the list, the order, the colours and the
   *Enable automatic registration* switch are kept by VS Code for you and this workspace, so opening a folder
   no longer writes `ideaGit.registeredRepositories` to `.vscode/settings.json` (or the `.code-workspace`

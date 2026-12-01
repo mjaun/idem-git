@@ -1335,7 +1335,7 @@ test('Push All up to Here… opens the push dialog for the commits up to the sel
   assert.deepEqual(ui.messages(), ['Pushed 2 commits to origin/main']);
 }, locals));
 
-test('Rebase onto Selected Commit rebases the current branch onto it', () => withHarness(async h => {
+test('Rebase onto (a commit without a branch or tag) rebases the current branch onto it', () => withHarness(async h => {
   const [c] = await act(h, 'rebaseOntoCommit', ['change a']);
   assert.equal(h.branch(), 'feature');
   assert.deepEqual(h.subjects(), ['feature work', 'change a', 'add c', 'initial']);
@@ -1343,7 +1343,7 @@ test('Rebase onto Selected Commit rebases the current branch onto it', () => wit
   assert.deepEqual(ui.messages(), [`Rebased feature onto ${c.hash}`]);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
-test('Interactively Rebase onto Selected Commit… opens the rebase dialog for the commits that are not in it', () => withHarness(async h => {
+test('Interactively Rebase onto… (a commit) opens the rebase dialog for the commits that are not in it', () => withHarness(async h => {
   const before = h.rev();
   const [c] = await act(h, 'rebaseInteractivelyOntoCommit', ['change a']);
   const dialog = h.panel('ideaGit.rebase');
@@ -1354,18 +1354,42 @@ test('Interactively Rebase onto Selected Commit… opens the rebase dialog for t
   assert.equal(h.rev(), before);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
-test('Rebase onto Selected Commit is not possible with a detached HEAD', () => withHarness(async h => {
+test('Rebase onto (a commit) is not possible with a detached HEAD', () => withHarness(async h => {
   await act(h, 'rebaseOntoCommit', ['change a']);
   assert.deepEqual(ui.messages(), ['Rebase is not possible in the detached HEAD state']);
   assert.equal(h.rev(), h.rev('feature'));
 }, { setup: ({ git }) => git('checkout', '-q', '--detach', 'feature') }));
 
-test('Merge Selected Commit merges it into the current branch', () => withHarness(async h => {
+test('Merge into (a commit without a branch or tag) merges it into the current branch', () => withHarness(async h => {
   const [c] = await act(h, 'mergeCommit', ['change a']);
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev('HEAD^2'), c.hash);
   assert.equal(h.subjects()[0], `Merge commit '${c.hash}' into feature`);
   assert.deepEqual(ui.messages(), [`Merged ${c.hash} into feature`]);
+}, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
+
+test('Merge into and Rebase onto take the commit by the branch or tag the menu names it by', () => withHarness(async h => {
+  h.git('tag', 'on-main', 'main');
+  await act(h, 'mergeCommit', ['change a'], { ref: 'refs/heads/main' });
+  assert.equal(h.subjects()[0], "Merge branch 'main' into feature");
+  h.git('reset', '-q', '--hard', 'HEAD~1');
+  await act(h, 'mergeCommit', ['change a'], { ref: 'refs/tags/on-main' });
+  assert.equal(h.subjects()[0], "Merge tag 'on-main' into feature");
+  h.git('reset', '-q', '--hard', 'HEAD~1');
+  await act(h, 'rebaseOntoCommit', ['change a'], { ref: 'refs/heads/main' });
+  assert.deepEqual(ui.messages(), ['Merged main into feature', 'Merged on-main into feature', 'Rebased feature onto main']);
+}, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
+
+test("Compare with 'branch' opens a tab with the commits that only the commit or only HEAD has", () => withHarness(async h => {
+  const c = await commit(h, 'change a');
+  await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c], name: 'main', base: 'feature' });
+  const { tab } = h.log.last('openTab');
+  assert.equal(tab.title, 'main ↔ feature');
+  assert.equal(tab.kind, 'compare');
+  assert.deepEqual(tab.filter, { range: 'feature..main' });
+  // a commit without a branch or tag is told by its hash
+  await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c] });
+  assert.equal(h.log.last('openTab').tab.title, `${c.hash.slice(0, 8)} ↔ feature`);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
 // =================================================================== changed files of a commit

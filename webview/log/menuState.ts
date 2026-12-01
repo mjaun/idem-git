@@ -21,6 +21,7 @@ export interface CommitSelection {
 type Why = string | undefined;
 
 const NOT_IN_HEAD = 'The commit is not in the current branch';
+const IN_HEAD = 'The commit is already in the current branch';
 const SINGLE = 'Select a single commit';
 const DETACHED = 'Rebase is not possible in the detached HEAD state';
 const NO_REMOTES = 'No remotes are defined';
@@ -56,6 +57,8 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     /** Checking out the commit a detached HEAD is already at does nothing. */
     checkoutRevision: one ?? (isHead && !info.head.branch ? 'HEAD is already at this commit' : undefined),
     compareWithLocal: one,
+    /** Lists the commits that only the commit or only HEAD has: none when it is the HEAD commit. */
+    compareWithHead: one ?? (isHead ? 'It is the commit that is checked out' : undefined),
     reset: one,
     revert: !canApply ? `Cannot revert during ${op}` : merge ? 'A merge commit cannot be reverted here' : undefined,
     // the last commit is amended, so it may be a merge commit
@@ -67,8 +70,9 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     interactiveRebase: one ?? rewrite('rebase'),
     pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES)
       ?? (sel.pushed ? `Nothing to push: ${info.head.upstream ?? 'the upstream branch'} has the commit already` : undefined),
-    rebaseOnto: info.head.branch ? during('rebase') : DETACHED,
-    mergeCommit: during('merge'),
+    // onto or into the current branch; a commit it has already is neither merged nor rebased onto
+    rebaseOnto: one ?? (allInHead ? IN_HEAD : undefined) ?? (info.head.branch ? during('rebase') : DETACHED),
+    mergeCommit: one ?? (allInHead ? IN_HEAD : undefined) ?? during('merge'),
     newBranch: one,
     newTag: one,
   } satisfies Record<string, Why>;

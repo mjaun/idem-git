@@ -195,55 +195,56 @@ No menu opens without a selected commit. When the selection spans **several repo
 
 "Rewritable" means the commit lies on HEAD's line of history before its first merge commit.
 
-Entries for a single commit stay in the menu, disabled, when several commits are selected. Only the entries that exist for several commits (*Compare Versions*, *Squash Commits…*), *Checkout*, which names the commit, and those that depend on the branches and tags of the commit are hidden.
+Entries for a single commit stay in the menu, disabled, when several commits are selected. Only the entries that exist for several commits (*Compare Versions*, *Squash Commits…*), and *Checkout*, which names the commit, are hidden.
+
+The groups of the menu, from the top: what takes something out of the commits (*Copy Commit Hash*, *Create Patch…*); what shows them (the *Compare* entries); what changes the current branch by them (*Cherry-Pick*, *Revert*, *Reset*); the group that depends on where they are (below); the refs of the commit (*Checkout*, *New Branch…*, *New Tag…*); navigation. Nothing in the first two groups changes the repository.
+
+One group of the menu depends on where the commits are. When all of them are in the current branch (reachable from HEAD), it holds what rewrites and pushes them: *Edit Commit Message…* to *Push All up to Here…*. Otherwise it holds *Merge*, *Rebase onto* and *Interactively Rebase onto…* in the same place. '*current*' is the checked-out branch, HEAD when it is detached. *Compare with '*current*'* opens a Log tab with the commits that only the commit has, and a switch to those that only '*current*' has; the commit is named as in ³.
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
 | Copy Commit Hash | – | – |
 | Create Patch… | – | – |
-| Cherry-Pick | – | A merge, cherry-pick or revert is in progress (allowed while a rebase is stopped); a merge commit is selected |
-| Checkout ▸ *branch* | Several commits selected; no local branch other than the current one points at the commit | – |
-| Checkout ▸ Commit '*hash*' | Several commits selected; no other local branch points at the commit (the entry below is shown instead) | HEAD is detached at this commit |
-| Checkout Commit '*hash*' | Several commits selected; another local branch points at the commit (the submenu above is shown instead) | HEAD is detached at this commit |
 | Compare Versions | Not exactly two commits selected | – |
+| Compare with '*current*' | – | Several commits selected; it is the commit that is checked out |
 | Compare with Local | – | Several commits selected |
-| Reset Current Branch to Here… | – | Several commits selected |
+| Cherry-Pick | – | A merge, cherry-pick or revert is in progress (allowed while a rebase is stopped); a merge commit is selected |
 | Revert Commit / Revert Commits | – | A merge, cherry-pick or revert is in progress; the selection contains a merge commit |
-| Edit Commit Message… | – | Several commits selected; not idle; the commit is neither rewritable nor the HEAD commit |
-| Fixup… | – | Several commits selected; not rewritable; not idle; there are no local changes |
-| Drop Commit / Drop Commits | – | Not rewritable; not idle |
-| Squash Commits… | Fewer than two commits selected | Not rewritable; not idle |
-| Interactively Rebase from Here… | – | Several commits selected; not rewritable; not idle |
-| Push All up to Here… | – | Several commits selected; the commit is not reachable from HEAD; the HEAD is detached; the repository has no remote; the upstream branch has the commit already (nothing to push) |
-| Branch '*name*' ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; no branch other than the current one points at the commit; more than two do (see next row) | – |
-| Branches ▸ *name* ▸ *[branch menu](#branch-and-tag-menu)* | Several commits selected; two or fewer other branches point at the commit | – |
-| Merge Selected Commit into '*current*' | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | Not idle |
-| Rebase '*current*' onto Selected Commit | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
-| Interactively Rebase '*current*' onto Selected Commit… | Several commits selected; a branch other than the current one points at the commit; the commit is reachable from HEAD | HEAD is detached; not idle |
-| Tag '*name*' ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; not exactly one tag on the commit | – |
-| Tags ▸ *name* ▸ *[tag menu](#branch-and-tag-menu)* | Several commits selected; fewer than two tags on the commit | – |
+| Reset Current Branch to Here… | – | Several commits selected |
+| Edit Commit Message… | A selected commit is not reachable from HEAD | Several commits selected; not idle; the commit is neither rewritable nor the HEAD commit |
+| Fixup… | A selected commit is not reachable from HEAD | Several commits selected; not rewritable; not idle; there are no local changes |
+| Drop Commit / Drop Commits | A selected commit is not reachable from HEAD | Not rewritable; not idle |
+| Squash Commits… | Fewer than two commits selected; a selected commit is not reachable from HEAD | Not rewritable; not idle |
+| Interactively Rebase from Here… | A selected commit is not reachable from HEAD | Several commits selected; not rewritable; not idle |
+| Push All up to Here… | A selected commit is not reachable from HEAD | Several commits selected; the HEAD is detached; the repository has no remote; the upstream branch has the commit already (nothing to push) |
+| Merge ³ | All selected commits are reachable from HEAD | Several commits selected; not idle |
+| Rebase onto ³ | All selected commits are reachable from HEAD | Several commits selected; HEAD is detached; not idle |
+| Interactively Rebase onto… ³ | All selected commits are reachable from HEAD | Several commits selected; HEAD is detached; not idle |
+| Checkout ▸ *branch* | Several commits selected; no local branch other than the current one points at the commit, and no remote branch without a local branch of its name (checking that out creates the local branch that tracks it) | – |
+| Checkout ▸ Commit '*hash*' | Several commits selected; the commit has no branch to check out (the entry below is shown instead) | HEAD is detached at this commit |
+| Checkout Commit '*hash*' | Several commits selected; the commit has a branch to check out (the submenu above is shown instead) | HEAD is detached at this commit |
 | New Branch… | – | Several commits selected |
 | New Tag… | – | Several commits selected |
 | Go to Child Commit | – | Several commits selected; no child commit among the loaded rows |
 | Go to Parent Commit | – | Several commits selected; no parent commit among the loaded rows |
 
+³ Merges the commit into the current branch (into HEAD when it is detached), or rebases the current branch onto it, as the entries of the same name in the [branch menu](#branch-and-tag-menu) do for a branch. The commit is taken by a name: that of the first branch on it other than the current one (in alphabetical order, a local branch before a remote one), else that of its first tag, else its hash. The pointer on the entry shows that name ("Merge '*x*' into '*current*'"), and Git's merge message ("Merge branch '*x*'", "Merge tag '*x*'", "Merge commit '*hash*'") and the notifications repeat it.
+
 ### Branch and tag menu
 
-Used as the context menu of a branch or tag in the Branches pane and as the *Branch 'x'* / *Tag 'x'* submenus of the commit menu. '*x*' is the branch or tag, '*current*' the checked-out branch (shown as "current branch" when HEAD is detached).
-
-In the commit menu the branch or tag is on the commit the menu was opened on, so the entries that the commit menu has for the commit itself are left out of the submenu ("in the commit menu" below): of a tag, only *Push to remote* and *Delete* remain.
+The context menu of a branch or tag in the Branches pane. '*x*' is the branch or tag, '*current*' the checked-out branch (HEAD, without quotes, when it is detached). *Merge* merges '*x*' into '*current*'; *Rebase onto* and *Interactively Rebase onto…* rebase '*current*' onto '*x*'. On these three entries the pointer shows the whole of it ("Merge '*x*' into '*current*'", "Rebase '*current*' onto '*x*'"), as it does in the menu of a commit.
 
 **Branches**
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Checkout | It is the current branch | – |
-| New Branch from '*x*'… | In the commit menu (*New Branch…* is there) | – |
 | Compare with '*current*' | It is the current branch | – |
-| Compare with Local | In the commit menu (*Compare with Local* of the commit is there) | – |
-| Merge '*x*' into '*current*' | It is the current branch | Not idle |
-| Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
-| Interactively Rebase '*current*' onto '*x*'… | It is the current branch | HEAD is detached; not idle |
+| Compare with Local | – | – |
+| Checkout | It is the current branch | – |
+| New Branch… (from '*x*') | – | – |
+| Merge | It is the current branch | Not idle |
+| Rebase onto | It is the current branch | HEAD is detached; not idle |
+| Interactively Rebase onto… | It is the current branch | HEAD is detached; not idle |
 | Pull | It is a remote branch | The repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch | – |
 | Unset Upstream | It is a remote branch | No upstream branch is configured for it |
@@ -257,9 +258,9 @@ In the commit menu the branch or tag is on the commit the menu was opened on, so
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Checkout | In the commit menu (*Checkout Commit* is there) | HEAD is detached at the tag's commit |
-| Compare with Local | In the commit menu (*Compare with Local* of the commit is there) | – |
-| Merge '*x*' into '*current*' | In the commit menu (*Merge Selected Commit*, or the *Branch* submenu, is there) | Not idle |
+| Compare with Local | – | – |
+| Checkout | – | HEAD is detached at the tag's commit |
+| Merge | – | Not idle |
 | Push to *remote* (one per remote) | The repository has no remote | – |
 | Delete | – | – |
 
@@ -380,17 +381,17 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 
 ### Actions of a branch
 
-"Hidden" covers everything the Log's [branch menu](#branch-and-tag-menu) hides or disables.
+"Hidden" covers everything the Log's [branch menu](#branch-and-tag-menu) hides or disables. The entries and their order are those of that menu. *Merge*, *Rebase onto* and *Interactively Rebase onto…* say the rest next to their name: "'*x*' into '*current*'", "'*current*' onto '*x*'" ('*current*' is HEAD, without quotes, when it is detached).
 
 | Entry | Hidden when |
 |---|---|
-| Checkout | It is the current branch |
-| New Branch from '*x*'… | – |
 | Compare with '*current*' | It is the current branch |
 | Compare with Local | – |
-| Merge '*x*' into '*current*' | It is the current branch; not idle |
-| Rebase '*current*' onto '*x*' | It is the current branch; HEAD is detached; not idle |
-| Interactively Rebase '*current*' onto '*x*'… | It is the current branch; HEAD is detached; not idle |
+| Checkout | It is the current branch |
+| New Branch… (from '*x*') | – |
+| Merge | It is the current branch; not idle |
+| Rebase onto | It is the current branch; HEAD is detached; not idle |
+| Interactively Rebase onto… | It is the current branch; HEAD is detached; not idle |
 | Pull | It is a remote branch; the repository has no remote; it tracks no (existing) upstream branch; it is the current branch and the repository is not idle |
 | Push… | It is a remote branch |
 | Unset Upstream | It is a remote branch; no upstream branch is configured for it |
@@ -404,9 +405,9 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 
 | Entry | Hidden when |
 |---|---|
-| Checkout | HEAD is detached at the tag's commit |
 | Compare with Local | – |
-| Merge '*x*' into '*current*' | Not idle |
+| Checkout | HEAD is detached at the tag's commit |
+| Merge | Not idle |
 | Push to *remote* (one per remote) | The repository has no remote |
 | Delete | – |
 

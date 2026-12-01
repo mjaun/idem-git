@@ -923,47 +923,47 @@ function commitAction(id: string, extra: Record<string, unknown> = {}): void {
 
 const q = (name: string) => `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 
-/**
- * Per-ref actions (Branches panel context menu and the "Branch 'x'" submenus of the commit menu).
- * In the menu of a commit the ref is on that commit, so what the commit menu itself offers for the commit
- * (checking it out, comparing it with the working tree, merging it, a new branch on it) is left out.
- */
-function refMenu(repo: LogRepoInfo, ref: Ref, ofCommit = false): MenuItem[] {
+/** What Merge, Rebase onto and Interactively Rebase onto… do with `x` (quoted) and what is checked out: their tips. */
+const mergeTips = (x: string, cur: string) => ({
+  merge: `Merge ${x} into ${cur}`,
+  rebase: `Rebase ${cur} onto ${x}`,
+  interactive: `Choose what to do with each commit of ${cur}, then rebase them onto ${x}`,
+});
+
+/** Per-ref actions: the context menu of a branch or tag in the Branches panel. */
+function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const cur = repo.head.branch;
-  const curQ = cur ? q(cur) : 'current branch';
+  const curQ = cur ? q(cur) : 'HEAD';
   const x = q(ref.name);
   const isCurrent = ref.type === 'local' && ref.name === cur;
   const act = (id: string, extra: Record<string, unknown> = {}) => () => post({ type: 'action', id, repo: repo.root, ref: ref.fullName, ...extra });
   const why = refMenuWhy(repo, ref);
   const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
+  const tips = mergeTips(x, curQ);
   if (ref.type === 'tag') {
-    const own: MenuItem[] = [
+    return [
+      { label: 'Compare with Local', run: act('diffWithWorkingTree') },
+      { separator: true },
+      { label: 'Checkout', ...on('checkout'), run: act('checkout') },
+      { separator: true },
+      { label: 'Merge', tip: tips.merge, ...on('merge'), run: act('merge') },
+      { separator: true },
       ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
       { separator: true },
       { label: 'Delete', run: act('delete') },
     ];
-    if (ofCommit) return own;
-    return [
-      { label: 'Checkout', ...on('checkout'), run: act('checkout') },
-      { separator: true },
-      { label: 'Compare with Local', run: act('diffWithWorkingTree') },
-      { separator: true },
-      { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
-      { separator: true },
-      ...own,
-    ];
   }
   const local = ref.type === 'local';
   return [
-    !isCurrent && { label: 'Checkout', run: act('checkout') },
-    !ofCommit && { label: `New Branch from ${x}…`, run: act('newBranch') },
-    { separator: true },
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
-    !ofCommit && { label: 'Compare with Local', run: act('diffWithWorkingTree') },
+    { label: 'Compare with Local', run: act('diffWithWorkingTree') },
     { separator: true },
-    !isCurrent && { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
-    !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },
-    !isCurrent && { label: `Interactively Rebase ${curQ} onto ${x}…`, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
+    !isCurrent && { label: 'Checkout', run: act('checkout') },
+    { label: 'New Branch…', run: act('newBranch') },
+    { separator: true },
+    !isCurrent && { label: 'Merge', tip: tips.merge, ...on('merge'), run: act('merge') },
+    !isCurrent && { label: 'Rebase onto', tip: tips.rebase, ...on('rebaseOnto'), run: act('rebaseOnto') },
+    !isCurrent && { label: 'Interactively Rebase onto…', tip: tips.interactive, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
     { separator: true },
     local && { label: 'Pull', ...on('update'), run: act('update') },
     local && { label: 'Push…', run: act('push') },
@@ -988,8 +988,6 @@ function commitMenu(t: TabState): MenuItem[] {
   const cur = info.head.branch;
   const refs = single ? refMap.get(idOf(c)) ?? [] : [];
   const otherLocals = refs.filter(r => r.type === 'local' && r.name !== cur);
-  const branchRefs = refs.filter(r => r.type !== 'tag' && !(r.type === 'local' && r.name === cur));
-  const tagRefs = refs.filter(r => r.type === 'tag');
   const why = commitMenuWhy(info, {
     commits,
     allInHead: commits.every(x => t.inHead.has(idOf(x))),
@@ -1001,47 +999,60 @@ function commitMenu(t: TabState): MenuItem[] {
   const revision: MenuItem = { label: `Commit '${shortHash(c.hash)}'`, ...on('checkoutRevision'), run: a('checkoutRevision') };
 
   // names the commit, so there is no entry for several of them
-  const checkout: MenuItem | undefined = !single ? undefined : otherLocals.length
-    ? { label: 'Checkout', submenu: [...otherLocals.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
+  // a remote branch on the commit that has no local branch yet: checking it out creates the one that tracks it
+  const locals = new Set(info.refs.filter(r => r.type === 'local').map(r => r.name));
+  const newRemotes = refs.filter(r => r.type === 'remote' && !r.name.endsWith('/HEAD') && !locals.has(r.name.slice(r.name.indexOf('/') + 1)));
+  const branches = [...otherLocals, ...newRemotes];
+  const checkout: MenuItem | undefined = !single ? undefined : branches.length
+    ? { label: 'Checkout', submenu: [...branches.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
     : { ...revision, label: `Checkout ${revision.label}` };
 
-  const branchOps: MenuItem[] = [];
-  if (single) {
-    if (branchRefs.length) {
-      const subs = branchRefs.map(r => ({ label: branchRefs.length <= 2 ? `Branch ${q(r.name)}` : r.name, submenu: refMenu(info, r, true) }));
-      if (branchRefs.length <= 2) branchOps.push(...subs); else branchOps.push({ label: 'Branches', submenu: subs });
-    } else if (!t.inHead.has(idOf(c))) {
-      branchOps.push({ label: `Merge Selected Commit into ${cur ? q(cur) : 'current branch'}`, ...on('mergeCommit'), run: a('mergeCommit') });
-      branchOps.push({ label: `Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit`, ...on('rebaseOnto'), run: a('rebaseOntoCommit') });
-      branchOps.push({ label: `Interactively Rebase ${cur ? q(cur) : 'current branch'} onto Selected Commit…`, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit') });
-    }
-    if (tagRefs.length === 1) branchOps.push({ label: `Tag ${q(tagRefs[0].name)}`, submenu: refMenu(info, tagRefs[0], true) });
-    else if (tagRefs.length > 1) branchOps.push({ label: 'Tags', submenu: tagRefs.map(r => ({ label: r.name, submenu: refMenu(info, r, true) })) });
-  }
-
-  const parentRow = parentRowOf(t, c);
-  const childRow = childRowOf(t, t.rowOf.get(idOf(c)) ?? 0, 2000);
-
-  return [
-    { label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') },
-    { label: 'Create Patch…', run: a('createPatch') },
-    { label: 'Cherry-Pick', icon: 'debug-step-into', ...on('cherryPick'), run: a('cherryPick') },
-    { separator: true },
-    checkout,
-    commits.length === 2 ? { label: 'Compare Versions', run: a('compareVersions') } : undefined,
-    { label: 'Compare with Local', ...on('compareWithLocal'), run: a('compareWithLocal') },
-    { separator: true },
-    { label: 'Reset Current Branch to Here…', icon: 'discard', ...on('reset'), run: a('reset') },
-    { label: single ? 'Revert Commit' : 'Revert Commits', ...on('revert'), run: a('revert') },
-    { separator: true },
+  // Merge and rebase take the commit by the name Git and the notifications then tell it by: the first of its
+  // local branches (other than the current one), else of its remote branches, else of its tags, else its hash.
+  const first = (type: Ref['type']) => refs.filter(r => r.type === type && !(type === 'local' && r.name === cur))
+    .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))[0];
+  const named = first('local') ?? first('remote') ?? first('tag');
+  const onto = { ref: named?.fullName };
+  // a Log tab with the commits that only the commit, or only what is checked out, has
+  const compared = { name: named?.name ?? shortHash(c.hash), base: cur ?? 'HEAD' };
+  // One group, by where the commits are. Those of the current branch can be rewritten and pushed; a commit
+  // of another line of history is merged into the current branch, or the branch is rebased onto it.
+  const inHead = commits.every(x => t.inHead.has(idOf(x)));
+  const tips = mergeTips(q(compared.name), cur ? q(cur) : 'HEAD');
+  const group: (MenuItem | undefined)[] = inHead ? [
     { label: 'Edit Commit Message…', hint: 'F2', ...on('reword'), run: a('reword') },
     { label: 'Fixup…', ...on('fixup'), run: a('fixup') },
     { label: single ? 'Drop Commit' : 'Drop Commits', ...on('drop'), run: a('drop') },
     commits.length >= 2 ? { label: 'Squash Commits…', ...on('squash'), run: a('squash') } : undefined,
     { label: 'Interactively Rebase from Here…', ...on('interactiveRebase'), run: a('interactiveRebase') },
     { label: 'Push All up to Here…', ...on('pushUpTo'), run: a('pushUpTo') },
+  ] : [
+    { label: 'Merge', tip: tips.merge, ...on('mergeCommit'), run: a('mergeCommit', onto) },
+    { label: 'Rebase onto', tip: tips.rebase, ...on('rebaseOnto'), run: a('rebaseOntoCommit', onto) },
+    { label: 'Interactively Rebase onto…', tip: tips.interactive, ...on('rebaseOnto'), run: a('rebaseInteractivelyOntoCommit', onto) },
+  ];
+
+  const parentRow = parentRowOf(t, c);
+  const childRow = childRowOf(t, t.rowOf.get(idOf(c)) ?? 0, 2000);
+
+  return [
+    // what only takes something out of the commits, or shows them: nothing changes
+    { label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') },
+    { label: 'Create Patch…', run: a('createPatch') },
     { separator: true },
-    ...branchOps,
+    commits.length === 2 ? { label: 'Compare Versions', run: a('compareVersions') } : undefined,
+    { label: `Compare with ${cur ? q(cur) : 'HEAD'}`, ...on('compareWithHead'), run: a('compareWithHead', compared) },
+    { label: 'Compare with Local', ...on('compareWithLocal'), run: a('compareWithLocal') },
+    { separator: true },
+    // what changes the current branch by the commits, wherever they are
+    { label: 'Cherry-Pick', icon: 'debug-step-into', ...on('cherryPick'), run: a('cherryPick') },
+    { label: single ? 'Revert Commit' : 'Revert Commits', ...on('revert'), run: a('revert') },
+    { label: 'Reset Current Branch to Here…', icon: 'discard', ...on('reset'), run: a('reset') },
+    { separator: true },
+    ...group,
+    { separator: true },
+    // the refs of the commit
+    checkout,
     { label: 'New Branch…', ...on('newBranch'), run: a('newBranch') },
     { label: 'New Tag…', ...on('newTag'), run: a('newTag') },
     { separator: true },

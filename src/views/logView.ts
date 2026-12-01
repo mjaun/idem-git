@@ -365,6 +365,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'checkoutRevision': await br.checkoutRevision(ctx, repo, c.hash); break;
       case 'compareVersions': await hist.compareVersions(ctx, repo, commits[0], commits[1]); break;
       case 'compareWithLocal': await hist.compareWithLocal(ctx, repo, c); break;
+      // the commits that only the commit, or only what is checked out, has: by the names the menu told them by
+      case 'compareWithHead': ctx.compareInLog(repo, m.name ?? c.hash.slice(0, 8), m.base ?? repo.head.branch ?? 'HEAD'); break;
       case 'reset': await hist.resetTo(ctx, repo, c.hash, c.subject, c.author); break;
       case 'revert': await hist.revertCommits(ctx, repo, commits); break;
       case 'reword': await hist.reword(ctx, repo, c); break;
@@ -383,9 +385,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         ctx.showPushDialog(repo, { upTo: c.hash });
         break;
       }
-      case 'mergeCommit': await br.merge(ctx, repo, c.hash); break;
-      case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, c.hash); break;
-      case 'rebaseInteractivelyOntoCommit': await br.rebaseInteractivelyOnto(ctx, repo, c.hash); break;
+      // by the name the menu chose for the commit (a branch or tag on it), which Git and the notifications repeat
+      case 'mergeCommit': await br.merge(ctx, repo, ref?.name ?? c.hash); break;
+      case 'rebaseOntoCommit': await br.rebaseOnto(ctx, repo, ref?.name ?? c.hash); break;
+      case 'rebaseInteractivelyOntoCommit': await br.rebaseInteractivelyOnto(ctx, repo, ref?.name ?? c.hash); break;
       case 'newBranch': await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name); break;
       case 'newTag': await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'); break;
       // ---- branch actions
