@@ -946,7 +946,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref, ofCommit = false): MenuItem[] {
     return [
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
-      { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
+      { label: 'Compare with Local', run: act('diffWithWorkingTree') },
       { separator: true },
       { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
       { separator: true },
@@ -959,7 +959,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref, ofCommit = false): MenuItem[] {
     !ofCommit && { label: `New Branch from ${x}…`, run: act('newBranch') },
     { separator: true },
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
-    !ofCommit && { label: 'Show Diff with Working Tree', run: act('diffWithWorkingTree') },
+    !ofCommit && { label: 'Compare with Local', run: act('diffWithWorkingTree') },
     { separator: true },
     !isCurrent && { label: `Merge ${x} into ${curQ}`, ...on('merge'), run: act('merge') },
     !isCurrent && { label: `Rebase ${curQ} onto ${x}`, ...on('rebaseOnto'), run: act('rebaseOnto') },

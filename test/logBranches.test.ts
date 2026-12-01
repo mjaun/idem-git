@@ -373,14 +373,14 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
   assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
-test('Show Diff with Working Tree shows the files that differ from the branch or tag', () => withHarness(async h => {
+test('Compare with Local shows the files that differ from the branch or tag', () => withHarness(async h => {
   h.write('b.txt', 'b1\nlocal\n');
   await act(h, 'diffWithWorkingTree', local('feature'));
   let shown = await h.compared();
-  assert.deepEqual([shown.title, shown.files], ['feature ↔ Working Tree', ['a.txt', 'b.txt', 'f.txt']]);
+  assert.deepEqual([shown.title, shown.files], ['feature ↔ Local', ['a.txt', 'b.txt', 'f.txt']]);
   await act(h, 'diffWithWorkingTree', tag('v1'));
   shown = await h.compared();
-  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Working Tree', ['a.txt', 'b.txt']]);
+  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Local', ['a.txt', 'b.txt']]);
   await h.run('ideaGit.changes.showDiff', shown.node('b.txt'));
   const [b] = h.diffs();
   assert.equal(JSON.parse(b.left.query).rev, 'v1');

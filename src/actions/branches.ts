@@ -445,7 +445,7 @@ export function compareWithCurrent(ctx: Ctx, repo: Repository, refName: string):
 }
 
 export async function showDiffWithWorkingTree(ctx: Ctx, repo: Repository, refName: string): Promise<void> {
-  await ctx.showChanges(repo, `${refName} ↔ Working Tree`, refName);
+  await ctx.showChanges(repo, `${refName} ↔ Local`, refName);
 }
 
 export async function showFilesDiff(ctx: Ctx, repo: Repository, a: string, b: string): Promise<void> {
@@ -571,7 +571,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     // a tag the detached HEAD is already at has nothing to check out
     add('Checkout', () => checkout(ctx, repo, ref), !!cur || ref.hash !== repo.head.hash);
     items.push(sep());
-    add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+    add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
     items.push(sep());
     add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), idle);
     items.push(sep());
@@ -584,7 +584,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add(`New Branch from ${x}…`, () => newBranch(ctx, repo, ref.name, ref.name));
   items.push(sep());
   add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
-  add('Show Diff with Working Tree', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+  add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
   items.push(sep());
   add(`Merge ${x} into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
   add(`Rebase ${curQ} onto ${x}`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);

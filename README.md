@@ -98,8 +98,8 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
 ### Changes view (activity bar, while a comparison is open)
 
 Instead of opening the diffs of all files at once, a comparison lists the files that differ in the **Changes**
-view, as IDEA does: *Compare with Local* and *Compare Versions* of the log, *Show in Changes View* of its
-details pane, *Show Diff with Working Tree* of a branch, *Show Files Diff* of two branches and *View* of a
+view, as IDEA does: *Compare with Local* of a commit, a branch or a tag, *Compare Versions* of the log,
+*Show in Changes View* of its details pane, *Show Files Diff* of two branches and *View* of a
 stash.
 
 - Click a file for its diff; *Jump to Source* opens the local file.
@@ -115,7 +115,7 @@ Fetch (first, so `Enter` fetches right after the popup opens), Pull…, Push…,
 New Branch…, Checkout Tag or Commit…, then Recent / Local / Remote / Tags. Pull…, Push… and Fetch say why when
 they cannot be used.
 
-Each branch offers IDEA's actions: Checkout, New Branch from…, Compare with…, Show Diff with Working Tree,
+Each branch offers IDEA's actions: Checkout, New Branch from…, Compare with…, Compare with Local,
 Merge … into …, Rebase … onto …, Interactively Rebase … onto …, Pull, Push…, Unset Upstream, Pull into … Using Rebase/Merge, Set as Upstream
 for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the notification). Checkout offers
 **Smart Checkout** / **Force Checkout** when local changes are in the way.

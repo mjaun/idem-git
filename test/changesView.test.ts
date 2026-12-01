@@ -1,4 +1,4 @@
-// The Changes view: the file list of a comparison (Compare with Local, Compare Versions, Show Diff with Working Tree).
+// The Changes view: the file list of a comparison (Compare with Local of a commit, a branch or a tag, Compare Versions).
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { withHarness, stub, ui, Harness } from './harness';

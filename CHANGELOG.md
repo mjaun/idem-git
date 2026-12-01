@@ -9,6 +9,9 @@
   `ideaGit.autoRegisterRepositories` are gone and no longer read: delete them from the settings file. The
   workspace is scanned again, and a repository that was registered by hand has to be added once more. *IDEA Git: Repositories…* is where the repositories are edited.
 
+- ***Show Diff with Working Tree* is called *Compare with Local***, like the entry of a commit in the Log that
+  does the same: in the menu of a branch or a tag (Log, Branches pane, Branches popup). The Changes view
+  names the comparison "*x* ↔ Local".
 - **Delete… in the Commit view is fast with many files**: a folder with nothing but files to delete in it
   is deleted (moved to the trash) as a whole, in one step instead of one per file, and is gone itself; the
   files of a folder that holds anything else are deleted several at a time. The status bar shows

@@ -240,7 +240,7 @@ In the commit menu the branch or tag is on the commit the menu was opened on, so
 | Checkout | It is the current branch | – |
 | New Branch from '*x*'… | In the commit menu (*New Branch…* is there) | – |
 | Compare with '*current*' | It is the current branch | – |
-| Show Diff with Working Tree | In the commit menu (*Compare with Local* is there) | – |
+| Compare with Local | In the commit menu (*Compare with Local* of the commit is there) | – |
 | Merge '*x*' into '*current*' | It is the current branch | Not idle |
 | Rebase '*current*' onto '*x*' | It is the current branch | HEAD is detached; not idle |
 | Interactively Rebase '*current*' onto '*x*'… | It is the current branch | HEAD is detached; not idle |
@@ -258,7 +258,7 @@ In the commit menu the branch or tag is on the commit the menu was opened on, so
 | Entry | Hidden when | Disabled when |
 |---|---|---|
 | Checkout | In the commit menu (*Checkout Commit* is there) | HEAD is detached at the tag's commit |
-| Show Diff with Working Tree | In the commit menu (*Compare with Local* is there) | – |
+| Compare with Local | In the commit menu (*Compare with Local* of the commit is there) | – |
 | Merge '*x*' into '*current*' | In the commit menu (*Merge Selected Commit*, or the *Branch* submenu, is there) | Not idle |
 | Push to *remote* (one per remote) | The repository has no remote | – |
 | Delete | – | – |
@@ -387,7 +387,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Checkout | It is the current branch |
 | New Branch from '*x*'… | – |
 | Compare with '*current*' | It is the current branch |
-| Show Diff with Working Tree | – |
+| Compare with Local | – |
 | Merge '*x*' into '*current*' | It is the current branch; not idle |
 | Rebase '*current*' onto '*x*' | It is the current branch; HEAD is detached; not idle |
 | Interactively Rebase '*current*' onto '*x*'… | It is the current branch; HEAD is detached; not idle |
@@ -405,7 +405,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Entry | Hidden when |
 |---|---|
 | Checkout | HEAD is detached at the tag's commit |
-| Show Diff with Working Tree | – |
+| Compare with Local | – |
 | Merge '*x*' into '*current*' | Not idle |
 | Push to *remote* (one per remote) | The repository has no remote |
 | Delete | – |

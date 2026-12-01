@@ -204,23 +204,23 @@ test('Local branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   // Pull needs a tracked branch
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
-    'Show Diff with Working Tree', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Push…', 'Rename…', 'Delete']);
+    'Compare with Local', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Push…', 'Rename…', 'Delete']);
 }));
 
 test('Local branch with a tracked branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'",
-    'Show Diff with Working Tree', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete']);
+    'Compare with Local', "Merge 'feature' into 'main'", "Rebase 'main' onto 'feature'", "Interactively Rebase 'main' onto 'feature'…", 'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete']);
 }, tracking));
 
 test('Branch actions while an operation is in progress: nothing that merges, rebases or pulls into the current branch', () => withHarness(async h => {
   await pause(h, 'merge');
   await popup(h, 'feature', undefined);
-  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'", 'Show Diff with Working Tree', 'Push…', 'Rename…', 'Delete']);
+  assert.deepEqual(items("Branch 'feature'"), ['Checkout', "New Branch from 'feature'…", "Compare with 'main'", 'Compare with Local', 'Push…', 'Rename…', 'Delete']);
   await popup(h, 'origin/feature', undefined);
-  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…", "Compare with 'main'", 'Show Diff with Working Tree', "Set as Upstream for 'main'", 'Delete']);
+  assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…", "Compare with 'main'", 'Compare with Local', "Set as Upstream for 'main'", 'Delete']);
   await popup(h, 'v1', undefined);
-  assert.deepEqual(items("Tag 'v1'"), ['Checkout', 'Show Diff with Working Tree', 'Push to origin', 'Delete']);
+  assert.deepEqual(items("Tag 'v1'"), ['Checkout', 'Compare with Local', 'Push to origin', 'Delete']);
 }, conflicting));
 
 test('Local branch → Checkout', () => withHarness(async h => {
@@ -268,10 +268,10 @@ test("Local branch → Compare with 'main' opens a Log tab with the commits miss
   assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
 }));
 
-test('Local branch → Show Diff with Working Tree', () => withHarness(async h => {
-  await popup(h, 'feature', 'Show Diff with Working Tree');
+test('Local branch → Compare with Local', () => withHarness(async h => {
+  await popup(h, 'feature', 'Compare with Local');
   const shown = await h.compared();
-  assert.deepEqual([shown.title, shown.files], ['feature ↔ Working Tree', ['a.txt', 'f.txt']]);
+  assert.deepEqual([shown.title, shown.files], ['feature ↔ Local', ['a.txt', 'f.txt']]);
   assert.deepEqual(shown.files.map(f => shown.node(f).change.status), ['modified', 'deleted']);
   await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
   await h.run('ideaGit.changes.showDiff', shown.node('f.txt'));
@@ -417,7 +417,7 @@ test('Local branch → Delete, then Delete Upstream Branch', () => withHarness(a
 
 test('Current branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'main', undefined);
-  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Show Diff with Working Tree', 'Pull', 'Push…', 'Unset Upstream', 'Rename…']);
+  assert.deepEqual(items("Branch 'main'"), ["New Branch from 'main'…", 'Compare with Local', 'Pull', 'Push…', 'Unset Upstream', 'Rename…']);
 }));
 
 test("Current branch → New Branch from 'main'… with the checkout toggle off", () => withHarness(async h => {
@@ -426,13 +426,13 @@ test("Current branch → New Branch from 'main'… with the checkout toggle off"
   assert.equal(h.rev('topic'), h.rev('main'));
 }));
 
-test('Current branch → Show Diff with Working Tree', () => withHarness(async h => {
-  await popup(h, 'main', 'Show Diff with Working Tree');
+test('Current branch → Compare with Local', () => withHarness(async h => {
+  await popup(h, 'main', 'Compare with Local');
   assert.deepEqual(ui.messages(), ['There are no differences']);
   h.write('b.txt', 'edited\n');
-  await popup(h, 'main', 'Show Diff with Working Tree');
+  await popup(h, 'main', 'Compare with Local');
   const shown = await h.compared();
-  assert.deepEqual([shown.title, shown.files], ['main ↔ Working Tree', ['b.txt']]);
+  assert.deepEqual([shown.title, shown.files], ['main ↔ Local', ['b.txt']]);
 }));
 
 test('Current branch → Pull pulls the tracked branch', () => withHarness(async h => {
@@ -469,7 +469,7 @@ test('Current branch → Rename…', () => withHarness(async h => {
 test('Remote branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(items("Branch 'origin/feature'"), ['Checkout', "New Branch from 'origin/feature'…",
-    "Compare with 'main'", 'Show Diff with Working Tree', "Merge 'origin/feature' into 'main'", "Rebase 'main' onto 'origin/feature'", "Interactively Rebase 'main' onto 'origin/feature'…",
+    "Compare with 'main'", 'Compare with Local', "Merge 'origin/feature' into 'main'", "Rebase 'main' onto 'origin/feature'", "Interactively Rebase 'main' onto 'origin/feature'…",
     "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Delete']);
 }));
 
@@ -543,9 +543,9 @@ test("Remote branch → Compare with 'main'", () => withHarness(async h => {
   assert.deepEqual([tab(h).title, tab(h).filter], ['origin/feature ↔ main', { range: 'main..origin/feature' }]);
 }));
 
-test('Remote branch → Show Diff with Working Tree', () => withHarness(async h => {
-  await popup(h, 'origin/feature', 'Show Diff with Working Tree');
-  assert.equal((await h.compared()).title, 'origin/feature ↔ Working Tree');
+test('Remote branch → Compare with Local', () => withHarness(async h => {
+  await popup(h, 'origin/feature', 'Compare with Local');
+  assert.equal((await h.compared()).title, 'origin/feature ↔ Local');
 }));
 
 test("Remote branch → Rebase 'main' onto 'origin/feature'", () => withHarness(async h => {
@@ -613,7 +613,7 @@ const tagV2: Fixture = { setup: ({ git }) => { git('tag', 'v2', 'feature'); git(
 test('Tag: the list of actions', () => withHarness(async h => {
   await popup(h, 'v1', undefined);
   assert.equal(ui.last('quickPick')?.title, "Tag 'v1'");
-  assert.deepEqual(items("Tag 'v1'"), ['Checkout', 'Show Diff with Working Tree', "Merge 'v1' into 'main'", 'Push to origin', 'Delete']);
+  assert.deepEqual(items("Tag 'v1'"), ['Checkout', 'Compare with Local', "Merge 'v1' into 'main'", 'Push to origin', 'Delete']);
 }));
 
 test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
@@ -622,10 +622,10 @@ test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
   assert.equal(h.rev(), h.rev('v1'));
 }));
 
-test('Tag → Show Diff with Working Tree', () => withHarness(async h => {
-  await popup(h, 'v1', 'Show Diff with Working Tree');
+test('Tag → Compare with Local', () => withHarness(async h => {
+  await popup(h, 'v1', 'Compare with Local');
   const shown = await h.compared();
-  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Working Tree', ['a.txt']]);
+  assert.deepEqual([shown.title, shown.files], ['v1 ↔ Local', ['a.txt']]);
 }));
 
 test("Tag → Merge 'v2' into 'main'", () => withHarness(async h => {
