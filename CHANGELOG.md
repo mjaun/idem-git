@@ -15,6 +15,10 @@
 - ***Push All up to Here…*** in the menu of a commit in the Log is disabled when there is nothing to push: on
   a commit the upstream of the current branch has already. The entry tells so, instead of answering the click
   with a message.
+- **Include/Exclude Changes in Commit in the menu of the line numbers**, where the checkboxes are: in the diff
+  of a modified file against HEAD (*Show Diff*) and in the editor of a file of which something is excluded.
+  It acts on the change of the line the menu was opened on, not on the one at the caret, and is disabled on a
+  line without a change.
 
 ## 0.2.0
 

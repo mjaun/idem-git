@@ -38,7 +38,8 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   (`git commit --only`), regardless of what is staged. Untracked files are added when checked.
 - **Partial commits**: in the diff of a modified file against HEAD (*Show Diff*) every changed block has a
   checkbox in the gutter of the right-hand side. Include or exclude a block with the toolbar button, the
-  *Include/Exclude Changes in Commit* command or the link in the hover. The file then shows "1 of 2 changes",
+  *Include/Exclude Changes in Commit* command (also in the context menu of the line numbers, for the line
+  clicked) or the link in the hover. The file then shows "1 of 2 changes",
   and only the included blocks are committed. *Include Line* / *Exclude Line* in the hover (commands *Split
   Hunk and Include Current Line into Commit* / *… Exclude Current Line from Commit*) do the same for the line
   at the caret or the selected lines; the split block then has a checkbox on every line. The editor of a

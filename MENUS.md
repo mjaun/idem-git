@@ -72,6 +72,9 @@ The submenu is **hidden** unless blame is shown in the active editor. Its entrie
 | Blame Commit | Blame is not shown | The line is not committed yet |
 | Blame Previous Commit | Blame is not shown | The line is not committed yet, or its commit has no earlier revision of the file |
 | Show in Git Log | Blame is not shown | The line is not committed yet |
+| Include/Exclude Changes in Commit | The editor does not offer the checkboxes: it is not the diff of a modified file against HEAD (*Show Diff*), nor the editor of a file of which something is excluded; the left-hand side of the diff (a read-only editor) | The line the menu was opened on is not in a change |
+
+*Include/Exclude Changes in Commit* acts on the change of the line the menu was opened on, wherever the caret is.
 
 ### View of a change (opened from a change marker in the gutter)
 

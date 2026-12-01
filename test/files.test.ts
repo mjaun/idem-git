@@ -397,11 +397,15 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) twice includes the block agai
   assert.equal(h.status(), '');
 }));
 
-test('Include/Exclude Changes from the gutter menu (ideaGit.toggleHunk {uri, lineNumber}) toggles the block of that line', () => withHarness(async h => {
+test('Include/Exclude Changes from the gutter menu (ideaGit.toggleHunk.atLine {uri, lineNumber}) toggles the block of that line', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
   await h.openDiff('a.txt', 0);
-  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 8 });
+  // the caret is in the first block: the entry acts on the line the menu was opened on
+  await h.run('ideaGit.toggleHunk.atLine', { uri: h.uri('a.txt'), lineNumber: 8 });
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  // it is enabled on the lines of a change, included or not
+  const lines = stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.changeLines').pop()?.[1] as number[];
+  assert.ok(lines.includes(1) && lines.includes(8) && !lines.includes(4), `lines of changes: ${lines}`);
   await commit(h, 'top and b', ['a.txt', 'b.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', TOP_ONLY);
   assert.equal(h.git('show', 'HEAD:b.txt'), 'y');

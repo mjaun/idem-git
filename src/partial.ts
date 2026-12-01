@@ -379,6 +379,8 @@ export class PartialCommit implements vscode.Disposable {
     }
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
     set('ideaGit.editorHasChanges', any);
+    // the menu of the line numbers knows the line it was opened on: its entry is enabled on the lines of a change
+    set('ideaGit.changeLines', [...new Set([...this.includable, ...this.excludable])].sort((x, y) => x - y));
     this.caretContext();
   }
 

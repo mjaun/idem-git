@@ -277,6 +277,19 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
   for (const e of entries) assert.match(e.when, /!\(resourcePath in ideaGit\.unversionedPaths\)/);
 }));
 
+test('Menus › Include/Exclude Changes in Commit of the line numbers: where the checkboxes are, enabled on the lines of a change', () => {
+  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const entry = menus['editor/lineNumber/context'].find((e: any) => e.command === 'ideaGit.toggleHunk.atLine');
+  // not on the HEAD side of the diff, which has the line numbers of HEAD: it is the read-only one
+  // (isInDiffLeftEditor is only set once that side has the focus, after the menu was built)
+  assert.match(entry.when, /ideaGit\.editorHasChanges && !editorReadonly/);
+  const command = commands.find((c: any) => c.command === entry.command);
+  assert.equal(command.title, commands.find((c: any) => c.command === 'ideaGit.toggleHunk').title);
+  assert.equal(command.enablement, 'editorLineNumber in ideaGit.changeLines');
+  // it needs the line of the menu: the palette has ideaGit.toggleHunk, which takes the caret
+  assert.equal(menus.commandPalette.find((m: any) => m.command === entry.command).when, 'false');
+});
+
 test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two files Git reads', () => {
   const { commands, menus, submenus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
   const git = menus['ideaGit.menu'].map((e: any) => e.command ?? e.submenu);

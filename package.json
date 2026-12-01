@@ -434,6 +434,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "ideaGit.toggleHunk.atLine",
+        "title": "Include/Exclude Changes in Commit",
+        "category": "IDEA Git",
+        "enablement": "editorLineNumber in ideaGit.changeLines"
+      },
+      {
         "command": "ideaGit.change.revert",
         "title": "Revert Change",
         "category": "IDEA Git",
@@ -893,6 +899,10 @@
           "when": "ideaGit.hasRepository"
         },
         {
+          "command": "ideaGit.toggleHunk.atLine",
+          "when": "false"
+        },
+        {
           "command": "ideaGit.includeLines",
           "when": "ideaGit.hasRepository"
         },
@@ -1037,6 +1047,11 @@
           "command": "ideaGit.annotate.showInLog",
           "group": "ideaGit@6",
           "when": "ideaGit.annotated"
+        },
+        {
+          "command": "ideaGit.toggleHunk.atLine",
+          "group": "ideaGit_commit@1",
+          "when": "ideaGit.editorHasChanges && !editorReadonly && resourceScheme =~ /^(file|vscode-remote)$/"
         }
       ],
       "view/title": [
