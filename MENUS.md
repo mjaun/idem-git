@@ -206,7 +206,6 @@ Entries for a single commit stay in the menu, disabled, when several commits are
 | Compare with Local | – | Several commits selected |
 | Reset Current Branch to Here… | – | Several commits selected |
 | Revert Commit / Revert Commits | – | A merge, cherry-pick or revert is in progress; the selection contains a merge commit |
-| Soft Reset to Parent Commit | – | Several commits selected; not the HEAD commit; it is a merge or root commit; not idle |
 | Edit Commit Message… | – | Several commits selected; not idle; the commit is neither rewritable nor the HEAD commit |
 | Fixup… | – | Several commits selected; not rewritable; not idle; there are no local changes |
 | Drop Commit / Drop Commits | – | Not rewritable; not idle |

@@ -362,7 +362,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'compareWithLocal': await hist.compareWithLocal(ctx, repo, c); break;
       case 'reset': await hist.resetTo(ctx, repo, c.hash, c.subject, c.author); break;
       case 'revert': await hist.revertCommits(ctx, repo, commits); break;
-      case 'undoCommit': await hist.undoCommit(ctx, repo, c); break;
       case 'reword': await hist.reword(ctx, repo, c); break;
       case 'fixup': await hist.startFixup(ctx, repo, c); break;
       case 'drop': await hist.dropCommits(ctx, repo, commits); break;

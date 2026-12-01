@@ -86,8 +86,8 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
 - Double click or Enter on a commit do nothing in the Log, as in IDEA; in the history of a file they open
   the diff of that file.
 - Commit context menu: Copy Commit Hash, Create Patch…, Cherry-Pick, Checkout Commit, Compare with Local,
-  Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit, Soft Reset to
-  Parent Commit, Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
+  Compare Versions, Reset Current Branch to Here… (Soft / Mixed / Hard / Keep), Revert Commit,
+  Edit Commit Message…, Fixup…, Drop Commit, Squash Commits…, Interactively Rebase from Here…,
   Push All up to Here…, per-branch submenus, New Branch…, New Tag…, Go to Child/Parent Commit.
 - Extra tabs for **file history** (Show History, Show History for Selection) and **branch comparison**;
   *Swap Branches* in the toolbar of a comparison shows the commits of the other branch.

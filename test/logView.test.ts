@@ -860,26 +860,6 @@ test('Reset Current Branch to Here… preselects the mode used last and does not
   assert.equal(h.status(), 'M  a.txt');
 }));
 
-test('Soft Reset to Parent Commit takes the last commit back and keeps its changes and message', () => withHarness(async h => {
-  await act(h, 'undoCommit', ['change a']);
-  assert.deepEqual(h.subjects(), ['add c', 'initial']);
-  assert.equal(h.status(), 'M  a.txt');
-  assert.equal(h.read('a.txt'), A2);
-  assert.deepEqual(h.commit.last('setMessage'), { type: 'setMessage', message: 'change a', keepDraft: true });
-  assert.match(ui.last('message')!.title, /^Soft reset: the changes of \w{8} are in the Commit view again$/);
-  assert.deepEqual(ui.last('message')!.items, ['Undo']);
-}));
-
-test('Soft Reset to Parent Commit is refused for a commit that is not the last one, and for the initial commit', () => withHarness(async h => {
-  await act(h, 'undoCommit', ['add c']);
-  assert.deepEqual(ui.messages(), ['The selected commit is not the last in the current branch']);
-  h.git('checkout', '-q', '--detach', h.rev('HEAD~2'));
-  await h.refresh();
-  await act(h, 'undoCommit', ['initial']);
-  assert.equal(ui.messages().at(-1), 'The initial commit has no parent to reset to');
-  assert.deepEqual(h.subjects(), ['initial']);
-}));
-
 // =================================================================== commit menu: rewriting history
 
 test('Edit Commit Message… rewords the last commit', () => withHarness(async h => {

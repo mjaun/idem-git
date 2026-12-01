@@ -56,10 +56,6 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     compareWithLocal: one,
     reset: one,
     revert: !canApply ? `Cannot revert during ${op}` : merge ? 'A merge commit cannot be reverted here' : undefined,
-    undoCommit: one
-      ?? (!isHead ? 'Only the last commit of the current branch can be reset to its parent' : undefined)
-      ?? (c.parents.length === 0 ? 'The commit has no parent' : c.parents.length > 1 ? parents(c) : undefined)
-      ?? during('reset'),
     // the last commit is amended, so it may be a merge commit
     reword: one ?? during('reword') ?? (isHead ? undefined : notRewritable),
     /** Fixup… folds local changes into the commit. */

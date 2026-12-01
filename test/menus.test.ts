@@ -34,8 +34,6 @@ test('Log menu › a commit of the current branch offers everything', () => {
   const state = commitMenuState(info({}), { commits: [commit('c2', 'c1')], allInHead: true, rewritable: true });
   assert.deepEqual(enabled(state), ['checkoutRevision', 'cherryPick', 'compareWithLocal', 'drop', 'fixup', 'interactiveRebase', 'mergeCommit', 'newBranch', 'newTag',
     'pushUpTo', 'rebaseOnto', 'reset', 'revert', 'reword', 'squash']);
-  // Soft Reset to Parent Commit is for the last commit only
-  assert.equal(commitMenuState(info({}), { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true }).undoCommit, true);
 });
 
 test('Log menu › commits behind a merge commit or of another branch cannot be rewritten', () => {
@@ -47,7 +45,7 @@ test('Log menu › commits behind a merge commit or of another branch cannot be 
   }
   // the last commit is amended, so its message can be edited although it is a merge commit
   const merge = commitMenuState(info({}), { commits: [commit('c3', 'c2', 'x')], allInHead: true, rewritable: false });
-  assert.deepEqual([merge.reword, merge.revert, merge.undoCommit], [true, false, false]);
+  assert.deepEqual([merge.reword, merge.revert], [true, false]);
 });
 
 test('Log menu › Fixup needs local changes, Push All up to Here a remote', () => {
@@ -60,8 +58,8 @@ test('Log menu › nothing is rewritten, merged or rebased while an operation is
   const sel = { commits: [commit('c3', 'c2')], allInHead: true, rewritable: true };
   for (const operation of ['merge', 'cherry-pick', 'revert', 'rebase'] as const) {
     const state = commitMenuState(info({ operation }), sel);
-    assert.deepEqual([state.reword, state.undoCommit, state.fixup, state.drop, state.interactiveRebase, state.rebaseOnto, state.mergeCommit],
-      [false, false, false, false, false, false, false], operation);
+    assert.deepEqual([state.reword, state.fixup, state.drop, state.interactiveRebase, state.rebaseOnto, state.mergeCommit],
+      [false, false, false, false, false, false], operation);
     // commits can be applied while a rebase is stopped
     assert.deepEqual([state.cherryPick, state.revert], [operation === 'rebase', operation === 'rebase'], operation);
     assert.equal(state.reset, true);
@@ -77,7 +75,7 @@ test('Log menu › a detached HEAD has no branch to rebase and is not checked ou
 
 test('Log menu › several commits: no single-commit actions, no revert of a merge commit', () => {
   const state = commitMenuState(info({}), { commits: [commit('c3', 'c2'), commit('c2', 'c1')], allInHead: true, rewritable: true });
-  assert.deepEqual([state.reset, state.undoCommit, state.reword, state.newBranch, state.newTag], [false, false, false, false, false]);
+  assert.deepEqual([state.reset, state.reword, state.newBranch, state.newTag], [false, false, false, false]);
   // they stay in the menu, disabled
   assert.deepEqual([state.checkoutRevision, state.compareWithLocal, state.fixup, state.interactiveRebase, state.pushUpTo], [false, false, false, false, false]);
   assert.deepEqual([state.squash, state.drop, state.revert], [true, true, true]);

@@ -59,7 +59,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
   ctx.showRebaseDialog = (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto);
   ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
-  ctx.offerCommitMessage = m => commitView.offerMessage(m);
   ctx.focusCommit = () => commitView.focus();
   ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
 

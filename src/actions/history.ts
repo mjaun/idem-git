@@ -298,24 +298,6 @@ export async function reword(ctx: Ctx, repo: Repository, commit: Commit): Promis
   if (ok) void undoable(ctx, repo, 'Commit message changed', oldHead);
 }
 
-export async function undoCommit(ctx: Ctx, repo: Repository, commit: Commit): Promise<void> {
-  if (commit.hash !== repo.head.hash) {
-    void vscode.window.showWarningMessage('The selected commit is not the last in the current branch');
-    return;
-  }
-  if (commit.parents.length !== 1) {
-    void vscode.window.showWarningMessage(commit.parents.length ? `The selected commit has ${commit.parents.length} parents` : 'The initial commit has no parent to reset to');
-    return;
-  }
-  const message = await repo.commitMessage(commit.hash);
-  const oldHead = commit.hash;
-  const r = await run(ctx, repo, 'Resetting to parent commit…', () => repo.reset(commit.parents[0], 'soft'), { failTitle: 'Soft reset failed' });
-  if (!r.ok) return;
-  // a message that is being written in the Commit view stays; the one of the commit is then in its history
-  ctx.offerCommitMessage(message);
-  void undoable(ctx, repo, `Soft reset: the changes of ${shortHash(oldHead)} are in the Commit view again`, oldHead, [], 'soft');
-}
-
 export async function dropCommits(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   if (!(await checkEditable(repo, commits, 'rebase'))) return;
   const branch = repo.head.branch;

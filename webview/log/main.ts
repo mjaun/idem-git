@@ -1028,7 +1028,6 @@ function commitMenu(t: TabState): MenuItem[] {
     { separator: true },
     { label: 'Reset Current Branch to Here…', icon: 'discard', ...on('reset'), run: a('reset') },
     { label: single ? 'Revert Commit' : 'Revert Commits', ...on('revert'), run: a('revert') },
-    { label: 'Soft Reset to Parent Commit', ...on('undoCommit'), run: a('undoCommit') },
     { separator: true },
     { label: 'Edit Commit Message…', hint: 'F2', ...on('reword'), run: a('reword') },
     { label: 'Fixup…', ...on('fixup'), run: a('fixup') },

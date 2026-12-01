@@ -263,7 +263,6 @@ test('Log menu › a disabled commit entry tells why', () => {
   // outside the current branch
   const other = commitMenuWhy(info(), { commits: [commit('x1', 'c1')], allInHead: false, rewritable: false });
   for (const k of ['reword', 'fixup', 'drop', 'squash', 'interactiveRebase', 'pushUpTo'] as const) assert.equal(other[k], 'The commit is not in the current branch', k);
-  assert.equal(other.undoCommit, 'Only the last commit of the current branch can be reset to its parent');
   assert.deepEqual([other.cherryPick, other.reset, other.newBranch, other.rebaseOnto], [undefined, undefined, undefined, undefined]);
   // in the current branch, behind a merge commit
   const behind = commitMenuWhy(info(), { commits: [commit('c1', 'c0')], allInHead: true, rewritable: false });

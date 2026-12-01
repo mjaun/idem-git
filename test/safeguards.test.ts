@@ -91,14 +91,6 @@ test('Edit Commit Message… of a one-line message: the button of the input box 
   assert.equal(messageOf(h), 'change a\n\nWhy it was changed.');
 }));
 
-test('Soft Reset to Parent Commit › Undo brings the commit back', () => withHarness(async h => {
-  const old = h.rev();
-  ui.answer('Undo');
-  await logAct(h, 'undoCommit', 'change a');
-  assert.equal(h.rev(), old);
-  assert.equal(h.status(), '');
-}));
-
 // ------------------------------------------------------------------ tags
 
 test('Delete (tag) › Restore brings an annotated tag back as it was, with its message', () => withHarness(async h => {

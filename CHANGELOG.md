@@ -9,6 +9,9 @@
   a palette or any colour (*Custom…*), and *Default* gives back the colour of the position in the list. The
   order is that of `ideaGit.registeredRepositories`, the colours are in the new `ideaGit.repositoryColors`
   workspace setting.
+- **Soft Reset to Parent Commit is gone** from the menu of a commit in the Log: *Reset Current Branch to Here…*
+  with *Soft* on the parent of the last commit does the same (it does not put the message of the commit into
+  the Commit view).
 
 ## 0.2.0
 
