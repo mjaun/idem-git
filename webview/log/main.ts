@@ -1007,6 +1007,17 @@ function commitMenu(t: TabState): MenuItem[] {
     ? { label: 'Checkout', submenu: [...branches.map(r => ({ label: r.name, run: a('checkout', { ref: r.fullName }) })), revision] }
     : { ...revision, label: `Checkout ${revision.label}` };
 
+  // Deleting names what goes: the local branches of the commit (not the current one) and its tags. A remote
+  // branch is deleted in the Branches pane, or from the notification after its local branch is deleted.
+  const byName = (x: Ref, y: Ref) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+  const deleteOf = (what: string, of: Ref[]): MenuItem | undefined => {
+    const item = (r: Ref, label: string): MenuItem => ({ label, run: a('delete', { ref: r.fullName }) });
+    return of.length === 1 ? item(of[0], `Delete ${what} ${q(of[0].name)}`)
+      : of.length ? { label: `Delete ${what}`, submenu: [...of].sort(byName).map(r => item(r, r.name)) } : undefined;
+  };
+  const deleteBranch = deleteOf('Branch', otherLocals);
+  const deleteTag = deleteOf('Tag', refs.filter(r => r.type === 'tag'));
+
   // Merge and rebase take the commit by the name Git and the notifications then tell it by: the first of its
   // local branches (other than the current one), else of its remote branches, else of its tags, else its hash.
   const first = (type: Ref['type']) => refs.filter(r => r.type === type && !(type === 'local' && r.name === cur))
@@ -1055,6 +1066,8 @@ function commitMenu(t: TabState): MenuItem[] {
     checkout,
     { label: 'New Branch…', ...on('newBranch'), run: a('newBranch') },
     { label: 'New Tag…', ...on('newTag'), run: a('newTag') },
+    deleteBranch,
+    deleteTag,
     { separator: true },
     { label: 'Go to Child Commit', hint: 'Left', enabled: single && childRow !== undefined, run: () => goToRelated(t, t.rowOf.get(idOf(c)) ?? 0, false) },
     { label: 'Go to Parent Commit', hint: 'Right', enabled: single && parentRow !== undefined, run: () => goToRelated(t, t.rowOf.get(idOf(c)) ?? 0, true) },

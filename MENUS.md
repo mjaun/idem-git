@@ -197,7 +197,9 @@ No menu opens without a selected commit. When the selection spans **several repo
 
 Entries for a single commit stay in the menu, disabled, when several commits are selected. Only the entries that exist for several commits (*Compare Versions*, *Squash Commits…*), and *Checkout*, which names the commit, are hidden.
 
-The groups of the menu, from the top: what takes something out of the commits (*Copy Commit Hash*, *Create Patch…*); what shows them (the *Compare* entries); what changes the current branch by them (*Cherry-Pick*, *Revert*, *Reset*); the group that depends on where they are (below); the refs of the commit (*Checkout*, *New Branch…*, *New Tag…*); navigation. Nothing in the first two groups changes the repository.
+The groups of the menu, from the top: what takes something out of the commits (*Copy Commit Hash*, *Create Patch…*); what shows them (the *Compare* entries); what changes the current branch by them (*Cherry-Pick*, *Revert*, *Reset*); the group that depends on where they are (below); the refs of the commit (*Checkout*, *New Branch…*, *New Tag…*, *Delete Branch*, *Delete Tag*); navigation. Nothing in the first two groups changes the repository.
+
+*Delete Branch* and *Delete Tag* do what *Delete* in the [branch and tag menu](#branch-and-tag-menu) does, with its confirmations and notifications. A remote branch is not deleted from here.
 
 One group of the menu depends on where the commits are. When all of them are in the current branch (reachable from HEAD), it holds what rewrites and pushes them: *Edit Commit Message…* to *Push All up to Here…*. Otherwise it holds *Merge*, *Rebase onto* and *Interactively Rebase onto…* in the same place. '*current*' is the checked-out branch, HEAD when it is detached. *Compare with '*current*'* opens a Log tab with the commits that only the commit has, and a switch to those that only '*current*' has; the commit is named as in ³.
 
@@ -225,6 +227,10 @@ One group of the menu depends on where the commits are. When all of them are in 
 | Checkout Commit '*hash*' | Several commits selected; the commit has a branch to check out (the submenu above is shown instead) | HEAD is detached at this commit |
 | New Branch… | – | Several commits selected |
 | New Tag… | – | Several commits selected |
+| Delete Branch '*name*' | Several commits selected; not exactly one local branch other than the current one points at the commit | – |
+| Delete Branch ▸ *name* | Several commits selected; fewer than two local branches other than the current one point at the commit | – |
+| Delete Tag '*name*' | Several commits selected; not exactly one tag on the commit | – |
+| Delete Tag ▸ *name* | Several commits selected; fewer than two tags on the commit | – |
 | Go to Child Commit | – | Several commits selected; no child commit among the loaded rows |
 | Go to Parent Commit | – | Several commits selected; no parent commit among the loaded rows |
 

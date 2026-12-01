@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Delete Branch '*x*'** and **Delete Tag '*x*'** in the menu of a commit in the Log, for a local branch
+  (other than the current one) and a tag on the commit; with several of them, a submenu lists them. They
+  delete as *Delete* in the Branches pane does. A remote branch is deleted there, or from the notification
+  after its local branch is deleted.
 - The **menu of a commit in the Log** has one group that depends on where the commit is. A commit of the
   current branch has what rewrites and pushes it, as before: *Edit Commit Message…*, *Fixup…*, *Drop Commit*,
   *Squash Commits…*, *Interactively Rebase from Here…*, *Push All up to Here…*. Any other commit has
