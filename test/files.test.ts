@@ -433,6 +433,42 @@ test('Hover over a changed block offers Exclude/Include (ideaGit.toggleHunk uri,
   assert.deepEqual(state(h).partial, []);
 }));
 
+test('A block that is reverted in the diff is gone at once, before the file is saved; the other blocks follow the editor', () => withHarness(async h => {
+  await edit(h, { 'a.txt': A_TWO });
+  const editor = await openChanged(h, 'a.txt', 7);
+  const typed = async () => { for (let i = 0; i < 40; i++) await settle(20); }; // the blocks are read shortly after an edit
+  await h.run('ideaGit.toggleHunk');
+  assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
+  assert.deepEqual(gutter(editor), [1, 1]);
+
+  // the arrow of the diff editor puts the line of HEAD back
+  stub.control.edit(editor.document, new stub.Range(7, 0, 7, 9), 'a8');
+  await typed();
+  assert.equal(h.read('a.txt'), A_TWO, 'not saved');
+  assert.equal(hover(h, 'a.txt', 7), undefined);
+  assert.deepEqual(gutter(editor), [1, 0]);
+  assert.deepEqual(state(h).partial, [], 'what was left out is gone: the file is included as a whole');
+
+  // a line typed above moves the block that is left
+  stub.control.edit(editor.document, new stub.Range(0, 0, 0, 0), 'a0\n');
+  await typed();
+  assert.match(hover(h, 'a.txt', 0)!.text, /Included in commit/);
+  assert.match(hover(h, 'a.txt', 1)!.text, /Included in commit/);
+  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 2 });
+  assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false }, 'the only block is excluded');
+
+  // the last block is reverted as well: nothing to include or exclude, though the file on disk still differs
+  stub.control.edit(editor.document, new stub.Range(0, 0, 1, 6), 'a1 changed');
+  await typed();
+  assert.equal(editor.document.getText(), A);
+  assert.deepEqual(gutter(editor), [0, 0]);
+  assert.equal(hover(h, 'a.txt', 0), undefined);
+
+  await editor.document.save();
+  await typed();
+  assert.deepEqual(h.changes(), []);
+}));
+
 test('Excluding every block of a file unchecks the file in the Commit view', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await h.openDiff('a.txt', 0);

@@ -67,6 +67,21 @@ function isPlain(e: vscode.TextEditor): boolean {
   return vscode.window.tabGroups.all.some(g => g.viewColumn === e.viewColumn && g.activeTab?.input instanceof vscode.TabInputText && g.activeTab.input.uri.toString() === uri);
 }
 
+/**
+ * What an editor holds of a file and has not saved yet. The blocks are those of this text: a change that is
+ * reverted in the diff is gone at once, not when the file is saved. Undefined: the file on disk is what there
+ * is (or the text is in an encoding that is not known here, then the blocks follow with the save).
+ */
+function unsaved(repo: Repository, path: string): Buffer | undefined {
+  const doc = vscode.workspace.textDocuments.find(d => d.isDirty && !d.isClosed && d.uri.scheme === 'file' && repo.rel(d.uri.fsPath) === path);
+  if (!doc) return undefined;
+  const encoding = (doc as { encoding?: string }).encoding ?? 'utf8'; // since VS Code 1.100
+  const text = Buffer.from(doc.getText(), 'utf8');
+  if (encoding === 'utf8') return text;
+  if (encoding === 'utf8bom') return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), text]);
+  return undefined;
+}
+
 /** A change as the gutter of the editor knows it (1-based lines; an end of 0: nothing on that side). */
 export interface LineChange {
   originalStartLineNumber: number;
@@ -180,6 +195,9 @@ export class PartialCommit implements vscode.Disposable {
       vscode.window.tabGroups.onDidChangeTabs(refresh),
       vscode.window.onDidChangeTextEditorSelection(e => { if (e.textEditor === vscode.window.activeTextEditor) this.caretContext(); }),
       vscode.workspace.onDidSaveTextDocument(refresh),
+      // the blocks of a file that is being edited are those of the editor, not of the file on disk
+      vscode.workspace.onDidChangeTextDocument(e => { if (e.contentChanges.length && this.follows(e.document.uri)) refresh(); }),
+      vscode.workspace.onDidCloseTextDocument(d => { if (this.follows(d.uri)) refresh(); }),
       // a partially included file that is changed outside the editor has other blocks: the status of the
       // repository stays the same ("modified"), so nothing else tells
       this.watchFiles(refresh),
@@ -199,6 +217,16 @@ export class PartialCommit implements vscode.Disposable {
       if (repo && rel && this.excluded.has(key(repo.root, rel))) refresh();
     };
     return vscode.Disposable.from(watcher, watcher.onDidChange(changed));
+  }
+
+  /** Whether the blocks of the file are shown or counted somewhere. */
+  private follows(uri: vscode.Uri): boolean {
+    if (uri.scheme !== 'file') return false;
+    const repo = this.repos.forUri(uri);
+    const rel = repo?.rel(uri.fsPath);
+    if (!repo || !rel) return false;
+    const k = key(repo.root, rel);
+    return this.hunks.has(k) || this.excluded.has(k);
   }
 
   private saved = '';
@@ -296,11 +324,19 @@ export class PartialCommit implements vscode.Disposable {
     this.decorate();
   }
 
-  /** Re-reads the hunks of partially included and visible files and drops stale state. */
-  /** Brings the blocks up to date with the files on disk now (a commit that follows a save does not wait for the debounce). */
+  /** Brings the blocks up to date with the files as they are now (a commit that follows a save does not wait for the debounce). */
   sync(): Promise<void> { return this.refresh(); }
 
-  private async refresh(): Promise<void> {
+  private queue: Promise<void> = Promise.resolve();
+  /** One after the other: an editor that is typed in asks often, and an older answer must not replace a newer one. */
+  private refresh(): Promise<void> {
+    const run = this.queue.then(() => this.read());
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Re-reads the hunks of partially included and visible files and drops stale state. */
+  private async read(): Promise<void> {
     const wanted = new Map<string, { repo: Repository; path: string }>();
     // what was restored after a reload is not judged before its repository and the status of it are there
     const unknown = new Set<string>();
@@ -320,7 +356,7 @@ export class PartialCommit implements vscode.Disposable {
     const uncheck: FileRef[] = [];
     await Promise.all([...wanted].map(async ([k, t]) => {
       const before = this.hunks.get(k) ?? [];
-      const hunks = await t.repo.hunks(t.path);
+      const hunks = await t.repo.hunks(t.path, unsaved(t.repo, t.path));
       this.hunks.set(k, hunks);
       const ex = this.excluded.get(k);
       if (!ex) return;
@@ -450,7 +486,7 @@ export class PartialCommit implements vscode.Disposable {
       void vscode.window.showInformationMessage('Changes can be included or excluded in the diff of a modified file against HEAD (Git → Show Diff)');
       return;
     }
-    const all = await t.repo.hunks(t.path);
+    const all = await t.repo.hunks(t.path, unsaved(t.repo, t.path));
     this.hunks.set(t.k, all);
     const hunks = hunkKey ? all.filter(h => h.key === hunkKey) : lines ? this.hunksAt(t.k, lines[0], lines[1]) : [];
     // per hunk the new lines to toggle

@@ -23,6 +23,10 @@
   of a modified file against HEAD (*Show Diff*) and in the editor of a file of which something is excluded.
   It acts on the change of the line the menu was opened on, not on the one at the caret, and is disabled on a
   line without a change.
+- The **checkboxes of the changes in the diff** follow the editor, not the saved file: a change that is
+  reverted with the arrow of the diff editor (or typed away) loses its checkbox and its hover at once, and the
+  checkboxes of the other changes move with the lines that are typed, before the file is saved. The
+  "n of m changes" of the Commit view follows as well.
 
 ## 0.2.0
 

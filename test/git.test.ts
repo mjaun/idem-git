@@ -272,6 +272,32 @@ test('hunks: an insertion or deletion that can sit at several places sits where 
   assert.equal(sh(repo.root, 'show', 'HEAD:s.js'), deleted.join('\n') + '\n');
 });
 
+test('hunks of unsaved content: the blocks the file would have were the content saved; the repository gets nothing of it', async () => {
+  const repo = await makeRepo();
+  const base = ['const T = {', "  a: 'x',", '};', '', 'serve(() => {', '  run();', '});', '', 'last();'];
+  fs.writeFileSync(repo.abs('s.js'), base.join('\n') + '\n');
+  sh(repo.root, 'add', '.');
+  sh(repo.root, 'commit', '-q', '-m', 's');
+  sh(repo.root, 'config', 'core.autocrlf', 'true');
+  await repo.refresh();
+  const objects = () => sh(repo.root, 'count-objects', '-v');
+  const before = objects();
+  const edited = [...base.slice(0, 3), '', 'blabla', 'tetsste', ...base.slice(3, 8), 'very last();'];
+  // typed, with the line endings of a Windows checkout: only the typed lines are changes
+  for (const eol of ['\n', '\r\n']) {
+    const content = Buffer.from(edited.join(eol) + eol);
+    assert.deepEqual(await repo.hunks('s.js', Buffer.from(base.join(eol) + eol)), []);
+    const typed = await repo.hunks('s.js', content);
+    assert.deepEqual(typed.map(h => [h.oldStart, h.oldLines, h.newStart, h.newLines]), [[3, 0, 4, 3], [9, 1, 12, 1]]);
+    assert.deepEqual(await repo.hunks('s.js'), [], 'the file on disk is unchanged');
+    // the same blocks, with the same keys, once it is saved
+    fs.writeFileSync(repo.abs('s.js'), content);
+    assert.deepEqual(await repo.hunks('s.js'), typed);
+    fs.writeFileSync(repo.abs('s.js'), base.join('\n') + '\n');
+  }
+  assert.equal(objects(), before);
+});
+
 test('commit during a merge: unselected staged files and excluded hunks stay out of the merge commit', async () => {
   const repo = await makeRepo();
   const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);

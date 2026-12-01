@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import * as crypto from 'node:crypto';
 import { ExecIo, ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
@@ -664,9 +665,13 @@ export class Repository {
     if (paths.length) await this.run(['add', '--', ...paths]);
   }
 
-  /** Raw zero-context diff of a file against HEAD, split into header and hunks (latin1 to stay byte-exact). */
-  private async rawHunks(p: string): Promise<{ header: string; hunks: RawHunk[] }> {
-    const buf = await gitBuffer(this.root, ['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U0', 'HEAD', '--', p]);
+  /**
+   * Raw zero-context diff of a file against HEAD, split into header and hunks (latin1 to stay byte-exact).
+   * `content`: what to take for the file instead of what is on disk (the unsaved text of an editor).
+   */
+  private async rawHunks(p: string, content?: Buffer): Promise<{ header: string; hunks: RawHunk[] }> {
+    const diff = ['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U0'];
+    const buf = content ? await this.diffOfContent(p, content, diff) : await gitBuffer(this.root, [...diff, 'HEAD', '--', p]);
     const text = buf.toString('latin1');
     const first = text.search(/^@@ /m);
     if (first < 0) return { header: text, hunks: [] };
@@ -680,7 +685,7 @@ export class Repository {
         newStart: Number(m[3]), newLines: m[4] === undefined ? 1 : Number(m[4]),
       });
     }
-    await this.alignWithEditor(p, hunks);
+    await this.alignWithEditor(p, hunks, content);
     const seen = new Map<string, number>();
     for (const h of hunks) {
       const body = h.text.slice(h.text.indexOf('\n') + 1);
@@ -699,12 +704,12 @@ export class Repository {
    * with a line equal to its neighbour (a blank line, a brace) it can sit at several places; Git and the editor
    * choose differently, and the checkboxes belong on the lines the editor highlights. The patch stays equivalent.
    */
-  private async alignWithEditor(p: string, hunks: RawHunk[]): Promise<void> {
+  private async alignWithEditor(p: string, hunks: RawHunk[], content?: Buffer): Promise<void> {
     const pure = (h: RawHunk) => (h.oldLines === 0) !== (h.newLines === 0) && !/^\\/m.test(h.text);
     if (!hunks.some(pure)) return;
     const read = async (inserted: boolean): Promise<{ lines: string[]; end: number } | undefined> => {
       try {
-        const buf = inserted ? await fs.promises.readFile(this.abs(p)) : await this.show('HEAD', p);
+        const buf = inserted ? content ?? await fs.promises.readFile(this.abs(p)) : await this.show('HEAD', p);
         const lines = buf.toString('latin1').split('\n');
         // a last line without a newline cannot change places
         return { lines, end: lines.length - 1 };
@@ -737,11 +742,30 @@ export class Repository {
     }
   }
 
-  /** Changed blocks of a tracked file (working tree against HEAD); empty for binary or unchanged files. */
-  async hunks(p: string): Promise<Hunk[]> {
+  /**
+   * The diff of HEAD against `content` as the file `p`: the diff of the working tree, were the content saved.
+   * The content becomes a blob the way `git add` would make it (line endings, clean filters), in an object
+   * directory of its own that is thrown away: the repository gets nothing of it.
+   */
+  private async diffOfContent(p: string, content: Buffer, diff: string[]): Promise<Buffer> {
+    const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'idea-git-objects-'));
+    try {
+      const env = { GIT_OBJECT_DIRECTORY: tmp, GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(this.commonDir, 'objects') };
+      const blob = (await gitBuffer(this.root, ['hash-object', '-w', '--path', p, '--stdin'], { input: content, env })).toString('latin1').trim();
+      return await gitBuffer(this.root, [...diff, `HEAD:${p}`, blob], { env });
+    } finally {
+      await fs.promises.rm(tmp, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * Changed blocks of a tracked file (working tree against HEAD); empty for binary or unchanged files.
+   * `content`: the unsaved text of the file in an editor, to get the blocks as they are shown there.
+   */
+  async hunks(p: string, content?: Buffer): Promise<Hunk[]> {
     if (!this.head.hash) return [];
     try {
-      return (await this.rawHunks(p)).hunks.map(({ text: _text, ...h }) => h);
+      return (await this.rawHunks(p, content)).hunks.map(({ text: _text, ...h }) => h);
     } catch {
       return [];
     }

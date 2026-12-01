@@ -176,9 +176,12 @@ export function git(cwd: string, args: string[], options: ExecOptions = {}): Pro
 }
 
 /** Like git() but returns raw bytes of stdout (for binary file content). */
-export function gitBuffer(cwd: string, args: string[]): Promise<Buffer> {
+export function gitBuffer(cwd: string, args: string[], options: Pick<ExecOptions, 'input' | 'env'> = {}): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const child = spawn(gitPath, args, { cwd, env: { ...process.env, ...baseEnv }, windowsHide: true });
+    const child = spawn(gitPath, args, { cwd, env: { ...process.env, ...baseEnv, ...options.env }, windowsHide: true });
+    // git may not read all of it (it failed before): that is told by its exit code
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(options.input);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', d => out.push(d));
