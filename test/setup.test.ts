@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Harness, withHarness, stub, ui, settle } from './harness';
+import { Harness, withHarness, stub, stored, ui, settle } from './harness';
 import { GIT_MISSING, cloneDirectoryName } from '../src/actions/setup';
 
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
-const registered = () => stub.state.config.get('ideaGit.registeredRepositories') as string[] | undefined;
+const registered = () => stored('ideaGit.registeredRepositories') as string[] | undefined;
 const setup = (h: Harness) => h.commit.last('state').state.setup;
 
 /** Replaces the workspace by an empty folder. */

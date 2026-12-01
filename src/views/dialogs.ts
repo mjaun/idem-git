@@ -83,7 +83,7 @@ let repositoriesPanel: vscode.WebviewPanel | undefined;
 /**
  * "Repositories": the registered repositories, in their order and with their colours, and the unregistered
  * ones a scan of the workspace finds.
- * Changes are stored in the workspace settings at once.
+ * Changes are stored at once (in the workspace state, see `RepoManager`).
  */
 export function showRepositoriesDialog(ctx: Ctx): void {
   if (repositoriesPanel) { repositoriesPanel.reveal(); return; }

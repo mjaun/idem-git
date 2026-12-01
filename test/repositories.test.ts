@@ -5,13 +5,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { Harness, Fixture, withHarness, stub, ui, settle } from './harness';
+import { Harness, Fixture, withHarness, stub, stored, settingsWritten, ui, settle } from './harness';
 import { detectRepositories, isGitRoot } from '../src/repoScan';
 import { defaultRepoColor } from '../src/repoColor';
 
 const REGISTERED = 'ideaGit.registeredRepositories';
 const AUTO = 'ideaGit.autoRegisterRepositories';
-const registered = () => stub.state.config.get(REGISTERED) as string[] | undefined;
+const COLORS = 'ideaGit.repositoryColors';
+const registered = () => stored(REGISTERED) as string[] | undefined;
 
 function makeRepo(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
@@ -96,9 +97,9 @@ test('Scan › finds submodules and linked working trees, also where the scan do
 
 // ------------------------------------------------------------------ registration
 
-test('Repositories found when the workspace is opened are registered in the workspace settings', () => withHarness(async h => {
+test('Repositories found when the workspace is opened are registered in the workspace state, not in the settings', () => withHarness(async h => {
   assert.deepEqual(registered(), ['.', 'libs/inner', 'x/y/z/deep']);
-  assert.equal(stub.state.configTargets.get(REGISTERED), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual([stub.state.config.get(REGISTERED), settingsWritten()], [undefined, []]);
   assert.deepEqual(await repositories(h), ['work', 'inner', 'deep']);
   const page = await dialog(h);
   assert.deepEqual([page.last('state').auto, page.last('state').scanning], [true, false]);
@@ -111,7 +112,12 @@ test('A workspace opened again starts with its registered repositories and scans
   await settle();
   assert.deepEqual(registered(), ['.', 'libs/inner']);
   assert.deepEqual(await repositories(h), ['work', 'inner']);
-}, { setup: f => { makeRepo(path.join(f.root, 'libs/inner')); stub.control.setConfig(REGISTERED, ['.']); } }));
+}, { setup: f => makeRepo(path.join(f.root, 'libs/inner')), workspaceState: () => ({ [REGISTERED]: ['.'] }) }));
+
+test('Settings of an earlier version are not read', () => withHarness(async h => {
+  assert.deepEqual((await dialog(h)).rows(), ['+ .', '+ a']);
+  assert.deepEqual([registered(), settingsWritten()], [['.', 'a'], []]);
+}, { setup: f => { makeRepo(path.join(f.root, 'a')); stub.control.setConfig(REGISTERED, ['a']); stub.control.setConfig(AUTO, false); } }));
 
 test('A repository created later is registered by the next scan; the repository around the workspace folder too', () => withHarness(async h => {
   makeRepo(h.abs('new/repo'));
@@ -176,8 +182,7 @@ test('With automatic registration a repository that scanning does not find can b
 test('Without automatic registration repositories move between registered and unregistered, and only the dialog scans', () => withHarness(async h => {
   const page = await dialog(h);
   await page.send({ type: 'setAuto', value: false });
-  assert.equal(stub.state.config.get(AUTO), false);
-  assert.equal(stub.state.configTargets.get(AUTO), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual([stored(AUTO), settingsWritten()], [false, []]);
   assert.equal(page.last('state').auto, false);
   await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
   assert.deepEqual(page.rows(), ['+ .', '- libs/inner']);
@@ -221,7 +226,6 @@ test('Add… registers a repository picked in the folder dialog, also from a fol
 }));
 
 test('A registered root without a repository is reported, shown as invalid and can be removed', () => withHarness(async h => {
-  stub.control.setConfig(REGISTERED, ['.', 'gone']);
   await settle();
   assert.deepEqual(ui.messages(), [`The directory ${h.abs('gone')} is registered as a Git repository, but no Git repository was found there.`]);
   assert.deepEqual(await repositories(h), ['(single)']);
@@ -231,7 +235,7 @@ test('A registered root without a repository is reported, shown as invalid and c
   assert.deepEqual(page.rows(), ['+ .']);
   assert.deepEqual(registered(), ['.']);
   assert.equal(ui.messages().length, 1);
-}));
+}, { workspaceState: () => ({ [REGISTERED]: ['.', 'gone'] }) }));
 
 test('The repositories of a folder removed from the workspace are unregistered with it', () => withHarness(async h => {
   const second = makeRepo(path.join(h.base, 'second'));
@@ -246,16 +250,14 @@ test('The repositories of a folder removed from the workspace are unregistered w
 
 // ------------------------------------------------------------------ order and colours
 
-const COLORS = 'ideaGit.repositoryColors';
 const logRepos = (h: Harness): any[] => (h.log.last('repos') ?? h.log.last('init')).repos;
 
-test('The dialog orders the repositories: the order is that of the setting and of every list of repositories', () => withHarness(async h => {
+test('The dialog orders the repositories: the order is that of every list of repositories', () => withHarness(async h => {
   const page = await dialog(h);
   assert.deepEqual(page.rows(), ['+ .', '+ a', '+ b']);
   const [work, a, b] = ['.', 'a', 'b'].map(p => page.root(p));
   await page.send({ type: 'reorder', roots: [b, work, a] });
   assert.deepEqual(registered(), ['b', '.', 'a']);
-  assert.equal(stub.state.configTargets.get(REGISTERED), stub.ConfigurationTarget.Workspace);
   assert.deepEqual(page.rows(), ['+ b', '+ .', '+ a']);
   assert.deepEqual(await repositories(h), ['b', 'work', 'a']);
   await settle();
@@ -276,8 +278,7 @@ test('A repository has the colour of its position until one is assigned; the Log
   assert.deepEqual(defaults, ['#428cd7', '#d74262', '#42d74c']);
   assert.deepEqual(colors(), [['.', defaults[0], false], ['a', defaults[1], false], ['b', defaults[2], false]]);
   await page.send({ type: 'setColor', roots: [page.root('a')], color: '#FA0' });
-  assert.deepEqual(stub.state.config.get(COLORS), { a: '#ffaa00' });
-  assert.equal(stub.state.configTargets.get(COLORS), stub.ConfigurationTarget.Workspace);
+  assert.deepEqual([stored(COLORS), settingsWritten()], [{ a: '#ffaa00' }, []]);
   assert.deepEqual(colors(), [['.', defaults[0], false], ['a', '#ffaa00', true], ['b', defaults[2], false]]);
   await settle();
   assert.deepEqual(logRepos(h).map(r => r.color), [defaults[0], '#ffaa00', defaults[2]]);
@@ -286,17 +287,17 @@ test('A repository has the colour of its position until one is assigned; the Log
   assert.deepEqual(colors(), [['a', '#ffaa00', true], ['b', defaults[1], false], ['.', defaults[2], false]]);
   // several at once, and back to the default
   await page.send({ type: 'setColor', roots: [page.root('.'), page.root('b')], color: '#112233' });
-  assert.deepEqual(stub.state.config.get(COLORS), { a: '#ffaa00', '.': '#112233', b: '#112233' });
+  assert.deepEqual(stored(COLORS), { a: '#ffaa00', '.': '#112233', b: '#112233' });
   await page.send({ type: 'setColor', roots: [page.root('a'), page.root('b')], color: null });
-  assert.deepEqual(stub.state.config.get(COLORS), { '.': '#112233' });
+  assert.deepEqual(stored(COLORS), { '.': '#112233' });
   assert.deepEqual(colors(), [['a', defaults[0], false], ['b', defaults[1], false], ['.', '#112233', true]]);
   await page.send({ type: 'setColor', roots: [page.root('.')], color: null });
-  assert.equal(stub.state.config.get(COLORS), undefined);
+  assert.equal(stored(COLORS), undefined);
+  assert.deepEqual(page.entries().map(e => e.customColor), [false, false, false]);
 }, withRepos('a', 'b')));
 
-test('Colours of the settings: edited by hand they reach the views; what is not a colour is ignored and cannot be set', () => withHarness(async h => {
+test('Stored colours: however their paths are written they reach the views; what is not a colour is ignored and cannot be set', () => withHarness(async h => {
   const page = await dialog(h);
-  stub.control.setConfig(COLORS, { './a/': '#abc', '.': 'red; background: url(x)', [h.abs('b')]: '#00FF00', c: 7 });
   await settle();
   assert.deepEqual(page.entries().map(e => [e.color, e.customColor]), [[defaultRepoColor(0), false], ['#aabbcc', true], ['#00ff00', true]]);
   assert.deepEqual(logRepos(h).map(r => r.color), [defaultRepoColor(0), '#aabbcc', '#00ff00']);
@@ -304,8 +305,8 @@ test('Colours of the settings: edited by hand they reach the views; what is not 
   assert.match(String(ui.messages().at(-1)), /Could not change the repositories/);
   // setting it again replaces the entry, however its path was written
   await page.send({ type: 'setColor', roots: [page.root('a'), page.root('b')], color: '#000000' });
-  assert.deepEqual(stub.state.config.get(COLORS), { '.': 'red; background: url(x)', c: 7, a: '#000000', b: '#000000' });
-}, withRepos('a', 'b')));
+  assert.deepEqual(stored(COLORS), { '.': 'red; background: url(x)', c: 7, a: '#000000', b: '#000000' });
+}, { ...withRepos('a', 'b'), workspaceState: root => ({ [COLORS]: { './a/': '#abc', '.': 'red; background: url(x)', [path.join(root, 'b')]: '#00FF00', c: 7 } }) }));
 
 test('Select Repository… offers the Repositories dialog', () => withHarness(async h => {
   ui.answer('Repositories…');

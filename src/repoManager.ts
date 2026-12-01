@@ -8,9 +8,10 @@ import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
 import { defaultRepoColor, normalizeColor } from './repoColor';
 
 const SELECTED_KEY = 'ideaGit.selectedRepository';
-const REGISTERED = 'registeredRepositories';
-const AUTO = 'autoRegisterRepositories';
-const COLORS = 'repositoryColors';
+// kept in the workspace state: per user and machine, in no file of the workspace
+const REGISTERED = 'ideaGit.registeredRepositories';
+const AUTO = 'ideaGit.autoRegisterRepositories';
+const COLORS = 'ideaGit.repositoryColors';
 
 /** The Git executable of the `git.path` setting (the built-in Git extension's); null: the `git` of the PATH. */
 export function gitPathSetting(): string | null {
@@ -32,14 +33,17 @@ export interface RepositoryEntry {
   branch?: string;
   /** Registered with a repository: the colour that marks it, `#rrggbb`. */
   color?: string;
-  /** The colour is assigned (`ideaGit.repositoryColors`), not the one of its position in the list. */
+  /** The colour is assigned, not the one of its position in the list. */
   customColor?: boolean;
 }
 
 /**
- * The repositories the extension works with are the registered ones: the `ideaGit.registeredRepositories`
- * workspace setting. Scanning the workspace finds repositories; while `ideaGit.autoRegisterRepositories` is on
- * they are registered as they are found, otherwise the Repositories dialog lists them for the user to register.
+ * The repositories the extension works with are the registered ones. Scanning the workspace finds
+ * repositories; while automatic registration is on they are registered as they are found, otherwise the
+ * Repositories dialog lists them for the user to register.
+ *
+ * The registered repositories, their colours and the switch are kept in the workspace state, which is the
+ * user's own: they are not settings, which would be written to files of the workspace that may be tracked.
  */
 export class RepoManager implements vscode.Disposable {
   readonly repositories: Repository[] = [];
@@ -68,8 +72,8 @@ export class RepoManager implements vscode.Disposable {
   /** The workspace has not been looked through yet: that there is no repository is not known before. */
   searching = true;
 
-  constructor(private readonly state?: vscode.Memento) {
-    this.selectedRoot = state?.get<string>(SELECTED_KEY);
+  constructor(private readonly state: vscode.Memento) {
+    this.selectedRoot = state.get<string>(SELECTED_KEY);
     const scanLater = debounce(() => void this.scan().catch(() => undefined), 1000);
     // a repository was created, cloned or deleted
     const dotGit = vscode.workspace.createFileSystemWatcher('**/.git');
@@ -77,9 +81,7 @@ export class RepoManager implements vscode.Disposable {
       dotGit, dotGit.onDidCreate(scanLater), dotGit.onDidDelete(scanLater),
       vscode.workspace.onDidChangeWorkspaceFolders(e => void this.foldersChanged(e.removed.map(f => f.uri.fsPath))),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration(`ideaGit.${AUTO}`) || e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
-        else if (e.affectsConfiguration(`ideaGit.${REGISTERED}`)) void this.enqueue(() => this.sync());
-        if (e.affectsConfiguration(`ideaGit.${COLORS}`)) this.colorsChanged();
+        if (e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
         if (e.affectsConfiguration('git.path')) {
           configureGit({ path: gitPathSetting() });
           void this.scan();
@@ -97,16 +99,16 @@ export class RepoManager implements vscode.Disposable {
 
   /** Whether repositories found by scanning are registered automatically. */
   get auto(): boolean {
-    return vscode.workspace.getConfiguration('ideaGit').get<boolean>(AUTO, true) !== false;
+    return this.state.get<boolean>(AUTO, true) !== false;
   }
 
   private folders(): string[] {
     return (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
   }
 
-  /** The registered roots as absolute paths. The setting has them relative to the first workspace folder where it can. */
+  /** The registered roots as absolute paths. They are stored relative to the first workspace folder where they can be. */
   private registeredRoots(): string[] {
-    const value = vscode.workspace.getConfiguration('ideaGit').get<unknown>(REGISTERED);
+    const value = this.state.get<unknown>(REGISTERED);
     const base = this.folders()[0];
     const roots: string[] = [];
     for (const v of Array.isArray(value) ? value : []) {
@@ -116,13 +118,13 @@ export class RepoManager implements vscode.Disposable {
     return roots;
   }
 
-  /** The root a path of the settings names. */
+  /** The root a stored path names. */
   private fromSetting(v: unknown, base = this.folders()[0]): string | undefined {
     if (typeof v !== 'string' || !v.trim()) return undefined;
     return path.isAbsolute(v) ? path.normalize(v) : base ? path.resolve(base, v) : undefined;
   }
 
-  /** A root as the settings have it: relative to the first workspace folder where it can be. */
+  /** A root as it is stored: relative to the first workspace folder where it can be. */
   private toSetting(root: string, base = this.folders()[0]): string {
     const rel = base ? path.relative(base, root) : root;
     if (rel === '') return '.';
@@ -133,14 +135,14 @@ export class RepoManager implements vscode.Disposable {
 
   private async writeRegistered(roots: string[]): Promise<void> {
     const value = roots.map(root => this.toSetting(root));
-    await vscode.workspace.getConfiguration('ideaGit').update(REGISTERED, value, vscode.ConfigurationTarget.Workspace);
+    await this.state.update(REGISTERED, value);
   }
 
   // ---------------------------------------------------------------- colours
 
-  /** The assigned colours (`ideaGit.repositoryColors`) by root. */
+  /** The assigned colours by root. */
   private assignedColors(): Map<string, string> {
-    const value = vscode.workspace.getConfiguration('ideaGit').get<unknown>(COLORS);
+    const value = this.state.get<unknown>(COLORS);
     const colors = new Map<string, string>();
     if (!value || typeof value !== 'object' || Array.isArray(value)) return colors;
     for (const [key, v] of Object.entries(value)) {
@@ -166,17 +168,15 @@ export class RepoManager implements vscode.Disposable {
   async setColor(roots: string[], color: string | undefined): Promise<void> {
     const hex = color === undefined ? undefined : normalizeColor(color);
     if (color !== undefined && !hex) throw new Error(`Not a colour: ${color}`);
-    const cfg = vscode.workspace.getConfiguration('ideaGit');
-    const current = cfg.get<unknown>(COLORS);
+    const current = this.state.get<unknown>(COLORS);
     const value: Record<string, unknown> = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
     for (const root of roots) {
       // however the path was written
       for (const key of Object.keys(value)) if (this.fromSetting(key) === root) delete value[key];
       if (hex) value[this.toSetting(root)] = hex;
     }
-    // no colour left: the setting goes from the workspace settings
-    // the change of the setting tells the views
-    await cfg.update(COLORS, Object.keys(value).length ? value : undefined, vscode.ConfigurationTarget.Workspace);
+    await this.state.update(COLORS, Object.keys(value).length ? value : undefined);
+    this.colorsChanged();
   }
 
   private colorsChanged(): void {
@@ -374,7 +374,7 @@ export class RepoManager implements vscode.Disposable {
 
   /** Switches automatic registration; switching it on registers what a scan finds. */
   async setAuto(on: boolean): Promise<void> {
-    await vscode.workspace.getConfiguration('ideaGit').update(AUTO, on, vscode.ConfigurationTarget.Workspace);
+    await this.state.update(AUTO, on);
     await this.scan(true);
   }
 
@@ -452,7 +452,7 @@ export class RepoManager implements vscode.Disposable {
   select(repo: Repository | undefined): void {
     if (repo?.root === this.selectedRoot) return;
     this.selectedRoot = repo?.root;
-    void this.state?.update(SELECTED_KEY, this.selectedRoot);
+    void this.state.update(SELECTED_KEY, this.selectedRoot);
     this.emitter.fire({ change: { status: false, refs: false }, selectionChanged: true });
   }
 

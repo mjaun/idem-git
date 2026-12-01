@@ -67,6 +67,12 @@ export interface Fixture {
   setup?: (h: { root: string; git: (...args: string[]) => string; write: (rel: string, content: string) => void }) => void;
 }
 
+let current: Harness | undefined;
+/** What the workspace state of the running extension holds under a key. */
+export const stored = (key: string): unknown => current?.context.workspaceState.get(key);
+/** No setting was written: the settings files of the workspace are not the extension's to change. */
+export const settingsWritten = (): string[] => [...stub.state.configTargets.keys()];
+
 export class Harness {
   readonly base: string;
   readonly root: string;
@@ -142,6 +148,7 @@ export class Harness {
   }
 
   async start(f: Fixture = {}): Promise<this> {
+    current = this;
     stub.reset();
     this.fixture(f);
     stub.control.setFolders([this.root]);

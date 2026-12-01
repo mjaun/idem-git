@@ -207,8 +207,11 @@ trusted (Restricted Mode) it is switched off, and VS Code says why.
 
 ## Several repositories
 
-As in IntelliJ IDEA the extension works with the **registered** repositories, which are stored in the
-workspace settings (`ideaGit.registeredRepositories`).
+As in IntelliJ IDEA the extension works with the **registered** repositories. They, their order and colours
+and the automatic registration switch are stored by VS Code for you and this workspace, not in the settings:
+nothing is written to `.vscode/settings.json` or the `.code-workspace` file, which may be tracked.
+The settings `ideaGit.registeredRepositories` and `ideaGit.autoRegisterRepositories` of version 0.2.0 are no
+longer read and can be deleted.
 
 - **Scanning**: the workspace is scanned when it is opened and whenever a `.git` folder appears or goes: the
   workspace folders, everything below them (the whole tree, or `ideaGit.repositoryScanMaxDepth` levels; not
@@ -216,16 +219,14 @@ workspace settings (`ideaGit.registeredRepositories`).
   is found is registered automatically, except a repository that the one around it ignores.
 - ***IDEA Git: Repositories…*** (also a click on the repository in the status bar, and the **…** menu of the
   Git Log) lists the registered and the unregistered repositories, registers a repository from anywhere on
-  disk (**Add…**) and has the **Enable automatic registration** switch (`ideaGit.autoRegisterRepositories`).
+  disk (**Add…**) and has the **Enable automatic registration** switch.
   With the switch off the workspace is only scanned when that dialog opens, nothing is registered on its own,
   and every repository can be unregistered. With the switch on, **Unregister** takes the repositories that
   scanning does not find: one that was added from elsewhere, or one that the repository around it ignores.
 - **Order and colours**: **Move Up** and **Move Down** in that dialog (Alt+Up, Alt+Down) put the registered
-  repositories in the order they are listed in everywhere; it is the order of `ideaGit.registeredRepositories`,
-  and a repository that is found later comes last. The **Color** column has the colour that marks a
+  repositories in the order they are listed in everywhere; a repository that is found later comes last. The **Color** column has the colour that marks a
   repository in the Git Log: click it to pick another one (a palette, *Custom…* for any colour, *Default* for
-  the colour of the position in the list). Assigned colours are stored in `ideaGit.repositoryColors`
-  (`{ "libs/payments": "#d78c42" }`) and stay with the repository when it moves.
+  the colour of the position in the list). An assigned colour stays with the repository when it moves.
 - **Status bar**: it names the repository that the branch widget and the Branches popup are about. With several
   repositories click it (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of
   the active editor; otherwise the click opens *Repositories…*.

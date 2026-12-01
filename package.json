@@ -1612,38 +1612,12 @@
         "title": "Repositories",
         "order": 6,
         "properties": {
-          "ideaGit.registeredRepositories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "markdownDescription": "The Git repositories of the workspace, in the order they are listed in everywhere: paths relative to the first workspace folder (`.` is the folder itself) or absolute paths. Edit the list with *IDEA Git: Repositories…*.",
-            "order": 1
-          },
-          "ideaGit.repositoryColors": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "format": "color-hex",
-              "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
-            },
-            "default": {},
-            "markdownDescription": "The colours that mark the repositories where several are shown together (the Git Log): the path of a repository as in `#ideaGit.registeredRepositories#`, and its colour as `#rrggbb`. A repository without an entry has the colour of its position in the list. Pick the colours in *IDEA Git: Repositories…*.",
-            "order": 2
-          },
-          "ideaGit.autoRegisterRepositories": {
-            "type": "boolean",
-            "default": true,
-            "markdownDescription": "Register the Git repositories found in the workspace automatically: in the workspace folders and below them, around them, and their submodules. When off, the workspace is only scanned by *IDEA Git: Repositories…*, where the repositories found can be registered.",
-            "order": 3
-          },
           "ideaGit.repositoryScanMaxDepth": {
             "type": "number",
             "default": -1,
             "minimum": -1,
             "markdownDescription": "How many folder levels below the workspace folders are searched for Git repositories; `-1` searches the whole tree. Hidden folders, `vendor` and `node_modules` are never searched.",
-            "order": 4
+            "order": 1
           }
         }
       }

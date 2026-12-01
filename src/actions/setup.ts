@@ -46,7 +46,7 @@ const isUnder = (dir: string, parent: string) => dir === parent || dir.startsWit
 
 /**
  * Makes the extension work with a repository that was just created or cloned: inside the workspace it is
- * registered; elsewhere (the registrations are a workspace setting) opening its folder is offered.
+ * registered; elsewhere (the registrations are those of the workspace) opening its folder is offered.
  */
 async function adopt(ctx: Ctx, dir: string, done: string): Promise<void> {
   if (workspaceFolders().some(f => isUnder(dir, f))) {

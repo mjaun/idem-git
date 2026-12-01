@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The registered repositories are no longer workspace settings**: the list, the order, the colours and the
+  *Enable automatic registration* switch are kept by VS Code for you and this workspace, so opening a folder
+  no longer writes `ideaGit.registeredRepositories` to `.vscode/settings.json` (or the `.code-workspace`
+  file), which may be tracked. The settings `ideaGit.registeredRepositories` and
+  `ideaGit.autoRegisterRepositories` are gone and no longer read: delete them from the settings file. The
+  workspace is scanned again, and a repository that was registered by hand has to be added once more. *IDEA Git: Repositories…* is where the repositories are edited.
+
 - **Delete… in the Commit view is fast with many files**: a folder with nothing but files to delete in it
   is deleted (moved to the trash) as a whole, in one step instead of one per file, and is gone itself; the
   files of a folder that holds anything else are deleted several at a time. The status bar shows
@@ -10,9 +17,8 @@
   Alt+Down) put the registered repositories in the order they are listed in everywhere: the Log and its
   Branches pane, the Commit view, the stashes, the lists to pick a repository from. The **Color** column
   shows the colour that marks the commits of a repository in the Log; a click on it picks another one, from
-  a palette or any colour (*Custom…*), and *Default* gives back the colour of the position in the list. The
-  order is that of `ideaGit.registeredRepositories`, the colours are in the new `ideaGit.repositoryColors`
-  workspace setting.
+  a palette or any colour (*Custom…*), and *Default* gives back the colour of the position in the list. Order
+  and colours are stored with the registered repositories.
 - **Soft Reset to Parent Commit is gone** from the menu of a commit in the Log: *Reset Current Branch to Here…*
   with *Soft* on the parent of the last commit does the same (it does not put the message of the commit into
   the Commit view).
