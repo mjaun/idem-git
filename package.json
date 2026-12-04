@@ -4,6 +4,7 @@
   "description": "JetBrains IDEA-style Git integration: Commit view, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
   "version": "0.3.0",
   "publisher": "idea-git",
+  "icon": "media/icon.png",
   "license": "Apache-2.0",
   "engines": {
     "vscode": "^1.90.0"
@@ -526,7 +527,7 @@
         {
           "id": "ideaGitCommit",
           "title": "Commit",
-          "icon": "media/commit.svg"
+          "icon": "media/idea-git.svg"
         },
         {
           "id": "ideaGitChanges",
@@ -538,7 +539,7 @@
         {
           "id": "ideaGitPanel",
           "title": "Git",
-          "icon": "media/commit.svg"
+          "icon": "media/idea-git.svg"
         }
       ]
     },
