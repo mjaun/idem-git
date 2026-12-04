@@ -39,7 +39,7 @@ export async function stashDialog(ctx: Ctx, repo: Repository): Promise<void> {
 }
 
 /**
- * Stash of the Commit view: stashes these changes only (the checked files), each repository into its own
+ * Stash of the Commit view: stashes these changes only (the selected files), each repository into its own
  * stash under the same message. Untracked files among them are stashed too; the rest stays as it is.
  */
 export async function stashFiles(ctx: Ctx, byRepo: Map<Repository, Change[]>): Promise<void> {

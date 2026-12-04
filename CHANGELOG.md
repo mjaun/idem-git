@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Stash in the Commit view takes the selected files**, like *Discard* next to it and everything in the
+  context menu, instead of the checked ones: the checkboxes only say what the commit takes. The toolbar button
+  is *Stash the Selected Files…*, and the context menu has *Stash Changes…* below *Discard Changes…*.
+
 ## 0.3.0
 
 - **Delete Branch '*x*'** and **Delete Tag '*x*'** in the menu of a commit in the Log, for a local branch
@@ -193,8 +199,8 @@
 - **Create Patch from Local Changes… → Save Patch to File…** left the unversioned files of the patch added
   (they moved to *Changes* with an *A*) until the *Patch created* notification was closed, or for good when
   the window was closed before. They are unversioned again as soon as the patch is read.
-- **Stash the Checked Files… stashes the checked files only**: a file that was added (or otherwise staged)
-  but not checked ended up in the stash too, and unstashing it later gave a conflict. What is staged of
+- **Stash of the Commit view stashes its files only**: a file that was added (or otherwise staged)
+  but not among them ended up in the stash too, and unstashing it later gave a conflict. What is staged of
   other files stays out of the stash and staged as it was.
 - **A failed commit keeps unversioned files checked**: when a commit with a checked unversioned file failed
   (a hook, no user name), the file was left added and unchecked, so the next try committed without it. It is

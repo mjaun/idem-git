@@ -48,15 +48,16 @@ Its views are **Local Changes** (the changes, the commit message and the Commit 
   commit; unticking brings the draft back), author, sign-off and "Run Git hooks" options,
   **Commit** (`Ctrl+Enter`) and **Commit and Push…** (`Ctrl+Alt+K`). When Commit finds nothing checked,
   *Check All* in its message checks all changes.
-- Context menu: Commit File…, Discard Changes…, Show Diff, Jump to Source, Delete…, Add, Add to .gitignore,
+- Context menu: Commit File…, Discard Changes…, Stash Changes…, Show Diff, Jump to Source, Delete…, Add, Add to .gitignore,
   Create Patch from Local Changes….
 - A **click** on a file shows its diff in a preview tab, **double click, Enter or `Ctrl+D`** in a tab that
   stays (the merge, for a file in conflict). With VS Code's setting *Workbench › List: Open Mode*
   (`workbench.list.openMode`) set to `doubleClick`, a click only selects, as in the Explorer; the files of a
   commit in the Log, of the Push dialog and of the Changes view follow the same setting.
   `F4` opens the file, `Del` deletes the selected files after asking.
-- Toolbar: *Discard* acts on the selected files (the dialog lists them), *Stash* on the checked
-  ones: *Stash the Checked Files…* asks for a message and stashes these files only, untracked ones included.
+- Toolbar: *Discard* and *Stash* act on the selected files, as the context menu does (the checkboxes only say
+  what the commit takes). The dialog of *Discard* lists the files; *Stash the Selected Files…* asks for a
+  message and stashes these files only, untracked ones included.
 - View Options: group by **Directory** and, with several repositories, by **Repository** (off: one tree with
   paths starting at the common folder).
 - Banner with Resolve / Continue / Abort while a merge, rebase, cherry-pick or revert is in progress.

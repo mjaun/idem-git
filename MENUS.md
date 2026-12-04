@@ -147,6 +147,7 @@ The view itself only exists while a comparison is open; it has its own container
 | Accept Yours | No conflicted file is selected | – |
 | Commit File… / Commit Files… | – | No tracked or untracked file is selected |
 | Discard Changes… | – | No tracked file is selected |
+| Stash Changes… | – | No file is selected, or only conflicted files are |
 | Show Diff | – | No file is selected |
 | Jump to Source | – | No file is selected, or all selected files are deleted |
 | Copy Path | – | No file is selected |
@@ -157,6 +158,20 @@ The view itself only exists while a comparison is open; it has its own container
 | Refresh | – | – |
 | Reveal in Explorer | – | Not exactly one file is selected; the file is deleted |
 | Show History | – | Not exactly one file is selected; the file is untracked or newly added |
+
+### Toolbar
+
+| Entry | Hidden when | Disabled when |
+|---|---|---|
+| Refresh | – | – |
+| Discard Changes of the Selected Files… | – | No tracked or conflicted file is selected |
+| Show Diff | – | No file is selected |
+| Stash the Selected Files… | – | No file is selected, or only conflicted files are |
+| View Options | – | – |
+| Expand All | – | – |
+| Collapse All | – | – |
+
+Like the context menu, the buttons act on the selected files: the checkboxes only say what the commit takes.
 
 ### View Options dropdown (toolbar)
 

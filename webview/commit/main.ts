@@ -100,10 +100,11 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
 });
 
-// Discard acts on the selection (the rows that are highlighted), Stash on the checked files: what the commit would take
+// Discard and Stash act on the selection (the rows that are highlighted), as the context menu does: the checkboxes
+// only say what the commit takes
 const rollbackBtn = iconButton('discard', 'Discard Changes of the Selected Files…', () => action('rollback', selectedFiles()));
 const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const stashBtn = iconButton('archive', 'Stash the Checked Files…', () => action('stash', stashableFiles()));
+const stashBtn = iconButton('archive', 'Stash the Selected Files…', () => action('stash', stashable(fileNodesOf(tree.selectedNodes())).map(ref)));
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
@@ -173,9 +174,9 @@ function selectedFiles(): FileRef[] { return fileNodesOf(tree.selectedNodes()).m
 function checkedFiles(): Extract<NodeData, { kind: 'file' }>[] {
   return tree.allLeaves().filter(l => l.data.kind === 'file' && l.checkable && tree.checked.has(l.id)).map(l => l.data as any);
 }
-/** Stash… of the toolbar takes the checked files; a file in conflict cannot be stashed. */
-function stashableFiles(): FileRef[] {
-  return checkedFiles().filter(f => f.change.status !== 'conflict').map(ref);
+/** What Stash takes of the selected files: a file in conflict cannot be stashed. */
+function stashable<T extends { change: { status: string } }>(files: T[]): T[] {
+  return files.filter(f => f.change.status !== 'conflict');
 }
 /** Ids of the changes of tracked files that can be committed: what Commit… and Check All check. */
 function changeIds(): string[] {
@@ -260,12 +261,12 @@ function renderAuthor(): void {
   if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
 }
 
-/** Discard acts on the selected files; untracked files have nothing to discard. */
+/** Discard and Stash act on the selected files; untracked files have nothing to discard. */
 function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !selected.some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
-  stashBtn.disabled = !stashableFiles().length;
+  stashBtn.disabled = !stashable(selected).length;
 }
 
 function updateButtons(): void {
@@ -593,6 +594,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
       run: () => { tree.checked.clear(); for (const f of [...tracked, ...untracked]) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
     },
     { label: 'Discard Changes…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
+    { label: 'Stash Changes…', enabled: stashable(files).length > 0, run: () => action('stash', stashable(files).map(ref)) },
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
     { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
