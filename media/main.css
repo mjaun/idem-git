@@ -1,4 +1,4 @@
-/* Shared styles for all IDEA Git webviews. Only theme variables are used for colors: those of VS Code and the ideaGit.* colors of package.json. */
+/* Shared styles for all Idem Git webviews. Only theme variables are used for colors: those of VS Code and the idemGit.* colors of package.json. */
 html, body { height: 100%; }
 body {
   margin: 0; padding: 0; overflow: hidden;
@@ -8,12 +8,12 @@ body {
   user-select: none;
   --row-h: 22px;
   /* The ids of these colors have a single dot: VS Code turns only the first dot of an id into a dash. */
-  --st-modified: var(--vscode-ideaGit-modifiedFileForeground);
-  --st-added: var(--vscode-ideaGit-addedFileForeground);
+  --st-modified: var(--vscode-idemGit-modifiedFileForeground);
+  --st-added: var(--vscode-idemGit-addedFileForeground);
   --st-deleted: var(--vscode-gitDecoration-deletedResourceForeground);
-  --st-untracked: var(--vscode-ideaGit-untrackedFileForeground);
+  --st-untracked: var(--vscode-idemGit-untrackedFileForeground);
   --st-conflict: var(--vscode-gitDecoration-conflictingResourceForeground);
-  --st-renamed: var(--vscode-ideaGit-renamedFileForeground);
+  --st-renamed: var(--vscode-idemGit-renamedFileForeground);
   --border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128,128,128,.35)));
   --muted: var(--vscode-descriptionForeground);
 }

@@ -54,7 +54,7 @@ test('The badge counts the changed and the untracked files, not the ignored ones
 }));
 
 test('The badge is there before the view is shown for the first time: another view of the container has it until then', () => withHarness(async h => {
-  const stash = stub.state.treeViews.get('ideaGit.stash');
+  const stash = stub.state.treeViews.get('idemGit.stash');
   assert.equal(stash.badge, undefined);
   for (const [p, text] of Object.entries({ 'a.txt': 'x\n', 'new.txt': 'n\n' })) h.write(p, text);
   await h.refresh();
@@ -81,7 +81,7 @@ test('Selecting a file previews its diff against HEAD', () => withHarness(async 
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: true });
   const [d] = h.diffs();
   assert.equal(d.title, 'a.txt (HEAD ↔ Local)');
-  assert.equal(d.left.scheme, 'idea-git');
+  assert.equal(d.left.scheme, 'idem-git');
   assert.deepEqual(JSON.parse(d.left.query), { repo: h.root, rev: 'HEAD', path: 'a.txt' });
   assert.equal(d.right.fsPath, h.abs('a.txt'));
   assert.deepEqual(diffOptions(), [{ preview: true, preserveFocus: true }]);
@@ -125,7 +125,7 @@ test('Show Diff (double click, Enter) of a conflicting file opens the merge of t
   assert.deepEqual(h.diffs(), []);
   const [[merge]] = stub.control.executed('_open.mergeEditor') as any[][];
   assert.equal(merge.output.fsPath, h.abs('a.txt'));
-  assert.equal(stub.state.panels.some((p: any) => p.viewType === 'ideaGit.conflicts'), false);
+  assert.equal(stub.state.panels.some((p: any) => p.viewType === 'idemGit.conflicts'), false);
 }, conflict));
 
 test('Jump to Source (F4) opens the file', () => withHarness(async h => {
@@ -138,12 +138,12 @@ test('Group By > Directory toggles the setting', () => withHarness(async h => {
   assert.equal(state(h).groupBy, 'directory');
   await h.commit.send({ type: 'setGroupBy', value: 'none' });
   assert.equal(state(h).groupBy, 'none');
-  assert.equal(stub.state.config.get('ideaGit.commit.groupBy'), 'none');
+  assert.equal(stub.state.config.get('idemGit.commit.groupBy'), 'none');
 }));
 
 test('A change of the grouping in the Settings shows in the Commit view at once', () => withHarness(async h => {
   assert.equal(state(h).groupBy, 'directory');
-  stub.control.setConfig('ideaGit.commit.groupBy', 'none');
+  stub.control.setConfig('idemGit.commit.groupBy', 'none');
   await new Promise(r => setTimeout(r, 120));
   assert.equal(state(h).groupBy, 'none');
 }));
@@ -152,7 +152,7 @@ test('Group By > Repository toggles the setting', () => withHarness(async h => {
   assert.equal(state(h).groupByRepository, true);
   await h.commit.send({ type: 'setGroupByRepository', value: false });
   assert.equal(state(h).groupByRepository, false);
-  assert.equal(stub.state.config.get('ideaGit.commit.groupByRepository'), false);
+  assert.equal(stub.state.config.get('idemGit.commit.groupByRepository'), false);
 }));
 
 // ------------------------------------------------------------------ commit
@@ -224,9 +224,9 @@ test('The Stash view has its main actions as title buttons', () => {
   const { menus, commands } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
   const buttons = (view: string) => menus['view/title'].filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))
     .sort((a: any, b: any) => a.group.localeCompare(b.group)).map((m: any) => m.command);
-  assert.deepEqual(buttons('ideaGit.stash'), ['ideaGit.stash', 'ideaGit.unstash', 'ideaGit.stash.refresh']);
+  assert.deepEqual(buttons('idemGit.stash'), ['idemGit.stash', 'idemGit.unstash', 'idemGit.stash.refresh']);
   // a title button needs an icon
-  for (const id of buttons('ideaGit.stash')) assert.ok(commands.find((c: any) => c.command === id).icon, id);
+  for (const id of buttons('idemGit.stash')) assert.ok(commands.find((c: any) => c.command === id).icon, id);
 });
 
 test('Amend Commit adds the checked files to the last commit', () => withHarness(async h => {
@@ -289,7 +289,7 @@ test('Commit and Push… commits and opens the Push dialog with the new commit',
   assert.equal(h.subjects()[0], 'to be pushed');
   assert.deepEqual(ui.messages(), []);
   assert.deepEqual(stub.state.statusMessages, ['1 file committed: to be pushed']);
-  const push = h.panel('ideaGit.push');
+  const push = h.panel('idemGit.push');
   await push.send({ type: 'ready' });
   const s = push.last('state');
   assert.deepEqual([s.source, s.remote, s.target], ['main', 'origin', 'main']);
@@ -310,7 +310,7 @@ test('Commit while there are conflicts is refused and opens the Conflicts dialog
   await commit(h, 'merge', ['a.txt']);
   assert.equal(h.rev(), head);
   assert.deepEqual(ui.messages(), ['Cannot commit: resolve the conflicts first']);
-  assert.ok(h.panel('ideaGit.conflicts'));
+  assert.ok(h.panel('idemGit.conflicts'));
 }, conflict));
 
 // ------------------------------------------------------------------ file actions
@@ -554,14 +554,14 @@ test('Stash (toolbar) cancelled keeps the changes', () => withHarness(async h =>
 test('Merge… (Resolve) opens the Conflicts dialog with the conflicting files', () => withHarness(async h => {
   assert.equal(state(h).repos[0].head.operation, 'merge');
   await act(h, 'resolve', ['a.txt']);
-  const dialog = h.panel('ideaGit.conflicts');
+  const dialog = h.panel('idemGit.conflicts');
   await dialog.send({ type: 'ready' });
   assert.match(JSON.stringify(dialog.webview.posted), /"path":"a\.txt"/);
 }, conflict));
 
 test('Resolve link of the repository opens the Conflicts dialog', () => withHarness(async h => {
   await act(h, 'resolve', [], { repo: h.root });
-  assert.ok(h.panel('ideaGit.conflicts'));
+  assert.ok(h.panel('idemGit.conflicts'));
 }, conflict));
 
 test('Accept Yours resolves the conflict with the local version', () => withHarness(async h => {
@@ -583,7 +583,7 @@ test('Continue is refused while there are conflicts', () => withHarness(async h 
   await act(h, 'continue', [], { repo: h.root });
   assert.equal(h.rev(), head);
   assert.deepEqual(ui.messages(), ['Cannot continue the merge: resolve the conflicts first']);
-  assert.ok(h.panel('ideaGit.conflicts'));
+  assert.ok(h.panel('idemGit.conflicts'));
 }, conflict));
 
 test('Continue concludes the merge once the conflicts are resolved', () => withHarness(async h => {

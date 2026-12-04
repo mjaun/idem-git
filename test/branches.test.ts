@@ -1,4 +1,4 @@
-// The Branches popup (ideaGit.branches): its top-level entries and the actions of local branches,
+// The Branches popup (idemGit.branches): its top-level entries and the actions of local branches,
 // the current branch, remote branches and tags.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { A, buttons, conflicting, items, localCommit, originRef, pause, remoteCo
 /** Opens the popup, chooses an entry (branch, tag or command) and answers the prompts that follow. */
 async function popup(h: Harness, ...answers: Parameters<typeof ui.answer>): Promise<void> {
   ui.answer(...answers);
-  await h.run('ideaGit.branches', h.root);
+  await h.run('idemGit.branches', h.root);
 }
 const tab = (h: Harness) => h.log.last('openTab')?.tab;
 const tracking: Fixture = { setup: ({ git }) => { git('branch', '-q', '-u', 'origin/feature', 'feature'); } };
@@ -38,8 +38,8 @@ test('Branches popup shows the tracked branch and incoming/outgoing counts of a 
 
 test('Branches popup hides recent branches and tags when the settings are off', () => withHarness(async h => {
   h.git('checkout', '-q', 'feature'); h.git('checkout', '-q', 'main');
-  stub.control.setConfig('ideaGit.branches.showRecent', false);
-  stub.control.setConfig('ideaGit.branches.showTags', false);
+  stub.control.setConfig('idemGit.branches.showRecent', false);
+  stub.control.setConfig('idemGit.branches.showTags', false);
   await popup(h, undefined);
   assert.deepEqual(items('Git Branches').slice(7), ['main', 'feature', 'origin/feature', 'origin/main']);
 }));
@@ -63,7 +63,7 @@ test('Branches popup → Pull', () => withHarness(async h => {
 
 test('Branches popup → Pull has no ellipsis while the method is stored: it asks nothing', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
   await popup(h, 'Pull');
   assert.deepEqual(items('Git Branches').slice(0, 3), ['Fetch', 'Pull', 'Push…']);
   assert.equal(h.rev(), incoming);
@@ -71,20 +71,20 @@ test('Branches popup → Pull has no ellipsis while the method is stored: it ask
 
 test('The Pull twins of the palette pull', () => withHarness(async h => {
   const incoming = remoteCommit(h);
-  stub.control.setConfig('ideaGit.updateMethod', 'merge');
-  await h.run('ideaGit.keymap.updateProjectNow', h.root);
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
+  await h.run('idemGit.keymap.updateProjectNow', h.root);
   assert.equal(h.rev(), incoming);
 }));
 
 test('Branches popup → Commit… focuses the Commit view', () => withHarness(async h => {
   await popup(h, 'Commit…');
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 1);
   assert.ok(h.commit.last('focusMessage'));
 }));
 
 test('Branches popup → Push… opens the Push dialog', () => withHarness(async h => {
   await popup(h, 'Push…');
-  assert.equal(h.panel('ideaGit.push').panel.title, 'Push Commits');
+  assert.equal(h.panel('idemGit.push').panel.title, 'Push Commits');
 }));
 
 test('Branches popup → Fetch', () => withHarness(async h => {
@@ -97,7 +97,7 @@ test('Branches popup → Fetch', () => withHarness(async h => {
 
 test('Branches popup → Manage Remotes…', () => withHarness(async h => {
   await popup(h, 'Manage Remotes…');
-  assert.equal(h.panel('ideaGit.remotes').panel.title, 'Git Remotes');
+  assert.equal(h.panel('idemGit.remotes').panel.title, 'Git Remotes');
 }));
 
 /** The descriptions of the command entries that carry one. */
@@ -263,7 +263,7 @@ test("Local branch → Compare with 'main' opens a Log tab with the commits miss
   await popup(h, 'feature', "Compare with 'main'");
   const t = tab(h);
   assert.deepEqual([t.title, t.kind, t.filter], ['feature ↔ main', 'compare', { range: 'main..feature' }]);
-  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
 }));
 
 test('Local branch → Compare with Local', () => withHarness(async h => {
@@ -271,8 +271,8 @@ test('Local branch → Compare with Local', () => withHarness(async h => {
   const shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['feature ↔ Local', ['a.txt', 'f.txt']]);
   assert.deepEqual(shown.files.map(f => shown.node(f).change.status), ['modified', 'deleted']);
-  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
-  await h.run('ideaGit.changes.showDiff', shown.node('f.txt'));
+  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
+  await h.run('idemGit.changes.showDiff', shown.node('f.txt'));
   const [a, f] = h.diffs();
   assert.equal(JSON.parse(a.left.query).rev, 'feature');
   assert.equal(a.right.fsPath, h.abs('a.txt'));
@@ -289,7 +289,7 @@ test("Local branch → Rebase 'main' onto", () => withHarness(async h => {
 test("Local branch → Interactively Rebase 'main' onto… opens the rebase dialog", () => withHarness(async h => {
   const before = h.rev();
   await popup(h, 'feature', "Interactively Rebase 'main' onto…");
-  const dialog = h.panel('ideaGit.rebase');
+  const dialog = h.panel('idemGit.rebase');
   await dialog.send({ type: 'ready' });
   assert.equal(dialog.last('state').onto, 'feature');
   assert.equal(h.rev(), before);
@@ -298,7 +298,7 @@ test("Local branch → Interactively Rebase 'main' onto… opens the rebase dial
 test("Local branch → Rebase 'main' onto with conflicts opens the Conflicts dialog", () => withHarness(async h => {
   await popup(h, 'feature', "Rebase 'main' onto");
   assert.deepEqual(buttons('Rebase stopped due to conflicts'), ['Abort']);
-  const page = h.panel('ideaGit.conflicts');
+  const page = h.panel('idemGit.conflicts');
   await page.send({ type: 'ready' });
   assert.equal(page.last('state').description, 'Rebasing branch main onto branch feature');
 }, conflicting));
@@ -335,7 +335,7 @@ test('Local branch → Pull of a diverged branch asks to check it out', () => wi
 
 test('Local branch → Push… opens the Push dialog for that branch', () => withHarness(async h => {
   await popup(h, 'feature', 'Push…');
-  const page = h.panel('ideaGit.push');
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   const s = page.last('state');
   assert.deepEqual([s.source, s.remote, s.target, s.isNew, s.setUpstream], ['feature', 'origin', 'feature', false, true]);
@@ -444,7 +444,7 @@ test('Current branch → Pull pulls the tracked branch', () => withHarness(async
 test('Current branch → Pull uses the configured method without asking', () => withHarness(async h => {
   await localCommit(h);
   remoteCommit(h);
-  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
+  stub.control.setConfig('idemGit.updateMethod', 'rebase');
   await popup(h, 'main', 'Pull');
   assert.deepEqual(h.subjects('main', 2), ['local change', 'remote change']); // rebased, no merge commit
 }));
@@ -452,7 +452,7 @@ test('Current branch → Pull uses the configured method without asking', () => 
 test('Current branch → Push…', () => withHarness(async h => {
   await localCommit(h);
   await popup(h, 'main', 'Push…');
-  const page = h.panel('ideaGit.push');
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   assert.deepEqual(page.last('state').commits.map((c: any) => c.subject), ['local change']);
 }));

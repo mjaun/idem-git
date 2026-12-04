@@ -330,7 +330,7 @@ export class Repository {
         }
       }
     } catch (e) {
-      console.error('idea-git: refresh failed', e);
+      console.error('idem-git: refresh failed', e);
     }
     if (changed.status || changed.refs) this.changeEmitter.fire(changed);
   }
@@ -748,7 +748,7 @@ export class Repository {
    * directory of its own that is thrown away: the repository gets nothing of it.
    */
   private async diffOfContent(p: string, content: Buffer, diff: string[]): Promise<Buffer> {
-    const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'idea-git-objects-'));
+    const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'idem-git-objects-'));
     try {
       const env = { GIT_OBJECT_DIRECTORY: tmp, GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(this.commonDir, 'objects') };
       const blob = (await gitBuffer(this.root, ['hash-object', '-w', '--path', p, '--stdin'], { input: content, env })).toString('latin1').trim();
@@ -780,7 +780,7 @@ export class Repository {
    * of it. They stay staged in the real index.
    */
   private async commitPartial(o: CommitOptions, commitArgs: string[], unstage?: string[]): Promise<ExecResult> {
-    const tmp = path.join(this.gitDir, `idea-git-index-${process.pid}-${Date.now()}`);
+    const tmp = path.join(this.gitDir, `idem-git-index-${process.pid}-${Date.now()}`);
     const env = { GIT_INDEX_FILE: tmp };
     const all: string[] = [];
     const full: string[] = [];
@@ -1171,7 +1171,7 @@ export class Repository {
    * `entries` are ordered oldest first; `base` is the parent of the oldest entry (undefined = --root).
    */
   async rebaseWithTodo(base: string | undefined, entries: RebaseTodoEntry[], options: string[] = []): Promise<ExecResult> {
-    const dir = path.join(this.gitDir, 'idea-git');
+    const dir = path.join(this.gitDir, 'idem-git');
     await fs.promises.mkdir(dir, { recursive: true });
     const lines: string[] = [];
     let n = 0;

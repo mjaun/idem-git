@@ -83,7 +83,7 @@ beside its own. The markers and the view are there while the built-in Git extens
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
-| Revert Change | The markers are not IDEA Git's | – |
+| Revert Change | The markers are not Idem Git's | – |
 
 ## 3. View title bars and tree views
 
@@ -360,7 +360,7 @@ No menu opens without a selected file. With files of several commits selected, t
 
 ## 8. Branches popup
 
-The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, which cannot grey out entries. At the top level an entry that cannot be used stays in place, shows the reason as its description and does nothing when chosen (*Unavailable when*); in the actions of a branch such entries are **left out** instead.
+The popup (status bar branch widget, *Idem Git: Branches…*) is a quick pick, which cannot grey out entries. At the top level an entry that cannot be used stays in place, shows the reason as its description and does nothing when chosen (*Unavailable when*); in the actions of a branch such entries are **left out** instead.
 
 ### Top level
 
@@ -380,10 +380,10 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 | Abort Revert | No revert is in progress | – |
 | New Branch… | – | – |
 | Checkout Tag or Commit… | – | – |
-| *Recent* branches | There are none, or `ideaGit.branches.showRecent` is off | – |
+| *Recent* branches | There are none, or `idemGit.branches.showRecent` is off | – |
 | *Local* branches | – | – |
 | *Remote* branches | The repository has no remote branches | – |
-| *Tags* (the newest 200) | There are none, or `ideaGit.branches.showTags` is off | – |
+| *Tags* (the newest 200) | There are none, or `idemGit.branches.showTags` is off | – |
 
 ### Actions of a branch
 
@@ -419,7 +419,7 @@ The popup (status bar branch widget, *IDEA Git: Branches…*) is a quick pick, w
 
 ## 9. Command Palette
 
-All commands are in the category **IDEA Git** (the merge editor's in **IDEA Git Merge**). The "disabled" conditions of the menus above come from the commands themselves, so they apply here too; a disabled command is not listed in the palette.
+All commands are in the category **Idem Git** (the merge editor's in **Idem Git Merge**). The "disabled" conditions of the menus above come from the commands themselves, so they apply here too; a disabled command is not listed in the palette.
 
 While **no repository** is registered, the palette lists only *Create Git Repository…*, *Clone Repository…*, *Repositories…*, *Show Git Log* and *Show Git Console*; every other command is hidden. While **Git is not installed** (or `git.path` points nowhere), *Create Git Repository…* and *Clone Repository…* are hidden too. The tables below say what else hides a command once there is a repository.
 

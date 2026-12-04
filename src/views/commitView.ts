@@ -15,10 +15,10 @@ import { runSetupAction, setupState } from '../actions/setup';
 import { abortOperation, continueOperation } from '../actions/remote';
 import { fixupCommit } from '../actions/history';
 
-const HISTORY_KEY = 'ideaGit.messageHistory';
+const HISTORY_KEY = 'idemGit.messageHistory';
 
 export class CommitViewProvider implements vscode.WebviewViewProvider {
-  static readonly viewId = 'ideaGit.commit';
+  static readonly viewId = 'idemGit.commit';
   private view: vscode.WebviewView | undefined;
   private pendingInclude = false;
   private pendingMessage: { message: string; amend?: boolean; keepDraft?: boolean } | undefined;
@@ -52,7 +52,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     };
     ctx.repos.onDidChange(() => this.post());
     // the grouping of the tree is a setting: it applies when it is changed, not at the next change of a file
-    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.commit')) this.post(); }));
+    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('idemGit.commit')) this.post(); }));
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -100,7 +100,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   focus(only?: FileRef[], includeNew = false): void {
     if (only?.length) this.pendingOnly = only;
     else if (includeNew) this.pendingInclude = true;
-    void vscode.commands.executeCommand('ideaGit.commit.focus').then(() => {
+    void vscode.commands.executeCommand('idemGit.commit.focus').then(() => {
       // a view that is shown for the first time takes the files and the focus once it has loaded
       if (!this.loaded) { this.pendingFocus = true; return; }
       if (this.pendingOnly || this.pendingInclude) this.sendState();
@@ -246,11 +246,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       }
       case 'setGroupBy':
-        await vscode.workspace.getConfiguration('ideaGit').update('commit.groupBy', m.value, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration('idemGit').update('commit.groupBy', m.value, vscode.ConfigurationTarget.Global);
         this.sendState();
         break;
       case 'setGroupByRepository':
-        await vscode.workspace.getConfiguration('ideaGit').update('commit.groupByRepository', !!m.value, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration('idemGit').update('commit.groupByRepository', !!m.value, vscode.ConfigurationTarget.Global);
         this.sendState();
         break;
       case 'inclusion':

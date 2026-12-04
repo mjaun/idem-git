@@ -7,7 +7,7 @@ import { isAddable } from './git/types';
 
 /**
  * A changed path takes its folders along, so more paths than this are not handed to VS Code:
- * `ideaGit.pathsUnknown` is set instead and the entries that depend on the paths stay enabled.
+ * `idemGit.pathsUnknown` is set instead and the entries that depend on the paths stay enabled.
  */
 const MAX_PATHS = 5000;
 
@@ -47,7 +47,7 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
     const json = JSON.stringify(value);
     if (sent.get(key) === json) return;
     sent.set(key, json);
-    void vscode.commands.executeCommand('setContext', `ideaGit.${key}`, value);
+    void vscode.commands.executeCommand('setContext', `idemGit.${key}`, value);
   };
 
   const update = () => {

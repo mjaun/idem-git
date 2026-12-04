@@ -59,7 +59,7 @@ export async function editMessage(
     if (v !== EDITOR) return v;
     text = initial + '\n\n';
   }
-  const dir = path.join(repo.gitDir, 'idea-git', `message-${Date.now().toString(36)}-${++messageEdits}`);
+  const dir = path.join(repo.gitDir, 'idem-git', `message-${Date.now().toString(36)}-${++messageEdits}`);
   await fs.promises.mkdir(dir, { recursive: true });
   const file = path.join(dir, 'COMMIT_EDITMSG');
   const how = confirm ? 'Edit the message above, save and close this tab: you are asked to confirm before anything is changed.' : 'Edit the message above, save and close this tab to apply. An unchanged or empty message changes nothing.';
@@ -145,7 +145,7 @@ export async function revertCommits(ctx: Ctx, repo: Repository, commits: Commit[
 /** Asks for the reset mode and resets. As a step of a longer prompt (`pos`), answers BACK when its Back button is pressed. */
 export async function resetTo(ctx: Ctx, repo: Repository, target: string, subject?: string, author?: string, pos?: StepPos): Promise<Back | void> {
   const cur = repo.head.branch ?? `HEAD (${shortHash(repo.head.hash ?? '')})`;
-  const last = ctx.context.workspaceState.get<ResetMode>('ideaGit.resetMode', 'mixed');
+  const last = ctx.context.workspaceState.get<ResetMode>('idemGit.resetMode', 'mixed');
   const modes: (vscode.QuickPickItem & { mode: ResetMode })[] = [
     { label: 'Soft', mode: 'soft', detail: "Files won't change, differences will be staged for commit." },
     { label: 'Mixed', mode: 'mixed', detail: "Files won't change, differences won't be staged." },
@@ -176,7 +176,7 @@ export async function resetTo(ctx: Ctx, repo: Repository, target: string, subjec
       if (!ok) return;
     }
   }
-  await ctx.context.workspaceState.update('ideaGit.resetMode', sel.mode);
+  await ctx.context.workspaceState.update('idemGit.resetMode', sel.mode);
   const oldHead = repo.head.hash;
   const r = await run(ctx, repo, 'Resetting…', () => repo.reset(target, sel.mode), { failTitle: 'Reset failed' });
   if (!r.ok) return;

@@ -5,7 +5,7 @@ import { Repository } from './git/repository';
 import { Change } from './git/types';
 import { shortHash } from './util';
 
-export const SCHEME = 'idea-git';
+export const SCHEME = 'idem-git';
 
 interface Query { repo: string; rev: string; path: string; }
 

@@ -222,7 +222,7 @@ test('User filter › Select… offers the authors of the repository', () => wit
 test('Path filter › Select in Tree… opens an editor tab with the tracked files and takes the ticked paths', () => withHarness(async h => {
   const current = [{ repo: h.root, paths: ['src'] }];
   await pick(h, 'paths', { current });
-  const page = h.panel('ideaGit.paths');
+  const page = h.panel('idemGit.paths');
   assert.equal(page.panel.title, 'Select Paths to Filter by');
   await page.send({ type: 'ready' });
   const m = page.last('state');
@@ -243,10 +243,10 @@ test('Path filter › Select in Tree… opens an editor tab with the tracked fil
   // Cancel leaves the filter alone; opening the picker again replaces a tab that is still open
   h.log.clear();
   await pick(h, 'paths');
-  const first = h.panel('ideaGit.paths');
+  const first = h.panel('idemGit.paths');
   await pick(h, 'paths');
   assert.ok(first.panel.disposed);
-  const second = h.panel('ideaGit.paths');
+  const second = h.panel('idemGit.paths');
   await second.send({ type: 'cancel' });
   assert.ok(second.panel.disposed);
   assert.equal(h.log.last('filterValue'), undefined);
@@ -350,11 +350,11 @@ test('Clicking a changed file opens its diff against the parent commit', () => w
 test('Double click on a commit of the Log does nothing: its files are in the details pane', () => withHarness(async h => {
   await act(h, 'openCommit', ['add c'], { tab: 'main' });
   assert.equal(h.diffs().length, 0);
-  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 0);
+  assert.equal(stub.control.executed('idemGit.changes.focus').length, 0);
 }));
 
 test('Double click on a commit of a file history opens the diff of the file, under the name it had then', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri('renamed.txt'));
+  await h.run('idemGit.showHistory', h.uri('renamed.txt'));
   const { tab } = h.log.last('openTab');
   const dbl = (subject: string) => act(h, 'openCommit', [subject], { tab: tab.id });
 
@@ -374,7 +374,7 @@ test('Double click on a commit of a file history opens the diff of the file, und
 
 test('Double click on a commit of a folder history or a line history', () => withHarness(async h => {
   // a folder: the files of the commit
-  await h.run('ideaGit.showHistory', h.uri('src'));
+  await h.run('idemGit.showHistory', h.uri('src'));
   const [c] = await act(h, 'openCommit', ['add c'], { tab: h.log.last('openTab').tab.id });
   assert.equal((await h.compared()).title, `Commit ${short(c.hash)}`);
   assert.equal(h.diffs().length, 0);
@@ -382,7 +382,7 @@ test('Double click on a commit of a folder history or a line history', () => wit
   // lines of a file: the diff of the file
   const editor = await h.open('a.txt');
   editor.selection = new stub.Selection(new stub.Position(0, 0), new stub.Position(0, 5));
-  await h.run('ideaGit.showHistoryForSelection');
+  await h.run('idemGit.showHistoryForSelection');
   const [change] = await act(h, 'openCommit', ['change a'], { tab: h.log.last('openTab').tab.id });
   assert.deepEqual(query(h.diffs()[0].right), { repo: h.root, rev: change.hash, path: 'a.txt' });
 }));
@@ -390,20 +390,20 @@ test('Double click on a commit of a folder history or a line history', () => wit
 // =================================================================== tabs
 
 test('Show History opens a history tab for the file, once', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri('a.txt'));
+  await h.run('idemGit.showHistory', h.uri('a.txt'));
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, 'History: a.txt');
   assert.equal(tab.kind, 'history');
   assert.equal(tab.repo, h.root);
   assert.equal(tab.closable, true);
   assert.deepEqual(tab.filter, { paths: ['a.txt'], follow: true, branches: ['HEAD'] });
-  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
   assert.deepEqual(subjectsOf(await loadPage(h, tab.filter, { tab: tab.id })), ['change a', 'initial']);
 
   // again: the same tab is shown, not a second one
-  await h.run('ideaGit.showHistory', h.uri('a.txt'));
+  await h.run('idemGit.showHistory', h.uri('a.txt'));
   assert.equal(h.log.last('openTab').tab.id, tab.id);
-  await h.run('ideaGit.showHistory', h.uri('src/c.ts'));
+  await h.run('idemGit.showHistory', h.uri('src/c.ts'));
   assert.notEqual(h.log.last('openTab').tab.id, tab.id);
   // the tabs survive a reload of the page
   await h.log.send({ type: 'ready' });
@@ -411,18 +411,18 @@ test('Show History opens a history tab for the file, once', () => withHarness(as
 }));
 
 test('Show History: two files of the same name have a tab each, told apart by their paths', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri('a.txt'));
+  await h.run('idemGit.showHistory', h.uri('a.txt'));
   const first = h.log.last('openTab').tab;
-  await h.run('ideaGit.showHistory', h.uri('src/a.txt'));
+  await h.run('idemGit.showHistory', h.uri('src/a.txt'));
   const second = h.log.last('openTab').tab;
   assert.notEqual(second.id, first.id);
   assert.deepEqual([second.title, second.tooltip], ['History: src/a.txt', 'History of src/a.txt']);
   await h.log.send({ type: 'ready' });
   assert.deepEqual(h.log.last('init').tabs.map((t: any) => [t.title, t.tooltip]), [['History: a.txt', 'History of a.txt'], ['History: src/a.txt', 'History of src/a.txt']]);
   // the tabs are kept for the next time the window opens
-  assert.deepEqual(h.context.workspaceState.get('ideaGit.logTabs').map((t: any) => t.title), ['History: a.txt', 'History: src/a.txt']);
+  assert.deepEqual(h.context.workspaceState.get('idemGit.logTabs').map((t: any) => t.title), ['History: a.txt', 'History: src/a.txt']);
   await h.log.send({ type: 'closeTab', id: first.id });
-  assert.deepEqual(h.context.workspaceState.get('ideaGit.logTabs').map((t: any) => t.title), ['History: src/a.txt']);
+  assert.deepEqual(h.context.workspaceState.get('idemGit.logTabs').map((t: any) => t.title), ['History: src/a.txt']);
 }, { setup: ({ git, write }) => { write('src/a.txt', 'another a\n'); git('add', '.'); git('commit', '-qm', 'add src/a.txt'); } }));
 
 test('The branches that contain a commit are told again when asked for (after the refs changed)', () => withHarness(async h => {
@@ -433,7 +433,7 @@ test('The branches that contain a commit are told again when asked for (after th
 }));
 
 test('Show History of the root folder shows the history of the whole repository', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri(''));
+  await h.run('idemGit.showHistory', h.uri(''));
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, `History: ${path.basename(h.root)}`);
   assert.deepEqual(tab.filter, { paths: ['.'], follow: true, branches: ['HEAD'] });
@@ -441,14 +441,14 @@ test('Show History of the root folder shows the history of the whole repository'
 }));
 
 test('Show History follows the file across renames', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri('renamed.txt'));
+  await h.run('idemGit.showHistory', h.uri('renamed.txt'));
   const { tab } = h.log.last('openTab');
   assert.deepEqual(subjectsOf(await loadPage(h, tab.filter, { tab: tab.id })), ['rename a', 'change a', 'initial']);
 }, { setup: ({ git }) => { git('mv', 'a.txt', 'renamed.txt'); git('commit', '-q', '-m', 'rename a'); } }));
 
 test('Show History of the active editor when no file is given', () => withHarness(async h => {
   await h.open('src/c.ts');
-  await h.run('ideaGit.showHistory');
+  await h.run('idemGit.showHistory');
   assert.equal(h.log.last('openTab').tab.title, 'History: c.ts');
   assert.deepEqual(h.log.last('openTab').tab.filter.paths, ['src/c.ts']);
 }));
@@ -456,14 +456,14 @@ test('Show History of the active editor when no file is given', () => withHarnes
 test('Show History for Selection opens the history of the selected lines', () => withHarness(async h => {
   const editor = await h.open('a.txt');
   editor.selection = new stub.Selection(new stub.Position(0, 0), new stub.Position(1, 0)); // line 1, selection ends at the start of line 2
-  await h.run('ideaGit.showHistoryForSelection');
+  await h.run('idemGit.showHistoryForSelection');
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, 'History: a.txt (1–1)');
   assert.equal(tab.kind, 'history');
   assert.deepEqual(tab.filter, { paths: ['a.txt'], lines: { start: 1, end: 1 } });
 
   editor.selection = new stub.Selection(new stub.Position(4, 0), new stub.Position(5, 2));
-  await h.run('ideaGit.showHistoryForSelection');
+  await h.run('idemGit.showHistoryForSelection');
   assert.equal(h.log.last('openTab').tab.title, 'History: a.txt (5–6)');
   assert.deepEqual(h.log.last('openTab').tab.filter.lines, { start: 5, end: 6 });
 }));
@@ -472,13 +472,13 @@ test('Show History for Selection lists the commits that changed the selected lin
   () => withHarness(async h => {
     const editor = await h.open('a.txt');
     editor.selection = new stub.Selection(new stub.Position(0, 0), new stub.Position(0, 5));
-    await h.run('ideaGit.showHistoryForSelection');
+    await h.run('idemGit.showHistoryForSelection');
     const first = h.log.last('openTab').tab;
     const loaded = await loadPage(h, first.filter, { tab: first.id });
     assert.equal(loaded.error, undefined);
     assert.deepEqual(subjectsOf(loaded), ['change a', 'initial']);
     editor.selection = new stub.Selection(new stub.Position(4, 0), new stub.Position(5, 2));
-    await h.run('ideaGit.showHistoryForSelection');
+    await h.run('idemGit.showHistoryForSelection');
     const second = h.log.last('openTab').tab;
     assert.deepEqual(subjectsOf(await loadPage(h, second.filter, { tab: second.id })), ['initial']);
   }));
@@ -486,29 +486,29 @@ test('Show History for Selection lists the commits that changed the selected lin
 test('Show History for Selection works once a branch is chosen in the tab', () => withHarness(async h => {
   const editor = await h.open('a.txt');
   editor.selection = new stub.Selection(new stub.Position(0, 0), new stub.Position(0, 5));
-  await h.run('ideaGit.showHistoryForSelection');
+  await h.run('idemGit.showHistoryForSelection');
   const { tab } = h.log.last('openTab');
   assert.deepEqual(subjectsOf(await loadPage(h, { ...tab.filter, branches: ['main'] }, { tab: tab.id })), ['change a', 'initial']);
   assert.deepEqual(subjectsOf(await loadPage(h, { ...tab.filter, branches: ['feature'] }, { tab: tab.id })), ['initial']);
 }));
 
 test('Closing a tab forgets it', () => withHarness(async h => {
-  await h.run('ideaGit.showHistory', h.uri('a.txt'));
-  await h.run('ideaGit.showHistory', h.uri('b.txt'));
+  await h.run('idemGit.showHistory', h.uri('a.txt'));
+  await h.run('idemGit.showHistory', h.uri('b.txt'));
   await h.log.send({ type: 'closeTab', id: h.log.posted('openTab')[0].tab.id });
   await h.log.send({ type: 'ready' });
   assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['History: b.txt']);
 }));
 
 test('Show Git Log focuses the log view', () => withHarness(async h => {
-  await h.run('ideaGit.showLog');
-  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+  await h.run('idemGit.showLog');
+  assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
 }));
 
 test('A tab opened before the page is ready is delivered when it is', () => withHarness(async h => {
   // the view is created again (e.g. moved to another panel): messages wait for its "ready"
-  const page = stub.control.resolveView('ideaGit.log').webview;
-  await h.run('ideaGit.showHistory', h.uri('a.txt'));
+  const page = stub.control.resolveView('idemGit.log').webview;
+  await h.run('idemGit.showHistory', h.uri('a.txt'));
   assert.equal(page.last('openTab'), undefined);
   await page.received.fireAsync({ type: 'ready' });
   await settle();
@@ -564,9 +564,9 @@ test('Compare Versions lists the files that differ between two selected commits,
   const [newer, older] = await act(h, 'compareVersions', ['change a', 'initial']);
   const shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], [`${short(older.hash)} ↔ ${short(newer.hash)}`, ['a.txt', 'src/c.ts']]);
-  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 1);
-  await h.run('ideaGit.changes.showDiff', shown.node('a.txt'));
-  await h.run('ideaGit.changes.showDiff', shown.node('src/c.ts'));
+  assert.equal(stub.control.executed('idemGit.changes.focus').length, 1);
+  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
+  await h.run('idemGit.changes.showDiff', shown.node('src/c.ts'));
   const [a, c] = h.diffs();
   assert.equal(query(a.left).rev, older.hash);
   assert.equal(query(a.right).rev, newer.hash);
@@ -584,7 +584,7 @@ test('Compare with Local lists the files that differ between the commit and the 
   assert.deepEqual([shown.title, shown.files], [`${short(c.hash)} ↔ Local`, ['a.txt', 'b.txt']]);
   // the files are listed; a diff opens only for the one that is clicked
   assert.deepEqual([h.diffs(), stub.control.executed('vscode.changes')], [[], []]);
-  await h.run('ideaGit.changes.showDiff', shown.node('b.txt'));
+  await h.run('idemGit.changes.showDiff', shown.node('b.txt'));
   const [b] = h.diffs();
   assert.equal(b.title, `b.txt (${short(c.hash)} ↔ Local)`);
   assert.equal(query(b.left).rev, c.hash);
@@ -595,22 +595,22 @@ test('Compare with Local lists the files that differ between the commit and the 
 test('Compare with Local says so when there are no differences', () => withHarness(async h => {
   await act(h, 'compareWithLocal', ['change a']);
   assert.deepEqual((await h.compared()).files, []);
-  assert.equal(stub.control.executed('ideaGit.changes.focus').length, 0);
+  assert.equal(stub.control.executed('idemGit.changes.focus').length, 0);
   assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
 test('Show in Git Log (from a file history) selects the commit in the main log', () => withHarness(async h => {
   const [c] = await act(h, 'showInLog', ['add c']);
   assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: c.hash });
-  assert.equal(stub.control.executed('ideaGit.log.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
 }));
 
 test('Annotations › Show in Git Log selects the commit of the line in the log', () => withHarness(async h => {
   await h.open('a.txt', 2);
-  await h.run('ideaGit.annotate');
-  await h.run('ideaGit.annotate.showInLog');
+  await h.run('idemGit.annotate');
+  await h.run('idemGit.annotate.showInLog');
   assert.deepEqual(h.log.last('reveal'), { type: 'reveal', repo: h.root, hash: h.rev('HEAD~2') }); // line 3 is from "initial"
-  await h.run('ideaGit.annotate.showInLog', { lineNumber: 1 }); // from the gutter menu of line 1
+  await h.run('idemGit.annotate.showInLog', { lineNumber: 1 }); // from the gutter menu of line 1
   assert.equal(h.log.last('reveal').hash, h.rev());
 }));
 
@@ -731,7 +731,7 @@ test('Cherry-Pick of a commit whose changes the branch has already skips it inst
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('f.txt', 'feature\nmore\n'); git('commit', '-qam', 'feature 2'); git('checkout', '-q', 'main'); } }));
 
 test('Cherry-Pick records the origin when the setting is on', () => withHarness(async h => {
-  stub.control.setConfig('ideaGit.cherryPick.addSuffix', true);
+  stub.control.setConfig('idemGit.cherryPick.addSuffix', true);
   const [c] = await act(h, 'cherryPick', ['feature work']);
   assert.equal(messageBody(h), `feature work\n\n(cherry picked from commit ${c.hash})`);
 }));
@@ -772,13 +772,13 @@ test('Cherry-Pick that stops on conflicts keeps the stashed changes and offers R
   assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'offer');
 
   ui.answer('Abort', 'Restore');
-  await h.run('ideaGit.abortOperation', h.root);
+  await h.run('idemGit.abortOperation', h.root);
   await settle();
   const offer = ui.log.find(l => l.title === 'Local changes were saved to the stash before Cherry-Pick.')!;
   assert.deepEqual(offer.items, ['Restore', 'View Stash']);
   assert.equal(h.read('a.txt'), A2.replace('a8', 'a8 local'));
   assert.equal(h.git('stash', 'list'), '');
-  assert.equal(h.exists('.git/idea-git/autostash.json'), false);
+  assert.equal(h.exists('.git/idem-git/autostash.json'), false);
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
 test('Cherry-Pick that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
@@ -787,7 +787,7 @@ test('Cherry-Pick that conflicts stops and opens the conflicts dialog', () => wi
   assert.deepEqual(ui.log.find(l => l.title === 'Cherry-pick stopped due to conflicts')!.items, ['Abort']);
   assert.match(h.status(), /^UU a\.txt$/m);
   assert.equal(h.log.last('repos').repos[0].head.operation, 'cherry-pick');
-  const dialog = h.panel('ideaGit.conflicts');
+  const dialog = h.panel('idemGit.conflicts');
   await dialog.send({ type: 'ready' });
   assert.deepEqual(dialog.last('state').files.map((f: any) => f.path), ['a.txt']);
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
@@ -839,7 +839,7 @@ for (const [label, mode, expected] of [
     assert.match(done.title, new RegExp(`^Reset main to ${short(c.hash)}: \\d commits? left the branch$`));
     assert.deepEqual(done.items, ['Undo']);
     assert.equal(h.rev('origin/main'), old); // the remote is untouched
-    assert.equal(h.context.workspaceState.get('ideaGit.resetMode'), mode);
+    assert.equal(h.context.workspaceState.get('idemGit.resetMode'), mode);
   }));
 }
 
@@ -920,7 +920,7 @@ test('Edit Commit Message… of a multi-line message opens an editor and applies
   await act(h, 'reword', ['long one']);
   assert.equal(ui.last('input'), undefined);
   const doc = stub.window.activeTextEditor!.document;
-  assert.match(doc.uri.fsPath, /[\\/]\.git[\\/]idea-git[\\/]message-[\w-]+[\\/]COMMIT_EDITMSG$/);
+  assert.match(doc.uri.fsPath, /[\\/]\.git[\\/]idem-git[\\/]message-[\w-]+[\\/]COMMIT_EDITMSG$/);
   assert.match(doc.getText(), /^long one\n\nfirst line\nsecond line\n\n# -+ >8 -+\n# Edit Commit Message: Edit message for commit \w{8} by Tester\n/);
   assert.deepEqual(h.subjects().slice(0, 1), ['long one']); // nothing happens while the tab is open
   // a line that starts with # is part of the message: only what is below the scissors line is not
@@ -964,7 +964,7 @@ test('Fixup… turns the Commit view into a fixup of the commit; Cancel Fixup tu
   const old = h.rev();
   const [c] = await act(h, 'fixup', ['add c']);
   assert.deepEqual(fixupState(h), { repo: h.root, hash: c.hash, subject: 'add c' });
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 1);
   assert.equal(h.commit.last('setMessage'), undefined);
   await h.commit.send({ type: 'cancelFixup' });
   assert.equal(fixupState(h), undefined);
@@ -1183,7 +1183,7 @@ test('Squash Commits… is cancelled by emptying the message', () => withHarness
 /** Opens "Interactively Rebase from Here…" on a commit and returns the dialog with its state. */
 async function rebaseDialog(h: Harness, from: string) {
   await act(h, 'interactiveRebase', [from]);
-  const dialog = h.panel('ideaGit.rebase');
+  const dialog = h.panel('idemGit.rebase');
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
   const hash = (subject: string): string => state.commits.find((c: any) => c.subject === subject).hash;
@@ -1320,7 +1320,7 @@ test('Log: every commit tells whether the upstream of the current branch has it 
 
 test('Push All up to Here… opens the push dialog for the commits up to the selected one and pushes them', () => withHarness(async h => {
   const [c] = await act(h, 'pushUpTo', ['local 2']);
-  const dialog = h.panel('ideaGit.push');
+  const dialog = h.panel('idemGit.push');
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
   assert.equal(state.source, 'main');
@@ -1346,7 +1346,7 @@ test('Rebase onto (a commit without a branch or tag) rebases the current branch 
 test('Interactively Rebase onto… (a commit) opens the rebase dialog for the commits that are not in it', () => withHarness(async h => {
   const before = h.rev();
   const [c] = await act(h, 'rebaseInteractivelyOntoCommit', ['change a']);
-  const dialog = h.panel('ideaGit.rebase');
+  const dialog = h.panel('idemGit.rebase');
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
   assert.equal(state.onto, c.hash);
@@ -1545,7 +1545,7 @@ test('Changed file › Annotate opens the version of the commit with annotations
   const c = await fileAct(h, 'annotate', 'change a', { path: 'a.txt', status: 'modified' });
   const editor = stub.window.activeTextEditor!;
   assert.deepEqual(query(editor.document.uri), { repo: h.root, rev: c.hash, path: 'a.txt' });
-  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.annotated').at(-1), ['ideaGit.annotated', true]);
+  assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'idemGit.annotated').at(-1), ['idemGit.annotated', true]);
   const decorated = [...editor.decorations.values()].flat();
   assert.equal(decorated.length >= 8, true, 'every line is annotated');
   assert.deepEqual(ui.messages(), []);
@@ -1625,7 +1625,7 @@ test('With several repositories the filter popups and Go To look in all of them'
 
   // the path tree has one root per repository
   await pick(h, 'paths', { repos });
-  const page = h.panel('ideaGit.paths');
+  const page = h.panel('idemGit.paths');
   await page.send({ type: 'ready' });
   const trees = page.last('state').repos;
   assert.deepEqual(trees.map((r: any) => r.root), repos);
@@ -1684,7 +1684,7 @@ test('Drop Commit that stops on conflicts keeps the local changes stashed and re
   assert.equal(h.commit.last('state').state.repos[0].savedChanges, 'auto');
 
   ui.answer('Abort');
-  await h.run('ideaGit.abortOperation', h.root);
+  await h.run('idemGit.abortOperation', h.root);
   await settle();
   assert.equal(h.rev(), old);
   assert.equal(h.read('b.txt'), 'b1\nlocal\n');
@@ -1700,7 +1700,7 @@ test('Drop Commit that stops on conflicts restores the local changes after Conti
   h.write('a.txt', A2.replace('a1 changed', 'y'));
   h.git('add', 'a.txt');
   await h.refresh();
-  await h.run('ideaGit.continueOperation', h.root);
+  await h.run('idemGit.continueOperation', h.root);
   await settle();
   assert.deepEqual(h.subjects().slice(0, 2), ['set y', 'change a']);
   assert.equal(h.status(), ' M b.txt');

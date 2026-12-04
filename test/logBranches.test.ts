@@ -381,7 +381,7 @@ test('Compare with Local shows the files that differ from the branch or tag', ()
   await act(h, 'diffWithWorkingTree', tag('v1'));
   shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['v1 ↔ Local', ['a.txt', 'b.txt']]);
-  await h.run('ideaGit.changes.showDiff', shown.node('b.txt'));
+  await h.run('idemGit.changes.showDiff', shown.node('b.txt'));
   const [b] = h.diffs();
   assert.equal(JSON.parse(b.left.query).rev, 'v1');
   assert.equal(b.right.fsPath, h.abs('b.txt'));
@@ -400,7 +400,7 @@ test('Rebase \'main\' onto \'feature\' rebases the current branch onto the selec
 test('Interactively Rebase \'main\' onto \'feature\'… opens the rebase dialog for the commits that are not in the branch', () => withHarness(async h => {
   const before = h.rev();
   await act(h, 'rebaseInteractivelyOnto', local('feature'));
-  const dialog = h.panel('ideaGit.rebase');
+  const dialog = h.panel('idemGit.rebase');
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
   assert.equal(state.onto, 'feature');
@@ -412,7 +412,7 @@ test('Rebase onto a branch that conflicts stops and opens the conflicts dialog',
   await act(h, 'rebaseOnto', local('feature'));
   assert.ok(ui.messages().includes('Rebase stopped due to conflicts'));
   assert.equal(h.log.last('repos').repos[0].head.operation, 'rebase');
-  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
 test('Merge \'feature\' into \'main\' merges the branch', () => withHarness(async h => {
@@ -449,7 +449,7 @@ test('Merge that conflicts stops and opens the conflicts dialog', () => withHarn
   assert.ok(ui.messages().includes('Merge stopped due to conflicts'));
   assert.match(h.status(), /^UU a\.txt$/m);
   assert.equal(h.log.last('repos').repos[0].head.operation, 'merge');
-  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
 }, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
 
 // =================================================================== update, pull, push, fetch
@@ -465,7 +465,7 @@ test('Pull (branch that is not checked out) fast-forwards it to its tracked bran
 
 test('Pull (current branch) pulls the tracked branch', () => withHarness(async h => {
   // as the Pull command does: by the configured method
-  stub.control.setConfig('ideaGit.updateMethod', 'merge');
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
   await act(h, 'update', local('main'));
   assert.equal(h.rev(), h.rev('origin/main'));
   assert.equal(h.read('r1.txt'), 'r1\n');
@@ -518,7 +518,7 @@ test('Pull fetches what is new on the remote first', () => withHarness(async h =
 
 test('Push… (branch) opens the push dialog for the branch and pushes it', () => withHarness(async h => {
   await act(h, 'push', local('feature'));
-  const dialog = h.panel('ideaGit.push');
+  const dialog = h.panel('idemGit.push');
   assert.equal(dialog.panel.title, 'Push Commits');
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
@@ -537,7 +537,7 @@ test('Push… (branch) opens the push dialog for the branch and pushes it', () =
 
 test('Push… (new branch) pushes it as a new remote branch; Cancel closes the dialog', () => withHarness(async h => {
   await act(h, 'push', local('fresh'));
-  const dialog = h.panel('ideaGit.push');
+  const dialog = h.panel('idemGit.push');
   await dialog.send({ type: 'ready' });
   assert.equal(dialog.last('state').isNew, true);
   assert.equal(dialog.last('state').target, 'fresh');
@@ -546,7 +546,7 @@ test('Push… (new branch) pushes it as a new remote branch; Cancel closes the d
   assert.equal(originHas(h, 'refs/heads/fresh'), false);
 
   await act(h, 'push', local('fresh'));
-  const again = h.panel('ideaGit.push');
+  const again = h.panel('idemGit.push');
   await again.send({ type: 'ready' });
   await again.send({ type: 'push', force: false });
   assert.equal(onOrigin(h, 'rev-parse', 'fresh'), h.rev('fresh'));
@@ -569,7 +569,7 @@ test('Fetch without a remote says so', () => withHarness(async h => {
 
 test('Manage Remotes… of a repository opens the Git Remotes window', () => withHarness(async h => {
   await act(h, 'manageRemotes');
-  const page = h.panel('ideaGit.remotes');
+  const page = h.panel('idemGit.remotes');
   await page.send({ type: 'ready' });
   assert.deepEqual(page.last('state').remotes.map((r: any) => r.name), ['origin']);
 }));

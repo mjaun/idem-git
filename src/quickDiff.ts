@@ -49,7 +49,7 @@ export class QuickDiff implements vscode.Disposable {
   }
 
   private add(repo: Repository): void {
-    const control = vscode.scm.createSourceControl('idea-git', 'IDEA Git', vscode.Uri.file(repo.root));
+    const control = vscode.scm.createSourceControl('idem-git', 'Idem Git', vscode.Uri.file(repo.root));
     control.inputBox.visible = false;
     control.count = 0;
     control.quickDiffProvider = { provideOriginalResource: uri => this.original(repo, uri) };

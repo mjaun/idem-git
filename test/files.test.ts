@@ -26,7 +26,7 @@ function hover(h: Harness, rel: string, line: number): { text: string; args: [st
   const found = stub.state.hoverProviders.map(p => p.provideHover(doc, new stub.Position(line, 0)) as any).find(Boolean);
   if (!found) return undefined;
   const text: string = found.contents.value;
-  return { text, args: JSON.parse(decodeURIComponent(/command:ideaGit\.toggleHunk\?(\S+)/.exec(text)![1])) };
+  return { text, args: JSON.parse(decodeURIComponent(/command:idemGit\.toggleHunk\?(\S+)/.exec(text)![1])) };
 }
 /** Opens a modified file and waits until the editor shows its changed blocks (they are read shortly after opening). */
 async function openChanged(h: Harness, rel: string, line: number, changedLine = line): Promise<stub.StubEditor> {
@@ -40,34 +40,34 @@ const gutter = (e: stub.StubEditor) => [...e.decorations.values()].map(r => r.le
 
 // ------------------------------------------------------------------ rollback, add, commit
 
-test('Discard Changes (ideaGit.rollback) on a file reverts that file', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) on a file reverts that file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   ui.answer('Discard');
-  await h.run('ideaGit.rollback', h.uri('a.txt'));
+  await h.run('idemGit.rollback', h.uri('a.txt'));
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), ' M b.txt');
   assert.match(ui.last('message')!.detail!, /^The changes of a\.txt will be discarded/);
 }));
 
-test('Discard Changes (ideaGit.rollback) on the active editor reverts its file', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) on the active editor reverts its file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   await h.open('b.txt');
   ui.answer('Discard');
-  await h.run('ideaGit.rollback');
+  await h.run('idemGit.rollback');
   assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Discard Changes (ideaGit.rollback) on a folder reverts the changes below it', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) on a folder reverts the changes below it', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'src/c.ts': 'changed\n', 'src/new.ts': 'new\n' });
   ui.answer('Discard');
-  await h.run('ideaGit.rollback', h.uri('src'));
+  await h.run('idemGit.rollback', h.uri('src'));
   assert.equal(h.status(), ' M a.txt\n?? src/new.ts');
 }));
 
-test('Discard Changes (ideaGit.rollback) from the palette reverts all changes of the repository', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) from the palette reverts all changes of the repository', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('Discard');
-  await h.run('ideaGit.rollback');
+  await h.run('idemGit.rollback');
   assert.match(ui.last('message')!.detail!, /^The changes of 2 files will be discarded/);
   assert.equal(h.status(), '?? new.txt');
   assert.deepEqual(h.changes(), ['untracked new.txt']);
@@ -103,10 +103,10 @@ test('Discard Changes… of files of several repositories reverts nothing when c
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], ['x\n', 'two\n']);
 }, withLib));
 
-test('Discard Changes (ideaGit.rollback) on several files selected in the Explorer reverts them all and asks once', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) on several files selected in the Explorer reverts them all and asks once', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'changed\n', 'lib/file.txt': 'two\n' });
   ui.answer('Discard');
-  await h.run('ideaGit.rollback', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src'), h.uri('lib/file.txt')]);
+  await h.run('idemGit.rollback', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src'), h.uri('lib/file.txt')]);
   assert.equal(prompts(), 1);
   assert.match(ui.last('message')!.detail!, /^The changes of 3 files in 2 repositories will be discarded/);
   // the outer repository sees the nested one as an unversioned folder
@@ -114,57 +114,57 @@ test('Discard Changes (ideaGit.rollback) on several files selected in the Explor
   assert.equal(h.read('lib/file.txt'), 'one\n');
 }, withLib));
 
-test('Discard Changes (ideaGit.rollback) on a folder reverts the changes of the repositories nested in it', () => withHarness(async h => {
+test('Discard Changes (idemGit.rollback) on a folder reverts the changes of the repositories nested in it', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'lib/file.txt': 'two\n' });
   ui.answer('Discard');
-  await h.run('ideaGit.rollback', stub.Uri.file(h.root));
+  await h.run('idemGit.rollback', stub.Uri.file(h.root));
   assert.equal(prompts(), 1);
   assert.deepEqual([h.read('a.txt'), h.read('lib/file.txt')], [A, 'one\n']);
 }, withLib));
 
-test('Discard Changes (ideaGit.rollback) without changes says there is nothing to discard', () => withHarness(async h => {
-  await h.run('ideaGit.rollback', h.uri('a.txt'));
+test('Discard Changes (idemGit.rollback) without changes says there is nothing to discard', () => withHarness(async h => {
+  await h.run('idemGit.rollback', h.uri('a.txt'));
   assert.deepEqual(ui.messages(), ['There are no changes to discard']);
 }));
 
-test('Add (ideaGit.add) stages the file', () => withHarness(async h => {
+test('Add (idemGit.add) stages the file', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n', 'other.txt': 'o\n' });
-  await h.run('ideaGit.add', h.uri('new.txt'));
+  await h.run('idemGit.add', h.uri('new.txt'));
   assert.equal(h.status(), 'A  new.txt\n?? other.txt');
   assert.deepEqual(h.changes(), ['added new.txt', 'untracked other.txt']);
 }));
 
-test('Add (ideaGit.add) on the active editor stages its file', () => withHarness(async h => {
+test('Add (idemGit.add) on the active editor stages its file', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n' });
   await h.open('new.txt');
-  await h.run('ideaGit.add');
+  await h.run('idemGit.add');
   assert.equal(h.status(), 'A  new.txt');
 }));
 
-test('Add (ideaGit.add) on a folder stages everything below it', () => withHarness(async h => {
+test('Add (idemGit.add) on a folder stages everything below it', () => withHarness(async h => {
   await edit(h, { 'src/x.ts': 'x\n', 'src/deep/y.ts': 'y\n', 'top.txt': 't\n' });
-  await h.run('ideaGit.add', h.uri('src'));
+  await h.run('idemGit.add', h.uri('src'));
   assert.equal(h.status(), 'A  src/deep/y.ts\nA  src/x.ts\n?? top.txt');
 }));
 
-test('Add (ideaGit.add) outside a repository warns', () => withHarness(async h => {
+test('Add (idemGit.add) outside a repository warns', () => withHarness(async h => {
   const outside = path.join(h.base, 'outside.txt');
   fs.writeFileSync(outside, 'x\n');
-  await h.run('ideaGit.add', stub.Uri.file(outside));
+  await h.run('idemGit.add', stub.Uri.file(outside));
   assert.deepEqual(ui.messages(), ['The file is not under Git version control']);
 }));
 
-test('Add to .gitignore (ideaGit.addToGitignore) ignores the file', () => withHarness(async h => {
+test('Add to .gitignore (idemGit.addToGitignore) ignores the file', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n', 'other.txt': 'o\n', '.gitignore': '*.bak' });
-  await h.run('ideaGit.addToGitignore', h.uri('new.txt'));
+  await h.run('idemGit.addToGitignore', h.uri('new.txt'));
   assert.equal(h.read('.gitignore'), '*.bak\n/new.txt\n');
   assert.deepEqual(h.changes(), ['untracked .gitignore', 'untracked other.txt']);
 }));
 
-test('Add to .gitignore > .git/info/exclude (ideaGit.addToExclude) excludes the file of the active editor locally', () => withHarness(async h => {
+test('Add to .gitignore > .git/info/exclude (idemGit.addToExclude) excludes the file of the active editor locally', () => withHarness(async h => {
   await edit(h, { 'new.txt': 'n\n' });
   await h.open('new.txt');
-  await h.run('ideaGit.addToExclude');
+  await h.run('idemGit.addToExclude');
   assert.match(h.read('.git/info/exclude'), /(^|\n)\/new\.txt\n$/);
   assert.equal(h.exists('.gitignore'), false);
   assert.deepEqual(h.changes(), []);
@@ -172,10 +172,10 @@ test('Add to .gitignore > .git/info/exclude (ideaGit.addToExclude) excludes the 
 
 test('Add to .gitignore on a folder ignores it as a whole, or its unversioned files while Git knows others in it', () => withHarness(async h => {
   await edit(h, { 'build/out.js': 'x\n', 'build/deep/map.js': 'y\n', 'src/new.ts': 'n\n', 'src/deep/gen.ts': 'g\n', 'top.txt': 't\n' });
-  await h.run('ideaGit.addToGitignore', h.uri('build'));
+  await h.run('idemGit.addToGitignore', h.uri('build'));
   assert.equal(h.read('.gitignore'), '/build/\n');
   // src has tracked files, which an ignored folder would hide the new files of
-  await h.run('ideaGit.addToGitignore', h.uri('src'));
+  await h.run('idemGit.addToGitignore', h.uri('src'));
   assert.equal(h.read('.gitignore'), '/build/\n/src/deep/gen.ts\n/src/new.ts\n');
   assert.deepEqual(h.changes(), ['untracked .gitignore', 'untracked top.txt']);
 }));
@@ -183,14 +183,14 @@ test('Add to .gitignore on a folder ignores it as a whole, or its unversioned fi
 test('Add to .gitignore on a file Git knows takes it out of the repository and keeps it on disk', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'local\n' });
   // asked first, and not done without the answer
-  await h.run('ideaGit.addToGitignore', h.uri('a.txt'));
+  await h.run('idemGit.addToGitignore', h.uri('a.txt'));
   assert.deepEqual(ui.messages(), ['Stop Tracking "a.txt"?']);
   assert.match(ui.last('message')!.detail!, /^a\.txt\n\nThe file stays on disk and is added to \.gitignore\. The next commit deletes it from the repository\.$/);
   assert.equal(h.status(), ' M a.txt');
   assert.equal(h.exists('.gitignore'), false);
 
   ui.answer('Stop Tracking');
-  await h.run('ideaGit.addToGitignore', h.uri('a.txt'));
+  await h.run('idemGit.addToGitignore', h.uri('a.txt'));
   assert.equal(h.status(), 'D  a.txt\n?? .gitignore');
   assert.equal(h.read('.gitignore'), '/a.txt\n');
   assert.equal(h.read('a.txt'), 'local\n');
@@ -198,7 +198,7 @@ test('Add to .gitignore on a file Git knows takes it out of the repository and k
 
 test('Add to .gitignore on a folder Git knows the files of ignores the folder as a whole', () => withHarness(async h => {
   ui.answer('Stop Tracking');
-  await h.run('ideaGit.addToExclude', h.uri('src'));
+  await h.run('idemGit.addToExclude', h.uri('src'));
   assert.equal(ui.messages()[0], 'Stop Tracking the 1 File in "src"?');
   assert.match(ui.last('message')!.detail!, /^src\/c\.ts\n\nThe file stays on disk and is added to \.git\/info\/exclude\./);
   assert.equal(h.status(), 'D  src/c.ts');
@@ -210,14 +210,14 @@ test('Add to .gitignore on a file that was only added asks nothing: it is in no 
   await edit(h, { 'new.txt': 'n\n' });
   h.git('add', 'new.txt');
   await h.refresh();
-  await h.run('ideaGit.addToGitignore', h.uri('new.txt'));
+  await h.run('idemGit.addToGitignore', h.uri('new.txt'));
   assert.deepEqual(ui.messages(), []);
   assert.equal(h.status(), '?? .gitignore');
   assert.equal(h.read('new.txt'), 'n\n');
 }));
 
 test('Add to .gitignore on the repository without unversioned files says that there is nothing to ignore', () => withHarness(async h => {
-  await h.run('ideaGit.addToGitignore', stub.Uri.file(h.root));
+  await h.run('idemGit.addToGitignore', stub.Uri.file(h.root));
   assert.deepEqual(ui.messages(), ['There are no files to ignore']);
   assert.equal(h.status(), '');
 }));
@@ -225,68 +225,68 @@ test('Add to .gitignore on the repository without unversioned files says that th
 test('Discard Changes of a file that was taken out of the repository tracks it again and leaves it as it is', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'local\n' });
   ui.answer('Stop Tracking');
-  await h.run('ideaGit.addToExclude', h.uri('a.txt'));
+  await h.run('idemGit.addToExclude', h.uri('a.txt'));
   assert.equal(h.status(), 'D  a.txt');
   ui.answer('Discard');
-  await h.run('ideaGit.rollback', h.uri('a.txt'));
+  await h.run('idemGit.rollback', h.uri('a.txt'));
   assert.equal(h.read('a.txt'), 'local\n');
   assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Commit… (ideaGit.commit) shows the Commit view and focuses the message', () => withHarness(async h => {
-  await h.run('ideaGit.commit');
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+test('Commit… (idemGit.commit) shows the Commit view and focuses the message', () => withHarness(async h => {
+  await h.run('idemGit.commit');
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 1);
   assert.ok(h.commit.last('focusMessage'));
 }));
 
-test('Commit File… (ideaGit.commitFile) shows the Commit view', () => withHarness(async h => {
+test('Commit File… (idemGit.commitFile) shows the Commit view', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
-  await h.run('ideaGit.commitFile', h.uri('a.txt'));
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+  await h.run('idemGit.commitFile', h.uri('a.txt'));
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 1);
   assert.ok(h.commit.last('focusMessage'));
 }));
 
-test('Commit File… (ideaGit.commitFile) checks only that file in the Commit view', () => withHarness(async h => {
+test('Commit File… (idemGit.commitFile) checks only that file in the Commit view', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'z\n', 'src/new.ts': 'n\n' });
   const only = () => h.commit.last('checkOnly')?.files.map((f: any) => f.path).sort();
   // the file the menu was opened on, not the one of the active editor
   await h.open('b.txt');
-  await h.run('ideaGit.commitFile', h.uri('a.txt'));
+  await h.run('idemGit.commitFile', h.uri('a.txt'));
   assert.deepEqual(only(), ['a.txt']);
   assert.equal(h.commit.last('checkOnly').files[0].repo, h.root);
   // the state with the file reaches the view before the files to check
   const types = h.commit.webview.posted.map((m: any) => m?.type);
   assert.ok(types.lastIndexOf('checkOnly') > types.indexOf('state'));
   // without a resource: the file of the editor
-  await h.run('ideaGit.commitFile');
+  await h.run('idemGit.commitFile');
   assert.deepEqual(only(), ['b.txt']);
   // a folder: the changed files inside; the Explorer's selection: all of it
-  await h.run('ideaGit.commitFile', h.uri('src'));
+  await h.run('idemGit.commitFile', h.uri('src'));
   assert.deepEqual(only(), ['src/c.ts', 'src/new.ts']);
-  await h.run('ideaGit.commitFile', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src/c.ts')]);
+  await h.run('idemGit.commitFile', h.uri('a.txt'), [h.uri('a.txt'), h.uri('src/c.ts')]);
   assert.deepEqual(only(), ['a.txt', 'src/c.ts']);
 }));
 
-test('Commit File… (ideaGit.commitFile) on a file without changes leaves the checked files alone', () => withHarness(async h => {
+test('Commit File… (idemGit.commitFile) on a file without changes leaves the checked files alone', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
-  await h.run('ideaGit.commitFile', h.uri('b.txt'));
+  await h.run('idemGit.commitFile', h.uri('b.txt'));
   assert.equal(h.commit.last('checkOnly'), undefined);
   assert.ok(h.commit.last('focusMessage'));
 }));
 
-test('Commit File… (ideaGit.commitFile) without a file under Git warns', () => withHarness(async h => {
-  await h.run('ideaGit.commitFile');
+test('Commit File… (idemGit.commitFile) without a file under Git warns', () => withHarness(async h => {
+  await h.run('idemGit.commitFile');
   assert.deepEqual(ui.messages(), ['The file is not under Git version control']);
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 0);
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 0);
 }));
 
 // ------------------------------------------------------------------ patches, compare, refresh
 
-test('Create Patch… (ideaGit.createPatch) saves all local changes to a patch file', () => withHarness(async h => {
+test('Create Patch… (idemGit.createPatch) saves all local changes to a patch file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n' });
   const target = path.join(h.base, 'all.patch');
   ui.answer('Save Patch to File…', target);
-  await h.run('ideaGit.createPatch', h.root);
+  await h.run('idemGit.createPatch', h.root);
   const patch = fs.readFileSync(target, 'utf8');
   assert.match(patch, /diff --git a\/a\.txt b\/a\.txt/);
   assert.match(patch, /diff --git a\/new\.txt b\/new\.txt/);
@@ -294,21 +294,21 @@ test('Create Patch… (ideaGit.createPatch) saves all local changes to a patch f
   assert.deepEqual(ui.messages(), ['Patch created: all.patch']);
 }));
 
-test('Create Patch… (ideaGit.createPatch) > Open shows the saved patch', () => withHarness(async h => {
+test('Create Patch… (idemGit.createPatch) > Open shows the saved patch', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
   const target = path.join(h.base, 'all.patch');
   ui.answer('Save Patch to File…', target, 'Open');
-  await h.run('ideaGit.createPatch');
+  await h.run('idemGit.createPatch');
   assert.equal(stub.window.activeTextEditor?.document.uri.fsPath, target);
 }));
 
-test('Create Patch… (ideaGit.createPatch) without changes says so', () => withHarness(async h => {
-  await h.run('ideaGit.createPatch');
+test('Create Patch… (idemGit.createPatch) without changes says so', () => withHarness(async h => {
+  await h.run('idemGit.createPatch');
   assert.deepEqual(ui.messages(), ['There are no changes to create a patch from']);
   assert.equal(ui.last('quickPick'), undefined);
 }));
 
-test('Apply Patch… (ideaGit.applyPatch) applies a patch file to the working tree', () => withHarness(async h => {
+test('Apply Patch… (idemGit.applyPatch) applies a patch file to the working tree', () => withHarness(async h => {
   h.write('a.txt', 'x\n'); h.write('new.txt', 'n\n');
   h.git('add', '-N', 'new.txt');
   const file = path.join(h.base, 'saved.patch');
@@ -317,7 +317,7 @@ test('Apply Patch… (ideaGit.applyPatch) applies a patch file to the working tr
   assert.equal(h.status(), '');
 
   ui.answer(file);
-  await h.run('ideaGit.applyPatch');
+  await h.run('idemGit.applyPatch');
   assert.equal(ui.last('openDialog')!.title, 'Apply Patch');
   assert.equal(h.read('a.txt'), 'x\n');
   assert.equal(h.read('new.txt'), 'n\n');
@@ -326,27 +326,27 @@ test('Apply Patch… (ideaGit.applyPatch) applies a patch file to the working tr
   assert.deepEqual(ui.messages(), ['Patch applied']);
 }));
 
-test('Apply Patch… (ideaGit.applyPatch) reports a patch that does not apply', () => withHarness(async h => {
+test('Apply Patch… (idemGit.applyPatch) reports a patch that does not apply', () => withHarness(async h => {
   const file = path.join(h.base, 'bad.patch');
   fs.writeFileSync(file, 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n-no such line\n+x\n a2\n');
   ui.answer(file);
-  await h.run('ideaGit.applyPatch');
+  await h.run('idemGit.applyPatch');
   assert.match(ui.messages()[0], /^Could not apply the patch/);
   assert.equal(h.status(), '');
 }));
 
-test('Apply Patch… (ideaGit.applyPatch) cancelled does nothing', () => withHarness(async h => {
-  await h.run('ideaGit.applyPatch');
+test('Apply Patch… (idemGit.applyPatch) cancelled does nothing', () => withHarness(async h => {
+  await h.run('idemGit.applyPatch');
   assert.equal(ui.last('openDialog')!.title, 'Apply Patch');
   assert.deepEqual(ui.messages(), []);
 }));
 
 
-test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
+test('Show Diff (idemGit.compareWithSame) diffs HEAD with the file', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
-  await h.run('ideaGit.compareWithSame', h.uri('a.txt'));
+  await h.run('idemGit.compareWithSame', h.uri('a.txt'));
   await h.open('b.txt');
-  await h.run('ideaGit.compareWithSame');
+  await h.run('idemGit.compareWithSame');
   const [a, b] = h.diffs();
   assert.equal(a.title, 'a.txt (HEAD ↔ Local)');
   assert.deepEqual(JSON.parse(a.left.query), { repo: h.root, rev: 'HEAD', path: 'a.txt' });
@@ -357,25 +357,25 @@ test('Show Diff (ideaGit.compareWithSame) diffs HEAD with the file', () => withH
   assert.equal(left.getText(), A, 'the left side shows the committed content');
 }));
 
-test('Refresh (ideaGit.refresh) picks up changes made outside the editor', () => withHarness(async h => {
+test('Refresh (idemGit.refresh) picks up changes made outside the editor', () => withHarness(async h => {
   h.write('a.txt', 'x\n'); h.write('new.txt', 'n\n');
   h.git('commit', '-q', '-m', 'outside', '--allow-empty');
   assert.deepEqual(h.changes(), []);
-  await h.run('ideaGit.refresh');
+  await h.run('idemGit.refresh');
   assert.deepEqual(h.changes(), ['modified a.txt', 'untracked new.txt']);
   assert.equal(state(h).repos[0].head.hash, h.rev());
 }));
 
 // ------------------------------------------------------------------ partial commits
 
-test('Include/Exclude Changes (ideaGit.toggleHunk) at the caret excludes the block; the commit leaves it out', () => withHarness(async h => {
+test('Include/Exclude Changes (idemGit.toggleHunk) at the caret excludes the block; the commit leaves it out', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   const editor = await h.openDiff('a.txt', 0);
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 1]);
   // kept for a reload of the window: a partial commit does not become a whole one
-  assert.deepEqual(Object.keys(h.context.workspaceState.get('ideaGit.partialCommit')), [`${h.root}\na.txt`]);
+  assert.deepEqual(Object.keys(h.context.workspaceState.get('idemGit.partialCommit')), [`${h.root}\na.txt`]);
 
   await commit(h, 'bottom only', ['a.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);
@@ -385,26 +385,26 @@ test('Include/Exclude Changes (ideaGit.toggleHunk) at the caret excludes the blo
   assert.deepEqual(h.changes(), ['modified a.txt']);
 }));
 
-test('Include/Exclude Changes (ideaGit.toggleHunk) twice includes the block again', () => withHarness(async h => {
+test('Include/Exclude Changes (idemGit.toggleHunk) twice includes the block again', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   const editor = await h.openDiff('a.txt', 7);
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.equal(state(h).partial[0].included, 1);
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.deepEqual(state(h).partial, []);
   assert.deepEqual(gutter(editor), [2, 0]);
   await commit(h, 'everything', ['a.txt']);
   assert.equal(h.status(), '');
 }));
 
-test('Include/Exclude Changes from the gutter menu (ideaGit.toggleHunk.atLine {uri, lineNumber}) toggles the block of that line', () => withHarness(async h => {
+test('Include/Exclude Changes from the gutter menu (idemGit.toggleHunk.atLine {uri, lineNumber}) toggles the block of that line', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
   await h.openDiff('a.txt', 0);
   // the caret is in the first block: the entry acts on the line the menu was opened on
-  await h.run('ideaGit.toggleHunk.atLine', { uri: h.uri('a.txt'), lineNumber: 8 });
+  await h.run('idemGit.toggleHunk.atLine', { uri: h.uri('a.txt'), lineNumber: 8 });
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   // it is enabled on the lines of a change, included or not
-  const lines = stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.changeLines').pop()?.[1] as number[];
+  const lines = stub.control.executed('setContext').filter(a => a[0] === 'idemGit.changeLines').pop()?.[1] as number[];
   assert.ok(lines.includes(1) && lines.includes(8) && !lines.includes(4), `lines of changes: ${lines}`);
   await commit(h, 'top and b', ['a.txt', 'b.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', TOP_ONLY);
@@ -412,15 +412,15 @@ test('Include/Exclude Changes from the gutter menu (ideaGit.toggleHunk.atLine {u
   assert.equal(h.status(), ' M a.txt');
 }));
 
-test('Hover over a changed block offers Exclude/Include (ideaGit.toggleHunk uri, hunk key)', () => withHarness(async h => {
+test('Hover over a changed block offers Exclude/Include (idemGit.toggleHunk uri, hunk key)', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await openChanged(h, 'a.txt', 0);
   assert.equal(hover(h, 'a.txt', 3), undefined, 'no hover on unchanged lines');
   const before = hover(h, 'a.txt', 7)!;
-  assert.match(before.text, /Included in commit — \[Exclude\]\(command:ideaGit\.toggleHunk\?/);
+  assert.match(before.text, /Included in commit — \[Exclude\]\(command:idemGit\.toggleHunk\?/);
   assert.equal(before.args[0], h.uri('a.txt').toString());
 
-  await h.run('ideaGit.toggleHunk', ...before.args);
+  await h.run('idemGit.toggleHunk', ...before.args);
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   // the hover that was clicked is shown again where it was, to tell the new state
   assert.deepEqual(stub.state.executed.map(x => x.command).filter(c => /Hover$/.test(c)), ['editor.action.hideHover', 'editor.action.showHover']);
@@ -429,7 +429,7 @@ test('Hover over a changed block offers Exclude/Include (ideaGit.toggleHunk uri,
   assert.match(after.text, /Not included in commit — \[Include\]/);
   assert.match(hover(h, 'a.txt', 0)!.text, /Included in commit — \[Exclude\]/);
 
-  await h.run('ideaGit.toggleHunk', ...after.args);
+  await h.run('idemGit.toggleHunk', ...after.args);
   assert.deepEqual(state(h).partial, []);
 }));
 
@@ -437,7 +437,7 @@ test('A block that is reverted in the diff is gone at once, before the file is s
   await edit(h, { 'a.txt': A_TWO });
   const editor = await openChanged(h, 'a.txt', 7);
   const typed = async () => { for (let i = 0; i < 40; i++) await settle(20); }; // the blocks are read shortly after an edit
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 1]);
 
@@ -454,7 +454,7 @@ test('A block that is reverted in the diff is gone at once, before the file is s
   await typed();
   assert.match(hover(h, 'a.txt', 0)!.text, /Included in commit/);
   assert.match(hover(h, 'a.txt', 1)!.text, /Included in commit/);
-  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 2 });
+  await h.run('idemGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 2 });
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false }, 'the only block is excluded');
 
   // the last block is reverted as well: nothing to include or exclude, though the file on disk still differs
@@ -472,8 +472,8 @@ test('A block that is reverted in the diff is gone at once, before the file is s
 test('Excluding every block of a file unchecks the file in the Commit view', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await h.openDiff('a.txt', 0);
-  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 1 });
-  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 8 });
+  await h.run('idemGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 1 });
+  await h.run('idemGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 8 });
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
   assert.deepEqual(state(h).partial, []);
 }));
@@ -485,7 +485,7 @@ test('Unchecking a file in the Commit view (inclusion) shows its blocks as not i
   assert.match(hover(h, 'a.txt', 0)!.text, /Not included in commit/);
   assert.deepEqual(gutter(editor), [0, 2]);
 
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: true });
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 1]);
@@ -500,26 +500,26 @@ test('After a reload the files that were unchecked stay unchecked in the editor,
   assert.deepEqual(gutter(editor), [0, 2]);
 
   // including a block checks the file: the view hears of it when it is there
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.deepEqual(gutter(editor), [1, 1]);
-  assert.deepEqual(h.context.workspaceState.get('ideaGit.checkedFiles').sort(), [`${h.root}\na.txt`, `${h.root}\nb.txt`]);
+  assert.deepEqual(h.context.workspaceState.get('idemGit.checkedFiles').sort(), [`${h.root}\na.txt`, `${h.root}\nb.txt`]);
   await h.showViews();
   assert.deepEqual(h.commit.posted('check'), [{ type: 'check', files: [ref(h, 'a.txt')], value: true }]);
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.ok(h.commit.webview.posted.findIndex((m: any) => m?.type === 'state') < h.commit.webview.posted.findIndex((m: any) => m?.type === 'check'), 'the list of changes comes first');
-}, { closedViews: true, workspaceState: root => ({ 'ideaGit.checkedFiles': [`${root}\nb.txt`] }) }));
+}, { closedViews: true, workspaceState: root => ({ 'idemGit.checkedFiles': [`${root}\nb.txt`] }) }));
 
 test('What the Commit view has checked is kept for a reload of the window', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO, 'b.txt': 'y\n' });
-  assert.equal(h.context.workspaceState.get('ideaGit.checkedFiles'), undefined);
+  assert.equal(h.context.workspaceState.get('idemGit.checkedFiles'), undefined);
   await h.commit.send({ type: 'inclusion', files: [ref(h, 'b.txt')] });
-  assert.deepEqual(h.context.workspaceState.get('ideaGit.checkedFiles'), [`${h.root}\nb.txt`]);
+  assert.deepEqual(h.context.workspaceState.get('idemGit.checkedFiles'), [`${h.root}\nb.txt`]);
 }));
 
 test('Checking a partially included file in the Commit view (clearPartial) includes all of it again', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await h.openDiff('a.txt', 0);
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.equal(state(h).partial.length, 1);
   await h.commit.send({ type: 'clearPartial', files: [ref(h, 'a.txt')] });
   assert.deepEqual(state(h).partial, []);
@@ -527,15 +527,15 @@ test('Checking a partially included file in the Commit view (clearPartial) inclu
   assert.equal(h.status(), '');
 }));
 
-test('Include/Exclude Changes (ideaGit.toggleHunk) explains itself where there is nothing to toggle', () => withHarness(async h => {
-  await h.run('ideaGit.toggleHunk');
+test('Include/Exclude Changes (idemGit.toggleHunk) explains itself where there is nothing to toggle', () => withHarness(async h => {
+  await h.run('idemGit.toggleHunk');
   assert.match(ui.messages()[0], /^Changes can be included or excluded in the diff of a modified file against HEAD/);
   await edit(h, { 'a.txt': A_TWO, 'new.txt': 'n\n' });
   await h.openDiff('a.txt', 3);
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.equal(ui.messages()[1], 'No changes at the caret');
   await h.open('new.txt');
-  await h.run('ideaGit.toggleHunk');
+  await h.run('idemGit.toggleHunk');
   assert.match(ui.messages()[2], /^Changes can be included or excluded/);
   assert.deepEqual(state(h).partial, []);
 }));
@@ -546,13 +546,13 @@ test('The gutter checkboxes, the hover and Include/Exclude Changes are offered o
   await settle(400);
   assert.deepEqual(gutter(plain), [0, 0], 'no checkboxes in the plain editor');
   assert.equal(hover(h, 'a.txt', 0), undefined, 'no hover in the plain editor');
-  assert.notEqual(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.editorHasChanges').pop()?.[1], true);
-  await h.run('ideaGit.toggleHunk');
+  assert.notEqual(stub.control.executed('setContext').filter(a => a[0] === 'idemGit.editorHasChanges').pop()?.[1], true);
+  await h.run('idemGit.toggleHunk');
   assert.match(ui.messages()[0], /^Changes can be included or excluded in the diff of a modified file against HEAD/);
   assert.deepEqual(state(h).partial, []);
 
   // a diff against another revision does not offer them either
-  const other = stub.Uri.from({ scheme: 'idea-git', path: '/a.txt', query: JSON.stringify({ repo: h.root, rev: 'HEAD~1', path: 'a.txt' }) });
+  const other = stub.Uri.from({ scheme: 'idem-git', path: '/a.txt', query: JSON.stringify({ repo: h.root, rev: 'HEAD~1', path: 'a.txt' }) });
   const branchDiff = await stub.window.showTextDocument(h.uri('a.txt'), { diffOriginal: other });
   await settle(400);
   assert.deepEqual(gutter(branchDiff), [0, 0]);
@@ -560,7 +560,7 @@ test('The gutter checkboxes, the hover and Include/Exclude Changes are offered o
 
   const diff = await openChanged(h, 'a.txt', 0);
   assert.deepEqual(gutter(diff), [2, 0]);
-  assert.equal(stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.editorHasChanges').pop()?.[1], true);
+  assert.equal(stub.control.executed('setContext').filter(a => a[0] === 'idemGit.editorHasChanges').pop()?.[1], true);
 }));
 
 // ------------------------------------------------------------------ partial commits: single lines of a block
@@ -569,16 +569,16 @@ const A_BLOCK = 'a1 changed\na2\nb1\nb2\nb3\na5\na6\na7\na8\n'; // a3, a4 → b1
 const lineLink = (h: Harness, rel: string, line: number) => {
   const doc = stub.workspace.textDocuments.find(d => d.uri.fsPath === h.abs(rel))!;
   const found = stub.state.hoverProviders.map(p => p.provideHover(doc, new stub.Position(line, 0)) as any).find(Boolean);
-  const m = /\[(Exclude Line|Include Line)\]\(command:(ideaGit\.\w+)\?(\S+)/.exec(found?.contents.value ?? '');
+  const m = /\[(Exclude Line|Include Line)\]\(command:(idemGit\.\w+)\?(\S+)/.exec(found?.contents.value ?? '');
   return m ? { label: m[1], command: m[2], args: JSON.parse(decodeURIComponent(m[3])) } : undefined;
 };
 
-test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) leaves the line at the caret out of the commit', () => withHarness(async h => {
+test('Split Hunk and Exclude Current Line from Commit (idemGit.excludeLines) leaves the line at the caret out of the commit', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 3, 2);
-  await h.run('ideaGit.includeLines');
+  await h.run('idemGit.includeLines');
   assert.deepEqual(state(h).partial, [], 'including an included line changes nothing');
-  await h.run('ideaGit.excludeLines');
+  await h.run('idemGit.excludeLines');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 2, total: 3 }]);
   assert.deepEqual(gutter(editor), [2, 1], 'the split block has a checkbox on every line');
   assert.match(hover(h, 'a.txt', 2)!.text, /Partially included in commit — \[Include\]/);
@@ -591,24 +591,24 @@ test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) lea
   // what is left is the line that was left out: the file is unchecked, the next commit does not take it
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
   assert.deepEqual(state(h).partial, []);
-  assert.equal(h.context.workspaceState.get('ideaGit.partialCommit'), undefined);
+  assert.equal(h.context.workspaceState.get('idemGit.partialCommit'), undefined);
 }));
 
-test('Split Hunk and Exclude / Include Current Line (ideaGit.excludeLines, ideaGit.includeLines) act on the selected lines', () => withHarness(async h => {
+test('Split Hunk and Exclude / Include Current Line (idemGit.excludeLines, idemGit.includeLines) act on the selected lines', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 2);
   editor.selection = new stub.Selection(new stub.Position(3, 1), new stub.Position(4, 2));
-  await h.run('ideaGit.excludeLines');
-  await h.run('ideaGit.excludeLines');
+  await h.run('idemGit.excludeLines');
+  await h.run('idemGit.excludeLines');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   assert.deepEqual(gutter(editor), [1, 2]);
-  await h.run('ideaGit.includeLines');
+  await h.run('idemGit.includeLines');
   assert.deepEqual(state(h).partial, []);
   assert.deepEqual(gutter(editor), [1, 0]);
 
   // excluding every line of the only block unchecks the file
   editor.selection = new stub.Selection(new stub.Position(2, 0), new stub.Position(4, 2));
-  await h.run('ideaGit.excludeLines');
+  await h.run('idemGit.excludeLines');
   assert.deepEqual(h.commit.last('check'), { type: 'check', files: [ref(h, 'a.txt')], value: false });
   assert.deepEqual(state(h).partial, []);
 }));
@@ -617,11 +617,11 @@ test('Hover over a line of a block offers Exclude Line / Include Line; the gutte
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 2);
   const link = lineLink(h, 'a.txt', 4)!;
-  assert.deepEqual([link.label, link.command], ['Exclude Line', 'ideaGit.excludeLines']);
+  assert.deepEqual([link.label, link.command], ['Exclude Line', 'idemGit.excludeLines']);
   await h.run(link.command, ...link.args);
-  assert.deepEqual([lineLink(h, 'a.txt', 4)!.label, lineLink(h, 'a.txt', 4)!.command], ['Include Line', 'ideaGit.includeLines']);
+  assert.deepEqual([lineLink(h, 'a.txt', 4)!.label, lineLink(h, 'a.txt', 4)!.command], ['Include Line', 'idemGit.includeLines']);
   assert.equal(lineLink(h, 'a.txt', 3)!.label, 'Exclude Line');
-  await h.run('ideaGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
+  await h.run('idemGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
   assert.deepEqual(gutter(editor), [1, 2]);
   await commit(h, 'b2 only', ['a.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', 'a1 changed\na2\na3\nb2\na5\na6\na7\na8\n');
@@ -629,17 +629,17 @@ test('Hover over a line of a block offers Exclude Line / Include Line; the gutte
   // the whole-block toggle includes everything of a split block again
   await h.refresh();
   await openChanged(h, 'a.txt', 2);
-  await h.run('ideaGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
+  await h.run('idemGit.excludeLines', { uri: h.uri('a.txt'), lineNumber: 3 });
   assert.equal(state(h).partial.length, 1);
-  await h.run('ideaGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 3 });
+  await h.run('idemGit.toggleHunk', { uri: h.uri('a.txt'), lineNumber: 3 });
   assert.deepEqual(state(h).partial, []);
 }));
 
-test('Split Hunk and Exclude Current Line from Commit (ideaGit.excludeLines) excludes a one-line block as a whole', () => withHarness(async h => {
+test('Split Hunk and Exclude Current Line from Commit (idemGit.excludeLines) excludes a one-line block as a whole', () => withHarness(async h => {
   await edit(h, { 'a.txt': A_TWO });
   await openChanged(h, 'a.txt', 0);
   assert.equal(lineLink(h, 'a.txt', 0), undefined);
-  await h.run('ideaGit.excludeLines');
+  await h.run('idemGit.excludeLines');
   assert.deepEqual(state(h).partial, [{ repo: h.root, path: 'a.txt', included: 1, total: 2 }]);
   await commit(h, 'bottom only', ['a.txt']);
   assert.equal(h.git('show', 'HEAD:a.txt') + '\n', BOTTOM_ONLY);
@@ -650,21 +650,21 @@ test('Include / Exclude Current Line are enabled only where they change somethin
   const caret = (editor: stub.StubEditor, line: number) => stub.control.caret(editor, line);
   await edit(h, { 'a.txt': A_BLOCK });
   const editor = await openChanged(h, 'a.txt', 3, 2);
-  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
+  assert.deepEqual([ctx('idemGit.canIncludeLines'), ctx('idemGit.canExcludeLines')], [false, true]);
 
-  await h.run('ideaGit.excludeLines');
-  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [true, false]);
+  await h.run('idemGit.excludeLines');
+  assert.deepEqual([ctx('idemGit.canIncludeLines'), ctx('idemGit.canExcludeLines')], [true, false]);
 
   caret(editor, 4);
-  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, true]);
+  assert.deepEqual([ctx('idemGit.canIncludeLines'), ctx('idemGit.canExcludeLines')], [false, true]);
   caret(editor, 6);
-  assert.deepEqual([ctx('ideaGit.canIncludeLines'), ctx('ideaGit.canExcludeLines')], [false, false], 'not on a change');
+  assert.deepEqual([ctx('idemGit.canIncludeLines'), ctx('idemGit.canExcludeLines')], [false, false], 'not on a change');
 }));
 
 test('Excluding the middle of three added lines puts a checkbox on each of the three lines', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'a1 changed\na2\na3\nn1\nn2\nn3\na4\na5\na6\na7\na8\n' });
   const editor = await openChanged(h, 'a.txt', 4, 3);
-  await h.run('ideaGit.excludeLines');
+  await h.run('idemGit.excludeLines');
   const at = [...editor.decorations.values()].map(rs => (rs as stub.Range[]).map(r => r.start.line));
   assert.deepEqual(at, [[3, 5], [4]]);
   await commit(h, 'n1 and n3', ['a.txt']);

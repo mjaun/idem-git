@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-const DONT_ASK_KEY = 'ideaGit.builtinGit.dontAsk';
+const DONT_ASK_KEY = 'idemGit.builtinGit.dontAsk';
 export const DISABLE = 'Disable';
 export const DONT_ASK = "Don't Ask Again";
 
@@ -21,7 +21,7 @@ export async function offerToDisableBuiltinGit(context: vscode.ExtensionContext)
   const config = vscode.workspace.getConfiguration('git');
   if (!config.get('enabled', true)) return;
   const answer = await vscode.window.showInformationMessage(
-    'VS Code\'s built-in Git extension is enabled and shows the same repositories as IDEA Git. Disable it?',
+    'VS Code\'s built-in Git extension is enabled and shows the same repositories as Idem Git. Disable it?',
     DISABLE, DONT_ASK,
   );
   if (answer === DISABLE) {

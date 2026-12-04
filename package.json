@@ -1,9 +1,9 @@
 {
-  "name": "idea-git",
-  "displayName": "IDEA Git",
+  "name": "idem-git",
+  "displayName": "Idem Git",
   "description": "JetBrains IDEA-style Git integration: Commit view, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
   "version": "0.3.0",
-  "publisher": "idea-git",
+  "publisher": "idem-git",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
   "engines": {
@@ -42,1275 +42,1275 @@
   "contributes": {
     "commands": [
       {
-        "command": "ideaGit.commit",
+        "command": "idemGit.commit",
         "title": "Commit…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(git-commit)"
       },
       {
-        "command": "ideaGit.keymap.commit",
+        "command": "idemGit.keymap.commit",
         "title": "Commit…",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(git-commit)"
       },
       {
-        "command": "ideaGit.push",
+        "command": "idemGit.push",
         "title": "Push…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(arrow-up)"
       },
       {
-        "command": "ideaGit.keymap.push",
+        "command": "idemGit.keymap.push",
         "title": "Push…",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(arrow-up)"
       },
       {
-        "command": "ideaGit.updateProject",
+        "command": "idemGit.updateProject",
         "title": "Pull…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(arrow-down)",
-        "enablement": "ideaGit.canUpdate"
+        "enablement": "idemGit.canUpdate"
       },
       {
-        "command": "ideaGit.keymap.updateProject",
+        "command": "idemGit.keymap.updateProject",
         "title": "Pull…",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(arrow-down)",
-        "enablement": "ideaGit.canUpdate"
+        "enablement": "idemGit.canUpdate"
       },
       {
-        "command": "ideaGit.updateProjectNow",
+        "command": "idemGit.updateProjectNow",
         "title": "Pull",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(arrow-down)",
-        "enablement": "ideaGit.canUpdate"
+        "enablement": "idemGit.canUpdate"
       },
       {
-        "command": "ideaGit.keymap.updateProjectNow",
+        "command": "idemGit.keymap.updateProjectNow",
         "title": "Pull",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(arrow-down)",
-        "enablement": "ideaGit.canUpdate"
+        "enablement": "idemGit.canUpdate"
       },
       {
-        "command": "ideaGit.pull",
+        "command": "idemGit.pull",
         "title": "Pull from…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.hasRemotes"
+        "category": "Idem Git",
+        "enablement": "idemGit.hasRemotes"
       },
       {
-        "command": "ideaGit.fetch",
+        "command": "idemGit.fetch",
         "title": "Fetch",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(repo-fetch)",
-        "enablement": "ideaGit.hasRemotes"
+        "enablement": "idemGit.hasRemotes"
       },
       {
-        "command": "ideaGit.merge",
+        "command": "idemGit.merge",
         "title": "Merge…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.canMerge"
+        "category": "Idem Git",
+        "enablement": "idemGit.canMerge"
       },
       {
-        "command": "ideaGit.rebase",
+        "command": "idemGit.rebase",
         "title": "Rebase…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.canRebase"
+        "category": "Idem Git",
+        "enablement": "idemGit.canRebase"
       },
       {
-        "command": "ideaGit.branches",
+        "command": "idemGit.branches",
         "title": "Branches…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(git-branch)"
       },
       {
-        "command": "ideaGit.keymap.branches",
+        "command": "idemGit.keymap.branches",
         "title": "Branches…",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(git-branch)"
       },
       {
-        "command": "ideaGit.newBranch",
+        "command": "idemGit.newBranch",
         "title": "New Branch…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(add)"
       },
       {
-        "command": "ideaGit.newTag",
+        "command": "idemGit.newTag",
         "title": "New Tag…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.checkoutRevision",
+        "command": "idemGit.checkoutRevision",
         "title": "Checkout Tag or Commit…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.resetHead",
+        "command": "idemGit.resetHead",
         "title": "Reset HEAD…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.showLog",
+        "command": "idemGit.showLog",
         "title": "Show Git Log",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(git-commit)"
       },
       {
-        "command": "ideaGit.keymap.showLog",
+        "command": "idemGit.keymap.showLog",
         "title": "Show Git Log",
-        "category": "IDEA Git Keymap",
+        "category": "Idem Git Keymap",
         "icon": "$(git-commit)"
       },
       {
-        "command": "ideaGit.selectRepository",
+        "command": "idemGit.selectRepository",
         "title": "Select Repository…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(repo)"
       },
       {
-        "command": "ideaGit.repositories",
+        "command": "idemGit.repositories",
         "title": "Repositories…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(repo)"
       },
       {
-        "command": "ideaGit.init",
+        "command": "idemGit.init",
         "title": "Create Git Repository…",
-        "category": "IDEA Git",
-        "enablement": "!ideaGit.gitMissing"
+        "category": "Idem Git",
+        "enablement": "!idemGit.gitMissing"
       },
       {
-        "command": "ideaGit.clone",
+        "command": "idemGit.clone",
         "title": "Clone Repository…",
-        "category": "IDEA Git",
-        "enablement": "!ideaGit.gitMissing"
+        "category": "Idem Git",
+        "enablement": "!idemGit.gitMissing"
       },
       {
-        "command": "ideaGit.showConsole",
+        "command": "idemGit.showConsole",
         "title": "Show Git Console",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.refresh",
+        "command": "idemGit.refresh",
         "title": "Refresh Changes",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(refresh)"
       },
       {
-        "command": "ideaGit.stash",
+        "command": "idemGit.stash",
         "title": "Stash Changes…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.hasChanges",
+        "category": "Idem Git",
+        "enablement": "idemGit.hasChanges",
         "icon": "$(archive)"
       },
       {
-        "command": "ideaGit.unstash",
+        "command": "idemGit.unstash",
         "title": "Unstash Changes…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.hasStashes",
+        "category": "Idem Git",
+        "enablement": "idemGit.hasStashes",
         "icon": "$(fold-up)"
       },
       {
-        "command": "ideaGit.rollback",
+        "command": "idemGit.rollback",
         "title": "Discard Changes…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(discard)",
-        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.rollbackPaths || !resourcePath && ideaGit.hasTrackedChanges"
+        "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.rollbackPaths || !resourcePath && idemGit.hasTrackedChanges"
       },
       {
-        "command": "ideaGit.createPatch",
+        "command": "idemGit.createPatch",
         "title": "Create Patch from Local Changes…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.applyPatch",
+        "command": "idemGit.applyPatch",
         "title": "Apply Patch…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.manageRemotes",
+        "command": "idemGit.manageRemotes",
         "title": "Manage Remotes…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.resolveConflicts",
+        "command": "idemGit.resolveConflicts",
         "title": "Resolve Conflicts…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.hasConflicts"
+        "category": "Idem Git",
+        "enablement": "idemGit.hasConflicts"
       },
       {
-        "command": "ideaGit.continueOperation",
+        "command": "idemGit.continueOperation",
         "title": "Continue Rebase / Commit Merge / Continue Cherry-Pick",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.operationInProgress"
+        "category": "Idem Git",
+        "enablement": "idemGit.operationInProgress"
       },
       {
-        "command": "ideaGit.abortOperation",
+        "command": "idemGit.abortOperation",
         "title": "Abort Rebase / Merge / Cherry-Pick / Revert",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.operationInProgress"
+        "category": "Idem Git",
+        "enablement": "idemGit.operationInProgress"
       },
       {
-        "command": "ideaGit.skipCommit",
+        "command": "idemGit.skipCommit",
         "title": "Skip Commit (Rebase)",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.rebaseInProgress"
+        "category": "Idem Git",
+        "enablement": "idemGit.rebaseInProgress"
       },
       {
-        "command": "ideaGit.commitFile",
+        "command": "idemGit.commitFile",
         "title": "Commit File…",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.changedPaths"
+        "category": "Idem Git",
+        "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.changedPaths"
       },
       {
-        "command": "ideaGit.add",
+        "command": "idemGit.add",
         "title": "Add",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.pathsUnknown || resourcePath in ideaGit.addablePaths"
+        "category": "Idem Git",
+        "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.addablePaths"
       },
       {
-        "command": "ideaGit.addToGitignore",
+        "command": "idemGit.addToGitignore",
         "title": ".gitignore",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.addToExclude",
+        "command": "idemGit.addToExclude",
         "title": ".git/info/exclude",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.annotate",
+        "command": "idemGit.annotate",
         "title": "Blame",
-        "category": "IDEA Git",
-        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
       {
-        "command": "ideaGit.closeAnnotations",
+        "command": "idemGit.closeAnnotations",
         "title": "Close Blame",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.compareWithSame",
+        "command": "idemGit.compareWithSame",
         "title": "Show Diff",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder)"
       },
       {
-        "command": "ideaGit.compareWithRevision",
+        "command": "idemGit.compareWithRevision",
         "title": "Compare with Commit…",
-        "category": "IDEA Git",
-        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
       {
-        "command": "ideaGit.compareWithBranch",
+        "command": "idemGit.compareWithBranch",
         "title": "Compare with Branch or Tag…",
-        "category": "IDEA Git",
-        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in ideaGit.untrackedFiles"
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
       {
-        "command": "ideaGit.showHistory",
+        "command": "idemGit.showHistory",
         "title": "Show History",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(history)",
-        "enablement": "resourcePath not in ideaGit.untrackedFiles"
+        "enablement": "resourcePath not in idemGit.untrackedFiles"
       },
       {
-        "command": "ideaGit.showHistoryForSelection",
+        "command": "idemGit.showHistoryForSelection",
         "title": "Show History for Selection",
-        "category": "IDEA Git",
-        "enablement": "resourcePath not in ideaGit.untrackedFiles"
+        "category": "Idem Git",
+        "enablement": "resourcePath not in idemGit.untrackedFiles"
       },
       {
-        "command": "ideaGit.annotate.showDiff",
+        "command": "idemGit.annotate.showDiff",
         "title": "Show Diff",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber not in idemGit.annotate.uncommittedLines"
       },
       {
-        "command": "ideaGit.annotate.copyRevision",
+        "command": "idemGit.annotate.copyRevision",
         "title": "Copy Commit Hash",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber not in idemGit.annotate.uncommittedLines"
       },
       {
-        "command": "ideaGit.annotate.annotateRevision",
+        "command": "idemGit.annotate.annotateRevision",
         "title": "Blame Commit",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber not in idemGit.annotate.uncommittedLines"
       },
       {
-        "command": "ideaGit.annotate.annotatePrevious",
+        "command": "idemGit.annotate.annotatePrevious",
         "title": "Blame Previous Commit",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber not in ideaGit.annotate.firstRevisionLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber not in idemGit.annotate.firstRevisionLines"
       },
       {
-        "command": "ideaGit.annotate.showInLog",
+        "command": "idemGit.annotate.showInLog",
         "title": "Show in Git Log",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber not in ideaGit.annotate.uncommittedLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber not in idemGit.annotate.uncommittedLines"
       },
       {
-        "command": "ideaGit.stash.refresh",
+        "command": "idemGit.stash.refresh",
         "title": "Refresh Stashes",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(refresh)"
       },
       {
-        "command": "ideaGit.stash.apply",
+        "command": "idemGit.stash.apply",
         "title": "Apply",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.stash.pop",
+        "command": "idemGit.stash.pop",
         "title": "Pop",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.stash.drop",
+        "command": "idemGit.stash.drop",
         "title": "Drop…",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.stash.clear",
+        "command": "idemGit.stash.clear",
         "title": "Clear Stashes…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(clear-all)",
-        "enablement": "ideaGit.hasStashes && viewItem != stashRepoEmpty"
+        "enablement": "idemGit.hasStashes && viewItem != stashRepoEmpty"
       },
       {
-        "command": "ideaGit.stash.showFileDiff",
+        "command": "idemGit.stash.showFileDiff",
         "title": "Show Diff",
-        "category": "IDEA Git"
+        "category": "Idem Git"
       },
       {
-        "command": "ideaGit.changes.showDiff",
+        "command": "idemGit.changes.showDiff",
         "title": "Show Diff",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(diff)"
       },
       {
-        "command": "ideaGit.changes.jumpToSource",
+        "command": "idemGit.changes.jumpToSource",
         "title": "Jump to Source",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(go-to-file)",
         "enablement": "viewItem != changeMissing"
       },
       {
-        "command": "ideaGit.changes.getFromRevision",
+        "command": "idemGit.changes.getFromRevision",
         "title": "Restore from Commit…",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(cloud-download)"
       },
       {
-        "command": "ideaGit.changes.groupByDirectory",
+        "command": "idemGit.changes.groupByDirectory",
         "title": "Group by Directory",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(list-tree)"
       },
       {
-        "command": "ideaGit.changes.viewAsList",
+        "command": "idemGit.changes.viewAsList",
         "title": "View as List",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(list-flat)"
       },
       {
-        "command": "ideaGit.changes.refresh",
+        "command": "idemGit.changes.refresh",
         "title": "Refresh",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(refresh)"
       },
       {
-        "command": "ideaGit.changes.close",
+        "command": "idemGit.changes.close",
         "title": "Close",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(close)"
       },
       {
-        "command": "ideaGit.toggleHunk",
+        "command": "idemGit.toggleHunk",
         "title": "Include/Exclude Changes in Commit",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(checklist)"
       },
       {
-        "command": "ideaGit.toggleHunk.atLine",
+        "command": "idemGit.toggleHunk.atLine",
         "title": "Include/Exclude Changes in Commit",
-        "category": "IDEA Git",
-        "enablement": "editorLineNumber in ideaGit.changeLines"
+        "category": "Idem Git",
+        "enablement": "editorLineNumber in idemGit.changeLines"
       },
       {
-        "command": "ideaGit.change.revert",
+        "command": "idemGit.change.revert",
         "title": "Revert Change",
-        "category": "IDEA Git",
+        "category": "Idem Git",
         "icon": "$(discard)"
       },
       {
-        "command": "ideaGit.includeLines",
+        "command": "idemGit.includeLines",
         "title": "Split Hunk and Include Current Line into Commit",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.canIncludeLines"
+        "category": "Idem Git",
+        "enablement": "idemGit.canIncludeLines"
       },
       {
-        "command": "ideaGit.excludeLines",
+        "command": "idemGit.excludeLines",
         "title": "Split Hunk and Exclude Current Line from Commit",
-        "category": "IDEA Git",
-        "enablement": "ideaGit.canExcludeLines"
+        "category": "Idem Git",
+        "enablement": "idemGit.canExcludeLines"
       },
       {
-        "command": "ideaGit.mergeEditor.acceptLeft",
+        "command": "idemGit.mergeEditor.acceptLeft",
         "title": "Accept Yours (Left) at Caret",
-        "category": "IDEA Git Merge"
+        "category": "Idem Git Merge"
       },
       {
-        "command": "ideaGit.mergeEditor.acceptRight",
+        "command": "idemGit.mergeEditor.acceptRight",
         "title": "Accept Theirs (Right) at Caret",
-        "category": "IDEA Git Merge"
+        "category": "Idem Git Merge"
       },
       {
-        "command": "ideaGit.mergeEditor.ignore",
+        "command": "idemGit.mergeEditor.ignore",
         "title": "Ignore Change at Caret",
-        "category": "IDEA Git Merge"
+        "category": "Idem Git Merge"
       },
       {
-        "command": "ideaGit.mergeEditor.previous",
+        "command": "idemGit.mergeEditor.previous",
         "title": "Previous Change",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(arrow-up)"
       },
       {
-        "command": "ideaGit.mergeEditor.next",
+        "command": "idemGit.mergeEditor.next",
         "title": "Next Change",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(arrow-down)"
       },
       {
-        "command": "ideaGit.mergeEditor.applyNonConflicting",
+        "command": "idemGit.mergeEditor.applyNonConflicting",
         "title": "Apply All Non-Conflicting Changes",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(wand)"
       },
       {
-        "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
+        "command": "idemGit.mergeEditor.applyNonConflictingLeft",
         "title": "Apply Non-Conflicting Changes from Yours (Left)",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(chevron-right)"
       },
       {
-        "command": "ideaGit.mergeEditor.applyNonConflictingRight",
+        "command": "idemGit.mergeEditor.applyNonConflictingRight",
         "title": "Apply Non-Conflicting Changes from Theirs (Right)",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(chevron-left)"
       },
       {
-        "command": "ideaGit.mergeEditor.apply",
+        "command": "idemGit.mergeEditor.apply",
         "title": "Apply (Save and Mark as Resolved)",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(check)"
       },
       {
-        "command": "ideaGit.mergeEditor.cancel",
+        "command": "idemGit.mergeEditor.cancel",
         "title": "Cancel Merge of This File",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(discard)"
       },
       {
-        "command": "ideaGit.builtinMerge.apply",
+        "command": "idemGit.builtinMerge.apply",
         "title": "Apply (Save and Mark as Resolved)",
-        "category": "IDEA Git Merge",
+        "category": "Idem Git Merge",
         "icon": "$(check)"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "ideaGitCommit",
+          "id": "idemGitCommit",
           "title": "Commit",
-          "icon": "media/idea-git.svg"
+          "icon": "media/idem-git.svg"
         },
         {
-          "id": "ideaGitChanges",
+          "id": "idemGitChanges",
           "title": "Changes",
           "icon": "media/changes.svg"
         }
       ],
       "panel": [
         {
-          "id": "ideaGitPanel",
+          "id": "idemGitPanel",
           "title": "Git",
-          "icon": "media/idea-git.svg"
+          "icon": "media/idem-git.svg"
         }
       ]
     },
     "views": {
-      "ideaGitCommit": [
+      "idemGitCommit": [
         {
-          "id": "ideaGit.commit",
+          "id": "idemGit.commit",
           "name": "Local Changes",
           "type": "webview",
           "contextualTitle": "Commit"
         },
         {
-          "id": "ideaGit.stash",
+          "id": "idemGit.stash",
           "name": "Stash",
           "visibility": "collapsed"
         }
       ],
-      "ideaGitPanel": [
+      "idemGitPanel": [
         {
-          "id": "ideaGit.log",
+          "id": "idemGit.log",
           "name": "Log",
           "type": "webview",
           "contextualTitle": "Git"
         }
       ],
-      "ideaGitChanges": [
+      "idemGitChanges": [
         {
-          "id": "ideaGit.changes",
+          "id": "idemGit.changes",
           "name": "Changes",
           "contextualTitle": "Changes",
-          "when": "ideaGit.changes.active"
+          "when": "idemGit.changes.active"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "ideaGit.stash",
-        "when": "ideaGit.hasRepository",
+        "view": "idemGit.stash",
+        "when": "idemGit.hasRepository",
         "contents": "No stashes."
       },
       {
-        "view": "ideaGit.stash",
-        "when": "!ideaGit.hasRepository && !ideaGit.gitMissing",
+        "view": "idemGit.stash",
+        "when": "!idemGit.hasRepository && !idemGit.gitMissing",
         "contents": "There is no Git repository. The Local Changes view above shows how to get one."
       },
       {
-        "view": "ideaGit.stash",
-        "when": "ideaGit.gitMissing",
+        "view": "idemGit.stash",
+        "when": "idemGit.gitMissing",
         "contents": "Git is not installed."
       }
     ],
     "submenus": [
       {
-        "id": "ideaGit.menu",
+        "id": "idemGit.menu",
         "label": "Git"
       },
       {
-        "id": "ideaGit.ignoreMenu",
+        "id": "idemGit.ignoreMenu",
         "label": "Add to .gitignore"
       },
       {
-        "id": "ideaGit.blameMenu",
+        "id": "idemGit.blameMenu",
         "label": "Blame"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "ideaGit.selectRepository",
-          "when": "ideaGit.severalRepositories"
+          "command": "idemGit.selectRepository",
+          "when": "idemGit.severalRepositories"
         },
         {
-          "command": "ideaGit.addToGitignore",
+          "command": "idemGit.addToGitignore",
           "when": "false"
         },
         {
-          "command": "ideaGit.addToExclude",
+          "command": "idemGit.addToExclude",
           "when": "false"
         },
         {
-          "command": "ideaGit.annotate.showDiff",
+          "command": "idemGit.annotate.showDiff",
           "when": "false"
         },
         {
-          "command": "ideaGit.annotate.copyRevision",
+          "command": "idemGit.annotate.copyRevision",
           "when": "false"
         },
         {
-          "command": "ideaGit.annotate.annotateRevision",
+          "command": "idemGit.annotate.annotateRevision",
           "when": "false"
         },
         {
-          "command": "ideaGit.annotate.annotatePrevious",
+          "command": "idemGit.annotate.annotatePrevious",
           "when": "false"
         },
         {
-          "command": "ideaGit.annotate.showInLog",
+          "command": "idemGit.annotate.showInLog",
           "when": "false"
         },
         {
-          "command": "ideaGit.stash.apply",
+          "command": "idemGit.stash.apply",
           "when": "false"
         },
         {
-          "command": "ideaGit.stash.pop",
+          "command": "idemGit.stash.pop",
           "when": "false"
         },
         {
-          "command": "ideaGit.stash.drop",
+          "command": "idemGit.stash.drop",
           "when": "false"
         },
         {
-          "command": "ideaGit.stash.showFileDiff",
+          "command": "idemGit.stash.showFileDiff",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.showDiff",
+          "command": "idemGit.changes.showDiff",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.jumpToSource",
+          "command": "idemGit.changes.jumpToSource",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.getFromRevision",
+          "command": "idemGit.changes.getFromRevision",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.groupByDirectory",
+          "command": "idemGit.changes.groupByDirectory",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.viewAsList",
+          "command": "idemGit.changes.viewAsList",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.refresh",
+          "command": "idemGit.changes.refresh",
           "when": "false"
         },
         {
-          "command": "ideaGit.changes.close",
+          "command": "idemGit.changes.close",
           "when": "false"
         },
         {
-          "command": "ideaGit.closeAnnotations",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.closeAnnotations",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.mergeEditor.acceptLeft",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.acceptLeft",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.acceptRight",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.acceptRight",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.ignore",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.ignore",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.previous",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.previous",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.next",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.next",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflicting",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.applyNonConflicting",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.applyNonConflictingLeft",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflictingRight",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.applyNonConflictingRight",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.apply",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.apply",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.cancel",
-          "when": "ideaGit.inMergeEditor"
+          "command": "idemGit.mergeEditor.cancel",
+          "when": "idemGit.inMergeEditor"
         },
         {
-          "command": "ideaGit.builtinMerge.apply",
+          "command": "idemGit.builtinMerge.apply",
           "when": "false"
         },
         {
-          "command": "ideaGit.push",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.push",
+          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.keymap.push",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.keymap.push",
+          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.updateProject",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod == 'ask'"
+          "command": "idemGit.updateProject",
+          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod == 'ask'"
         },
         {
-          "command": "ideaGit.keymap.updateProject",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod == 'ask'"
+          "command": "idemGit.keymap.updateProject",
+          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod == 'ask'"
         },
         {
-          "command": "ideaGit.updateProjectNow",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod != 'ask'"
+          "command": "idemGit.updateProjectNow",
+          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod != 'ask'"
         },
         {
-          "command": "ideaGit.keymap.updateProjectNow",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository && config.ideaGit.updateMethod != 'ask'"
+          "command": "idemGit.keymap.updateProjectNow",
+          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod != 'ask'"
         },
         {
-          "command": "ideaGit.branches",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.branches",
+          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.keymap.branches",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.keymap.branches",
+          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.commit",
-          "when": "!config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.commit",
+          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.keymap.commit",
-          "when": "config.ideaGit.ideaKeymap && ideaGit.hasRepository"
+          "command": "idemGit.keymap.commit",
+          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.showLog",
-          "when": "!config.ideaGit.ideaKeymap"
+          "command": "idemGit.showLog",
+          "when": "!config.idemGit.ideaKeymap"
         },
         {
-          "command": "ideaGit.keymap.showLog",
-          "when": "config.ideaGit.ideaKeymap"
+          "command": "idemGit.keymap.showLog",
+          "when": "config.idemGit.ideaKeymap"
         },
         {
-          "command": "ideaGit.pull",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.pull",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.fetch",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.fetch",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.merge",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.merge",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.rebase",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.rebase",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.newBranch",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.newBranch",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.newTag",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.newTag",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.checkoutRevision",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.checkoutRevision",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.resetHead",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.resetHead",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.refresh",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.refresh",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.stash",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.stash",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.unstash",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.unstash",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.rollback",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.rollback",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.createPatch",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.createPatch",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.applyPatch",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.applyPatch",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.manageRemotes",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.manageRemotes",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.resolveConflicts",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.resolveConflicts",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.continueOperation",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.continueOperation",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.abortOperation",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.abortOperation",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.skipCommit",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.skipCommit",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.commitFile",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.commitFile",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.add",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.add",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.annotate",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.annotate",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.compareWithSame",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.compareWithSame",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.compareWithRevision",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.compareWithRevision",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.compareWithBranch",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.compareWithBranch",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.showHistory",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.showHistory",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.showHistoryForSelection",
-          "when": "ideaGit.hasRepository && editorHasSelection"
+          "command": "idemGit.showHistoryForSelection",
+          "when": "idemGit.hasRepository && editorHasSelection"
         },
         {
-          "command": "ideaGit.stash.refresh",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.stash.refresh",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.stash.clear",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.stash.clear",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.toggleHunk",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.toggleHunk",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.toggleHunk.atLine",
+          "command": "idemGit.toggleHunk.atLine",
           "when": "false"
         },
         {
-          "command": "ideaGit.includeLines",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.includeLines",
+          "when": "idemGit.hasRepository"
         },
         {
-          "command": "ideaGit.change.revert",
+          "command": "idemGit.change.revert",
           "when": "false"
         },
         {
-          "command": "ideaGit.excludeLines",
-          "when": "ideaGit.hasRepository"
+          "command": "idemGit.excludeLines",
+          "when": "idemGit.hasRepository"
         }
       ],
       "scm/change/title": [
         {
-          "command": "ideaGit.change.revert",
+          "command": "idemGit.change.revert",
           "group": "navigation@1",
-          "when": "originalResourceScheme == idea-git"
+          "when": "originalResourceScheme == idem-git"
         }
       ],
       "editor/context": [
         {
-          "submenu": "ideaGit.menu",
+          "submenu": "idemGit.menu",
           "group": "z_git@1",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
+          "when": "idemGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idem-git)$/ && !(resourcePath in idemGit.unversionedPaths)"
         },
         {
-          "submenu": "ideaGit.blameMenu",
+          "submenu": "idemGit.blameMenu",
           "group": "z_git@2",
-          "when": "ideaGit.annotated"
+          "when": "idemGit.annotated"
         }
       ],
       "explorer/context": [
         {
-          "submenu": "ideaGit.menu",
+          "submenu": "idemGit.menu",
           "group": "7_modification@9",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
+          "when": "idemGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idem-git)$/ && !(resourcePath in idemGit.unversionedPaths)"
         }
       ],
       "editor/title/context": [
         {
-          "submenu": "ideaGit.menu",
+          "submenu": "idemGit.menu",
           "group": "z_git",
-          "when": "ideaGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idea-git)$/ && !(resourcePath in ideaGit.unversionedPaths)"
+          "when": "idemGit.hasRepository && resourceScheme =~ /^(file|vscode-remote|idem-git)$/ && !(resourcePath in idemGit.unversionedPaths)"
         }
       ],
-      "ideaGit.ignoreMenu": [
+      "idemGit.ignoreMenu": [
         {
-          "command": "ideaGit.addToGitignore",
+          "command": "idemGit.addToGitignore",
           "group": "1_ignore@1"
         },
         {
-          "command": "ideaGit.addToExclude",
+          "command": "idemGit.addToExclude",
           "group": "1_ignore@2"
         }
       ],
-      "ideaGit.menu": [
+      "idemGit.menu": [
         {
-          "command": "ideaGit.commitFile",
+          "command": "idemGit.commitFile",
           "group": "1_commit@1"
         },
         {
-          "command": "ideaGit.add",
+          "command": "idemGit.add",
           "group": "1_commit@2"
         },
         {
-          "submenu": "ideaGit.ignoreMenu",
+          "submenu": "idemGit.ignoreMenu",
           "group": "1_commit@3"
         },
         {
-          "command": "ideaGit.annotate",
+          "command": "idemGit.annotate",
           "group": "2_file@1",
-          "when": "!(resourcePath in ideaGit.annotatedPaths)"
+          "when": "!(resourcePath in idemGit.annotatedPaths)"
         },
         {
-          "command": "ideaGit.closeAnnotations",
+          "command": "idemGit.closeAnnotations",
           "group": "2_file@1",
-          "when": "resourcePath in ideaGit.annotatedPaths && (!ideaGit.annotated || !editorTextFocus)"
+          "when": "resourcePath in idemGit.annotatedPaths && (!idemGit.annotated || !editorTextFocus)"
         },
         {
-          "command": "ideaGit.compareWithSame",
+          "command": "idemGit.compareWithSame",
           "group": "2_file@2"
         },
         {
-          "command": "ideaGit.compareWithRevision",
+          "command": "idemGit.compareWithRevision",
           "group": "2_file@3"
         },
         {
-          "command": "ideaGit.compareWithBranch",
+          "command": "idemGit.compareWithBranch",
           "group": "2_file@4"
         },
         {
-          "command": "ideaGit.showHistory",
+          "command": "idemGit.showHistory",
           "group": "2_file@5"
         },
         {
-          "command": "ideaGit.showHistoryForSelection",
+          "command": "idemGit.showHistoryForSelection",
           "group": "2_file@6",
-          "when": "resourcePath in ideaGit.selectionFiles"
+          "when": "resourcePath in idemGit.selectionFiles"
         },
         {
-          "command": "ideaGit.rollback",
+          "command": "idemGit.rollback",
           "group": "2_file@7"
         },
         {
-          "command": "ideaGit.resolveConflicts",
+          "command": "idemGit.resolveConflicts",
           "group": "3_conflicts@1",
-          "when": "ideaGit.hasConflicts"
+          "when": "idemGit.hasConflicts"
         }
       ],
       "editor/lineNumber/context": [
         {
-          "command": "ideaGit.annotate",
-          "group": "ideaGit@1",
-          "when": "ideaGit.hasRepository && !ideaGit.annotated && !(resourcePath in ideaGit.unversionedPaths)"
+          "command": "idemGit.annotate",
+          "group": "idemGit@1",
+          "when": "idemGit.hasRepository && !idemGit.annotated && !(resourcePath in idemGit.unversionedPaths)"
         },
         {
-          "command": "ideaGit.closeAnnotations",
-          "group": "ideaGit@1",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.closeAnnotations",
+          "group": "idemGit@1",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.annotate.showDiff",
-          "group": "ideaGit@2",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.annotate.showDiff",
+          "group": "idemGit@2",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.annotate.copyRevision",
-          "group": "ideaGit@3",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.annotate.copyRevision",
+          "group": "idemGit@3",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.annotate.annotateRevision",
-          "group": "ideaGit@4",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.annotate.annotateRevision",
+          "group": "idemGit@4",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.annotate.annotatePrevious",
-          "group": "ideaGit@5",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.annotate.annotatePrevious",
+          "group": "idemGit@5",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.annotate.showInLog",
-          "group": "ideaGit@6",
-          "when": "ideaGit.annotated"
+          "command": "idemGit.annotate.showInLog",
+          "group": "idemGit@6",
+          "when": "idemGit.annotated"
         },
         {
-          "command": "ideaGit.toggleHunk.atLine",
-          "group": "ideaGit_commit@1",
-          "when": "ideaGit.editorHasChanges && !editorReadonly && resourceScheme =~ /^(file|vscode-remote)$/"
+          "command": "idemGit.toggleHunk.atLine",
+          "group": "idemGit_commit@1",
+          "when": "idemGit.editorHasChanges && !editorReadonly && resourceScheme =~ /^(file|vscode-remote)$/"
         }
       ],
       "view/title": [
         {
-          "command": "ideaGit.repositories",
-          "when": "view == ideaGit.log",
+          "command": "idemGit.repositories",
+          "when": "view == idemGit.log",
           "group": "1_git@1"
         },
         {
-          "command": "ideaGit.showConsole",
-          "when": "view == ideaGit.log",
+          "command": "idemGit.showConsole",
+          "when": "view == idemGit.log",
           "group": "1_git@2"
         },
         {
-          "command": "ideaGit.stash.refresh",
-          "when": "view == ideaGit.stash",
+          "command": "idemGit.stash.refresh",
+          "when": "view == idemGit.stash",
           "group": "navigation@3"
         },
         {
-          "command": "ideaGit.changes.groupByDirectory",
-          "when": "view == ideaGit.changes && !ideaGit.changes.grouped",
+          "command": "idemGit.changes.groupByDirectory",
+          "when": "view == idemGit.changes && !idemGit.changes.grouped",
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.changes.viewAsList",
-          "when": "view == ideaGit.changes && ideaGit.changes.grouped",
+          "command": "idemGit.changes.viewAsList",
+          "when": "view == idemGit.changes && idemGit.changes.grouped",
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.changes.refresh",
-          "when": "view == ideaGit.changes",
+          "command": "idemGit.changes.refresh",
+          "when": "view == idemGit.changes",
           "group": "navigation@2"
         },
         {
-          "command": "ideaGit.changes.close",
-          "when": "view == ideaGit.changes",
+          "command": "idemGit.changes.close",
+          "when": "view == idemGit.changes",
           "group": "navigation@9"
         },
         {
-          "command": "ideaGit.stash",
-          "when": "view == ideaGit.stash && ideaGit.hasRepository",
+          "command": "idemGit.stash",
+          "when": "view == idemGit.stash && idemGit.hasRepository",
           "group": "navigation@1"
         },
         {
-          "command": "ideaGit.unstash",
-          "when": "view == ideaGit.stash && ideaGit.hasRepository",
+          "command": "idemGit.unstash",
+          "when": "view == idemGit.stash && idemGit.hasRepository",
           "group": "navigation@2"
         }
       ],
       "view/item/context": [
         {
-          "command": "ideaGit.stash.pop",
-          "when": "view == ideaGit.stash && viewItem == stash",
+          "command": "idemGit.stash.pop",
+          "when": "view == idemGit.stash && viewItem == stash",
           "group": "1@1"
         },
         {
-          "command": "ideaGit.stash.apply",
-          "when": "view == ideaGit.stash && viewItem == stash",
+          "command": "idemGit.stash.apply",
+          "when": "view == idemGit.stash && viewItem == stash",
           "group": "1@2"
         },
         {
-          "command": "ideaGit.stash.drop",
-          "when": "view == ideaGit.stash && viewItem == stash",
+          "command": "idemGit.stash.drop",
+          "when": "view == idemGit.stash && viewItem == stash",
           "group": "1@3"
         },
         {
-          "command": "ideaGit.stash.clear",
-          "when": "view == ideaGit.stash && viewItem =~ /^stashRepo/",
+          "command": "idemGit.stash.clear",
+          "when": "view == idemGit.stash && viewItem =~ /^stashRepo/",
           "group": "inline"
         },
         {
-          "command": "ideaGit.stash.clear",
-          "when": "view == ideaGit.stash && viewItem =~ /^stashRepo/",
+          "command": "idemGit.stash.clear",
+          "when": "view == idemGit.stash && viewItem =~ /^stashRepo/",
           "group": "1@1"
         },
         {
-          "command": "ideaGit.changes.jumpToSource",
-          "when": "view == ideaGit.changes && viewItem =~ /^change/",
+          "command": "idemGit.changes.jumpToSource",
+          "when": "view == idemGit.changes && viewItem =~ /^change/",
           "group": "inline"
         },
         {
-          "command": "ideaGit.changes.showDiff",
-          "when": "view == ideaGit.changes && viewItem =~ /^change/",
+          "command": "idemGit.changes.showDiff",
+          "when": "view == idemGit.changes && viewItem =~ /^change/",
           "group": "1_diff@1"
         },
         {
-          "command": "ideaGit.changes.jumpToSource",
-          "when": "view == ideaGit.changes && viewItem =~ /^change/",
+          "command": "idemGit.changes.jumpToSource",
+          "when": "view == idemGit.changes && viewItem =~ /^change/",
           "group": "1_diff@2"
         },
         {
-          "command": "ideaGit.changes.getFromRevision",
-          "when": "view == ideaGit.changes",
+          "command": "idemGit.changes.getFromRevision",
+          "when": "view == idemGit.changes",
           "group": "2_get@1"
         }
       ],
       "editor/title": [
         {
-          "command": "ideaGit.toggleHunk",
+          "command": "idemGit.toggleHunk",
           "group": "navigation",
-          "when": "ideaGit.editorHasChanges && isInDiffEditor"
+          "when": "idemGit.editorHasChanges && isInDiffEditor"
         },
         {
-          "command": "ideaGit.mergeEditor.previous",
+          "command": "idemGit.mergeEditor.previous",
           "group": "navigation@1",
-          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in idemGit.mergeEditor.results) || resourceScheme =~ /^idem-git-merge-/"
         },
         {
-          "command": "ideaGit.mergeEditor.next",
+          "command": "idemGit.mergeEditor.next",
           "group": "navigation@2",
-          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in idemGit.mergeEditor.results) || resourceScheme =~ /^idem-git-merge-/"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflicting",
+          "command": "idemGit.mergeEditor.applyNonConflicting",
           "group": "navigation@4",
-          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in idemGit.mergeEditor.results) || resourceScheme =~ /^idem-git-merge-/"
         },
         {
-          "command": "ideaGit.mergeEditor.apply",
+          "command": "idemGit.mergeEditor.apply",
           "group": "navigation@6",
-          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in idemGit.mergeEditor.results) || resourceScheme =~ /^idem-git-merge-/"
         },
         {
-          "command": "ideaGit.mergeEditor.cancel",
+          "command": "idemGit.mergeEditor.cancel",
           "group": "navigation@7",
-          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in ideaGit.mergeEditor.results) || resourceScheme =~ /^idea-git-merge-/"
+          "when": "(resourceScheme =~ /^(file|vscode-remote)$/ && resourcePath in idemGit.mergeEditor.results) || resourceScheme =~ /^idem-git-merge-/"
         },
         {
-          "command": "ideaGit.builtinMerge.apply",
+          "command": "idemGit.builtinMerge.apply",
           "group": "navigation@6",
-          "when": "isMergeEditor && ideaGit.builtinMergeOpen"
+          "when": "isMergeEditor && idemGit.builtinMergeOpen"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflictingLeft",
+          "command": "idemGit.mergeEditor.applyNonConflictingLeft",
           "group": "navigation@3",
-          "when": "resourceScheme == 'idea-git-merge-left'"
+          "when": "resourceScheme == 'idem-git-merge-left'"
         },
         {
-          "command": "ideaGit.mergeEditor.applyNonConflictingRight",
+          "command": "idemGit.mergeEditor.applyNonConflictingRight",
           "group": "navigation@5",
-          "when": "resourceScheme == 'idea-git-merge-right'"
+          "when": "resourceScheme == 'idem-git-merge-right'"
         }
       ],
-      "ideaGit.blameMenu": [
+      "idemGit.blameMenu": [
         {
-          "command": "ideaGit.closeAnnotations",
+          "command": "idemGit.closeAnnotations",
           "group": "1_close"
         },
         {
-          "command": "ideaGit.annotate.showDiff",
+          "command": "idemGit.annotate.showDiff",
           "group": "2_line@1"
         },
         {
-          "command": "ideaGit.annotate.copyRevision",
+          "command": "idemGit.annotate.copyRevision",
           "group": "2_line@2"
         },
         {
-          "command": "ideaGit.annotate.annotateRevision",
+          "command": "idemGit.annotate.annotateRevision",
           "group": "2_line@3"
         },
         {
-          "command": "ideaGit.annotate.annotatePrevious",
+          "command": "idemGit.annotate.annotatePrevious",
           "group": "2_line@4"
         },
         {
-          "command": "ideaGit.annotate.showInLog",
+          "command": "idemGit.annotate.showInLog",
           "group": "2_line@5"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "ideaGit.keymap.commit",
+        "command": "idemGit.keymap.commit",
         "key": "alt+0",
         "mac": "cmd+0",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.keymap.showLog",
+        "command": "idemGit.keymap.showLog",
         "key": "alt+9",
         "mac": "cmd+9",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.rollback",
+        "command": "idemGit.rollback",
         "key": "ctrl+alt+z",
         "mac": "cmd+alt+z",
-        "when": "ideaGit.hasRepository && focusedView != 'ideaGit.commit'"
+        "when": "idemGit.hasRepository && focusedView != 'idemGit.commit'"
       },
       {
-        "command": "ideaGit.keymap.commit",
+        "command": "idemGit.keymap.commit",
         "key": "ctrl+k",
         "mac": "cmd+k",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.keymap.push",
+        "command": "idemGit.keymap.push",
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.keymap.updateProject",
+        "command": "idemGit.keymap.updateProject",
         "key": "ctrl+t",
         "mac": "cmd+t",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.keymap.updateProjectNow",
+        "command": "idemGit.keymap.updateProjectNow",
         "key": "ctrl+t",
         "mac": "cmd+t",
-        "when": "config.ideaGit.ideaKeymap && config.ideaGit.updateMethod != 'ask'"
+        "when": "config.idemGit.ideaKeymap && config.idemGit.updateMethod != 'ask'"
       },
       {
-        "command": "ideaGit.keymap.branches",
+        "command": "idemGit.keymap.branches",
         "key": "ctrl+shift+`",
         "mac": "ctrl+shift+`",
-        "when": "config.ideaGit.ideaKeymap"
+        "when": "config.idemGit.ideaKeymap"
       },
       {
-        "command": "ideaGit.mergeEditor.acceptLeft",
+        "command": "idemGit.mergeEditor.acceptLeft",
         "key": "ctrl+alt+r",
-        "when": "ideaGit.inMergeEditor && editorTextFocus"
+        "when": "idemGit.inMergeEditor && editorTextFocus"
       },
       {
-        "command": "ideaGit.mergeEditor.acceptRight",
+        "command": "idemGit.mergeEditor.acceptRight",
         "key": "ctrl+alt+a",
-        "when": "ideaGit.inMergeEditor && editorTextFocus"
+        "when": "idemGit.inMergeEditor && editorTextFocus"
       },
       {
-        "command": "ideaGit.mergeEditor.ignore",
+        "command": "idemGit.mergeEditor.ignore",
         "key": "ctrl+alt+x",
-        "when": "ideaGit.inMergeEditor && editorTextFocus"
+        "when": "idemGit.inMergeEditor && editorTextFocus"
       },
       {
-        "command": "ideaGit.mergeEditor.next",
+        "command": "idemGit.mergeEditor.next",
         "key": "f7",
-        "when": "ideaGit.inMergeEditor && editorTextFocus"
+        "when": "idemGit.inMergeEditor && editorTextFocus"
       },
       {
-        "command": "ideaGit.mergeEditor.previous",
+        "command": "idemGit.mergeEditor.previous",
         "key": "shift+f7",
-        "when": "ideaGit.inMergeEditor && editorTextFocus"
+        "when": "idemGit.inMergeEditor && editorTextFocus"
       }
     ],
     "configuration": [
       {
-        "id": "ideaGit",
-        "title": "IDEA Git",
+        "id": "idemGit",
+        "title": "Idem Git",
         "order": 1,
         "properties": {
-          "ideaGit.ideaKeymap": {
+          "idemGit.ideaKeymap": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `IDEA Git Keymap`.",
+            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `Idem Git Keymap`.",
             "order": 1
           },
-          "ideaGit.updateMethod": {
+          "idemGit.updateMethod": {
             "type": "string",
             "enum": [
               "ask",
@@ -1326,32 +1326,32 @@
             "description": "How Pull brings the incoming commits into the current branch. While it is asked for, the command is named Pull…",
             "order": 2
           },
-          "ideaGit.autoFetch": {
+          "idemGit.autoFetch": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "Fetch from all remotes every `#ideaGit.autoFetchInterval#` seconds while the window has the focus, to keep the incoming commits (↙) and the remote branches up to date. It never asks for a password: a remote that needs one is only fetched by *Fetch*.",
+            "markdownDescription": "Fetch from all remotes every `#idemGit.autoFetchInterval#` seconds while the window has the focus, to keep the incoming commits (↙) and the remote branches up to date. It never asks for a password: a remote that needs one is only fetched by *Fetch*.",
             "order": 3
           },
-          "ideaGit.autoFetchInterval": {
+          "idemGit.autoFetchInterval": {
             "type": "number",
             "default": 180,
             "minimum": 30,
-            "markdownDescription": "Seconds between two fetches of `#ideaGit.autoFetch#`.",
+            "markdownDescription": "Seconds between two fetches of `#idemGit.autoFetch#`.",
             "order": 4
           },
-          "ideaGit.fetchOnStartup": {
+          "idemGit.fetchOnStartup": {
             "type": "boolean",
             "default": false,
             "description": "Fetch from all remotes when the workspace is opened.",
             "order": 5
           },
-          "ideaGit.newBranch.checkout": {
+          "idemGit.newBranch.checkout": {
             "type": "boolean",
             "default": true,
             "description": "Whether New Branch… starts with \"Checkout branch\" switched on.",
             "order": 6
           },
-          "ideaGit.cherryPick.addSuffix": {
+          "idemGit.cherryPick.addSuffix": {
             "type": "boolean",
             "default": false,
             "description": "Add the line \"(cherry picked from commit <hash>)\" to the message of a cherry-picked commit.",
@@ -1360,11 +1360,11 @@
         }
       },
       {
-        "id": "ideaGit.commit-view",
+        "id": "idemGit.commit-view",
         "title": "Commit View",
         "order": 2,
         "properties": {
-          "ideaGit.commit.groupBy": {
+          "idemGit.commit.groupBy": {
             "type": "string",
             "enum": [
               "directory",
@@ -1378,7 +1378,7 @@
             ],
             "order": 1
           },
-          "ideaGit.commit.groupByRepository": {
+          "idemGit.commit.groupByRepository": {
             "type": "boolean",
             "default": true,
             "description": "With several repositories: a node per repository in the Commit view. When off, one tree with paths that start at the common folder of the repositories.",
@@ -1387,24 +1387,24 @@
         }
       },
       {
-        "id": "ideaGit.git-log-and-branches",
+        "id": "idemGit.git-log-and-branches",
         "title": "Git Log and Branches",
         "order": 3,
         "properties": {
-          "ideaGit.log.pageSize": {
+          "idemGit.log.pageSize": {
             "type": "number",
             "default": 2000,
             "minimum": 100,
             "description": "How many commits the Git Log loads at a time; more are loaded as the list is scrolled.",
             "order": 1
           },
-          "ideaGit.branches.showRecent": {
+          "idemGit.branches.showRecent": {
             "type": "boolean",
             "default": true,
             "description": "Show recent branches in the Branches popup.",
             "order": 2
           },
-          "ideaGit.branches.showTags": {
+          "idemGit.branches.showTags": {
             "type": "boolean",
             "default": true,
             "description": "Show tags in the Branches popup.",
@@ -1413,29 +1413,29 @@
         }
       },
       {
-        "id": "ideaGit.blame",
+        "id": "idemGit.blame",
         "title": "Blame",
         "order": 4,
         "properties": {
-          "ideaGit.blame.showDate": {
+          "idemGit.blame.showDate": {
             "type": "boolean",
             "default": true,
             "description": "Show the date of the commit in the blame gutter.",
             "order": 1
           },
-          "ideaGit.blame.showAuthor": {
+          "idemGit.blame.showAuthor": {
             "type": "boolean",
             "default": true,
             "description": "Show the author of the commit in the blame gutter.",
             "order": 2
           },
-          "ideaGit.blame.showRevision": {
+          "idemGit.blame.showRevision": {
             "type": "boolean",
             "default": false,
             "description": "Show the hash of the commit in the blame gutter.",
             "order": 3
           },
-          "ideaGit.blame.names": {
+          "idemGit.blame.names": {
             "type": "string",
             "enum": [
               "initials",
@@ -1453,7 +1453,7 @@
             ],
             "order": 4
           },
-          "ideaGit.blame.colors": {
+          "idemGit.blame.colors": {
             "type": "string",
             "enum": [
               "order",
@@ -1469,13 +1469,13 @@
             ],
             "order": 5
           },
-          "ideaGit.blame.ignoreWhitespaces": {
+          "idemGit.blame.ignoreWhitespaces": {
             "type": "boolean",
             "default": true,
             "description": "Blame a line on the commit that last changed more than its whitespace.",
             "order": 6
           },
-          "ideaGit.blame.detectMovements": {
+          "idemGit.blame.detectMovements": {
             "type": "string",
             "enum": [
               "none",
@@ -1491,31 +1491,31 @@
             "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
             "order": 7
           },
-          "ideaGit.annotate.showDate": {
+          "idemGit.annotate.showDate": {
             "type": "boolean",
             "default": true,
             "description": "Show the date of the commit in the blame gutter.",
-            "deprecationMessage": "Renamed to ideaGit.blame.showDate. This setting is still read while ideaGit.blame.showDate is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showDate#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.showDate. This setting is still read while idemGit.blame.showDate is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.showDate#`. This setting is still read while the new one is not set.",
             "order": 8
           },
-          "ideaGit.annotate.showAuthor": {
+          "idemGit.annotate.showAuthor": {
             "type": "boolean",
             "default": true,
             "description": "Show the author of the commit in the blame gutter.",
-            "deprecationMessage": "Renamed to ideaGit.blame.showAuthor. This setting is still read while ideaGit.blame.showAuthor is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showAuthor#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.showAuthor. This setting is still read while idemGit.blame.showAuthor is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.showAuthor#`. This setting is still read while the new one is not set.",
             "order": 9
           },
-          "ideaGit.annotate.showRevision": {
+          "idemGit.annotate.showRevision": {
             "type": "boolean",
             "default": false,
             "description": "Show the hash of the commit in the blame gutter.",
-            "deprecationMessage": "Renamed to ideaGit.blame.showRevision. This setting is still read while ideaGit.blame.showRevision is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.showRevision#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.showRevision. This setting is still read while idemGit.blame.showRevision is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.showRevision#`. This setting is still read while the new one is not set.",
             "order": 10
           },
-          "ideaGit.annotate.names": {
+          "idemGit.annotate.names": {
             "type": "string",
             "enum": [
               "initials",
@@ -1525,8 +1525,8 @@
             ],
             "default": "lastName",
             "description": "How the blame gutter writes the name of an author.",
-            "deprecationMessage": "Renamed to ideaGit.blame.names. This setting is still read while ideaGit.blame.names is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.names#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.names. This setting is still read while idemGit.blame.names is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.names#`. This setting is still read while the new one is not set.",
             "enumDescriptions": [
               "Initials: \"JS\"",
               "Last name: \"Smith\"",
@@ -1535,7 +1535,7 @@
             ],
             "order": 11
           },
-          "ideaGit.annotate.colors": {
+          "idemGit.annotate.colors": {
             "type": "string",
             "enum": [
               "order",
@@ -1544,8 +1544,8 @@
             ],
             "default": "order",
             "description": "What the background colours of the blame gutter show.",
-            "deprecationMessage": "Renamed to ideaGit.blame.colors. This setting is still read while ideaGit.blame.colors is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.colors#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.colors. This setting is still read while idemGit.blame.colors is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.colors#`. This setting is still read while the new one is not set.",
             "enumDescriptions": [
               "By age: the newer the commit of a line, the stronger the colour.",
               "A colour per author.",
@@ -1553,15 +1553,15 @@
             ],
             "order": 12
           },
-          "ideaGit.annotate.ignoreWhitespaces": {
+          "idemGit.annotate.ignoreWhitespaces": {
             "type": "boolean",
             "default": true,
             "description": "Blame a line on the commit that last changed more than its whitespace.",
-            "deprecationMessage": "Renamed to ideaGit.blame.ignoreWhitespaces. This setting is still read while ideaGit.blame.ignoreWhitespaces is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.ignoreWhitespaces#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.ignoreWhitespaces. This setting is still read while idemGit.blame.ignoreWhitespaces is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.ignoreWhitespaces#`. This setting is still read while the new one is not set.",
             "order": 13
           },
-          "ideaGit.annotate.detectMovements": {
+          "idemGit.annotate.detectMovements": {
             "type": "string",
             "enum": [
               "none",
@@ -1575,18 +1575,18 @@
               "Detect movements across files."
             ],
             "description": "Whether blame follows lines that were moved or copied to the commit that wrote them.",
-            "deprecationMessage": "Renamed to ideaGit.blame.detectMovements. This setting is still read while ideaGit.blame.detectMovements is not set.",
-            "markdownDeprecationMessage": "Renamed to `#ideaGit.blame.detectMovements#`. This setting is still read while the new one is not set.",
+            "deprecationMessage": "Renamed to idemGit.blame.detectMovements. This setting is still read while idemGit.blame.detectMovements is not set.",
+            "markdownDeprecationMessage": "Renamed to `#idemGit.blame.detectMovements#`. This setting is still read while the new one is not set.",
             "order": 14
           }
         }
       },
       {
-        "id": "ideaGit.merge",
+        "id": "idemGit.merge",
         "title": "Merge",
         "order": 5,
         "properties": {
-          "ideaGit.merge.editor": {
+          "idemGit.merge.editor": {
             "type": "string",
             "enum": [
               "builtin",
@@ -1600,7 +1600,7 @@
             "description": "The editor that Merge… opens for a file in conflict.",
             "order": 1
           },
-          "ideaGit.merge.newWindow": {
+          "idemGit.merge.newWindow": {
             "type": "boolean",
             "default": true,
             "description": "Open the three-pane merge editor in a window of its own. When off, it temporarily replaces the editor layout of the current window.",
@@ -1609,11 +1609,11 @@
         }
       },
       {
-        "id": "ideaGit.repositories",
+        "id": "idemGit.repositories",
         "title": "Repositories",
         "order": 6,
         "properties": {
-          "ideaGit.repositoryScanMaxDepth": {
+          "idemGit.repositoryScanMaxDepth": {
             "type": "number",
             "default": -1,
             "minimum": -1,
@@ -1625,7 +1625,7 @@
     ],
     "colors": [
       {
-        "id": "ideaGit.modifiedFileForeground",
+        "id": "idemGit.modifiedFileForeground",
         "description": "Name of a modified file in the Commit view, the Log and the other lists of changes.",
         "defaults": {
           "light": "#0032a0",
@@ -1635,7 +1635,7 @@
         }
       },
       {
-        "id": "ideaGit.addedFileForeground",
+        "id": "idemGit.addedFileForeground",
         "description": "Name of an added file in the Commit view, the Log and the other lists of changes.",
         "defaults": {
           "light": "#0a7700",
@@ -1645,7 +1645,7 @@
         }
       },
       {
-        "id": "ideaGit.renamedFileForeground",
+        "id": "idemGit.renamedFileForeground",
         "description": "Name of a renamed or moved file in the Commit view, the Log and the other lists of changes.",
         "defaults": {
           "light": "#0032a0",
@@ -1655,7 +1655,7 @@
         }
       },
       {
-        "id": "ideaGit.untrackedFileForeground",
+        "id": "idemGit.untrackedFileForeground",
         "description": "Name of an unversioned file in the Commit view.",
         "defaults": {
           "light": "#993300",
@@ -1665,7 +1665,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.foreground",
+        "id": "idemGit.blame.foreground",
         "description": "Text of the blame gutter.",
         "defaults": {
           "light": "#5a5d6b",
@@ -1675,7 +1675,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.lastCommitForeground",
+        "id": "idemGit.blame.lastCommitForeground",
         "description": "Text of the blame gutter on the lines of the newest commit of the file.",
         "defaults": {
           "light": "#000000",
@@ -1685,7 +1685,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.color1",
+        "id": "idemGit.blame.color1",
         "description": "Background of the blame gutter for the newest commits.",
         "defaults": {
           "light": "#3574f078",
@@ -1695,7 +1695,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.color2",
+        "id": "idemGit.blame.color2",
         "description": "Background of the blame gutter for newer commits.",
         "defaults": {
           "light": "#3574f044",
@@ -1705,7 +1705,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.color3",
+        "id": "idemGit.blame.color3",
         "description": "Background of the blame gutter for commits of middle age.",
         "defaults": {
           "light": "#3574f02a",
@@ -1715,7 +1715,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.color4",
+        "id": "idemGit.blame.color4",
         "description": "Background of the blame gutter for older commits.",
         "defaults": {
           "light": "#3574f017",
@@ -1725,7 +1725,7 @@
         }
       },
       {
-        "id": "ideaGit.blame.color5",
+        "id": "idemGit.blame.color5",
         "description": "Background of the blame gutter for the oldest commits.",
         "defaults": {
           "light": "#3574f00a",
@@ -1739,11 +1739,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "IDEA Git runs Git in the workspace, which executes the hooks, filters and other programs its repositories configure. Trust the workspace to use it."
+      "description": "Idem Git runs Git in the workspace, which executes the hooks, filters and other programs its repositories configure. Trust the workspace to use it."
     },
     "virtualWorkspaces": {
       "supported": false,
-      "description": "IDEA Git needs the Git command line and the files of the repository on disk."
+      "description": "Idem Git needs the Git command line and the files of the repository on disk."
     }
   }
 }

@@ -480,7 +480,7 @@ export const control = {
     editor.selections = [selection];
     events.selection.fire({ textEditor: editor, selections: editor.selections });
   },
-  /** Sets a configuration value (full key, e.g. "ideaGit.updateMethod") and notifies listeners. */
+  /** Sets a configuration value (full key, e.g. "idemGit.updateMethod") and notifies listeners. */
   setConfig(key: string, value: unknown): void {
     state.config.set(key, value);
     events.config.fire({ affectsConfiguration: s => key === s || key.startsWith(s + '.') });
@@ -556,7 +556,7 @@ export function createContext(extensionPath: string, storagePath: string): any {
     workspaceState: new Memento(), globalState: new Memento(),
     extensionMode: ExtensionMode.Test,
     asAbsolutePath: (p: string) => nodePath.join(extensionPath, p),
-    extension: { id: 'idea-git.idea-git', packageJSON: {} },
+    extension: { id: 'idem-git.idem-git', packageJSON: {} },
   };
 }
 
@@ -609,7 +609,7 @@ export const workspace = {
     },
     createDirectory: async (u: Uri) => { await fs.promises.mkdir(u.fsPath, { recursive: true }); },
   },
-  // File watching is not simulated: tests refresh explicitly (command ideaGit.refresh).
+  // File watching is not simulated: tests refresh explicitly (command idemGit.refresh).
   createFileSystemWatcher: () => {
     const e = new EventEmitter<Uri>();
     return { onDidChange: e.event, onDidCreate: e.event, onDidDelete: e.event, dispose: () => e.dispose() };

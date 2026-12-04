@@ -35,9 +35,9 @@ export function reportGitMissing(): void {
 export function noRepository(ctx: Ctx): void {
   if (ctx.repos.gitMissing) { reportGitMissing(); return; }
   void vscode.window.showInformationMessage('No Git repository is registered in the workspace', CREATE, CLONE, REPOSITORIES).then(c => {
-    if (c === CREATE) void vscode.commands.executeCommand('ideaGit.init');
-    else if (c === CLONE) void vscode.commands.executeCommand('ideaGit.clone');
-    else if (c === REPOSITORIES) void vscode.commands.executeCommand('ideaGit.repositories');
+    if (c === CREATE) void vscode.commands.executeCommand('idemGit.init');
+    else if (c === CLONE) void vscode.commands.executeCommand('idemGit.clone');
+    else if (c === REPOSITORIES) void vscode.commands.executeCommand('idemGit.repositories');
   });
 }
 
@@ -150,9 +150,9 @@ export function setupState(ctx: Ctx): SetupState {
 /** The links of the views' empty state. */
 export async function runSetupAction(ctx: Ctx, id: string): Promise<void> {
   switch (id) {
-    case 'init': await vscode.commands.executeCommand('ideaGit.init'); break;
-    case 'clone': await vscode.commands.executeCommand('ideaGit.clone'); break;
-    case 'repositories': await vscode.commands.executeCommand('ideaGit.repositories'); break;
+    case 'init': await vscode.commands.executeCommand('idemGit.init'); break;
+    case 'clone': await vscode.commands.executeCommand('idemGit.clone'); break;
+    case 'repositories': await vscode.commands.executeCommand('idemGit.repositories'); break;
     case 'openFolder': await vscode.commands.executeCommand('workbench.action.files.openFolder'); break;
     case 'downloadGit': downloadGit(); break;
     case 'gitPath': openGitPathSetting(); break;

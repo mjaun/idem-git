@@ -57,7 +57,7 @@ export function showPathsDialog(
   pathsPanel?.dispose();
   const trees = Promise.all(repos.map(async r => ({ root: r.root, name: r.name, files: await r.trackedFiles() })));
   trees.catch(() => undefined); // reported when the page asks for them
-  const panel = pathsPanel = createPanel(ctx, 'ideaGit.paths', 'Select Paths to Filter by', 'paths');
+  const panel = pathsPanel = createPanel(ctx, 'idemGit.paths', 'Select Paths to Filter by', 'paths');
   panel.onDidDispose(() => { if (pathsPanel === panel) pathsPanel = undefined; });
   panel.webview.onDidReceiveMessage(async (m: any) => {
     try {
@@ -88,7 +88,7 @@ let repositoriesPanel: vscode.WebviewPanel | undefined;
 export function showRepositoriesDialog(ctx: Ctx): void {
   if (repositoriesPanel) { repositoriesPanel.reveal(); return; }
   const repos = ctx.repos;
-  const panel = repositoriesPanel = createPanel(ctx, 'ideaGit.repositories', 'Repositories', 'repositories');
+  const panel = repositoriesPanel = createPanel(ctx, 'idemGit.repositories', 'Repositories', 'repositories');
   let disposed = false;
   let scanning = false;
   const home = os.homedir();
@@ -172,7 +172,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
   if (remotesPanel) { remotesPanel.show(repo); return; }
   const several = () => ctx.repos.repositories.length > 1;
   const titleOf = () => (several() ? `Git Remotes of ${repo.name}` : 'Git Remotes');
-  const panel = createPanel(ctx, 'ideaGit.remotes', titleOf(), 'remotes');
+  const panel = createPanel(ctx, 'idemGit.remotes', titleOf(), 'remotes');
   let disposed = false;
   let ready = false;
   let sent = 0;
@@ -272,7 +272,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
   const sourceLabel = branch ?? shortHash(source);
   let remote = local?.upstream && !local.upstreamGone ? local.upstream.slice(0, local.upstream.indexOf('/')) : repo.remotes.includes('origin') ? 'origin' : repo.remotes[0];
   let target = local?.upstream && !local.upstreamGone ? local.upstream.slice(remote.length + 1) : branch ?? 'main';
-  const panel = createPanel(ctx, 'ideaGit.push', ctx.repos.repositories.length > 1 ? `Push Commits to ${repo.name}` : 'Push Commits', 'push');
+  const panel = createPanel(ctx, 'idemGit.push', ctx.repos.repositories.length > 1 ? `Push Commits to ${repo.name}` : 'Push Commits', 'push');
   const openDiff = dialogDiffs(panel);
   let commits: Commit[] = [];
   let disposed = false;
@@ -485,7 +485,7 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
   }
   const messages: Record<string, string> = {};
   for (const c of commits) messages[c.hash] = await repo.commitMessage(c.hash);
-  const panel = createPanel(ctx, 'ideaGit.rebase', 'Rebasing Commits', 'rebase');
+  const panel = createPanel(ctx, 'idemGit.rebase', 'Rebasing Commits', 'rebase');
   const openDiff = dialogDiffs(panel);
   let disposed = false;
   /** Git is rebasing by the plan: HEAD moves, and the dialog stays as it is until that is over. */
@@ -601,8 +601,8 @@ export async function showRebaseDialog(ctx: Ctx, repo: Repository, base: string 
           const still = sameOperation(repo);
           void vscode.window.showInformationMessage(`Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`, 'Continue', 'Abort').then(c => {
             if (!c || !still()) return;
-            if (c === 'Continue') void vscode.commands.executeCommand('ideaGit.continueOperation', repo.root);
-            if (c === 'Abort') void vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
+            if (c === 'Continue') void vscode.commands.executeCommand('idemGit.continueOperation', repo.root);
+            if (c === 'Abort') void vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
           });
         } else if (r.ok && r.value) {
           if (oldHead) await undoable(ctx, repo, 'Rebase successful', oldHead);
@@ -715,15 +715,15 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
     await vscode.window.showTextDocument(output, { preview: false });
   }
   // When the merge editor (or file) is closed and no conflict markers remain, mark the file as resolved.
-  // The Apply button in the title bar of the merge editor (ideaGit.builtinMerge.apply) saves and closes it.
+  // The Apply button in the title bar of the merge editor (idemGit.builtinMerge.apply) saves and closes it.
   builtinMerges.add(output.toString());
-  void vscode.commands.executeCommand('setContext', 'ideaGit.builtinMergeOpen', true);
+  void vscode.commands.executeCommand('setContext', 'idemGit.builtinMergeOpen', true);
   const sub = vscode.window.tabGroups.onDidChangeTabs(async e => {
     const closed = e.closed.some(t => tabResult(t) === output.toString());
     if (!closed) return;
     sub.dispose();
     builtinMerges.delete(output.toString());
-    void vscode.commands.executeCommand('setContext', 'ideaGit.builtinMergeOpen', builtinMerges.size > 0);
+    void vscode.commands.executeCommand('setContext', 'idemGit.builtinMergeOpen', builtinMerges.size > 0);
     try {
       // not when the conflict is gone in the meantime (the operation was aborted, the file resolved elsewhere)
       if (!repo.changes.some(c => c.status === 'conflict' && c.path === relPath)) return;
@@ -785,7 +785,7 @@ export async function showConflictsDialog(ctx: Ctx, repo: Repository, cause?: Co
   const existing = panels.get(repo.root);
   if (existing) { existing.reveal(); return; }
   if (!conflictCount(repo)) { void vscode.window.showInformationMessage('There are no conflicts'); return; }
-  const panel = createPanel(ctx, 'ideaGit.conflicts', 'Conflicts', 'conflicts');
+  const panel = createPanel(ctx, 'idemGit.conflicts', 'Conflicts', 'conflicts');
   panels.set(repo.root, panel);
   // no operation of git is in progress after a stash or a patch left conflicts: the one that did it tells
   const labels = repo.head.operation === 'none' && cause ? { description: cause.description, yours: repo.head.branch ?? '', theirs: cause.theirs } : await describeMerge(repo);

@@ -10,7 +10,7 @@ const A_TWO = 'a1 top\na2\na3\na4\na5\na6\na7\na8 bottom\n';
 const controls = () => stub.state.sourceControls.filter(c => !c.disposed);
 const original = async (h: Harness, rel: string): Promise<stub.Uri | undefined> =>
   await controls()[0].quickDiffProvider!.provideOriginalResource(h.uri(rel)) as stub.Uri | undefined;
-const content = (uri: stub.Uri) => stub.state.contentProviders.get('idea-git')!.provideTextDocumentContent(uri) as Promise<string>;
+const content = (uri: stub.Uri) => stub.state.contentProviders.get('idem-git')!.provideTextDocumentContent(uri) as Promise<string>;
 const commit = (h: Harness, message: string, paths: string[]) =>
   h.commit.send({ type: 'commit', message, files: paths.map(p => ({ repo: h.root, path: p })), amend: false, push: false, signOff: false, noVerify: false, author: '' });
 const builtin: Fixture = { setup: () => { stub.extensions.all = [{ id: 'vscode.git' }]; ui.answer("Don't Ask Again"); } };
@@ -21,7 +21,7 @@ test('Gutter markers: a source control per repository names the file in HEAD as 
   assert.equal(control.rootUri!.fsPath, h.root);
   assert.equal(control.inputBox.visible, false, 'the Source Control view shows no message box for it');
   const uri = await original(h, 'a.txt');
-  assert.equal(uri!.scheme, 'idea-git');
+  assert.equal(uri!.scheme, 'idem-git');
   assert.deepEqual(JSON.parse(uri!.query), { repo: h.root, rev: 'HEAD', path: 'a.txt' });
   assert.equal(await content(uri!), h.git('show', 'HEAD:a.txt') + '\n');
 }));
@@ -48,7 +48,7 @@ test('Gutter markers: a renamed file is compared with the file it was', () => wi
 }));
 
 test('Gutter markers: the original is read again when HEAD moves', () => withHarness(async h => {
-  const provider = stub.state.contentProviders.get('idea-git') as any;
+  const provider = stub.state.contentProviders.get('idem-git') as any;
   const changed: string[] = [];
   provider.onDidChange((u: stub.Uri) => changed.push(u.toString()));
   h.write('a.txt', A_TWO); h.write('new.txt', 'n\n');
@@ -76,7 +76,7 @@ test('Gutter markers: left to the built-in Git extension while it is on', () => 
   assert.equal(stub.state.sourceControls.length, 1);
 }, builtin));
 
-test('Gutter markers: Revert Change of the view of a change puts the lines of HEAD back (ideaGit.change.revert)', () => withHarness(async h => {
+test('Gutter markers: Revert Change of the view of a change puts the lines of HEAD back (idemGit.change.revert)', () => withHarness(async h => {
   const head = h.git('show', 'HEAD:a.txt') + '\n';
   const l = head.split('\n');
   // line 1 modified, two lines added after line 3, line 6 deleted
@@ -87,9 +87,9 @@ test('Gutter markers: Revert Change of the view of a change puts the lines of HE
   const uri = h.uri('a.txt');
   const change = (o1: number, o2: number, m1: number, m2: number) => ({ originalStartLineNumber: o1, originalEndLineNumber: o2, modifiedStartLineNumber: m1, modifiedEndLineNumber: m2 });
   // from the bottom, so that the lines of the changes above stay where they are
-  await h.run('ideaGit.change.revert', uri, [change(6, 6, 7, 0)], 0);
-  await h.run('ideaGit.change.revert', uri, [change(3, 0, 4, 5)], 0);
-  await h.run('ideaGit.change.revert', uri, [change(1, 1, 1, 1)], 0);
+  await h.run('idemGit.change.revert', uri, [change(6, 6, 7, 0)], 0);
+  await h.run('idemGit.change.revert', uri, [change(3, 0, 4, 5)], 0);
+  await h.run('idemGit.change.revert', uri, [change(1, 1, 1, 1)], 0);
   assert.deepEqual(ui.messages(), []);
   assert.equal((await stub.workspace.openTextDocument(uri)).getText(), head);
 }));

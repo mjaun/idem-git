@@ -7,7 +7,7 @@ export interface Explanation {
   action?: { label: string; command: string };
 }
 
-const REMOTES = { label: 'Manage Remotes…', command: 'ideaGit.manageRemotes' };
+const REMOTES = { label: 'Manage Remotes…', command: 'idemGit.manageRemotes' };
 
 /** `output`: what the failed command wrote (stderr and stdout). */
 export function explainFailure(output: string): Explanation | undefined {
@@ -32,7 +32,7 @@ export function explainFailure(output: string): Explanation | undefined {
     return { text: 'The connection to the remote failed. Check the network connection and the URL of the remote.', action: REMOTES };
   }
   if (m(/\[rejected\].*\((non-fast-forward|fetch first)\)|Updates were rejected because/)) {
-    return { text: 'The push was rejected: the remote branch has commits that the local branch lacks. Pull them, then push again.', action: { label: 'Pull…', command: 'ideaGit.updateProject' } };
+    return { text: 'The push was rejected: the remote branch has commits that the local branch lacks. Pull them, then push again.', action: { label: 'Pull…', command: 'idemGit.updateProject' } };
   }
   if (m(/untracked working tree files would be overwritten/i)) {
     const files = listedFiles(output);
@@ -40,13 +40,13 @@ export function explainFailure(output: string): Explanation | undefined {
   }
   if ((x = m(/Entry '(.+?)' not uptodate\. Cannot merge/))) {
     // reset --keep: the commits that leave the branch changed a file that has local changes
-    return { text: `Local changes to ${x[1]} are in the way. Commit, stash or discard them first.`, action: { label: 'Stash Changes…', command: 'ideaGit.stash' } };
+    return { text: `Local changes to ${x[1]} are in the way. Commit, stash or discard them first.`, action: { label: 'Stash Changes…', command: 'idemGit.stash' } };
   }
   if (m(/Your local changes to the following files would be overwritten|Please commit your changes or stash them|You have unstaged changes|index contains uncommitted changes|Your index contains uncommitted changes/i)) {
     const files = listedFiles(output);
     return {
       text: `Local changes${files.length ? ` to ${files.length === 1 ? files[0] : shortList(files)}` : ''} are in the way. Commit, stash or discard them first.`,
-      action: { label: 'Stash Changes…', command: 'ideaGit.stash' },
+      action: { label: 'Stash Changes…', command: 'idemGit.stash' },
     };
   }
   if (m(/You have not concluded your merge|You are in the middle of|(rebase|cherry-pick|revert|merge) is already in progress|It seems that there is already a rebase/i)) {

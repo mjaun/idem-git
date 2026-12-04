@@ -15,7 +15,7 @@ function sh(cwd: string, ...args: string[]): string {
 }
 
 async function makeRepo(): Promise<Repository> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'idem-git-test-'));
   sh(dir, 'init', '-q', '-b', 'main');
   sh(dir, 'config', 'user.name', 'Tester');
   sh(dir, 'config', 'user.email', 't@example.com');
@@ -200,7 +200,7 @@ test('partial commit: only the selected hunks', async () => {
   assert.equal(sh(repo.root, 'diff', '--cached', '--name-only'), '');
   const rest = await repo.hunks('big.txt');
   assert.deepEqual(rest.map(h => h.key), [hunks[1].key]);
-  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
+  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idem-git-index')).length, 0);
 });
 
 test('partial commit: single lines of a hunk', async () => {
@@ -335,7 +335,7 @@ test('commit during a merge: unselected staged files and excluded hunks stay out
   // what was left out is still there: o.txt staged as it was, the own edit in the working tree
   assert.equal(sh(repo.root, 'status', '--porcelain'), ' M big.txt\nA  o.txt\n');
   assert.equal(fs.readFileSync(repo.abs('big.txt'), 'utf8'), edited.join('\n') + '\n');
-  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idea-git-index')).length, 0);
+  assert.equal(fs.readdirSync(repo.gitDir).filter(f => f.startsWith('idem-git-index')).length, 0);
 });
 
 test('cancelling a transfer stops the helper process git started for it', { skip: process.platform === 'win32' }, async () => {

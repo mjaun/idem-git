@@ -21,12 +21,12 @@ test('Disable switches git.enabled off in the user settings', () => withHarness(
   await settle();
   assert.equal(stub.state.config.get('git.enabled'), false);
   assert.equal(stub.state.configTargets.get('git.enabled'), stub.ConfigurationTarget.Global);
-  assert.equal(h.context.globalState.get('ideaGit.builtinGit.dontAsk'), undefined);
+  assert.equal(h.context.globalState.get('idemGit.builtinGit.dontAsk'), undefined);
 }, builtin(() => ui.answer('Disable'))));
 
 test("Don't Ask Again is remembered across windows and leaves Git enabled", () => withHarness(async h => {
   await settle();
-  assert.equal(h.context.globalState.get('ideaGit.builtinGit.dontAsk'), true);
+  assert.equal(h.context.globalState.get('idemGit.builtinGit.dontAsk'), true);
   assert.equal(stub.state.config.has('git.enabled'), false);
   // the next start does not ask
   const { offerToDisableBuiltinGit } = await import('../src/builtinGit');

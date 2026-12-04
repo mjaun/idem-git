@@ -182,11 +182,11 @@ test('Log › tells its page which files exist in the working tree and whether t
 
 test('Menus › every context key an enablement refers to is one the extension sets', () => withHarness(async h => {
   await h.open('a.txt');
-  await h.run('ideaGit.annotate');
+  await h.run('idemGit.annotate');
   const set = new Set(stub.control.executed('setContext').map(a => a[0] as string));
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
   const used = new Set<string>();
-  for (const c of pkg.contributes.commands) for (const key of String(c.enablement ?? '').match(/ideaGit\.[\w.]+/g) ?? []) used.add(key);
+  for (const c of pkg.contributes.commands) for (const key of String(c.enablement ?? '').match(/idemGit\.[\w.]+/g) ?? []) used.add(key);
   assert.ok(used.size > 10);
   assert.deepEqual([...used].filter(k => !set.has(k)), []);
 }));
@@ -202,11 +202,11 @@ test('Menus › a shortcut that a setting switches on is shown only while it wor
     assert.ok(menus.commandPalette.some((m: any) => m.command === k.command), `${k.command} is in the palette unconditionally`);
     for (const m of listed) assert.ok(String(m.when).split(' && ').includes(k.when), `${k.command} is listed without ${k.when}`);
     // its twin without the shortcut takes its place while the setting is off: same title, same rules
-    const twin = k.command.replace('ideaGit.keymap.', 'ideaGit.');
+    const twin = k.command.replace('idemGit.keymap.', 'idemGit.');
     const { command: _a, ...shown } = commands.find((c: any) => c.command === k.command);
     const { command: _b, ...original } = commands.find((c: any) => c.command === twin);
     // …but a category of its own, so that Keyboard Shortcuts lists the two as different rows
-    assert.deepEqual(shown, { ...original, category: 'IDEA Git Keymap' });
+    assert.deepEqual(shown, { ...original, category: 'Idem Git Keymap' });
     assert.ok(!keybindings.some((o: any) => o.command === twin), `${twin} has a shortcut of its own`);
     const twins = Object.values(menus).flat().filter((m: any) => m.command === twin) as any[];
     assert.equal(twins.length, listed.length);
@@ -214,24 +214,24 @@ test('Menus › a shortcut that a setting switches on is shown only while it wor
     assert.ok(stub.state.commands.has(k.command), `${k.command} is not registered`);
   }
   // the twin runs the command itself
-  await h.run('ideaGit.keymap.branches', h.root);
+  await h.run('idemGit.keymap.branches', h.root);
   assert.equal(ui.last('quickPick')?.title, 'Git Branches');
 }));
 
 test('Menus › a clean repository: nothing to commit, roll back, add, stash, unstash or resolve', () => withHarness(async () => {
-  for (const key of ['hasChanges', 'hasTrackedChanges', 'hasConflicts', 'hasStashes', 'pathsUnknown']) assert.equal(context(`ideaGit.${key}`), false, key);
-  for (const key of ['changedPaths', 'rollbackPaths', 'addablePaths', 'untrackedFiles']) assert.deepEqual(context(`ideaGit.${key}`), [], key);
-  for (const key of ['hasRemotes', 'canMerge', 'canRebase', 'canUpdate']) assert.equal(context(`ideaGit.${key}`), true, key);
+  for (const key of ['hasChanges', 'hasTrackedChanges', 'hasConflicts', 'hasStashes', 'pathsUnknown']) assert.equal(context(`idemGit.${key}`), false, key);
+  for (const key of ['changedPaths', 'rollbackPaths', 'addablePaths', 'untrackedFiles']) assert.deepEqual(context(`idemGit.${key}`), [], key);
+  for (const key of ['hasRemotes', 'canMerge', 'canRebase', 'canUpdate']) assert.equal(context(`idemGit.${key}`), true, key);
 }));
 
 test('Menus › the entries of a file follow its changes: Commit File, Discard Changes, Add', () => withHarness(async h => {
   h.write('src/c.ts', 'export const c = 2;\n');
   h.write('docs/new.md', 'new\n');
   await h.refresh();
-  const has = (key: string, rel: string) => (context(`ideaGit.${key}`) as string[]).includes(h.abs(rel));
+  const has = (key: string, rel: string) => (context(`idemGit.${key}`) as string[]).includes(h.abs(rel));
   // a changed file and the folders it is in, up to those above the repository
   assert.deepEqual(['src/c.ts', 'src', '', 'docs/new.md', 'docs', 'a.txt'].map(p => has('changedPaths', p)), [true, true, true, true, true, false]);
-  assert.ok((context('ideaGit.changedPaths') as string[]).includes(path.dirname(h.root)));
+  assert.ok((context('idemGit.changedPaths') as string[]).includes(path.dirname(h.root)));
   // only what Git knows can be rolled back; what it does not know and what is not staged can be added
   assert.deepEqual(['src/c.ts', 'src', 'docs/new.md', 'docs', ''].map(p => has('rollbackPaths', p)), [true, true, false, false, true]);
   assert.deepEqual(['src/c.ts', 'src', 'docs/new.md', 'docs', ''].map(p => has('addablePaths', p)), [true, true, true, true, true]);
@@ -244,13 +244,13 @@ test('Menus › the entries of a file follow its changes: Commit File, Discard C
   await h.refresh();
   assert.ok(has('addablePaths', 'src/c.ts'));
   // a file Git does not know has no history, nothing to compare with and no annotations
-  assert.deepEqual(context('ideaGit.untrackedFiles'), [h.abs('docs/new.md')]);
-  assert.deepEqual([context('ideaGit.hasChanges'), context('ideaGit.hasTrackedChanges')], [true, true]);
+  assert.deepEqual(context('idemGit.untrackedFiles'), [h.abs('docs/new.md')]);
+  assert.deepEqual([context('idemGit.hasChanges'), context('idemGit.hasTrackedChanges')], [true, true]);
 
   h.git('checkout', '-q', 'HEAD', '--', 'src/c.ts');
   await h.refresh();
-  assert.deepEqual([context('ideaGit.hasChanges'), context('ideaGit.hasTrackedChanges')], [true, false]);
-  assert.deepEqual(context('ideaGit.rollbackPaths'), []);
+  assert.deepEqual([context('idemGit.hasChanges'), context('idemGit.hasTrackedChanges')], [true, false]);
+  assert.deepEqual(context('idemGit.rollbackPaths'), []);
 }));
 
 test('Menus › no Git entries for what Git ignores and for what is in no repository', () => withHarness(async h => {
@@ -269,7 +269,7 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
   await h.refresh();
   await new Promise(r => setTimeout(r, 60));
   // not the untracked file, not the tracked one an ignore rule matches, not the folder the repository is in
-  assert.deepEqual(context('ideaGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', 'src/debug.log', '.git', '.git/config'].map(h.abs), outside]);
+  assert.deepEqual(context('idemGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', 'src/debug.log', '.git', '.git/config'].map(h.abs), outside]);
 
   // a file that is opened without having been shown; a rule that is gone
   h.write('other.log', '');
@@ -278,34 +278,34 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
   await h.open('node_modules/pkg/index.js');
   await h.refresh();
   await new Promise(r => setTimeout(r, 60));
-  assert.deepEqual(context('ideaGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', '.git', '.git/config'].map(h.abs), outside]);
+  assert.deepEqual(context('idemGit.unversionedPaths'), [...['node_modules', 'node_modules/pkg', 'node_modules/pkg/index.js', '.git', '.git/config'].map(h.abs), outside]);
 
   // each place the Git submenu is in, and Blame in the gutter menu, look the file up
   const menus = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
-  const entries = ['editor/context', 'explorer/context', 'editor/title/context'].map(m => menus[m].find((e: any) => e.submenu === 'ideaGit.menu'))
-    .concat(menus['editor/lineNumber/context'].find((e: any) => e.command === 'ideaGit.annotate'));
-  for (const e of entries) assert.match(e.when, /!\(resourcePath in ideaGit\.unversionedPaths\)/);
+  const entries = ['editor/context', 'explorer/context', 'editor/title/context'].map(m => menus[m].find((e: any) => e.submenu === 'idemGit.menu'))
+    .concat(menus['editor/lineNumber/context'].find((e: any) => e.command === 'idemGit.annotate'));
+  for (const e of entries) assert.match(e.when, /!\(resourcePath in idemGit\.unversionedPaths\)/);
 }));
 
 test('Menus › Include/Exclude Changes in Commit of the line numbers: where the checkboxes are, enabled on the lines of a change', () => {
   const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
-  const entry = menus['editor/lineNumber/context'].find((e: any) => e.command === 'ideaGit.toggleHunk.atLine');
+  const entry = menus['editor/lineNumber/context'].find((e: any) => e.command === 'idemGit.toggleHunk.atLine');
   // not on the HEAD side of the diff, which has the line numbers of HEAD: it is the read-only one
   // (isInDiffLeftEditor is only set once that side has the focus, after the menu was built)
-  assert.match(entry.when, /ideaGit\.editorHasChanges && !editorReadonly/);
+  assert.match(entry.when, /idemGit\.editorHasChanges && !editorReadonly/);
   const command = commands.find((c: any) => c.command === entry.command);
-  assert.equal(command.title, commands.find((c: any) => c.command === 'ideaGit.toggleHunk').title);
-  assert.equal(command.enablement, 'editorLineNumber in ideaGit.changeLines');
-  // it needs the line of the menu: the palette has ideaGit.toggleHunk, which takes the caret
+  assert.equal(command.title, commands.find((c: any) => c.command === 'idemGit.toggleHunk').title);
+  assert.equal(command.enablement, 'editorLineNumber in idemGit.changeLines');
+  // it needs the line of the menu: the palette has idemGit.toggleHunk, which takes the caret
   assert.equal(menus.commandPalette.find((m: any) => m.command === entry.command).when, 'false');
 });
 
 test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two files Git reads', () => {
   const { commands, menus, submenus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
-  const git = menus['ideaGit.menu'].map((e: any) => e.command ?? e.submenu);
-  assert.equal(git[git.indexOf('ideaGit.add') + 1], 'ideaGit.ignoreMenu');
-  assert.equal(submenus.find((m: any) => m.id === 'ideaGit.ignoreMenu').label, 'Add to .gitignore');
-  const entries = menus['ideaGit.ignoreMenu'].map((e: any) => commands.find((c: any) => c.command === e.command));
+  const git = menus['idemGit.menu'].map((e: any) => e.command ?? e.submenu);
+  assert.equal(git[git.indexOf('idemGit.add') + 1], 'idemGit.ignoreMenu');
+  assert.equal(submenus.find((m: any) => m.id === 'idemGit.ignoreMenu').label, 'Add to .gitignore');
+  const entries = menus['idemGit.ignoreMenu'].map((e: any) => commands.find((c: any) => c.command === e.command));
   assert.deepEqual(entries.map((c: any) => c.title), ['.gitignore', '.git/info/exclude']);
   for (const c of entries) {
     // for every file: one Git knows is taken out of the repository
@@ -319,75 +319,75 @@ test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   h.write('a.txt', 'stash me\n');
   h.git('stash', '-q');
   await h.refresh();
-  assert.equal(context('ideaGit.hasStashes'), true);
+  assert.equal(context('idemGit.hasStashes'), true);
   h.git('stash', 'drop', '-q');
   await h.refresh();
-  assert.equal(context('ideaGit.hasStashes'), false);
+  assert.equal(context('idemGit.hasStashes'), false);
 }));
 
 test('Menus › Pull…, Fetch and Pull need a remote', () => withHarness(async () => {
-  assert.deepEqual([context('ideaGit.hasRemotes'), context('ideaGit.canUpdate'), context('ideaGit.canMerge')], [false, false, true]);
+  assert.deepEqual([context('idemGit.hasRemotes'), context('idemGit.canUpdate'), context('idemGit.canMerge')], [false, false, true]);
 }, { noRemote: true }));
 
 test('Menus › while a merge is stopped on conflicts: Resolve Conflicts, but no Merge, Rebase or Pull', () => withHarness(async h => {
   await pause(h, 'merge');
-  assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [true, false, false, false]);
+  assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`idemGit.${k}`)), [true, false, false, false]);
   h.git('merge', '--abort');
   await h.refresh();
-  assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [false, true, true, true]);
+  assert.deepEqual(['hasConflicts', 'canMerge', 'canRebase', 'canUpdate'].map(k => context(`idemGit.${k}`)), [false, true, true, true]);
 }, conflicting));
 
 test('Menus › Continue, Abort and Skip Commit need an operation in progress', () => withHarness(async h => {
-  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [false, false]);
+  assert.deepEqual([context('idemGit.operationInProgress'), context('idemGit.rebaseInProgress')], [false, false]);
   await pause(h, 'merge');
-  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [true, false]);
+  assert.deepEqual([context('idemGit.operationInProgress'), context('idemGit.rebaseInProgress')], [true, false]);
   h.git('merge', '--abort');
   await h.refresh();
   await pause(h, 'rebase');
-  assert.deepEqual([context('ideaGit.operationInProgress'), context('ideaGit.rebaseInProgress')], [true, true]);
+  assert.deepEqual([context('idemGit.operationInProgress'), context('idemGit.rebaseInProgress')], [true, true]);
 }, conflicting));
 
 test('Menus › Show History for Selection is for the file whose editor has the selection', () => withHarness(async h => {
   await h.open('b.txt');
   const ed = await h.open('a.txt');
-  assert.deepEqual(context('ideaGit.selectionFiles'), []);
+  assert.deepEqual(context('idemGit.selectionFiles'), []);
   stub.control.select(ed, new stub.Selection(new stub.Position(1, 0), new stub.Position(3, 0)));
-  assert.deepEqual(context('ideaGit.selectionFiles'), [h.abs('a.txt')]);
+  assert.deepEqual(context('idemGit.selectionFiles'), [h.abs('a.txt')]);
   // invoked for another file, the selection of the editor says nothing
-  await h.run('ideaGit.showHistoryForSelection', h.uri('b.txt'));
+  await h.run('idemGit.showHistoryForSelection', h.uri('b.txt'));
   assert.deepEqual(h.log.posted('openTab'), []);
-  await h.run('ideaGit.showHistoryForSelection', h.uri('a.txt'));
+  await h.run('idemGit.showHistoryForSelection', h.uri('a.txt'));
   assert.equal(h.log.last('openTab').tab.title, 'History: a.txt (2–3)');
   stub.control.caret(ed, 1);
-  assert.deepEqual(context('ideaGit.selectionFiles'), []);
+  assert.deepEqual(context('idemGit.selectionFiles'), []);
 }));
 
 test('Menus › a detached HEAD cannot be rebased or updated', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');
   await h.refresh();
-  assert.deepEqual(['canMerge', 'canRebase', 'canUpdate'].map(k => context(`ideaGit.${k}`)), [true, false, false]);
+  assert.deepEqual(['canMerge', 'canRebase', 'canUpdate'].map(k => context(`idemGit.${k}`)), [true, false, false]);
 }));
 
 test('Menus › the gutter menu of annotations knows the lines without a commit or an earlier revision', () => withHarness(async h => {
   // a.txt: line 1 is of "change a" (after "initial"), the others are of "initial"; line 3 is edited and not committed
   h.write('a.txt', h.read('a.txt').replace('a3', 'a3 edited'));
   await h.open('a.txt');
-  await h.run('ideaGit.annotate');
-  assert.deepEqual(context('ideaGit.annotate.uncommittedLines'), [3]);
-  assert.deepEqual(context('ideaGit.annotate.firstRevisionLines'), [2, 3, 4, 5, 6, 7, 8]);
-  await h.run('ideaGit.closeAnnotations');
-  assert.deepEqual(context('ideaGit.annotate.uncommittedLines'), []);
+  await h.run('idemGit.annotate');
+  assert.deepEqual(context('idemGit.annotate.uncommittedLines'), [3]);
+  assert.deepEqual(context('idemGit.annotate.firstRevisionLines'), [2, 3, 4, 5, 6, 7, 8]);
+  await h.run('idemGit.closeAnnotations');
+  assert.deepEqual(context('idemGit.annotate.uncommittedLines'), []);
 }));
 
 test('Menus › Blame from the Explorer annotates the file the menu was opened on', () => withHarness(async h => {
   await h.open('a.txt');
-  await h.run('ideaGit.annotate', h.uri('b.txt'));
+  await h.run('idemGit.annotate', h.uri('b.txt'));
   assert.equal(stub.window.activeTextEditor?.document.uri.fsPath, h.abs('b.txt'));
-  assert.equal(context('ideaGit.annotated'), true);
+  assert.equal(context('idemGit.annotated'), true);
 }));
 
 test('Changes view › Jump to Source is for files that exist in the working tree', () => withHarness(async h => {
-  const item = (node: unknown) => stub.state.treeProviders.get('ideaGit.changes').getTreeItem(node);
+  const item = (node: unknown) => stub.state.treeProviders.get('idemGit.changes').getTreeItem(node);
   // "feature work" added f.txt, which main does not have
   await h.log.send({ type: 'action', id: 'showFilesDiff', repo: h.root, a: 'main', b: 'feature' });
   const shown = await h.compared();
@@ -399,20 +399,20 @@ test('Changes view › Jump to Source is for files that exist in the working tre
 
 test('Menus › Stash and Unstash are in the title of the Stash view, not in the Git submenu', () => {
   const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
-  const ids = ['ideaGit.stash', 'ideaGit.unstash'];
-  assert.deepEqual(menus['ideaGit.menu'].filter((m: any) => ids.includes(m.command)), []);
+  const ids = ['idemGit.stash', 'idemGit.unstash'];
+  assert.deepEqual(menus['idemGit.menu'].filter((m: any) => ids.includes(m.command)), []);
   assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
-    ['view == ideaGit.stash && ideaGit.hasRepository', 'view == ideaGit.stash && ideaGit.hasRepository']);
+    ['view == idemGit.stash && idemGit.hasRepository', 'view == idemGit.stash && idemGit.hasRepository']);
 });
 
 test('Menus › the Git submenu has only what is about the file', () => {
   const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
-  const git: any[] = menus['ideaGit.menu'];
-  assert.deepEqual(git.filter(m => /^ideaGit\.(keymap\.)?(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);
+  const git: any[] = menus['idemGit.menu'];
+  assert.deepEqual(git.filter(m => /^idemGit\.(keymap\.)?(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);
   assert.deepEqual(git.filter(m => m.group.startsWith('6_branches')), []);
   // not a greyed-out row in every menu
-  assert.equal(git.find(m => m.command === 'ideaGit.resolveConflicts').when, 'ideaGit.hasConflicts');
+  assert.equal(git.find(m => m.command === 'idemGit.resolveConflicts').when, 'idemGit.hasConflicts');
   // the editor has Close Blame in its Blame submenu, the tab and the Explorer have it here
-  assert.equal(menus['ideaGit.blameMenu'][0].command, 'ideaGit.closeAnnotations');
-  assert.match(git.find(m => m.command === 'ideaGit.closeAnnotations').when, /!ideaGit\.annotated \|\| !editorTextFocus/);
+  assert.equal(menus['idemGit.blameMenu'][0].command, 'idemGit.closeAnnotations');
+  assert.match(git.find(m => m.command === 'idemGit.closeAnnotations').when, /!idemGit\.annotated \|\| !editorTextFocus/);
 });

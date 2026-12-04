@@ -63,7 +63,7 @@ export async function showError(ctx: Ctx, title: string, e: unknown, ...actions:
 export async function reportError(ctx: Ctx, repo: Repository | undefined, title: string, e: unknown, actions: string[] = []): Promise<string | undefined> {
   const known = e instanceof GitError ? explainFailure(`${e.stderr}\n${e.stdout}`) : undefined;
   const msg = known?.text ?? brief(e instanceof Error ? e.message : String(e));
-  const action = known?.action && { ...known.action, label: known.action.command === 'ideaGit.updateProject' ? pullLabel() : known.action.label };
+  const action = known?.action && { ...known.action, label: known.action.command === 'idemGit.updateProject' ? pullLabel() : known.action.label };
   const fix = action && !actions.includes(action.label) ? action : undefined;
   const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg : ''}`, ...actions, ...(fix ? [fix.label] : []), 'Show Console');
   if (choice === 'Show Console') ctx.output.show(true);
@@ -179,8 +179,8 @@ async function conflictNotification(ctx: Ctx, repo: Repository, operation: strin
   const stashed = !saved ? '' : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.' : '. Local changes are stashed.';
   const still = sameOperation(repo);
   const choice = await vscode.window.showWarningMessage(title + stashed, 'Abort', ...(saved ? ['View Stash'] : []));
-  if (choice === 'View Stash') await vscode.commands.executeCommand('ideaGit.stash.focus');
-  else if (choice === 'Abort' && still()) await vscode.commands.executeCommand('ideaGit.abortOperation', repo.root);
+  if (choice === 'View Stash') await vscode.commands.executeCommand('idemGit.stash.focus');
+  else if (choice === 'Abort' && still()) await vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
 }
 
 /**
@@ -204,7 +204,7 @@ export function isGitError(e: unknown): e is GitError {
 }
 
 export function cfg<T>(key: string, def: T): T {
-  return vscode.workspace.getConfiguration('ideaGit').get<T>(key, def);
+  return vscode.workspace.getConfiguration('idemGit').get<T>(key, def);
 }
 
 /** The name of the Pull command: it ends in an ellipsis only while it asks whether to merge or to rebase. */

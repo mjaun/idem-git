@@ -66,7 +66,7 @@ const slowRemote = (h: Harness) => h.git('config', 'remote.origin.uploadpack', '
 test('Fetch is a notification with Cancel; cancelling stops git and is not reported as a failure', () => withHarness(async h => {
   slowRemote(h);
   const incoming = remoteCommit(h);
-  const done = h.run('ideaGit.fetch', h.root);
+  const done = h.run('idemGit.fetch', h.root);
   await until(() => stub.state.progress.some(p => p.title === 'Fetching…'), 'the progress of the fetch');
   const progress = stub.state.progress.find(p => p.title === 'Fetching…')!;
   assert.deepEqual([progress.location, progress.cancellable], [stub.ProgressLocation.Notification, true]);
@@ -85,7 +85,7 @@ test('Fetch is a notification with Cancel; cancelling stops git and is not repor
 
 test('Fetch reports what git says while it runs', () => withHarness(async h => {
   remoteCommit(h);
-  await h.run('ideaGit.fetch', h.root);
+  await h.run('idemGit.fetch', h.root);
   const progress = stub.state.progress.find(p => p.title === 'Fetching…')!;
   assert.ok(progress.done);
   assert.ok(progress.reports.some(l => /^From /.test(l)), progress.reports.join(' | '));
@@ -94,7 +94,7 @@ test('Fetch reports what git says while it runs', () => withHarness(async h => {
 
 test('Local operations keep their progress in the status bar, without Cancel', () => withHarness(async h => {
   ui.answer('feature', []);
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   const progress = stub.state.progress.find(p => /^Merging/.test(p.title))!;
   assert.deepEqual([progress.location, progress.cancellable], [stub.ProgressLocation.Window, false]);
 }));
@@ -107,8 +107,8 @@ test('Push dialog: Cancel while pushing stops the push and keeps the dialog; aft
   // the hook keeps the push busy
   h.write('.git/hooks/pre-push', '#!/bin/sh\nsleep 5\n');
   fs.chmodSync(h.abs('.git/hooks/pre-push'), 0o755);
-  await h.run('ideaGit.push', h.root);
-  const page = h.panel('ideaGit.push');
+  await h.run('idemGit.push', h.root);
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   const pushing = page.send({ type: 'push', force: false });
   await until(() => stub.state.progress.some(p => p.title === 'Pushing…'), 'the progress of the push');
@@ -129,7 +129,7 @@ test('Push dialog: Cancel while pushing stops the push and keeps the dialog; aft
 test('A fetch that fails while a merge is stopped on conflicts reports the failure of the fetch', () => withHarness(async h => {
   await pause(h, 'merge');
   h.git('remote', 'set-url', 'origin', h.base + '/nowhere.git');
-  await h.run('ideaGit.fetch', h.root);
+  await h.run('idemGit.fetch', h.root);
   const shown = ui.messages();
   assert.equal(shown.length, 1);
   assert.match(shown[0], /^Fetch failed: .*nowhere\.git/s);
@@ -140,7 +140,7 @@ test('A fetch that fails while a merge is stopped on conflicts reports the failu
 
 test('An operation that stops on conflicts is still reported as that', () => withHarness(async h => {
   ui.answer('feature', []);
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   assert.deepEqual(ui.messages(), ['Merge stopped due to conflicts']);
 }, conflicting));
 
@@ -152,8 +152,8 @@ test('Pull with rebase stashes local changes and brings them back', () => withHa
   const incoming = remoteCommit(h);
   h.write('b.txt', 'b1\nnot committed\n');
   await h.refresh();
-  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
-  await h.run('ideaGit.updateProject', h.root);
+  stub.control.setConfig('idemGit.updateMethod', 'rebase');
+  await h.run('idemGit.updateProject', h.root);
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
   assert.deepEqual(stashes(h), []);
@@ -166,8 +166,8 @@ test('Pull with merge stashes local changes only when they are in the way, and b
   const incoming = remoteCommit(h, 'main', 'a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\na8 remote\n');
   h.write('a.txt', 'a1 changed\na2 mine\na3\na4\na5\na6\na7\na8\n');
   await h.refresh();
-  stub.control.setConfig('ideaGit.updateMethod', 'merge');
-  await h.run('ideaGit.updateProject', h.root);
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
+  await h.run('idemGit.updateProject', h.root);
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('a.txt'), 'a1 changed\na2 mine\na3\na4\na5\na6\na7\na8 remote\n');
   assert.deepEqual(stashes(h), []);
@@ -179,8 +179,8 @@ test('Pull with merge leaves local changes alone when they are not in the way', 
   const incoming = remoteCommit(h);
   h.write('b.txt', 'b1\nnot committed\n');
   await h.refresh();
-  stub.control.setConfig('ideaGit.updateMethod', 'merge');
-  await h.run('ideaGit.updateProject', h.root);
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
+  await h.run('idemGit.updateProject', h.root);
   assert.equal(h.rev(), incoming);
   assert.equal(h.read('b.txt'), 'b1\nnot committed\n');
   assert.ok(!stub.state.output.some(l => /git stash/.test(l)));
@@ -193,13 +193,13 @@ test('Pull with rebase that stops on conflicts keeps the local changes in the st
   h.git('commit', '-q', '-am', 'mine');
   h.write('a.txt', 'a1 changed\n' + A + 'not committed\n');
   await h.refresh();
-  stub.control.setConfig('ideaGit.updateMethod', 'rebase');
-  await h.run('ideaGit.updateProject', h.root);
+  stub.control.setConfig('idemGit.updateMethod', 'rebase');
+  await h.run('idemGit.updateProject', h.root);
   assert.deepEqual(ui.messages(), ['Rebase stopped due to conflicts. Local changes are stashed and will be restored afterwards.']);
   assert.equal(stashes(h).length, 1);
   // aborting the rebase brings them back
   ui.answer('Abort');
-  await h.run('ideaGit.abortOperation', h.root);
+  await h.run('idemGit.abortOperation', h.root);
   await settle();
   assert.equal(h.read('a.txt'), 'a1 changed\n' + A + 'not committed\n');
   assert.deepEqual(stashes(h), []);
@@ -332,10 +332,10 @@ test('Log menu › a disabled branch entry tells why', () => {
 test('Known failures are explained in a sentence, with the thing to do as a button', () => {
   const x = (out: string) => explainFailure(out);
   assert.match(x("fatal: Unable to create '/r/.git/index.lock': File exists.\n\nAnother git process seems to be running")!.text, /^Another Git process seems to be running in this repository \(index\.lock exists\)/);
-  assert.deepEqual(x("remote: Invalid username or password.\nfatal: Authentication failed for 'https://example.com/r.git/'")!.action, { label: 'Manage Remotes…', command: 'ideaGit.manageRemotes' });
+  assert.deepEqual(x("remote: Invalid username or password.\nfatal: Authentication failed for 'https://example.com/r.git/'")!.action, { label: 'Manage Remotes…', command: 'idemGit.manageRemotes' });
   assert.match(x('git@example.com: Permission denied (publickey).\nfatal: Could not read from remote repository.')!.text, /SSH/);
   assert.equal(x("fatal: unable to access 'https://nowhere.example/r.git/': Could not resolve host: nowhere.example")!.text, 'Cannot reach nowhere.example. Check the network connection and the URL of the remote.');
-  assert.deepEqual(x(' ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs')!.action, { label: 'Pull…', command: 'ideaGit.updateProject' });
+  assert.deepEqual(x(' ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs')!.action, { label: 'Pull…', command: 'idemGit.updateProject' });
   assert.match(x('error: gpg failed to sign the data\nerror: unable to sign the tag')!.text, /^Signing failed\. A passphrase cannot be asked for here/);
   const dirty = x('error: Your local changes to the following files would be overwritten by merge:\n\ta.txt\n\tsrc/b.ts\nPlease commit your changes or stash them before you merge.\nAborting')!;
   assert.equal(dirty.text, 'Local changes to a.txt, src/b.ts are in the way. Commit, stash or discard them first.');
@@ -355,10 +355,10 @@ test('Known failures are explained in a sentence, with the thing to do as a butt
 test('A failure without a remote to reach offers Manage Remotes…, which opens it for that repository', () => withHarness(async h => {
   h.git('remote', 'set-url', 'origin', h.base + '/nowhere.git');
   ui.answer('Manage Remotes…');
-  await h.run('ideaGit.fetch', h.root);
+  await h.run('idemGit.fetch', h.root);
   await settle();
   assert.match(ui.messages()[0], /^Fetch failed: The remote repository .*nowhere\.git was not found\. Check the URL of the remote and your access to it\.$/);
-  assert.equal(h.panel('ideaGit.remotes').panel.title, 'Git Remotes');
+  assert.equal(h.panel('idemGit.remotes').panel.title, 'Git Remotes');
 }));
 
 test('Apply Patch… with conflicts leaves them to the Conflicts dialog', () => withHarness(async h => {
@@ -369,9 +369,9 @@ test('Apply Patch… with conflicts leaves them to the Conflicts dialog', () => 
   const file = h.base + '/change.patch';
   fs.writeFileSync(file, patch);
   ui.answer(file);
-  await h.run('ideaGit.applyPatch', h.root);
+  await h.run('idemGit.applyPatch', h.root);
   assert.equal(h.status(), 'UU a.txt');
-  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
   assert.deepEqual(ui.messages(), []);
   assert.ok(stub.state.statusMessages.includes('Apply Patch: there are conflicts to resolve'));
 }, conflicting));

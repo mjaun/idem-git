@@ -35,11 +35,11 @@ function shortenName(name: string, mode: string): string {
 }
 
 /**
- * A Blame setting. The settings were named `ideaGit.annotate.*` once: a value the user has set under the
+ * A Blame setting. The settings were named `idemGit.annotate.*` once: a value the user has set under the
  * old name counts as long as the new one is not set.
  */
 function blameCfg<T>(key: string, def: T): T {
-  const conf = vscode.workspace.getConfiguration('ideaGit');
+  const conf = vscode.workspace.getConfiguration('idemGit');
   const isSet = (k: string) => {
     const i = conf.inspect(k);
     return !!i && [i.globalValue, i.workspaceValue, i.workspaceFolderValue].some(v => v !== undefined);
@@ -48,10 +48,10 @@ function blameCfg<T>(key: string, def: T): T {
 }
 
 /**
- * The gutter colours, newest to oldest: five theme colours (ideaGit.blame.color1 … color5). IDEA mixes further
+ * The gutter colours, newest to oldest: five theme colours (idemGit.blame.color1 … color5). IDEA mixes further
  * shades between its five; a decoration can only name a theme colour, so the five are the steps here.
  */
-const PALETTE = [1, 2, 3, 4, 5].map(n => new vscode.ThemeColor(`ideaGit.blame.color${n}`));
+const PALETTE = [1, 2, 3, 4, 5].map(n => new vscode.ThemeColor(`idemGit.blame.color${n}`));
 /** The same colours in an order that sets neighbours apart, for the authors. */
 const AUTHOR_PALETTE = [0, 2, 4, 1, 3].map(i => PALETTE[i]);
 
@@ -69,7 +69,7 @@ export class Annotator implements vscode.Disposable {
       vscode.workspace.onDidChangeTextDocument(e => { if (this.annotations.has(e.document.uri.toString())) reblame(e.document); }),
       vscode.workspace.onDidCloseTextDocument(d => { if (this.annotations.delete(d.uri.toString())) this.updateContext(); }),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('ideaGit.blame') || e.affectsConfiguration('ideaGit.annotate')) {
+        if (e.affectsConfiguration('idemGit.blame') || e.affectsConfiguration('idemGit.annotate')) {
           for (const ed of vscode.window.visibleTextEditors) if (this.annotations.has(ed.document.uri.toString())) void this.reload(ed.document);
         }
       }),
@@ -81,13 +81,13 @@ export class Annotator implements vscode.Disposable {
     const ed = vscode.window.activeTextEditor;
     const lines = (ed && this.annotations.get(ed.document.uri.toString()))?.lines;
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
-    set('ideaGit.annotated', !!lines);
+    set('idemGit.annotated', !!lines);
     // for the menus of the Explorer and of the tabs, which are about a file that need not be the one in the editor
-    set('ideaGit.annotatedPaths', [...this.annotations.keys()].map(k => vscode.Uri.parse(k).fsPath));
+    set('idemGit.annotatedPaths', [...this.annotations.keys()].map(k => vscode.Uri.parse(k).fsPath));
     // for the gutter menu, which knows the line (1-based) it was opened on: lines without a commit, or without an earlier one
     const numbers = (test: (l: BlameLine) => boolean) => (lines ?? []).flatMap((l, i) => (test(l) ? [i + 1] : []));
-    set('ideaGit.annotate.uncommittedLines', numbers(l => ZERO.test(l.hash)));
-    set('ideaGit.annotate.firstRevisionLines', numbers(l => ZERO.test(l.hash) || !l.previous));
+    set('idemGit.annotate.uncommittedLines', numbers(l => ZERO.test(l.hash)));
+    set('idemGit.annotate.firstRevisionLines', numbers(l => ZERO.test(l.hash) || !l.previous));
   }
 
   isAnnotated(doc: vscode.TextDocument): boolean { return this.annotations.has(doc.uri.toString()); }
@@ -196,7 +196,7 @@ export class Annotator implements vscode.Disposable {
         renderOptions: {
           before: {
             contentText: text.replace(/ /g, ' '),
-            color: new vscode.ThemeColor(last ? 'ideaGit.blame.lastCommitForeground' : 'ideaGit.blame.foreground'),
+            color: new vscode.ThemeColor(last ? 'idemGit.blame.lastCommitForeground' : 'idemGit.blame.foreground'),
             backgroundColor: bg,
             margin: '0 1.2em 0 0',
             textDecoration: `none; padding: 0 0.6em; display: inline-block; font-style: normal; font-weight: ${last ? 'bold' : 'normal'}`,
@@ -222,16 +222,16 @@ export class Annotator implements vscode.Disposable {
     md.isTrusted = true;
     if (ZERO.test(l.hash)) { md.appendMarkdown('Not committed yet'); return new vscode.Hover(md); }
     const arg = encodeURIComponent(JSON.stringify([{ repo: a.repo.root, hash: l.hash, path: l.origPath, line: pos.line }]));
-    md.appendMarkdown(`commit [${l.hash}](command:ideaGit.annotate.showInLog?${arg})\n\n`);
+    md.appendMarkdown(`commit [${l.hash}](command:idemGit.annotate.showInLog?${arg})\n\n`);
     md.appendMarkdown(`Author: ${escapeMd(l.author)} <${escapeMd(l.email)}>\n\n`);
     md.appendMarkdown(`Date: ${new Date(l.date * 1000).toLocaleString()}\n\n`);
     if (l.origPath !== a.path) md.appendMarkdown(`Path: ${escapeMd(l.origPath)}\n\n`);
     md.appendMarkdown(`${escapeMd(l.subject)}\n\n---\n\n`);
     md.appendMarkdown([
-      `[Show Diff](command:ideaGit.annotate.showDiff?${arg})`,
-      `[Copy Commit Hash](command:ideaGit.annotate.copyRevision?${arg})`,
-      `[Blame Commit](command:ideaGit.annotate.annotateRevision?${arg})`,
-      l.previous ? `[Blame Previous Commit](command:ideaGit.annotate.annotatePrevious?${arg})` : '',
+      `[Show Diff](command:idemGit.annotate.showDiff?${arg})`,
+      `[Copy Commit Hash](command:idemGit.annotate.copyRevision?${arg})`,
+      `[Blame Commit](command:idemGit.annotate.annotateRevision?${arg})`,
+      l.previous ? `[Blame Previous Commit](command:idemGit.annotate.annotatePrevious?${arg})` : '',
     ].filter(Boolean).join(' &nbsp;|&nbsp; '));
     return new vscode.Hover(md);
   }
@@ -264,20 +264,20 @@ export class Annotator implements vscode.Disposable {
     };
     const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
     return [
-      reg('ideaGit.annotate', async (arg?: unknown) => {
+      reg('idemGit.annotate', async (arg?: unknown) => {
         // from the Explorer: the file the menu was opened on, which need not be the one in the editor
         const active = vscode.window.activeTextEditor;
         const other = arg instanceof vscode.Uri && arg.toString() !== active?.document.uri.toString();
         await this.toggle(other ? await vscode.window.showTextDocument(arg, { preview: false }) : active);
       }),
       // from the Explorer or a tab: the blame of the file the menu was opened on
-      reg('ideaGit.closeAnnotations', (arg?: unknown) => this.close(arg instanceof vscode.Uri && this.annotations.has(arg.toString()) ? arg : undefined)),
-      reg('ideaGit.annotate.copyRevision', async (arg?: Arg) => {
+      reg('idemGit.closeAnnotations', (arg?: unknown) => this.close(arg instanceof vscode.Uri && this.annotations.has(arg.toString()) ? arg : undefined)),
+      reg('idemGit.annotate.copyRevision', async (arg?: Arg) => {
         const r = resolve(arg);
         if (r) { await vscode.env.clipboard.writeText(r.l.hash); status(`Copied ${shortHash(r.l.hash)}`); }
       }),
-      reg('ideaGit.annotate.showInLog', (arg?: Arg) => { const r = resolve(arg); if (r) this.ctx.revealInLog(r.repo, r.l.hash); }),
-      reg('ideaGit.annotate.showDiff', async (arg?: Arg) => {
+      reg('idemGit.annotate.showInLog', (arg?: Arg) => { const r = resolve(arg); if (r) this.ctx.revealInLog(r.repo, r.l.hash); }),
+      reg('idemGit.annotate.showDiff', async (arg?: Arg) => {
         const r = resolve(arg);
         if (!r) return;
         const prev = r.l.previous;
@@ -285,8 +285,8 @@ export class Annotator implements vscode.Disposable {
           { path: r.l.origPath, oldPath: prev && prev.path !== r.l.origPath ? prev.path : undefined, status: prev ? 'modified' : 'added' },
           prev?.hash, r.l.hash, { title: `${path.posix.basename(r.l.origPath)} (${prev ? shortHash(prev.hash) : 'added'} ↔ ${shortHash(r.l.hash)})` });
       }),
-      reg('ideaGit.annotate.annotateRevision', async (arg?: Arg) => { const r = resolve(arg); if (r) await this.openRevision(r.repo, r.l.hash, r.l.origPath, r.l.origLine - 1); }),
-      reg('ideaGit.annotate.annotatePrevious', async (arg?: Arg) => {
+      reg('idemGit.annotate.annotateRevision', async (arg?: Arg) => { const r = resolve(arg); if (r) await this.openRevision(r.repo, r.l.hash, r.l.origPath, r.l.origLine - 1); }),
+      reg('idemGit.annotate.annotatePrevious', async (arg?: Arg) => {
         const r = resolve(arg);
         if (r?.l.previous) await this.openRevision(r.repo, r.l.previous.hash, r.l.previous.path, r.l.origLine - 1);
         else if (r) void vscode.window.showInformationMessage('This line was added in the first commit of the file');

@@ -9,9 +9,9 @@ import { Harness, Fixture, withHarness, stub, stored, settingsWritten, ui, settl
 import { detectRepositories, isGitRoot } from '../src/repoScan';
 import { defaultRepoColor } from '../src/repoColor';
 
-const REGISTERED = 'ideaGit.registeredRepositories';
-const AUTO = 'ideaGit.autoRegisterRepositories';
-const COLORS = 'ideaGit.repositoryColors';
+const REGISTERED = 'idemGit.registeredRepositories';
+const AUTO = 'idemGit.autoRegisterRepositories';
+const COLORS = 'idemGit.repositoryColors';
 const registered = () => stored(REGISTERED) as string[] | undefined;
 
 function makeRepo(dir: string): string {
@@ -26,8 +26,8 @@ const withRepos = (...rels: string[]): Fixture => ({ setup: ({ root }) => rels.f
 
 /** Opens the Repositories dialog; `rows()` are its rows as "+ path" (registered), "- path" (unregistered), "! path" (invalid). */
 async function dialog(h: Harness) {
-  await h.run('ideaGit.repositories');
-  const page = h.panel('ideaGit.repositories');
+  await h.run('idemGit.repositories');
+  const page = h.panel('idemGit.repositories');
   await page.send({ type: 'ready' });
   const entries = (): any[] => page.last('state').entries;
   return Object.assign(page, {
@@ -38,14 +38,14 @@ async function dialog(h: Harness) {
 }
 /** Names of the repositories the extension works with. */
 async function repositories(h: Harness): Promise<string[]> {
-  const nodes = await h.tree('ideaGit.stash');
+  const nodes = await h.tree('idemGit.stash');
   return nodes.some(n => n.kind === 'repo') ? nodes.map(n => n.repo.name) : ['(single)'];
 }
 
 // ------------------------------------------------------------------ scanning
 
 test('Scan › finds repositories at any depth, also inside one another, but not in hidden, vendor and node_modules folders', async () => {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idem-git-scan-')));
   try {
     const ws = makeRepo(path.join(base, 'ws'));
     for (const rel of ['a/b/c/d/deep', 'a/b/c/d/deep/inside', '.hidden/x', 'vendor/y', 'node_modules/z']) makeRepo(path.join(ws, rel));
@@ -59,7 +59,7 @@ test('Scan › finds repositories at any depth, also inside one another, but not
 });
 
 test('Scan › finds the repository around a workspace folder unless it ignores the folder, and marks ignored nested repositories', async () => {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idem-git-scan-')));
   try {
     const outer = makeRepo(path.join(base, 'outer'));
     fs.mkdirSync(path.join(outer, 'app/src'), { recursive: true });
@@ -78,7 +78,7 @@ test('Scan › finds the repository around a workspace folder unless it ignores 
 });
 
 test('Scan › finds submodules and linked working trees, also where the scan does not look', async () => {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-scan-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idem-git-scan-')));
   try {
     const lib = makeRepo(path.join(base, 'lib'));
     const ws = makeRepo(path.join(base, 'ws'));
@@ -310,14 +310,14 @@ test('Stored colours: however their paths are written they reach the views; what
 
 test('Select Repository… offers the Repositories dialog', () => withHarness(async h => {
   ui.answer('Repositories…');
-  await h.run('ideaGit.selectRepository');
-  assert.equal(h.panel('ideaGit.repositories').panel.title, 'Repositories');
+  await h.run('idemGit.selectRepository');
+  assert.equal(h.panel('idemGit.repositories').panel.title, 'Repositories');
 }));
 
 test('The Git Log has Repositories… and Show Git Console in its … menu', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
-  const more = pkg.contributes.menus['view/title'].filter((m: any) => m.when === 'view == ideaGit.log');
-  assert.deepEqual(more.map((m: any) => m.command), ['ideaGit.repositories', 'ideaGit.showConsole']);
+  const more = pkg.contributes.menus['view/title'].filter((m: any) => m.when === 'view == idemGit.log');
+  assert.deepEqual(more.map((m: any) => m.command), ['idemGit.repositories', 'idemGit.showConsole']);
   // not in the navigation group: that would make them toolbar buttons
   assert.equal(more.some((m: any) => /^navigation/.test(m.group)), false);
 });

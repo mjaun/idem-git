@@ -33,7 +33,7 @@ test('Commit Merge leaves local changes of other files uncommitted and takes a r
   h.write('a.txt', 'a1 merged\n' + A); h.git('add', 'a.txt');
   h.write('a.txt', 'a1 merged, and polished\n' + A); // edited again after it was resolved
   await h.refresh();
-  await h.run('ideaGit.continueOperation', h.root);
+  await h.run('idemGit.continueOperation', h.root);
   assert.deepEqual(ui.messages(), ['Merge successful']);
   assert.equal(h.git('show', 'HEAD:a.txt'), 'a1 merged, and polished\n' + A.trimEnd());
   assert.equal(h.git('show', 'HEAD:b.txt'), 'b1');
@@ -183,13 +183,13 @@ test('Push All up to Here… of a commit the upstream has already says so instea
   const pushed = h.git('log', '-1', '--format=%s', 'origin/main');
   await logAct(h, 'pushUpTo', pushed);
   assert.deepEqual(ui.messages(), [`Nothing to push: origin/main has commit ${h.git('rev-parse', 'origin/main').slice(0, 8)} already.`]);
-  assert.equal(stub.state.panels.filter((p: any) => p.viewType === 'ideaGit.push').length, 0);
+  assert.equal(stub.state.panels.filter((p: any) => p.viewType === 'idemGit.push').length, 0);
 }));
 
 test('Push to another branch name leaves the upstream of the branch as it is', () => withHarness(async h => {
   await localCommit(h);
-  await h.run('ideaGit.push', h.root);
-  const page = h.panel('ideaGit.push');
+  await h.run('idemGit.push', h.root);
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   await page.send({ type: 'setTarget', target: 'main-backup' });
   assert.deepEqual([page.last('state').isNew, page.last('state').setUpstream], [true, false]);
@@ -226,19 +226,19 @@ test('The message of a failed pull is its failure, not the progress of the trans
 
 test('The Git menu on a file at a revision is about that file', () => withHarness(async h => {
   const repo = { root: h.root } as any;
-  await h.run('ideaGit.showHistory', revUri(repo, 'HEAD~1', 'a.txt'));
+  await h.run('idemGit.showHistory', revUri(repo, 'HEAD~1', 'a.txt'));
   assert.deepEqual(ui.messages(), []);
   assert.equal(h.log.last('openTab').tab.kind, 'history');
 }));
 
 test('Close Blame closes the blame of the file the menu was opened on, in every editor', () => withHarness(async h => {
-  const paths = () => stub.control.executed('setContext').filter(a => a[0] === 'ideaGit.annotatedPaths').at(-1)![1];
+  const paths = () => stub.control.executed('setContext').filter(a => a[0] === 'idemGit.annotatedPaths').at(-1)![1];
   const a = await h.open('a.txt');
-  await h.run('ideaGit.annotate');
+  await h.run('idemGit.annotate');
   assert.deepEqual(paths(), [h.abs('a.txt')]);
   // another file is in the editor now; Close Blame comes from the Explorer, for a.txt
   await h.open('b.txt');
-  await h.run('ideaGit.closeAnnotations', h.uri('a.txt'));
+  await h.run('idemGit.closeAnnotations', h.uri('a.txt'));
   assert.deepEqual(paths(), []);
   assert.deepEqual([...a.decorations.values()].flat(), []);
 }));

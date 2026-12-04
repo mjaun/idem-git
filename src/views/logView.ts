@@ -15,11 +15,11 @@ import * as files from '../actions/files';
 import { fetch } from '../actions/remote';
 import { showPathsDialog, showRemotesDialog } from './dialogs';
 
-const FAV_KEY = 'ideaGit.favoriteBranches';
-const TABS_KEY = 'ideaGit.logTabs';
+const FAV_KEY = 'idemGit.favoriteBranches';
+const TABS_KEY = 'idemGit.logTabs';
 
 export class LogViewProvider implements vscode.WebviewViewProvider {
-  static readonly viewId = 'ideaGit.log';
+  static readonly viewId = 'idemGit.log';
   private view: vscode.WebviewView | undefined;
   private ready = false;
   private queue: unknown[] = [];
@@ -32,7 +32,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     const changed = debounce(() => this.sendRepos(), 100);
     ctx.repos.onDidChange(e => { if (e.change.refs || e.listChanged || e.change.status) changed(); });
     ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('ideaGit.log.pageSize')) this.postMessage({ type: 'config', config: { pageSize: cfg('log.pageSize', 2000) } });
+      if (e.affectsConfiguration('idemGit.log.pageSize')) this.postMessage({ type: 'config', config: { pageSize: cfg('log.pageSize', 2000) } });
     }));
   }
 
@@ -51,7 +51,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   private async show(): Promise<void> {
-    await vscode.commands.executeCommand('ideaGit.log.focus');
+    await vscode.commands.executeCommand('idemGit.log.focus');
   }
 
   private favorites(repo: Repository): string[] {
@@ -440,7 +440,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         if (changes[0] && c) {
           const doc = await vscode.workspace.openTextDocument(revTabUri(repo, c.hash, changes[0].path));
           await vscode.window.showTextDocument(doc, { preview: false });
-          await vscode.commands.executeCommand('ideaGit.annotate');
+          await vscode.commands.executeCommand('idemGit.annotate');
         }
         break;
       case 'showInChanges': {

@@ -14,7 +14,7 @@ const settled = new Map<Repository, { promise: Promise<void>; resolve: () => voi
 const loaded = new WeakSet<Repository>();
 const busy = new WeakSet<Repository>();
 
-const recordFile = (repo: Repository) => path.join(repo.gitDir, 'idea-git', 'autostash.json');
+const recordFile = (repo: Repository) => path.join(repo.gitDir, 'idem-git', 'autostash.json');
 
 async function remember(repo: Repository, saved: SavedChanges | undefined): Promise<void> {
   repo.savedChanges = saved;
@@ -50,7 +50,7 @@ export async function restoreSavedChanges(ctx: Ctx, repo: Repository, saved: Sav
   if (!problem && conflicts) ctx.showConflicts(repo, { description: `Conflicts while bringing back the local changes that were stashed before ${saved.what}:`, theirs: 'Stashed changes' });
   void vscode.window.showWarningMessage(text, ...actions).then(c => {
     if (c === 'Resolve…') ctx.showConflicts(repo);
-    if (c === 'View Stash') void vscode.commands.executeCommand('ideaGit.stash.focus');
+    if (c === 'View Stash') void vscode.commands.executeCommand('idemGit.stash.focus');
   });
   return false;
 }
@@ -58,7 +58,7 @@ export async function restoreSavedChanges(ctx: Ctx, repo: Repository, saved: Sav
 /** Tells that the changes saved before `what` are in the stash, with a button to get them back. */
 function offerRestore(ctx: Ctx, repo: Repository, saved: SavedChanges): void {
   void vscode.window.showInformationMessage(`Local changes were saved to the stash before ${saved.what}.`, 'Restore', 'View Stash').then(async c => {
-    if (c === 'View Stash') void vscode.commands.executeCommand('ideaGit.stash.focus');
+    if (c === 'View Stash') void vscode.commands.executeCommand('idemGit.stash.focus');
     if (c !== 'Restore') return;
     if (repo.detectOperation() !== 'none') {
       void vscode.window.showWarningMessage(`Cannot restore the local changes during ${repo.detectOperation()}. They are in the stash.`);

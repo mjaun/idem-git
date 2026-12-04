@@ -14,7 +14,7 @@ export function credentialPromptDismissedSince(since: number): boolean {
 /** Starts the credential prompt server and returns the environment git needs to use it. */
 export async function setupAskpass(context: vscode.ExtensionContext): Promise<NodeJS.ProcessEnv> {
   const id = crypto.randomBytes(8).toString('hex');
-  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\idea-git-askpass-${id}` : path.join(os.tmpdir(), `idea-git-askpass-${id}.sock`);
+  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\idem-git-askpass-${id}` : path.join(os.tmpdir(), `idem-git-askpass-${id}.sock`);
   const server = net.createServer(socket => {
     let data = '';
     socket.setEncoding('utf8');
@@ -56,7 +56,7 @@ export async function setupAskpass(context: vscode.ExtensionContext): Promise<No
     GIT_ASKPASS: script,
     SSH_ASKPASS: script,
     SSH_ASKPASS_REQUIRE: 'prefer',
-    IDEA_GIT_ASKPASS_PIPE: pipe,
+    IDEM_GIT_ASKPASS_PIPE: pipe,
     GIT_TERMINAL_PROMPT: '0',
   };
 }

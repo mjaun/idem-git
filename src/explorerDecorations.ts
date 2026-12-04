@@ -9,12 +9,12 @@ import { builtinGitEnabled } from './builtinGit';
 
 /** In the colours of the lists of changes. */
 const COLORS: Record<FileStatus, string> = {
-  modified: 'ideaGit.modifiedFileForeground',
-  added: 'ideaGit.addedFileForeground',
+  modified: 'idemGit.modifiedFileForeground',
+  added: 'idemGit.addedFileForeground',
   deleted: 'gitDecoration.deletedResourceForeground',
-  renamed: 'ideaGit.renamedFileForeground',
-  copied: 'ideaGit.addedFileForeground',
-  untracked: 'ideaGit.untrackedFileForeground',
+  renamed: 'idemGit.renamedFileForeground',
+  copied: 'idemGit.addedFileForeground',
+  untracked: 'idemGit.untrackedFileForeground',
   conflict: 'gitDecoration.conflictingResourceForeground',
   ignored: 'gitDecoration.ignoredResourceForeground',
 };

@@ -1,4 +1,4 @@
-// The three-pane merge editor (ideaGit.merge.editor = threePane): Yours | Result | Theirs as regular
+// The three-pane merge editor (idemGit.merge.editor = threePane): Yours | Result | Theirs as regular
 // editors. The tests act like the user: CodeLens actions, the title bar commands, typing, undo, closing tabs.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
@@ -33,11 +33,11 @@ interface Merge {
 
 /** Stops a merge (or rebase) of topic on conflicts and opens m.txt from the Conflicts dialog. */
 async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow = false): Promise<Merge> {
-  stub.control.setConfig('ideaGit.merge.editor', 'threePane');
-  stub.control.setConfig('ideaGit.merge.newWindow', newWindow);
+  stub.control.setConfig('idemGit.merge.editor', 'threePane');
+  stub.control.setConfig('idemGit.merge.newWindow', newWindow);
   await stopped(h, op, 'topic');
-  await h.run('ideaGit.resolveConflicts', h.root);
-  const page = h.panel('ideaGit.conflicts');
+  await h.run('idemGit.resolveConflicts', h.root);
+  const page = h.panel('idemGit.conflicts');
   await page.send({ type: 'ready' });
   await page.send({ type: 'merge', path: 'm.txt' });
   const editor = (scheme: string) => {
@@ -46,7 +46,7 @@ async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow
     return e;
   };
   const m: Merge = {
-    left: editor('idea-git-merge-left'), result: editor('file'), right: editor('idea-git-merge-right'),
+    left: editor('idem-git-merge-left'), result: editor('file'), right: editor('idem-git-merge-right'),
     async lenses(pane) {
       const byLine = new Map<number, string[]>();
       for (const l of await stub.control.codeLenses(m[pane].document)) byLine.set(l.line, [...byLine.get(l.line) ?? [], l.title]);
@@ -58,7 +58,7 @@ async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow
       await lens.run();
       await settle();
     },
-    async run(command) { await h.run(`ideaGit.mergeEditor.${command}`); },
+    async run(command) { await h.run(`idemGit.mergeEditor.${command}`); },
     text: () => m.result.document.getText(),
     status: () => stub.state.statusBarItems.find(i => /Merge:/.test(i.text) && i.visible)?.text ?? '',
   };
@@ -114,8 +114,8 @@ test('Merge… opens Yours | Result | Theirs; the result starts as the common an
 test('Merge… twice shows the open merge instead of starting over', () => withHarness(async h => {
   const m = await openMerge(h);
   await m.click('left', 1, 'Accept »');
-  await h.panel('ideaGit.conflicts').send({ type: 'merge', path: 'm.txt' });
-  assert.deepEqual(open(), ['file', 'idea-git-merge-left', 'idea-git-merge-right']);
+  await h.panel('idemGit.conflicts').send({ type: 'merge', path: 'm.txt' });
+  assert.deepEqual(open(), ['file', 'idem-git-merge-left', 'idem-git-merge-right']);
   assert.equal(stub.window.activeTextEditor!.document.getText().split('\n')[1], 'two main');
 }, threeWay));
 
@@ -381,8 +381,8 @@ test('A window of its own is used only when it can be: otherwise the panes open 
 
 test('With the built-in merge editor configured (default) the three panes are not used', () => withHarness(async h => {
   await stopped(h, 'merge', 'topic');
-  await h.run('ideaGit.resolveConflicts', h.root);
-  const page = h.panel('ideaGit.conflicts');
+  await h.run('idemGit.resolveConflicts', h.root);
+  const page = h.panel('idemGit.conflicts');
   await page.send({ type: 'ready' });
   await page.send({ type: 'merge', path: 'm.txt' });
   assert.equal(stub.control.executed('_open.mergeEditor').length, 1);
@@ -439,7 +439,7 @@ test('The actions of a change are in its hover too, and an arrow in the gutter o
   assert.deepEqual([...hoverLinks(m.result, 8).keys()], ['Accept Yours', 'Accept Theirs', 'Ignore']);
   assert.deepEqual([...hoverLinks(m.result, 0).keys()], [], 'no change at this line');
   const trusted = marks(m.left, 'pending')[0].hoverMessage!.isTrusted;
-  assert.deepEqual(trusted, { enabledCommands: ['ideaGit.mergeEditor.chunk'] });
+  assert.deepEqual(trusted, { enabledCommands: ['idemGit.mergeEditor.chunk'] });
   const arrows = (e: stub.StubEditor) => marks(e, 'arrow').map(d => `${d.range.start.line}: ${/M3 4l4 4/.test(d.icon!) ? '»' : /M13 4L9 8/.test(d.icon!) ? '«' : '↓'}`);
   assert.deepEqual([arrows(m.left), arrows(m.result), arrows(m.right)], [['1: »', '8: »'], [], ['4: «', '7: «', '9: «']]);
   // the links do what the CodeLens actions do
@@ -458,7 +458,7 @@ test('The actions of a change are in its hover too, and an arrow in the gutter o
 test('Accept and Ignore at the caret have keys', () => {
   const pkg = JSON.parse(require('node:fs').readFileSync('package.json', 'utf8'));
   const keys = Object.fromEntries(pkg.contributes.keybindings.filter((k: any) => /mergeEditor/.test(k.command)).map((k: any) => [k.command.split('.').pop(), `${k.key} @ ${k.when}`]));
-  const when = 'ideaGit.inMergeEditor && editorTextFocus';
+  const when = 'idemGit.inMergeEditor && editorTextFocus';
   assert.deepEqual(keys, {
     acceptLeft: `ctrl+alt+r @ ${when}`, acceptRight: `ctrl+alt+a @ ${when}`, ignore: `ctrl+alt+x @ ${when}`,
     next: `f7 @ ${when}`, previous: `shift+f7 @ ${when}`,
@@ -538,12 +538,12 @@ test('Closing the window of a merge with resolved changes asks: without an answe
   for (const answer of [undefined, 'Continue Merging']) {
     ui.answer(answer);
     await closeWindow(m);
-    assert.deepEqual(open(), ['file', 'idea-git-merge-left', 'idea-git-merge-right']);
+    assert.deepEqual(open(), ['file', 'idem-git-merge-left', 'idem-git-merge-right']);
     assert.equal(stub.control.executed('workbench.action.newEmptyEditorWindow').length, 0);
     assert.equal(m.text(), text);
     assert.equal(m.status(), '$(git-merge) Merge: No changes, 1 conflict');
-    m.left = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idea-git-merge-left')!;
-    m.right = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idea-git-merge-right')!;
+    m.left = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idem-git-merge-left')!;
+    m.right = stub.window.visibleTextEditors.find(e => e.document.uri.scheme === 'idem-git-merge-right')!;
     assert.deepEqual([decorated(m.left), decorated(m.right)], [[8], [9]]);
   }
   // the merge works as before
@@ -555,6 +555,6 @@ test('Closing one side pane leaves the merge alone', () => withHarness(async h =
   const m = await openMerge(h);
   stub.control.closeTab(m.left.document.uri);
   await new Promise(r => setTimeout(r, 400));
-  assert.deepEqual(open(), ['file', 'idea-git-merge-right']);
+  assert.deepEqual(open(), ['file', 'idem-git-merge-right']);
   assert.equal(m.status(), '$(git-merge) Merge: 3 changes, 1 conflict');
 }, threeWay));

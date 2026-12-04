@@ -7,11 +7,11 @@ import { debounce } from './util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
 import { defaultRepoColor, normalizeColor } from './repoColor';
 
-const SELECTED_KEY = 'ideaGit.selectedRepository';
+const SELECTED_KEY = 'idemGit.selectedRepository';
 // kept in the workspace state: per user and machine, in no file of the workspace
-const REGISTERED = 'ideaGit.registeredRepositories';
-const AUTO = 'ideaGit.autoRegisterRepositories';
-const COLORS = 'ideaGit.repositoryColors';
+const REGISTERED = 'idemGit.registeredRepositories';
+const AUTO = 'idemGit.autoRegisterRepositories';
+const COLORS = 'idemGit.repositoryColors';
 
 /** The Git executable of the `git.path` setting (the built-in Git extension's); null: the `git` of the PATH. */
 export function gitPathSetting(): string | null {
@@ -81,7 +81,7 @@ export class RepoManager implements vscode.Disposable {
       dotGit, dotGit.onDidCreate(scanLater), dotGit.onDidDelete(scanLater),
       vscode.workspace.onDidChangeWorkspaceFolders(e => void this.foldersChanged(e.removed.map(f => f.uri.fsPath))),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('ideaGit.repositoryScanMaxDepth')) void this.scan();
+        if (e.affectsConfiguration('idemGit.repositoryScanMaxDepth')) void this.scan();
         if (e.affectsConfiguration('git.path')) {
           configureGit({ path: gitPathSetting() });
           void this.scan();
@@ -220,7 +220,7 @@ export class RepoManager implements vscode.Disposable {
       await this.checkGit();
       const auto = this.auto;
       if (auto || forced) {
-        const maxDepth = vscode.workspace.getConfiguration('ideaGit').get<number>('repositoryScanMaxDepth', -1);
+        const maxDepth = vscode.workspace.getConfiguration('idemGit').get<number>('repositoryScanMaxDepth', -1);
         const known = this.registeredRoots();
         this.detected = await detectRepositories(this.folders(), maxDepth, known);
         this.scanned = new Set(this.detected.filter(d => !d.ignored).map(d => d.root));
@@ -292,8 +292,8 @@ export class RepoManager implements vscode.Disposable {
     const before = [...this.repositories];
     this.repositories.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     if (this.repositories.some((r, i) => r !== before[i])) listChanged = true;
-    void vscode.commands.executeCommand('setContext', 'ideaGit.hasRepository', this.repositories.length > 0);
-    void vscode.commands.executeCommand('setContext', 'ideaGit.gitMissing', this.gitMissing);
+    void vscode.commands.executeCommand('setContext', 'idemGit.hasRepository', this.repositories.length > 0);
+    void vscode.commands.executeCommand('setContext', 'idemGit.gitMissing', this.gitMissing);
     if (this.gitChanged) { this.gitChanged = false; listChanged = true; }
     if (listChanged) this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
     this.registrationEmitter.fire();
@@ -312,7 +312,7 @@ export class RepoManager implements vscode.Disposable {
     const text = fresh.length === 1
       ? `The directory ${fresh[0]} is registered as a Git repository, but no Git repository was found there.`
       : `These directories are registered as Git repositories, but no Git repository was found there: ${fresh.join(', ')}`;
-    void vscode.window.showWarningMessage(text, 'Configure…').then(c => c && vscode.commands.executeCommand('ideaGit.repositories'));
+    void vscode.window.showWarningMessage(text, 'Configure…').then(c => c && vscode.commands.executeCommand('idemGit.repositories'));
   }
 
   /** The rows of the Repositories dialog: the registered roots, then what the last scan found besides. */
@@ -406,7 +406,7 @@ export class RepoManager implements vscode.Disposable {
       try {
         const w = fs.watch(dir, { recursive: true }, (_ev, file) => {
           const f = String(file ?? '').split(path.sep).join('/');
-          if (!f || f.endsWith('.lock') || f.startsWith('objects/') || f.startsWith('idea-git/')) return;
+          if (!f || f.endsWith('.lock') || f.startsWith('objects/') || f.startsWith('idem-git/')) return;
           if (f === 'index') refreshStatus();
           else refreshAll();
         });
@@ -439,7 +439,7 @@ export class RepoManager implements vscode.Disposable {
 
   /** Like `forUri`, and also knows the repository of a file shown at a revision (the sides of a diff). */
   forResource(uri: vscode.Uri | undefined): Repository | undefined {
-    if (uri?.scheme !== 'idea-git') return this.forUri(uri);
+    if (uri?.scheme !== 'idem-git') return this.forUri(uri);
     try { return this.byRoot((JSON.parse(uri.query) as { repo: string }).repo); } catch { return undefined; }
   }
 

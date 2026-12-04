@@ -12,8 +12,8 @@ type Panel = Page & { panel: stub.StubPanel };
 // ================================================================== Push
 
 async function openPush(h: Harness): Promise<Panel> {
-  await h.run('ideaGit.push', h.root);
-  const page = h.panel('ideaGit.push');
+  await h.run('idemGit.push', h.root);
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   return page;
 }
@@ -200,7 +200,7 @@ test('Push dialog → Force Push asks for confirmation and overwrites the remote
 
 test('Push of a new branch creates it on the remote and tracks it', () => withHarness(async h => {
   ui.answer('topic');
-  await h.run('ideaGit.newBranch', h.root);
+  await h.run('idemGit.newBranch', h.root);
   await localCommit(h);
   const page = await openPush(h);
   const s = page.last('state');
@@ -305,7 +305,7 @@ test('Push rejected → Merge with conflicts closes the dialog and opens the Con
   await push(page);
   assert.equal(page.panel.disposed, true);
   assert.ok(ui.messages().includes('Merge stopped due to conflicts'));
-  assert.equal(h.panel('ideaGit.conflicts').panel.title, 'Conflicts');
+  assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
   assert.equal(h.status(), 'UU b.txt');
 }));
 
@@ -315,8 +315,8 @@ test('Push rejected for a branch that is not checked out asks to check it out', 
   h.git('commit', '-q', '--allow-empty', '-m', 'unrelated');   // keep main current
   await h.refresh();
   ui.answer('feature', 'Push…');
-  await h.run('ideaGit.branches', h.root);
-  const page = h.panel('ideaGit.push');
+  await h.run('idemGit.branches', h.root);
+  const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
   h.git('branch', '-q', '-f', 'feature', 'v1');
   h.git('checkout', '-q', 'feature'); h.write('n.txt', 'n\n'); h.git('add', '.'); h.git('commit', '-qm', 'other feature work'); h.git('checkout', '-q', 'main');
@@ -336,18 +336,18 @@ test('Push dialog → Cancel closes the dialog without pushing', () => withHarne
 test('Push… in detached HEAD state is refused', () => withHarness(async h => {
   h.git('checkout', '-q', '--detach');
   await h.refresh();
-  await h.run('ideaGit.push', h.root);
+  await h.run('idemGit.push', h.root);
   assert.deepEqual(ui.messages(), ['Cannot push: detached HEAD. Check out a branch first.']);
   assert.equal(stub.state.panels.length, 0);
 }));
 
 test('Push… without remotes offers to define one', () => withHarness(async h => {
   ui.answer('Define Remote', 'origin', path.join(h.base, 'new.git'));
-  await h.run('ideaGit.push', h.root);
+  await h.run('idemGit.push', h.root);
   await settle();
   assert.equal(ui.messages()[0], 'Cannot push: no remotes are defined');
   // the Git Remotes window asks for the first remote at once
-  await h.panel('ideaGit.remotes').send({ type: 'ready' });
+  await h.panel('idemGit.remotes').send({ type: 'ready' });
   assert.equal(h.git('remote', 'get-url', 'origin'), path.join(h.base, 'new.git'));
 }, { noRemote: true }));
 
@@ -362,8 +362,8 @@ const three: Fixture = {
 
 async function openRebase(h: Harness): Promise<{ page: Panel; hash: Record<string, string> }> {
   ui.answer('feature', ['--interactive']);
-  await h.run('ideaGit.rebase', h.root);
-  const page = h.panel('ideaGit.rebase');
+  await h.run('idemGit.rebase', h.root);
+  const page = h.panel('idemGit.rebase');
   await page.send({ type: 'ready' });
   const hash: Record<string, string> = {};
   for (const c of page.last('state').commits) hash[c.subject] = c.hash;
@@ -553,7 +553,7 @@ test('Rebase dialog → Cancel without changes closes at once', () => withHarnes
 
 test('Rebase… with --interactive onto a branch that contains everything has nothing to edit', () => withHarness(async h => {
   ui.answer('origin/main', ['--interactive']);
-  await h.run('ideaGit.rebase', h.root);
+  await h.run('idemGit.rebase', h.root);
   // no commits of its own: the branch is only moved, as without --interactive
   assert.deepEqual(ui.messages(), ['Rebased main onto origin/main']);
   assert.equal(stub.state.panels.length, 0);
@@ -562,8 +562,8 @@ test('Rebase… with --interactive onto a branch that contains everything has no
 // ================================================================== Conflicts
 
 async function openConflicts(h: Harness): Promise<Panel> {
-  await h.run('ideaGit.resolveConflicts', h.root);
-  const page = h.panel('ideaGit.conflicts');
+  await h.run('idemGit.resolveConflicts', h.root);
+  const page = h.panel('idemGit.conflicts');
   await page.send({ type: 'ready' });
   return page;
 }
@@ -586,7 +586,7 @@ test('Resolve Conflicts… lists the conflicting files of a merge', () => withHa
 }, moreConflicts));
 
 test('Resolve Conflicts… without conflicts says so', () => withHarness(async h => {
-  await h.run('ideaGit.resolveConflicts', h.root);
+  await h.run('idemGit.resolveConflicts', h.root);
   assert.deepEqual(ui.messages(), ['There are no conflicts']);
   assert.equal(stub.state.panels.length, 0);
 }));
@@ -594,7 +594,7 @@ test('Resolve Conflicts… without conflicts says so', () => withHarness(async h
 test('Resolve Conflicts… twice reuses the open dialog', () => withHarness(async h => {
   await pause(h, 'merge');
   await openConflicts(h);
-  await h.run('ideaGit.resolveConflicts');
+  await h.run('idemGit.resolveConflicts');
   assert.equal(stub.state.panels.length, 1);
 }, conflicting));
 
@@ -741,14 +741,14 @@ test('Conflicts dialog during a revert: description and Continue Revert', () => 
 
 test('Conflict notification → Abort; the Conflicts dialog is open without asking', () => withHarness(async h => {
   ui.answer('feature', [], 'Abort', 'Abort');
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   assert.deepEqual(buttons('Merge stopped due to conflicts'), ['Abort']);
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
   assert.equal(h.status(), '');
   assert.equal(stub.state.panels.every(p => p.disposed), true);
 
   ui.answer('feature', []);
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   assert.equal(stub.state.panels.filter(p => !p.disposed).length, 1);
 }, conflicting));
 
@@ -757,18 +757,18 @@ test('Conflict notification → Abort; the Conflicts dialog is open without aski
 test('Merge… with --squash says that the changes are not committed yet, and does not offer to delete the branch', () => withHarness(async h => {
   const before = h.rev();
   ui.answer('feature', ['--squash'], 'Commit…');
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   assert.equal(h.rev(), before);
   assert.equal(h.status(), 'A  f.txt');
   const told = ui.last('message')!;
   assert.equal(told.title, 'The changes of feature are in the working tree (1 file), but not committed. Commit them to finish the merge into main.');
   assert.deepEqual(told.items, ['Commit…']);
-  assert.equal(stub.control.executed('ideaGit.commit.focus').length, 1);
+  assert.equal(stub.control.executed('idemGit.commit.focus').length, 1);
 }));
 
 test('Merge… with --no-commit leaves the merge to be committed and says so', () => withHarness(async h => {
   ui.answer('feature', ['--no-commit']);
-  await h.run('ideaGit.merge', h.root);
+  await h.run('idemGit.merge', h.root);
   assert.equal(h.exists('.git/MERGE_HEAD'), true);
   assert.match(ui.last('message')!.title, /^The changes of feature are in the working tree \(1 file\), but not committed\./);
 }));

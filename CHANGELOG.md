@@ -36,10 +36,10 @@
 
 - **The registered repositories are no longer workspace settings**: the list, the order, the colours and the
   *Enable automatic registration* switch are kept by VS Code for you and this workspace, so opening a folder
-  no longer writes `ideaGit.registeredRepositories` to `.vscode/settings.json` (or the `.code-workspace`
-  file), which may be tracked. The settings `ideaGit.registeredRepositories` and
-  `ideaGit.autoRegisterRepositories` are gone and no longer read: delete them from the settings file. The
-  workspace is scanned again, and a repository that was registered by hand has to be added once more. *IDEA Git: Repositories…* is where the repositories are edited.
+  no longer writes `idemGit.registeredRepositories` to `.vscode/settings.json` (or the `.code-workspace`
+  file), which may be tracked. The settings `idemGit.registeredRepositories` and
+  `idemGit.autoRegisterRepositories` are gone and no longer read: delete them from the settings file. The
+  workspace is scanned again, and a repository that was registered by hand has to be added once more. *Idem Git: Repositories…* is where the repositories are edited.
 
 - ***Show Diff with Working Tree* is called *Compare with Local***, like the entry of a commit in the Log that
   does the same: in the menu of a branch or a tag (Log, Branches pane, Branches popup). The Changes view
@@ -75,7 +75,7 @@
   or *Exclude Line*: it is shown again where it was (the caret goes there), instead of staying open with the
   state from before the click.
 - The view of a change that opens from its marker in the gutter of the editor no longer has the
-  *Include/Exclude Changes in Commit* button: *Revert Change* is the only button IDEA Git adds there. Changes
+  *Include/Exclude Changes in Commit* button: *Revert Change* is the only button Idem Git adds there. Changes
   are included and excluded in the diff of the file (*Show Diff*), with the toolbar button, the hover or the
   commands.
 - **Shorter context menus**, without the entries that were there twice:
@@ -135,8 +135,8 @@
   They have the letter and colour of what the stash holds for them, as in *View*.
 - The **"1 of 2 changes"** of a partially included file stayed as it was when the file was changed outside
   the editor, until the window was reloaded. It follows the file.
-- **Settings apply when they are changed**: the grouping of the Commit view (`ideaGit.commit.groupBy`,
-  `ideaGit.commit.groupByRepository`) changed in the Settings only showed at the next refresh, the page size
+- **Settings apply when they are changed**: the grouping of the Commit view (`idemGit.commit.groupBy`,
+  `idemGit.commit.groupByRepository`) changed in the Settings only showed at the next refresh, the page size
   of the Log only after a reload.
 - **No Undo, but the way back**: when *Drop Commit*, *Squash Commits…* or an interactive rebase went through
   but the stashed local changes could not be brought back, there was no *Undo* and no word about the old
@@ -162,7 +162,7 @@
   Changes…* in a repository without commits. *Unstash failed* no longer lists files that are not in the way.
   `F4` on a deleted file of the Commit view does nothing instead of failing to open it.
 - **Revert Change in the gutter**: the view of a change that opens from its marker in the gutter had no
-  *Revert Change* button while the built-in Git extension is off (it is that extension's). IDEA Git brings
+  *Revert Change* button while the built-in Git extension is off (it is that extension's). Idem Git brings
   its own: the lines become what they are in HEAD, as an edit of the editor that undo takes back.
 - **A remote whose URL contains a space** was used by Fetch, Pull and Push but missing from the *Git
   Remotes* window, so it could be neither edited nor removed there. It is listed.
@@ -229,9 +229,9 @@
 - **The Shelf is gone**: the *Shelf* view, *Shelve Changes…* (toolbar and context menu of the Commit view),
   *Unshelve Changes…*, *Shelve Silently* / *Unshelve Silently* and their IDEA shortcuts (`Ctrl+Shift+H`,
   `Ctrl+Alt+U`) are removed. Changes are set aside with the **Stash**. Changes that are still shelved stay on
-  disk as patches in `.git/idea-git/shelf/*.patch` and can be brought back with *Apply Patch…*.
+  disk as patches in `.git/idem-git/shelf/*.patch` and can be brought back with *Apply Patch…*.
 - **Changed files are marked in the Explorer without the built-in Git extension**: while it is off
-  (`git.enabled`, or disabled as an extension) IDEA Git gives modified, added, unversioned, renamed, deleted
+  (`git.enabled`, or disabled as an extension) Idem Git gives modified, added, unversioned, renamed, deleted
   and conflicting files their badge (`M`, `A`, `U`, `R`, `D`, `!`) and the colour they have in the Commit
   view, colours the folders they are in, and greys ignored files and folders. The same shows on editor tabs,
   in *Open Editors* and in the breadcrumbs.
@@ -260,7 +260,7 @@
   elsewhere.
 
 - **Change markers in the gutter without the built-in Git extension**: while it is off (`git.enabled`, or
-  disabled as an extension) IDEA Git names the file in HEAD as the original, and VS Code marks the added,
+  disabled as an extension) Idem Git names the file in HEAD as the original, and VS Code marks the added,
   modified and deleted lines of the editor and shows a change when its marker is clicked. The markers follow
   commits, checkouts and pulls. The view of a change has a new button, *Include/Exclude Changes in Commit*
   (the view stays on the change, and the editor of a partially included file shows the checkboxes of its
@@ -285,7 +285,7 @@
 - **File-status colours of their own, in IDEA's shades**: modified and renamed files are blue, added files green,
   unversioned files rust-red (deleted and conflicting files stay red). VS Code's own colours for modified and
   added files, a brown and an olive, were hard to tell apart in the light themes. The colours are theme colours
-  (`ideaGit.modifiedFileForeground`, `addedFileForeground`, `renamedFileForeground`, `untrackedFileForeground`) and can be
+  (`idemGit.modifiedFileForeground`, `addedFileForeground`, `renamedFileForeground`, `untrackedFileForeground`) and can be
   changed under `workbench.colorCustomizations`; the high-contrast themes keep VS Code's colours.
 
 - **Commit warns on a detached HEAD**: the commit would be on no branch and be left behind by the next
@@ -448,8 +448,8 @@
   buttons of their title bars (and commands); their empty texts fit the situation.
 - The **Git** submenu is offered only on files and folders; the blame actions of the editor's context menu are in
   a **Blame** submenu.
-- Settings are in sections with every choice explained; new: `ideaGit.autoFetch` and
-  `ideaGit.autoFetchInterval`. The commands of the IDEA keymap are listed as **IDEA Git Keymap** in Keyboard
+- Settings are in sections with every choice explained; new: `idemGit.autoFetch` and
+  `idemGit.autoFetchInterval`. The commands of the IDEA keymap are listed as **Idem Git Keymap** in Keyboard
   Shortcuts. In Restricted Mode VS Code tells why the extension is off.
 - Wording: *Pull* and *upstream branch* throughout (no "Update", "tracked branch").
 - **Selecting no longer opens**: a click, an arrow key or a right click on a file of the Commit view, of the
@@ -473,11 +473,11 @@
 - Keyboard and screen readers: filter chips, log tabs (arrow keys, `Del` closes), the Amend and Push-dialog
   checkboxes and the banner links can be reached and used with the keyboard; trees, the commit list and menus
   carry ARIA roles and states. Shortcut hints are written the macOS way on macOS (`⌘D`).
-- Blame: the gutter uses **theme colours** (`ideaGit.blame.color1` … `color5`, `ideaGit.blame.foreground`,
-  `ideaGit.blame.lastCommitForeground`) in IDEA's shades, newest commit first, with readable text and the lines of
-  the newest commit in bold. The settings are named `ideaGit.blame.*`; values set under `ideaGit.annotate.*`
+- Blame: the gutter uses **theme colours** (`idemGit.blame.color1` … `color5`, `idemGit.blame.foreground`,
+  `idemGit.blame.lastCommitForeground`) in IDEA's shades, newest commit first, with readable text and the lines of
+  the newest commit in bold. The settings are named `idemGit.blame.*`; values set under `idemGit.annotate.*`
   still count.
-- `Alt+0` / `Alt+9` (`Cmd+0` / `Cmd+9`) are part of the **IDEA keymap** (`ideaGit.ideaKeymap`) now: by default
+- `Alt+0` / `Alt+9` (`Cmd+0` / `Cmd+9`) are part of the **IDEA keymap** (`idemGit.ideaKeymap`) now: by default
   they are VS Code's own keys again.
 - **Feedback while git works and when it fails**:
   - **Fetch, Pull and Push** (also of a tag, and deleting a remote branch or tag) run as a notification that
@@ -534,16 +534,16 @@
   two *Pull into …* entries, a local branch has **Unset Upstream** below *Push…*. *Checkout and Rebase onto …*
   and *Checkout and Pull* are removed.
 - Repositories are **registered**, as VCS roots are in IntelliJ IDEA. The registered repositories are stored in
-  the workspace settings (`ideaGit.registeredRepositories`, paths relative to the first workspace folder where
+  the workspace settings (`idemGit.registeredRepositories`, paths relative to the first workspace folder where
   possible). The workspace is scanned like IDEA does: when it is opened and when a `.git` folder appears or
-  goes; the whole tree below the workspace folders (`ideaGit.repositoryScanMaxDepth` now defaults to `-1`, no
+  goes; the whole tree below the workspace folders (`idemGit.repositoryScanMaxDepth` now defaults to `-1`, no
   limit), also inside repositories; the repository around a workspace folder unless it ignores that folder;
   and submodules. Repositories found are registered automatically, except those ignored by the repository
   around them. A registered folder without a repository is reported once.
 - New dialog **Repositories…** (Command Palette, the repository item of the status bar, the **…** menu of the
   Git Log, and at the end of *Select Repository…*): the registered and
   the unregistered repositories, **Add…** to register a repository with the folder picker, **Register**,
-  **Unregister**, **Rescan**, and **Enable automatic registration** (`ideaGit.autoRegisterRepositories`, stored
+  **Unregister**, **Rescan**, and **Enable automatic registration** (`idemGit.autoRegisterRepositories`, stored
   in the workspace settings). With automatic registration off the workspace is scanned only when the dialog
   opens and the result is listed as unregistered; only then can repositories be unregistered.
 - The repository item of the status bar is always shown. With one repository or none a click opens
@@ -565,7 +565,7 @@
   Back button that returns to the prompt before, with what was chosen there. Incompatible options are asked
   for again instead of ending the command.
 - The button of the "Pull method" notification is *Always Merge* / *Always Rebase* instead of *Don't Show
-  Again*: it stores the method as the `ideaGit.updateMethod` setting.
+  Again*: it stores the method as the `idemGit.updateMethod` setting.
 - Wording: the Push dialog says "pull first" and the pull summary "Pull successful" (no "project"); *Shelve…*
   asks for the "Name of the shelved changes"; fetching, pulling and pushing without a remote all say "Cannot
   …: no remotes are defined" and offer *Define Remote*; "Are you sure you want to remove changelist".
@@ -603,9 +603,9 @@
   dialog inside the Git Log, so the tree has the height of the editor area.
 - Fixed: the Command Palette and the "…" menu of the Commit view showed the shortcuts of the IDEA keymap
   (`Ctrl+T` for *Pull*, `Ctrl+Shift+K` for *Push…*, ``Ctrl+Shift+` `` for *Branches…*, those of *Shelve* /
-  *Unshelve Silently*) while `ideaGit.ideaKeymap` was off and the keys did something else. They are shown only
+  *Unshelve Silently*) while `idemGit.ideaKeymap` was off and the keys did something else. They are shown only
   while the keymap is on.
-- The commands are listed under **IDEA Git** in the Command Palette (the merge editor's under **IDEA Git
+- The commands are listed under **Idem Git** in the Command Palette (the merge editor's under **Idem Git
   Merge**) instead of *Git*, so that they can be told apart from those of VS Code's built-in Git extension,
   several of which have the same title (*Pull*, *Fetch*). Command IDs and keyboard shortcuts are unchanged.
 - `F2` in the Git Log edits the message of the selected commit, as the hint of *Edit Commit Message…* says.
@@ -682,7 +682,7 @@
   tick each entry that is clicked. *Update Branch Filter in Log* works with several branches selected.
 - *Select in Tree…* of the *Paths* filter has checkboxes to tick the files and folders to filter by, and
   takes paths of several repositories at once.
-- Experimental three-pane merge editor (`ideaGit.merge.editor: threePane`): Yours | Result | Theirs made of
+- Experimental three-pane merge editor (`idemGit.merge.editor: threePane`): Yours | Result | Theirs made of
   regular editors, so Vim and other editor extensions keep working while merging.
 
 ## 0.1.0

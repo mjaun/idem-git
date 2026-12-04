@@ -7,7 +7,7 @@ import { BACK, Back, StepPos, inputStep, pickManyStep, pickStep, runSteps } from
 
 /** Tells that there is no remote to fetch, pull or push with, and offers to define one. */
 export function noRemotes(repo: Repository, verb: 'fetch' | 'pull' | 'push'): void {
-  void vscode.window.showWarningMessage(`Cannot ${verb}: no remotes are defined`, 'Define Remote').then(c => c && vscode.commands.executeCommand('ideaGit.manageRemotes', repo.root));
+  void vscode.window.showWarningMessage(`Cannot ${verb}: no remotes are defined`, 'Define Remote').then(c => c && vscode.commands.executeCommand('idemGit.manageRemotes', repo.root));
 }
 
 export async function fetch(ctx: Ctx, repo: Repository): Promise<void> {
@@ -54,7 +54,7 @@ export async function updateProject(ctx: Ctx, repo: Repository): Promise<void> {
     const sel = await vscode.window.showQuickPick(items, { title: 'Pull', placeHolder: `Pull into ${q(branch)} from ${upstream}` });
     if (!sel?.id) return;
     method = sel.id;
-    if (sel.always) await vscode.workspace.getConfiguration('ideaGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
+    if (sel.always) await vscode.workspace.getConfiguration('idemGit').update('updateMethod', sel.id, vscode.ConfigurationTarget.Global);
   }
   if (track) {
     const set = await run(ctx, repo, `Setting upstream of ${branch}…`, () => repo.setUpstream(branch, track), { failTitle: `Could not set ${track} as upstream of ${branch}` });

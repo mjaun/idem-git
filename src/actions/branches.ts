@@ -653,18 +653,18 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
   const detached = !cur && (op === 'rebase' ? 'Unfinished rebase' : 'Detached HEAD');
   const items: Item[] = [
     // Fetch comes first: the entry that Enter runs when the popup opens.
-    cmd('$(repo-fetch) Fetch', 'ideaGit.fetch', noRemote),
-    cmd(`$(arrow-down) ${pullLabel()}`, 'ideaGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
-    cmd('$(arrow-up) Push…', 'ideaGit.push', detached || noRemote),
-    cmd('$(git-commit) Commit…', 'ideaGit.commit'),
-    cmd('Manage Remotes…', 'ideaGit.manageRemotes'),
+    cmd('$(repo-fetch) Fetch', 'idemGit.fetch', noRemote),
+    cmd(`$(arrow-down) ${pullLabel()}`, 'idemGit.updateProject', (op !== 'none' && `Unfinished ${op}`) || detached || noRemote),
+    cmd('$(arrow-up) Push…', 'idemGit.push', detached || noRemote),
+    cmd('$(git-commit) Commit…', 'idemGit.commit'),
+    cmd('Manage Remotes…', 'idemGit.manageRemotes'),
     sep(),
   ];
-  if (op === 'rebase') items.push(cmd('Continue Rebase', 'ideaGit.continueOperation'), cmd('Skip Commit', 'ideaGit.skipCommit'), cmd('Abort Rebase', 'ideaGit.abortOperation'));
-  if (op === 'merge') items.push(cmd('Abort Merge', 'ideaGit.abortOperation'));
-  if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'ideaGit.continueOperation'), cmd('Abort Cherry-Pick', 'ideaGit.abortOperation'));
-  if (op === 'revert') items.push(cmd('Abort Revert', 'ideaGit.abortOperation'));
-  items.push(cmd('$(plus) New Branch…', 'ideaGit.newBranch'), cmd('Checkout Tag or Commit…', 'ideaGit.checkoutRevision'));
+  if (op === 'rebase') items.push(cmd('Continue Rebase', 'idemGit.continueOperation'), cmd('Skip Commit', 'idemGit.skipCommit'), cmd('Abort Rebase', 'idemGit.abortOperation'));
+  if (op === 'merge') items.push(cmd('Abort Merge', 'idemGit.abortOperation'));
+  if (op === 'cherry-pick') items.push(cmd('Continue Cherry-Pick', 'idemGit.continueOperation'), cmd('Abort Cherry-Pick', 'idemGit.abortOperation'));
+  if (op === 'revert') items.push(cmd('Abort Revert', 'idemGit.abortOperation'));
+  items.push(cmd('$(plus) New Branch…', 'idemGit.newBranch'), cmd('Checkout Tag or Commit…', 'idemGit.checkoutRevision'));
 
   const branchItem = (b: Ref): Item => {
     const isCur = b.type === 'local' && b.name === cur;
@@ -714,9 +714,9 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
 }
 
 export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
-  const item = vscode.window.createStatusBarItem('ideaGit.branch', vscode.StatusBarAlignment.Left, 10000);
-  item.name = 'Git Branch (IDEA Git)';
-  item.command = 'ideaGit.branches';
+  const item = vscode.window.createStatusBarItem('idemGit.branch', vscode.StatusBarAlignment.Left, 10000);
+  item.name = 'Git Branch (Idem Git)';
+  item.command = 'idemGit.branches';
   const update = () => {
     const repo = ctx.repos.active;
     if (!repo) { item.hide(); return; }
@@ -745,7 +745,7 @@ export function createBranchStatusBar(ctx: Ctx): vscode.Disposable {
 export async function selectRepository(ctx: Ctx): Promise<void> {
   const repos = ctx.repos.repositories;
   // nothing to select: the dialog registers repositories
-  if (!repos.length) { await vscode.commands.executeCommand('ideaGit.repositories'); return; }
+  if (!repos.length) { await vscode.commands.executeCommand('idemGit.repositories'); return; }
   const selected = ctx.repos.selected;
   const mark = (on: boolean) => (on ? '$(check) ' : '$(blank) ');
   type RepoItem = vscode.QuickPickItem & { repo?: Repository; auto?: boolean; configure?: boolean };
@@ -757,7 +757,7 @@ export async function selectRepository(ctx: Ctx): Promise<void> {
     { label: '$(blank) Repositories…', description: 'register and unregister repositories', configure: true },
   ];
   const sel = await vscode.window.showQuickPick(items, { title: 'Select Repository', placeHolder: 'Repository of the status bar and the Branches popup', matchOnDescription: true });
-  if (sel?.configure) await vscode.commands.executeCommand('ideaGit.repositories');
+  if (sel?.configure) await vscode.commands.executeCommand('idemGit.repositories');
   else if (sel) ctx.repos.select(sel.auto ? undefined : sel.repo);
 }
 
@@ -767,8 +767,8 @@ export async function selectRepository(ctx: Ctx): Promise<void> {
  * several and leads to the Repositories dialog.
  */
 export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
-  const item = vscode.window.createStatusBarItem('ideaGit.repository', vscode.StatusBarAlignment.Left, 10001);
-  item.name = 'Git Repository (IDEA Git)';
+  const item = vscode.window.createStatusBarItem('idemGit.repository', vscode.StatusBarAlignment.Left, 10001);
+  item.name = 'Git Repository (Idem Git)';
   const update = () => {
     const repo = ctx.repos.active;
     const tip = new vscode.MarkdownString();
@@ -790,7 +790,7 @@ export function createRepositoryStatusBar(ctx: Ctx): vscode.Disposable {
       tip.appendMarkdown(`Git Repository: **${repo.name}**\n\n${pinned ? 'Selected manually' : 'Auto: follows the active editor'}\n\nClick to select a repository or open Repositories…`);
     }
     // without Git the click leads to what helps: the download and the git.path setting
-    item.command = ctx.repos.gitMissing ? 'ideaGit.gitMissing' : ctx.repos.repositories.length < 2 ? 'ideaGit.repositories' : 'ideaGit.selectRepository';
+    item.command = ctx.repos.gitMissing ? 'idemGit.gitMissing' : ctx.repos.repositories.length < 2 ? 'idemGit.repositories' : 'idemGit.selectRepository';
     item.tooltip = tip;
     item.show();
   };

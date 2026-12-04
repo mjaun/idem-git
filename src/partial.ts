@@ -13,8 +13,8 @@ import { debounce } from './util';
 import { SCHEME } from './content';
 
 const key = (root: string, path: string) => `${root}\n${path}`;
-const STATE_KEY = 'ideaGit.partialCommit';
-const CHECKED_KEY = 'ideaGit.checkedFiles';
+const STATE_KEY = 'idemGit.partialCommit';
+const CHECKED_KEY = 'idemGit.checkedFiles';
 
 function checkbox(checked: boolean, color: string): vscode.Uri {
   const mark = checked ? `<path d="M4 8.2l2.6 2.6L12 5.4" fill="none" stroke="${color}" stroke-width="1.6"/>` : '';
@@ -414,9 +414,9 @@ export class PartialCommit implements vscode.Disposable {
       }
     }
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
-    set('ideaGit.editorHasChanges', any);
+    set('idemGit.editorHasChanges', any);
     // the menu of the line numbers knows the line it was opened on: its entry is enabled on the lines of a change
-    set('ideaGit.changeLines', [...new Set([...this.includable, ...this.excludable])].sort((x, y) => x - y));
+    set('idemGit.changeLines', [...new Set([...this.includable, ...this.excludable])].sort((x, y) => x - y));
     this.caretContext();
   }
 
@@ -425,8 +425,8 @@ export class PartialCommit implements vscode.Disposable {
     const e = vscode.window.activeTextEditor;
     const [from, to] = e ? selectedLines(e) : [0, -1];
     const hit = (lines: number[]) => lines.some(l => l - 1 >= from && l - 1 <= to);
-    void vscode.commands.executeCommand('setContext', 'ideaGit.canIncludeLines', hit(this.includable));
-    void vscode.commands.executeCommand('setContext', 'ideaGit.canExcludeLines', hit(this.excludable));
+    void vscode.commands.executeCommand('setContext', 'idemGit.canIncludeLines', hit(this.includable));
+    void vscode.commands.executeCommand('setContext', 'idemGit.canExcludeLines', hit(this.excludable));
   }
 
   private hunksAt(k: string, from: number, to: number): Hunk[] {
@@ -447,14 +447,14 @@ export class PartialCommit implements vscode.Disposable {
     // where the hover is shown: a click on one of its links shows it again there, with the new state
     const at = [pos.line, pos.character];
     let text = `$(${on ? 'pass-filled' : 'circle-large-outline'}) ${state} — ` +
-      link('ideaGit.toggleHunk', [doc.uri.toString(), h.key, null, at], on ? 'Exclude' : 'Include', on ? 'Exclude these changes from the commit' : 'Include these changes into the commit');
+      link('idemGit.toggleHunk', [doc.uri.toString(), h.key, null, at], on ? 'Exclude' : 'Include', on ? 'Exclude these changes from the commit' : 'Include these changes into the commit');
     const n = pos.line - (h.newStart - 1);
     if (h.splittable && n >= 0 && n < h.newLines) {
-      text += ' · ' + link(lines[n] ? 'ideaGit.excludeLines' : 'ideaGit.includeLines', [doc.uri.toString(), h.key, n, at], lines[n] ? 'Exclude Line' : 'Include Line',
+      text += ' · ' + link(lines[n] ? 'idemGit.excludeLines' : 'idemGit.includeLines', [doc.uri.toString(), h.key, n, at], lines[n] ? 'Exclude Line' : 'Include Line',
         lines[n] ? 'Split hunk and exclude the current line from the commit' : 'Split hunk and include the current line into the commit');
     }
     const md = new vscode.MarkdownString(text, true);
-    md.isTrusted = { enabledCommands: ['ideaGit.toggleHunk', 'ideaGit.includeLines', 'ideaGit.excludeLines'] };
+    md.isTrusted = { enabledCommands: ['idemGit.toggleHunk', 'idemGit.includeLines', 'idemGit.excludeLines'] };
     return new vscode.Hover(md);
   }
 

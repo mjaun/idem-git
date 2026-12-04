@@ -27,7 +27,7 @@ import { watchSavedChanges } from './autoStash';
 import { registerStashViews, stashDialog, unstashDialog } from './actions/stash';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const output = vscode.window.createOutputChannel('Git (IDEA Git Console)');
+  const output = vscode.window.createOutputChannel('Git (Idem Git Console)');
   context.subscriptions.push(output);
   let env: NodeJS.ProcessEnv = {};
   try { env = await setupAskpass(context); } catch (e) { output.appendLine(`askpass unavailable: ${e}`); }
@@ -41,7 +41,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const repos = new RepoManager(context.workspaceState);
   // what the changelists of earlier versions stored
-  void context.workspaceState.update('ideaGit.changelists', undefined);
+  void context.workspaceState.update('idemGit.changelists', undefined);
   const ctx = { context, repos, output } as Ctx;
   const partial = new PartialCommit(repos, context.workspaceState);
   context.subscriptions.push(partial);
@@ -119,42 +119,42 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }));
   };
 
-  reg('ideaGit.commit', () => commitView.focus(undefined, true));
-  reg('ideaGit.showLog', () => vscode.commands.executeCommand('ideaGit.log.focus'));
-  reg('ideaGit.showConsole', () => output.show());
-  reg('ideaGit.builtinMerge.apply', () => applyBuiltinMerge());
-  reg('ideaGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
-  reg('ideaGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
-  reg('ideaGit.selectRepository', () => br.selectRepository(ctx));
-  reg('ideaGit.repositories', () => showRepositoriesDialog(ctx));
+  reg('idemGit.commit', () => commitView.focus(undefined, true));
+  reg('idemGit.showLog', () => vscode.commands.executeCommand('idemGit.log.focus'));
+  reg('idemGit.showConsole', () => output.show());
+  reg('idemGit.builtinMerge.apply', () => applyBuiltinMerge());
+  reg('idemGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
+  reg('idemGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));
+  reg('idemGit.selectRepository', () => br.selectRepository(ctx));
+  reg('idemGit.repositories', () => showRepositoriesDialog(ctx));
   // what the status bar runs while Git cannot be found
-  reg('ideaGit.gitMissing', () => (repos.gitMissing ? setup.reportGitMissing() : showRepositoriesDialog(ctx)));
-  reg('ideaGit.init', (arg?: unknown) => setup.createRepository(ctx, arg instanceof vscode.Uri ? arg : undefined));
-  reg('ideaGit.clone', () => setup.cloneRepository(ctx));
-  reg('ideaGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
-  reg('ideaGit.newTag', withRepo(r => br.newTag(ctx, r)));
-  reg('ideaGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));
-  reg('ideaGit.push', withRepo(r => showPushDialog(ctx, r)));
-  reg('ideaGit.updateProject', withRepo(r => remote.updateProject(ctx, r)));
-  reg('ideaGit.pull', withRepo(r => remote.pullDialog(ctx, r)));
-  reg('ideaGit.fetch', withRepo(r => remote.fetch(ctx, r)));
-  reg('ideaGit.merge', withRepo(r => remote.mergeDialog(ctx, r)));
-  reg('ideaGit.rebase', withRepo(r => remote.rebaseDialog(ctx, r)));
-  reg('ideaGit.resetHead', withRepo(r => hist.resetHead(ctx, r)));
-  reg('ideaGit.stash', withRepo(r => stashDialog(ctx, r)));
-  reg('ideaGit.unstash', withRepo(r => unstashDialog(ctx, r)));
-  reg('ideaGit.manageRemotes', withRepo(r => showRemotesDialog(ctx, r)));
-  reg('ideaGit.continueOperation', withRepo(r => remote.continueOperation(ctx, r)));
-  reg('ideaGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
-  reg('ideaGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));
-  reg('ideaGit.resolveConflicts', async (arg?: unknown) => {
+  reg('idemGit.gitMissing', () => (repos.gitMissing ? setup.reportGitMissing() : showRepositoriesDialog(ctx)));
+  reg('idemGit.init', (arg?: unknown) => setup.createRepository(ctx, arg instanceof vscode.Uri ? arg : undefined));
+  reg('idemGit.clone', () => setup.cloneRepository(ctx));
+  reg('idemGit.newBranch', withRepo(r => br.newBranch(ctx, r)));
+  reg('idemGit.newTag', withRepo(r => br.newTag(ctx, r)));
+  reg('idemGit.checkoutRevision', withRepo(r => br.checkoutTagOrRevision(ctx, r)));
+  reg('idemGit.push', withRepo(r => showPushDialog(ctx, r)));
+  reg('idemGit.updateProject', withRepo(r => remote.updateProject(ctx, r)));
+  reg('idemGit.pull', withRepo(r => remote.pullDialog(ctx, r)));
+  reg('idemGit.fetch', withRepo(r => remote.fetch(ctx, r)));
+  reg('idemGit.merge', withRepo(r => remote.mergeDialog(ctx, r)));
+  reg('idemGit.rebase', withRepo(r => remote.rebaseDialog(ctx, r)));
+  reg('idemGit.resetHead', withRepo(r => hist.resetHead(ctx, r)));
+  reg('idemGit.stash', withRepo(r => stashDialog(ctx, r)));
+  reg('idemGit.unstash', withRepo(r => unstashDialog(ctx, r)));
+  reg('idemGit.manageRemotes', withRepo(r => showRemotesDialog(ctx, r)));
+  reg('idemGit.continueOperation', withRepo(r => remote.continueOperation(ctx, r)));
+  reg('idemGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
+  reg('idemGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));
+  reg('idemGit.resolveConflicts', async (arg?: unknown) => {
     // the repository the command was invoked on when it has conflicts, else the one that has
     const given = givenRepo(arg);
     const r = (typeof arg === 'string' || (given && conflictCount(given)) ? given : undefined)
       ?? repos.repositories.find(x => conflictCount(x)) ?? await repoOf(arg);
     if (r) await showConflictsDialog(ctx, r);
   });
-  reg('ideaGit.rollback', async (arg?: unknown, selected?: unknown) => {
+  reg('idemGit.rollback', async (arg?: unknown, selected?: unknown) => {
     // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
     const uris: vscode.Uri[] = Array.isArray(selected) && selected.some(u => u instanceof vscode.Uri)
       ? selected.filter(u => u instanceof vscode.Uri) : arg instanceof vscode.Uri ? [arg] : [];
@@ -167,8 +167,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (r) await files.rollback(ctx, [[r, r.changes]]);
     }
   });
-  reg('ideaGit.createPatch', withRepo(r => files.createPatchFromChanges(ctx, r, r.changes)));
-  reg('ideaGit.applyPatch', withRepo(async r => {
+  reg('idemGit.createPatch', withRepo(r => files.createPatchFromChanges(ctx, r, r.changes)));
+  reg('idemGit.applyPatch', withRepo(async r => {
     const [uri] = (await vscode.window.showOpenDialog({ title: 'Apply Patch', filters: { Patch: ['patch', 'diff'] }, defaultUri: vscode.Uri.file(r.root) })) ?? [];
     if (!uri) return;
     const patch = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8');
@@ -181,8 +181,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }));
 
   // current file
-  reg('ideaGit.showHistory', withFile(t => files.showHistory(ctx, t)));
-  reg('ideaGit.showHistoryForSelection', withFile(t => {
+  reg('idemGit.showHistory', withFile(t => files.showHistory(ctx, t)));
+  reg('idemGit.showHistoryForSelection', withFile(t => {
     const ed = vscode.window.activeTextEditor;
     // the selection is the active editor's: it says nothing about another file the menu was opened on
     if (!ed || ed.document.uri.fsPath !== t.repo.abs(t.path)) return;
@@ -190,23 +190,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const e = ed.selection.end.line + 1 - (ed.selection.end.character === 0 && ed.selection.end.line > ed.selection.start.line ? 1 : 0);
     ctx.openLogTab(t.repo, `History: ${t.path.split('/').pop()} (${s}–${e})`, { paths: [t.path], lines: { start: s, end: e } }, 'history');
   }));
-  reg('ideaGit.compareWithSame', withFile(t => files.compareWithSame(ctx, t)));
-  reg('ideaGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
-  reg('ideaGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
-  reg('ideaGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
-  reg('ideaGit.addToGitignore', withFile(t => files.ignoreTarget(ctx, t)));
-  reg('ideaGit.addToExclude', withFile(t => files.ignoreTarget(ctx, t, true)));
-  reg('ideaGit.toggleHunk', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('toggle', a, b, undefined, d));
+  reg('idemGit.compareWithSame', withFile(t => files.compareWithSame(ctx, t)));
+  reg('idemGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
+  reg('idemGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
+  reg('idemGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
+  reg('idemGit.addToGitignore', withFile(t => files.ignoreTarget(ctx, t)));
+  reg('idemGit.addToExclude', withFile(t => files.ignoreTarget(ctx, t, true)));
+  reg('idemGit.toggleHunk', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('toggle', a, b, undefined, d));
   // the entry of the line-number menu, which hands over {uri, lineNumber} of the line it was opened on
-  reg('ideaGit.toggleHunk.atLine', (a?: unknown) => partial.toggle('toggle', a));
-  reg('ideaGit.includeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('include', a, b, c, d));
-  reg('ideaGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('exclude', a, b, c, d));
+  reg('idemGit.toggleHunk.atLine', (a?: unknown) => partial.toggle('toggle', a));
+  reg('idemGit.includeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('include', a, b, c, d));
+  reg('idemGit.excludeLines', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('exclude', a, b, c, d));
   // the button of the view that opens from a change marker in the gutter: (file, its changes, the one shown)
-  reg('ideaGit.change.revert', async (uri?: unknown, changes?: unknown, index?: unknown) => {
+  reg('idemGit.change.revert', async (uri?: unknown, changes?: unknown, index?: unknown) => {
     const change = Array.isArray(changes) && typeof index === 'number' ? changes[index] as LineChange | undefined : undefined;
     if (uri instanceof vscode.Uri && change) await files.revertGutterChange(ctx, uri, change);
   });
-  reg('ideaGit.commitFile', async (arg?: unknown, selected?: unknown) => {
+  reg('idemGit.commitFile', async (arg?: unknown, selected?: unknown) => {
     // the Explorer passes the clicked resource and all selected ones; without either it is the file of the editor
     const uris: vscode.Uri[] = Array.isArray(selected) && selected.some(u => u instanceof vscode.Uri)
       ? selected.filter(u => u instanceof vscode.Uri) : arg instanceof vscode.Uri ? [arg] : [];
@@ -219,16 +219,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     commitView.focus(files.changesUnder(ctx, uris).flatMap(([r, changes]) => changes.map(c => ({ repo: r.root, path: c.path }))));
   });
 
-  // The IDEA keymap (`ideaGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
+  // The IDEA keymap (`idemGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
   // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the
   // binding's `when` holds, so the commands themselves must not carry a shortcut that is switched off.
   for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches']) {
-    reg(`ideaGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`ideaGit.${id}`, ...args));
+    reg(`idemGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`idemGit.${id}`, ...args));
   }
-  // Pull… has twins named Pull, listed in its place while the method is stored (`ideaGit.updateMethod`) and
+  // Pull… has twins named Pull, listed in its place while the method is stored (`idemGit.updateMethod`) and
   // nothing is asked: the title of a command cannot change.
-  for (const id of ['ideaGit.updateProjectNow', 'ideaGit.keymap.updateProjectNow']) {
-    reg(id, (...args: unknown[]) => vscode.commands.executeCommand('ideaGit.updateProject', ...args));
+  for (const id of ['idemGit.updateProjectNow', 'idemGit.keymap.updateProjectNow']) {
+    reg(id, (...args: unknown[]) => vscode.commands.executeCommand('idemGit.updateProject', ...args));
   }
 
   // the registered repositories are there at once; scanning a large workspace takes a while
@@ -240,7 +240,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   })).catch(e => output.appendLine(`Could not check for interrupted merges: ${e}`));
   if (repos.repositories.length) void repos.scan().catch(e => output.appendLine(`Scanning for repositories failed: ${e}`));
   else await repos.scan();
-  if (vscode.workspace.getConfiguration('ideaGit').get('fetchOnStartup', false)) {
+  if (vscode.workspace.getConfiguration('idemGit').get('fetchOnStartup', false)) {
     for (const r of repos.repositories) if (r.remotes.length) void r.fetch().then(() => r.refresh(), () => undefined);
   }
   context.subscriptions.push(autoFetch(repos));
@@ -251,7 +251,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 export function deactivate(): void { /* nothing */ }
 
 /**
- * `ideaGit.autoFetch`: fetches all remotes every `ideaGit.autoFetchInterval` seconds while the window has the
+ * `idemGit.autoFetch`: fetches all remotes every `idemGit.autoFetchInterval` seconds while the window has the
  * focus. It runs in the background, so it never asks for credentials (a remote that needs them is left to
  * Fetch) and says nothing when it fails.
  */
@@ -272,11 +272,11 @@ function autoFetch(repos: RepoManager): vscode.Disposable {
   const arm = () => {
     clearInterval(timer);
     timer = undefined;
-    const cfg = vscode.workspace.getConfiguration('ideaGit');
+    const cfg = vscode.workspace.getConfiguration('idemGit');
     if (!cfg.get('autoFetch', false)) return;
     timer = setInterval(() => void tick(), Math.max(30, cfg.get('autoFetchInterval', 180)) * 1000);
   };
   arm();
-  const sub = vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('ideaGit.autoFetch') || e.affectsConfiguration('ideaGit.autoFetchInterval')) arm(); });
+  const sub = vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('idemGit.autoFetch') || e.affectsConfiguration('idemGit.autoFetchInterval')) arm(); });
   return { dispose: () => { clearInterval(timer); sub.dispose(); } };
 }

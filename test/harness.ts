@@ -84,7 +84,7 @@ export class Harness {
   log!: Page;
 
   constructor() {
-    this.base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idea-git-it-')));
+    this.base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'idem-git-it-')));
     this.root = path.join(this.base, 'work');
     this.origin = path.join(this.base, 'origin.git');
   }
@@ -161,9 +161,9 @@ export class Harness {
 
   /** The user opens the views for the first time in this window: VS Code creates their webviews only then. */
   async showViews(): Promise<void> {
-    this.commitView = stub.control.resolveView('ideaGit.commit');
+    this.commitView = stub.control.resolveView('idemGit.commit');
     this.commit = new Page(this.commitView.webview);
-    this.log = new Page(stub.control.resolveView('ideaGit.log').webview);
+    this.log = new Page(stub.control.resolveView('idemGit.log').webview);
     await this.commit.send({ type: 'ready' });
     await this.log.send({ type: 'ready' });
   }
@@ -178,7 +178,7 @@ export class Harness {
 
   /** Re-reads the repository state after the test changed files behind the extension's back. */
   async refresh(): Promise<void> {
-    await this.run('ideaGit.refresh');
+    await this.run('idemGit.refresh');
   }
 
   /** The changes the Commit view shows, as "status path" lines. */
@@ -203,7 +203,7 @@ export class Harness {
 
   /** Opens the diff of a file against HEAD (Git → Show Diff); the editor is its right-hand side. */
   async openDiff(rel: string, line = 0): Promise<stub.StubEditor> {
-    const left = stub.Uri.from({ scheme: 'idea-git', path: '/' + rel, query: JSON.stringify({ repo: this.root, rev: 'HEAD', path: rel }) });
+    const left = stub.Uri.from({ scheme: 'idem-git', path: '/' + rel, query: JSON.stringify({ repo: this.root, rev: 'HEAD', path: rel }) });
     const editor = await stub.window.showTextDocument(this.uri(rel), { selection: new stub.Range(line, 0, line, 0), diffOriginal: left });
     await settle();
     return editor;
@@ -220,14 +220,14 @@ export class Harness {
   async compared(): Promise<{ title: string | undefined; files: string[]; node: (rel: string) => any }> {
     const files: any[] = [];
     const walk = async (parent?: unknown): Promise<void> => {
-      for (const n of await this.tree('ideaGit.changes', parent)) {
+      for (const n of await this.tree('idemGit.changes', parent)) {
         if (n.kind === 'file') files.push(n); else await walk(n);
       }
     };
     await walk();
     return {
       // what is compared: the line above the files
-      title: stub.state.treeViews.get('ideaGit.changes').message,
+      title: stub.state.treeViews.get('idemGit.changes').message,
       files: files.map(n => n.change.path).sort(),
       node: rel => { const n = files.find(x => x.change.path === rel); assert.ok(n, `${rel} is not listed`); return n; },
     };

@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { Chunk, ChunkKind, InnerRange, MergeModel, ModelSnapshot, Pane, Side, splitLines, toTextReplace } from './model';
 
-const SCHEMES: Record<Side, string> = { left: 'idea-git-merge-left', right: 'idea-git-merge-right' };
+const SCHEMES: Record<Side, string> = { left: 'idem-git-merge-left', right: 'idem-git-merge-right' };
 const SIDES: Side[] = ['left', 'right'];
 const PANES: Pane[] = ['left', 'result', 'right'];
 const NAME: Record<Side, string> = { left: 'Yours', right: 'Theirs' };
@@ -72,9 +72,9 @@ const COLORS: Record<ChunkKind, [number, number, number]> = {
   conflict: [224, 86, 72],
 };
 
-const BACKUP_KEY = 'ideaGit.merge.interrupted';
+const BACKUP_KEY = 'idemGit.merge.interrupted';
 /** How the editor area was before the merges that are open, for a window that is reloaded during a merge. */
-const LAYOUT_KEY = 'ideaGit.merge.layoutBefore';
+const LAYOUT_KEY = 'idemGit.merge.layoutBefore';
 /** Larger files are not kept for `recover`. */
 const MAX_BACKUP = 2 * 1024 * 1024;
 const plural = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
@@ -163,7 +163,7 @@ export class MergeEditor implements vscode.Disposable {
       onDidChangeCodeLenses: this.lenses.event,
       provideCodeLenses: doc => this.codeLenses(doc),
     };
-    const cmd = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`ideaGit.mergeEditor.${id}`, async (...args: unknown[]) => {
+    const cmd = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`idemGit.mergeEditor.${id}`, async (...args: unknown[]) => {
       try { await fn(...args); } catch (e) { void vscode.window.showErrorMessage(`Merge failed: ${e instanceof Error ? e.message : e}`); }
     });
     /** Runs a command on the session of the given pane (title bar button) or of the active editor. */
@@ -346,7 +346,7 @@ export class MergeEditor implements vscode.Disposable {
     this.decorate();
     this.lenses.fire();
     this.updateStatus();
-    void vscode.commands.executeCommand('setContext', 'ideaGit.mergeEditor.results', [...this.sessions.values()].map(x => x.doc.uri.fsPath));
+    void vscode.commands.executeCommand('setContext', 'idemGit.mergeEditor.results', [...this.sessions.values()].map(x => x.doc.uri.fsPath));
     if (!s.model.unresolved.length && !s.announced && this.sessions.has(s.key)) {
       s.announced = true;
       void vscode.window.showInformationMessage('All changes have been processed. Save the result and mark the file as resolved?', 'Apply')
@@ -434,22 +434,22 @@ export class MergeEditor implements vscode.Disposable {
   /** The actions of a change as links: they work without CodeLens too. */
   private hover(s: Session, c: Chunk, pane: Pane): vscode.MarkdownString {
     const links = this.actions(s, c, pane).map(a =>
-      `[${a.title}](command:ideaGit.mergeEditor.chunk?${encodeURIComponent(JSON.stringify([s.key, c.index, a.action, a.sides]))} "${a.tooltip}")`);
+      `[${a.title}](command:idemGit.mergeEditor.chunk?${encodeURIComponent(JSON.stringify([s.key, c.index, a.action, a.sides]))} "${a.tooltip}")`);
     const md = new vscode.MarkdownString(links.join('&nbsp;&nbsp;|&nbsp;&nbsp;'));
-    md.isTrusted = { enabledCommands: ['ideaGit.mergeEditor.chunk'] };
+    md.isTrusted = { enabledCommands: ['idemGit.mergeEditor.chunk'] };
     return md;
   }
 
   private updateStatus(): void {
     const a = this.active();
-    void vscode.commands.executeCommand('setContext', 'ideaGit.inMergeEditor', !!a);
+    void vscode.commands.executeCommand('setContext', 'idemGit.inMergeEditor', !!a);
     if (!a) { this.statusItem.hide(); return; }
     const { changes, conflicts } = a.session.model.counts();
     const part = (n: number, word: string) => `${n === 0 ? 'No' : n} ${word}${n === 1 ? '' : 's'}`;
     const done = changes + conflicts === 0;
     this.statusItem.text = done ? '$(check) Merge: all changes processed' : `$(git-merge) Merge: ${part(changes, 'change')}, ${part(conflicts, 'conflict')}`;
     this.statusItem.tooltip = done ? 'Save the result and mark the file as resolved' : 'Go to the next change';
-    this.statusItem.command = done ? 'ideaGit.mergeEditor.apply' : 'ideaGit.mergeEditor.next';
+    this.statusItem.command = done ? 'idemGit.mergeEditor.apply' : 'idemGit.mergeEditor.next';
     this.statusItem.show();
   }
 
@@ -464,7 +464,7 @@ export class MergeEditor implements vscode.Disposable {
       const line = Math.min(c[pane].start, last);
       const range = new vscode.Range(line, 0, line, 0);
       for (const a of this.actions(s, c, pane)) {
-        out.push(new vscode.CodeLens(range, { title: a.title, tooltip: a.tooltip, command: 'ideaGit.mergeEditor.chunk', arguments: [s.key, c.index, a.action, a.sides] }));
+        out.push(new vscode.CodeLens(range, { title: a.title, tooltip: a.tooltip, command: 'idemGit.mergeEditor.chunk', arguments: [s.key, c.index, a.action, a.sides] }));
       }
     }
     return out;

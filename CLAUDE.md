@@ -1,4 +1,4 @@
-# IDEA Git for VS Code
+# Idem Git for VS Code
 
 A VS Code extension for Git: a Commit view with checkbox inclusion instead of a staging area, a Git Log
 with a commit graph, Branches popup, Push dialog, interactive rebase, merge editor, blame and stash. It looks
@@ -69,7 +69,7 @@ Start the server (after `npm run build` in the worktree):
 
 ```sh
 mkdir -p $S/ext $S/data/data/Machine
-ln -sfn /workdir/.claude/worktrees/<name> $S/ext/idea-git.idea-git-0.1.0   # the folder name is arbitrary
+ln -sfn /workdir/.claude/worktrees/<name> $S/ext/idem-git.idem-git-0.1.0   # the folder name is arbitrary
 echo '{"files.autoSave": "off"}' > $S/data/data/Machine/settings.json
 PORT=$(python3 -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])")
 ~/.local/vscode-web/vscode-server-linux-x64-web/bin/code-server --host 127.0.0.1 --port $PORT \
@@ -98,7 +98,7 @@ const cmd = async (page, text) => { await page.keyboard.press('F1'); await page.
   await page.keyboard.press('Escape');
   if (await page.locator('.monaco-modal-editor-block').count()) await page.keyboard.press('Control+F4');
   await page.waitForTimeout(5000);
-  await cmd(page, 'IDEA Git: Show Git Log');
+  await cmd(page, 'Idem Git: Show Git Log');
   await page.waitForTimeout(4000);
   await cmd(page, 'View: Toggle Maximized Panel');   // the panel is only ~260 px high otherwise
   await page.waitForTimeout(2000);
@@ -123,7 +123,7 @@ Things that cost time before:
   `pkill -f -- "--server-data-dir $S/data"`.
 - **Never use a fixed port.** Other sessions leave test servers running. A second server on a taken port logs
   `EADDRINUSE` but keeps running, and the browser then talks to the other session's server with other code
-  (symptom: no "IDEA Git" commands in the palette; "Push…" hits the built-in Git and really pushes).
+  (symptom: no "Idem Git" commands in the palette; "Push…" hits the built-in Git and really pushes).
 - Without `--host 127.0.0.1` the server may bind to `::1` only.
 - Machine settings are read from `<server-data-dir>/data/Machine/settings.json`. The web server auto-saves by
   default, unlike a desktop VS Code, hence `files.autoSave: off`. `"git.path": "/nonexistent/git"` simulates

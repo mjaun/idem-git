@@ -13,9 +13,9 @@ import { confirmRestore, trashFile } from '../actions/files';
  * Scheme of the resources of files listed as changes of a comparison, a commit or a stash: their status is
  * in the query, and the badge and colour come from that, not from what the file is in the working tree.
  */
-export const ITEM_SCHEME = 'idea-git-change';
+export const ITEM_SCHEME = 'idem-git-change';
 export const changeItemUri = (change: { path: string; status: string }) => vscode.Uri.from({ scheme: ITEM_SCHEME, path: '/' + change.path, query: change.status });
-const GROUPING_KEY = 'ideaGit.changes.groupByDirectory';
+const GROUPING_KEY = 'idemGit.changes.groupByDirectory';
 
 export interface FileNode { kind: 'file'; change: Change; }
 export interface DirNode { kind: 'dir'; /** Path from the repository root. */ path: string; /** Path from the parent node. */ label: string; children: ChangesNode[]; files: number; }
@@ -44,11 +44,11 @@ export interface CommitChange { change: Change; from: string | undefined; to: st
 const revsOf = (c: Comparison, change: Change): Revs => c.revs?.get(change.path) ?? c;
 
 const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; tooltip: string }>> = {
-  modified: { badge: 'M', color: 'ideaGit.modifiedFileForeground', tooltip: 'Modified' },
-  added: { badge: 'A', color: 'ideaGit.addedFileForeground', tooltip: 'Added' },
+  modified: { badge: 'M', color: 'idemGit.modifiedFileForeground', tooltip: 'Modified' },
+  added: { badge: 'A', color: 'idemGit.addedFileForeground', tooltip: 'Added' },
   deleted: { badge: 'D', color: 'gitDecoration.deletedResourceForeground', tooltip: 'Deleted' },
-  renamed: { badge: 'R', color: 'ideaGit.renamedFileForeground', tooltip: 'Renamed' },
-  copied: { badge: 'C', color: 'ideaGit.addedFileForeground', tooltip: 'Copied' },
+  renamed: { badge: 'R', color: 'idemGit.renamedFileForeground', tooltip: 'Renamed' },
+  copied: { badge: 'C', color: 'idemGit.addedFileForeground', tooltip: 'Copied' },
 };
 
 /** Directory tree of the changes; chains of directories with a single child are shown as one node, as in IDEA. */
@@ -96,7 +96,7 @@ function nameOf(n: ChangesNode): string {
  * tree, as IDEA lists them for Compare with Local. Clicking a file opens its diff.
  */
 export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>, vscode.FileDecorationProvider, vscode.Disposable {
-  static readonly viewId = 'ideaGit.changes';
+  static readonly viewId = 'idemGit.changes';
 
   private readonly treeEmitter = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.treeEmitter.event;
@@ -122,15 +122,15 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
         if (c.to === undefined && !c.revs) void this.refresh();
         else this.treeEmitter.fire(); // which of the files exist in the working tree may have changed
       }),
-      reg('ideaGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
-      reg('ideaGit.changes.jumpToSource', (n?: ChangesNode) => this.jumpToSource(n)),
-      reg('ideaGit.changes.getFromRevision', (n?: ChangesNode, all?: ChangesNode[]) => this.getFromRevision(n, all)),
-      reg('ideaGit.changes.groupByDirectory', () => this.setGrouped(true)),
-      reg('ideaGit.changes.viewAsList', () => this.setGrouped(false)),
-      reg('ideaGit.changes.refresh', () => this.refresh()),
-      reg('ideaGit.changes.close', () => this.close()),
+      reg('idemGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
+      reg('idemGit.changes.jumpToSource', (n?: ChangesNode) => this.jumpToSource(n)),
+      reg('idemGit.changes.getFromRevision', (n?: ChangesNode, all?: ChangesNode[]) => this.getFromRevision(n, all)),
+      reg('idemGit.changes.groupByDirectory', () => this.setGrouped(true)),
+      reg('idemGit.changes.viewAsList', () => this.setGrouped(false)),
+      reg('idemGit.changes.refresh', () => this.refresh()),
+      reg('idemGit.changes.close', () => this.close()),
     );
-    void vscode.commands.executeCommand('setContext', 'ideaGit.changes.grouped', this.grouped);
+    void vscode.commands.executeCommand('setContext', 'idemGit.changes.grouped', this.grouped);
   }
 
   dispose(): void {
@@ -146,7 +146,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     }
     this.comparison = { repo, title, from, to, changes };
     this.update();
-    await vscode.commands.executeCommand('setContext', 'ideaGit.changes.active', true);
+    await vscode.commands.executeCommand('setContext', 'idemGit.changes.active', true);
     await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
   }
 
@@ -159,7 +159,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
       revs: new Map(files.map(f => [f.change.path, { from: f.from, to: f.to }])),
     };
     this.update();
-    await vscode.commands.executeCommand('setContext', 'ideaGit.changes.active', true);
+    await vscode.commands.executeCommand('setContext', 'idemGit.changes.active', true);
     await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
   }
 
@@ -186,13 +186,13 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
   private close(): void {
     this.comparison = undefined;
     this.update();
-    void vscode.commands.executeCommand('setContext', 'ideaGit.changes.active', false);
+    void vscode.commands.executeCommand('setContext', 'idemGit.changes.active', false);
   }
 
   private setGrouped(grouped: boolean): void {
     this.grouped = grouped;
     void this.ctx.context.workspaceState.update(GROUPING_KEY, grouped);
-    void vscode.commands.executeCommand('setContext', 'ideaGit.changes.grouped', grouped);
+    void vscode.commands.executeCommand('setContext', 'idemGit.changes.grouped', grouped);
     this.treeEmitter.fire();
   }
 
@@ -286,7 +286,7 @@ export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>
     item.tooltip = `${change.path}${change.oldPath ? ` ← ${change.oldPath}` : ''}`;
     // Jump to Source needs the file in the working tree
     item.contextValue = fs.existsSync(repo.abs(change.path)) ? 'change' : 'changeMissing';
-    item.command = { command: 'ideaGit.changes.showDiff', title: 'Show Diff', arguments: [node] };
+    item.command = { command: 'idemGit.changes.showDiff', title: 'Show Diff', arguments: [node] };
     return item;
   }
 

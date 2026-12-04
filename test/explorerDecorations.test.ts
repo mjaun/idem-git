@@ -20,10 +20,10 @@ test('Explorer: changed files have the badge and colour of their status', () => 
   h.git('rm', '-q', 'b.txt');
   h.write('out/x.txt', 'x\n'); h.write('src/debug.log', 'l\n');
   await h.refresh();
-  assert.deepEqual(shown(h, 'a.txt'), ['M', 'ideaGit.modifiedFileForeground', true]);
-  assert.deepEqual(shown(h, 'new.txt'), ['U', 'ideaGit.untrackedFileForeground', true]);
-  assert.deepEqual(shown(h, 'added.txt'), ['A', 'ideaGit.addedFileForeground', true]);
-  assert.deepEqual(shown(h, 'src/renamed.ts'), ['R', 'ideaGit.renamedFileForeground', true]);
+  assert.deepEqual(shown(h, 'a.txt'), ['M', 'idemGit.modifiedFileForeground', true]);
+  assert.deepEqual(shown(h, 'new.txt'), ['U', 'idemGit.untrackedFileForeground', true]);
+  assert.deepEqual(shown(h, 'added.txt'), ['A', 'idemGit.addedFileForeground', true]);
+  assert.deepEqual(shown(h, 'src/renamed.ts'), ['R', 'idemGit.renamedFileForeground', true]);
   assert.deepEqual(shown(h, 'b.txt'), ['D', 'gitDecoration.deletedResourceForeground', true]);
   // ignored: the colour only, and not for the folders above
   assert.deepEqual(shown(h, 'out'), [undefined, 'gitDecoration.ignoredResourceForeground', false]);
@@ -73,7 +73,7 @@ test('Explorer: nothing while the built-in Git extension decorates the files', (
   provider().onDidChangeFileDecorations((uris: stub.Uri[] | undefined) => fired.push(uris?.map(u => u.fsPath)));
   stub.control.setConfig('git.enabled', false);
   assert.deepEqual(fired, [undefined, [h.abs('a.txt')]], 'all anew, and the changed files by name: a closed folder is coloured too');
-  assert.deepEqual(shown(h, 'a.txt'), ['M', 'ideaGit.modifiedFileForeground', true]);
+  assert.deepEqual(shown(h, 'a.txt'), ['M', 'idemGit.modifiedFileForeground', true]);
   stub.control.setConfig('git.enabled', true);
   assert.deepEqual(fired.slice(2), [undefined]);
   assert.equal(shown(h, 'a.txt'), undefined);

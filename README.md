@@ -1,4 +1,4 @@
-# IDEA Git for VS Code
+# Idem Git for VS Code
 
 Git integration that works the way it does in JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm …) and looks
 like VS Code: colours come from the active theme, action icons are codicons, files have the icons of the
@@ -8,10 +8,10 @@ The behaviour, menu structure and wording follow the IntelliJ Platform sources; 
 the platform's layout algorithm, so the log looks the way you are used to.
 
 VS Code's built-in Git extension shows the same repositories a second time (Source Control view, gutter, status
-bar). On startup IDEA Git offers to disable it: **Disable** sets `git.enabled` to `false` in the user settings
+bar). On startup Idem Git offers to disable it: **Disable** sets `git.enabled` to `false` in the user settings
 (set it back to `true` to undo), **Don't Ask Again** leaves it on and stops the question.
 
-While the built-in Git extension is off, IDEA Git draws the **change markers in the gutter** of the editor in
+While the built-in Git extension is off, Idem Git draws the **change markers in the gutter** of the editor in
 its place: added, modified and deleted lines against HEAD (there is no staging area), with VS Code's own view
 of a change (click a marker, *Show Next Change*), its *Revert Change* and `scm.diffDecorations` settings.
 VS Code only draws the markers for a source control, so each repository is registered as one; the Source
@@ -136,7 +136,7 @@ for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the n
 
 ### Three-pane merge editor (experimental)
 
-With `"ideaGit.merge.editor": "threePane"`, *Merge…* opens IDEA's layout: **Yours | Result | Theirs**. The panes
+With `"idemGit.merge.editor": "threePane"`, *Merge…* opens IDEA's layout: **Yours | Result | Theirs**. The panes
 are regular text editors and the result is the file itself, so Vim keybindings, language features and other
 editor extensions work while merging.
 
@@ -150,19 +150,19 @@ editor extensions work while merging.
   appended below it (the arrow points down).
 - Title bar: Previous / Next Change (`Shift+F7` / `F7`), Apply All Non-Conflicting Changes (and from one side
   only, in the side panes), Apply (save and mark as resolved), Cancel. To bind them to keys, the same commands
-  are in the Command Palette under *IDEA Git Merge* (`ideaGit.mergeEditor.*`).
+  are in the Command Palette under *Idem Git Merge* (`idemGit.mergeEditor.*`).
 - For the change at the caret: Accept Yours `Ctrl+Alt+R`, Accept Theirs `Ctrl+Alt+A` (IDEA's keys), Ignore
   `Ctrl+Alt+X`.
 - The panes scroll together vertically; horizontally, the other panes show the column the caret is at. Undo
   and redo in the result bring changes back to pending or resolved. Undo stops at the start of the merge.
-- `ideaGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
+- `idemGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
   get the focus, or the setting is off, they temporarily replace the editor layout of the current window.
 - Closing the window of the merge (or both side panes) closes the merge: one nothing was done in is cancelled,
   otherwise it is asked whether to apply the result, cancel the merge or continue merging in the main window.
 
 ### Editor
 
-- **Blame** in the gutter (date and author, coloured by age in the theme colours `ideaGit.blame.*`) with hover
+- **Blame** in the gutter (date and author, coloured by age in the theme colours `idemGit.blame.*`) with hover
   actions: Show Diff, Copy Commit Hash, Blame Commit, Blame Previous Commit, and a link to the commit in the log.
 - **Git** submenu in the editor, tab and Explorer context menus: Commit File…, Add, Add to .gitignore, Blame,
   Show Diff, Compare with Commit… / Branch or Tag…, Show History, Discard Changes…,
@@ -170,7 +170,7 @@ editor extensions work while merging.
 
 ## Keyboard shortcuts
 
-| Action | Default | With `ideaGit.ideaKeymap` |
+| Action | Default | With `idemGit.ideaKeymap` |
 | --- | --- | --- |
 | Commit view | | `Alt+0` (`Cmd+0`), `Ctrl+K` |
 | Git Log | | `Alt+9` (`Cmd+9`) |
@@ -180,7 +180,7 @@ editor extensions work while merging.
 | Branches… | | ``Ctrl+Shift+` `` |
 
 The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord prefix), so they are opt-in.
-In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
+In *Keyboard Shortcuts* their commands are listed under **Idem Git Keymap**.
 
 ## When something goes wrong
 
@@ -196,13 +196,13 @@ In *Keyboard Shortcuts* their commands are listed under **IDEA Git Keymap**.
 
 ## Settings
 
-All settings live under `ideaGit.*`, in sections (Commit View, Git Log and Branches, Blame, Merge,
+All settings live under `idemGit.*`, in sections (Commit View, Git Log and Branches, Blame, Merge,
 Repositories): pull method, blame columns and colours, log page size, commit view grouping, fetch on startup
-and regular fetching in the background (`ideaGit.autoFetch`, which never asks for a password).
+and regular fetching in the background (`idemGit.autoFetch`, which never asks for a password).
 
-Every Git command is logged to the **Git (IDEA Git Console)** output channel.
+Every Git command is logged to the **Git (Idem Git Console)** output channel.
 
-IDEA Git runs Git, and with it the hooks and filters a repository configures: in a workspace that is not
+Idem Git runs Git, and with it the hooks and filters a repository configures: in a workspace that is not
 trusted (Restricted Mode) it is switched off, and VS Code says why.
 
 ## Several repositories
@@ -210,14 +210,14 @@ trusted (Restricted Mode) it is switched off, and VS Code says why.
 As in IntelliJ IDEA the extension works with the **registered** repositories. They, their order and colours
 and the automatic registration switch are stored by VS Code for you and this workspace, not in the settings:
 nothing is written to `.vscode/settings.json` or the `.code-workspace` file, which may be tracked.
-The settings `ideaGit.registeredRepositories` and `ideaGit.autoRegisterRepositories` of version 0.2.0 are no
+The settings `idemGit.registeredRepositories` and `idemGit.autoRegisterRepositories` of version 0.2.0 are no
 longer read and can be deleted.
 
 - **Scanning**: the workspace is scanned when it is opened and whenever a `.git` folder appears or goes: the
-  workspace folders, everything below them (the whole tree, or `ideaGit.repositoryScanMaxDepth` levels; not
+  workspace folders, everything below them (the whole tree, or `idemGit.repositoryScanMaxDepth` levels; not
   hidden folders, `vendor` and `node_modules`), the repository around a workspace folder, and submodules. What
   is found is registered automatically, except a repository that the one around it ignores.
-- ***IDEA Git: Repositories…*** (also a click on the repository in the status bar, and the **…** menu of the
+- ***Idem Git: Repositories…*** (also a click on the repository in the status bar, and the **…** menu of the
   Git Log) lists the registered and the unregistered repositories, registers a repository from anywhere on
   disk (**Add…**) and has the **Enable automatic registration** switch.
   With the switch off the workspace is only scanned when that dialog opens, nothing is registered on its own,
@@ -228,7 +228,7 @@ longer read and can be deleted.
   repository in the Git Log: click it to pick another one (a palette, *Custom…* for any colour, *Default* for
   the colour of the position in the list). An assigned colour stays with the repository when it moves.
 - **Status bar**: it names the repository that the branch widget and the Branches popup are about. With several
-  repositories click it (or run *IDEA Git: Select Repository…*) to select one, or *Auto* to follow the file of
+  repositories click it (or run *Idem Git: Select Repository…*) to select one, or *Auto* to follow the file of
   the active editor; otherwise the click opens *Repositories…*.
 - **Git Log**: the commits of all repositories together, newest first, each marked with the colour of its
   repository; the *Repository* filter in the toolbar narrows it to some of them.

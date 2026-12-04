@@ -182,7 +182,7 @@ function fileItem(n: Extract<StashNode, { kind: 'file' }>): vscode.TreeItem {
   const dir = path.posix.dirname(n.change.path);
   item.description = dir === '.' ? '' : dir;
   item.contextValue = 'stashFile';
-  item.command = { command: 'ideaGit.stash.showFileDiff', title: 'Show Diff', arguments: [n] };
+  item.command = { command: 'idemGit.stash.showFileDiff', title: 'Show Diff', arguments: [n] };
   return item;
 }
 
@@ -233,17 +233,17 @@ export class StashTreeProvider implements vscode.TreeDataProvider<StashNode> {
 export function registerStashViews(ctx: Ctx, stashView?: (view: vscode.TreeView<unknown>) => void): vscode.Disposable[] {
   const stashProvider = new StashTreeProvider(ctx);
   const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
-  const stashTree = vscode.window.createTreeView('ideaGit.stash', { treeDataProvider: stashProvider });
+  const stashTree = vscode.window.createTreeView('idemGit.stash', { treeDataProvider: stashProvider });
   stashView?.(stashTree);
   return [
     stashTree,
-    reg('ideaGit.stash.refresh', () => stashProvider.refresh()),
-    reg('ideaGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
-    reg('ideaGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),
-    reg('ideaGit.stash.drop', (n: any) => dropStash(ctx, n.repo, n.entry)),
+    reg('idemGit.stash.refresh', () => stashProvider.refresh()),
+    reg('idemGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
+    reg('idemGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),
+    reg('idemGit.stash.drop', (n: any) => dropStash(ctx, n.repo, n.entry)),
     // from the menu of a repository node; from the palette there is no node
-    reg('ideaGit.stash.clear', async (n?: any) => { const r: Repository | undefined = n?.repo ?? await ctx.repos.pick(); if (r) await clearStashes(ctx, r); }),
-    reg('ideaGit.stash.showFileDiff', async (n: any) => {
+    reg('idemGit.stash.clear', async (n?: any) => { const r: Repository | undefined = n?.repo ?? await ctx.repos.pick(); if (r) await clearStashes(ctx, r); }),
+    reg('idemGit.stash.showFileDiff', async (n: any) => {
       const { from, to } = stashRevs(n.stash, n.change);
       await openChangeDiff(n.repo, n.change, from, to, { title: `${path.posix.basename(n.change.path)} (${n.stash.ref})` });
     }),

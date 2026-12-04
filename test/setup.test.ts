@@ -8,7 +8,7 @@ import { Harness, withHarness, stub, stored, ui, settle } from './harness';
 import { GIT_MISSING, cloneDirectoryName } from '../src/actions/setup';
 
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
-const registered = () => stored('ideaGit.registeredRepositories') as string[] | undefined;
+const registered = () => stored('idemGit.registeredRepositories') as string[] | undefined;
 const setup = (h: Harness) => h.commit.last('state').state.setup;
 
 /** Replaces the workspace by an empty folder. */
@@ -31,19 +31,19 @@ test('Without a repository the views get what their empty state needs', () => wi
 
 test('Create Git Repository… initialises the selected folder and registers it', () => withHarness(async h => {
   const dir = await emptyWorkspace(h);
-  assert.equal(context('ideaGit.hasRepository'), false);
+  assert.equal(context('idemGit.hasRepository'), false);
   // the link of the Commit view's empty state
   ui.answer(dir);
   await h.commit.send({ type: 'setup', id: 'init' });
   assert.equal(ui.last('openDialog')!.title, 'Create Git Repository');
   assert.ok(fs.existsSync(path.join(dir, '.git', 'HEAD')));
   assert.deepEqual(registered(), ['.']);
-  assert.equal(context('ideaGit.hasRepository'), true);
+  assert.equal(context('idemGit.hasRepository'), true);
   assert.deepEqual(h.commit.last('state').state.repos.map((r: any) => r.root), [dir]);
   assert.deepEqual(stub.state.statusMessages, [`Git repository created in ${dir}`]);
   // a second time there is nothing to create
   ui.answer(dir);
-  await h.run('ideaGit.init');
+  await h.run('idemGit.init');
   await settle();
   assert.deepEqual(stub.state.statusMessages.at(-1), `${dir} is already a Git repository`);
 }));
@@ -51,11 +51,11 @@ test('Create Git Repository… initialises the selected folder and registers it'
 test('Create Git Repository… inside a repository asks first', () => withHarness(async h => {
   fs.mkdirSync(h.abs('sub'));
   ui.answer(h.abs('sub'), undefined);
-  await h.run('ideaGit.init');
+  await h.run('idemGit.init');
   assert.deepEqual([ui.last('message')!.title, ui.last('message')!.modal], [`The selected directory ${h.abs('sub')} is already under Git.`, true]);
   assert.equal(h.exists('sub/.git'), false);
   ui.answer(h.abs('sub'), 'Create');
-  await h.run('ideaGit.init');
+  await h.run('idemGit.init');
   await settle();
   assert.equal(h.exists('sub/.git'), true);
   assert.deepEqual(registered(), ['.', 'sub']);
@@ -65,7 +65,7 @@ test('Create Git Repository… outside the workspace offers to open the folder',
   const dir = path.join(h.base, 'elsewhere');
   fs.mkdirSync(dir);
   ui.answer(dir, 'Open in New Window');
-  await h.run('ideaGit.init');
+  await h.run('idemGit.init');
   assert.equal(ui.last('message')!.title, `Git repository created in ${dir}. Open the folder to work with it?`);
   const [uri, opts] = stub.control.executed('vscode.openFolder').at(-1)!;
   assert.deepEqual([uri.fsPath, opts], [dir, { forceNewWindow: true }]);
@@ -74,7 +74,7 @@ test('Create Git Repository… outside the workspace offers to open the folder',
 
 test('Clone Repository… clones into a directory of the workspace and registers it', () => withHarness(async h => {
   ui.answer(h.origin, h.root, { value: 'copy' });
-  await h.run('ideaGit.clone');
+  await h.run('idemGit.clone');
   await settle();
   assert.deepEqual(ui.log.filter(l => l.kind !== 'message').map(l => [l.kind, l.title, l.value]), [
     ['input', 'Clone Repository', undefined],
@@ -89,10 +89,10 @@ test('Clone Repository… clones into a directory of the workspace and registers
 test('Clone Repository… outside the workspace offers to open the clone; a directory in use is refused', () => withHarness(async h => {
   // `work` is the working copy: not empty
   ui.answer(h.origin, h.base, { value: 'work' });
-  await h.run('ideaGit.clone');
+  await h.run('idemGit.clone');
   assert.equal(ui.last('input')!.detail, `invalid: The directory ${h.root} already exists and is not empty`);
   ui.answer(h.origin, h.base, { value: 'second' }, 'Open');
-  await h.run('ideaGit.clone');
+  await h.run('idemGit.clone');
   const dir = path.join(h.base, 'second');
   assert.equal(ui.last('message')!.title, `Cloned ${h.origin} into ${dir}. Open the folder to work with it?`);
   const [uri, opts] = stub.control.executed('vscode.openFolder').at(-1)!;
@@ -101,7 +101,7 @@ test('Clone Repository… outside the workspace offers to open the clone; a dire
 
 test('Clone Repository… reports a failed clone', () => withHarness(async h => {
   ui.answer(path.join(h.base, 'nothing.git'), h.base, { value: 'x' });
-  await h.run('ideaGit.clone');
+  await h.run('idemGit.clone');
   await settle();
   assert.match(ui.last('message')!.title, /^Clone failed: /);
 }));
@@ -115,34 +115,34 @@ test('Without Git the views and the commands say that Git is not installed, unti
   try {
     stub.control.setConfig('git.path', path.join(h.base, 'no-such-git'));
     await settle();
-    assert.equal(context('ideaGit.gitMissing'), true);
-    assert.equal(context('ideaGit.hasRepository'), false);
+    assert.equal(context('idemGit.gitMissing'), true);
+    assert.equal(context('idemGit.hasRepository'), false);
     assert.deepEqual([h.commit.last('state').state.repos, setup(h)], [[], { gitMissing: true, hasFolder: true }]);
     // not "registered, but no Git repository was found there"
     assert.deepEqual(ui.messages(), []);
-    for (const c of ['fetch', 'init', 'clone']) await h.run(`ideaGit.${c}`);
+    for (const c of ['fetch', 'init', 'clone']) await h.run(`idemGit.${c}`);
     assert.deepEqual(ui.messages(), Array(3).fill(GIT_MISSING));
     assert.deepEqual(ui.last('message')!.items, ['Download Git', 'Open Setting']);
-    const item = stub.state.statusBarItems.find(i => i.name === 'Git Repository (IDEA Git)')!;
+    const item = stub.state.statusBarItems.find(i => i.name === 'Git Repository (Idem Git)')!;
     assert.equal(item.text, '$(warning) Git Not Installed');
     // a click leads to the download and the setting, not to a list of "broken" repositories
-    assert.equal(item.command, 'ideaGit.gitMissing');
+    assert.equal(item.command, 'idemGit.gitMissing');
     // the Repositories dialog knows that it cannot tell a repository from a folder now
-    await h.run('ideaGit.repositories');
-    const page = h.panel('ideaGit.repositories');
+    await h.run('idemGit.repositories');
+    const page = h.panel('idemGit.repositories');
     await page.send({ type: 'ready' });
     assert.equal(page.last('state').gitMissing, true);
     page.panel.dispose();
     ui.answer('Open Setting');
-    await h.run('ideaGit.branches');
+    await h.run('idemGit.branches');
     await settle();
     assert.deepEqual(stub.control.executed('workbench.action.openSettings').at(-1), ['git.path']);
   } finally {
     stub.control.setConfig('git.path', undefined);
     await settle();
   }
-  assert.equal(context('ideaGit.gitMissing'), false);
-  assert.equal(context('ideaGit.hasRepository'), true);
+  assert.equal(context('idemGit.gitMissing'), false);
+  assert.equal(context('idemGit.hasRepository'), true);
   assert.deepEqual(h.commit.last('state').state.repos.map((r: any) => r.root), [h.root]);
   assert.deepEqual(registered(), ['.']);
 }));
@@ -150,7 +150,7 @@ test('Without Git the views and the commands say that Git is not installed, unti
 test('Without a repository a command offers to create or clone one', () => withHarness(async h => {
   const dir = await emptyWorkspace(h);
   ui.answer('Create Git Repository…', dir);
-  await h.run('ideaGit.newBranch');
+  await h.run('idemGit.newBranch');
   await settle();
   assert.deepEqual(ui.last('message')!.items, ['Create Git Repository…', 'Clone Repository…', 'Repositories…']);
   assert.ok(fs.existsSync(path.join(dir, '.git')));
@@ -164,33 +164,33 @@ test('Palette › without a repository only the commands that need none are list
   const { commands, menus } = manifest();
   const when = (id: string) => menus.commandPalette.find((m: any) => m.command === id)?.when as string | undefined;
   // always false without a repository: no merge editor, no blame, no second repository
-  const implied = /ideaGit\.(inMergeEditor|annotated|severalRepositories)/;
+  const implied = /idemGit\.(inMergeEditor|annotated|severalRepositories)/;
   const listed = commands.map((c: any) => c.command).filter((id: string) => {
     const w = when(id);
-    return w !== 'false' && !(w && (implied.test(w) || w.split(' && ').includes('ideaGit.hasRepository')));
+    return w !== 'false' && !(w && (implied.test(w) || w.split(' && ').includes('idemGit.hasRepository')));
   });
   // Show Git Log has a twin for the IDEA keymap: one of the two is listed
-  assert.deepEqual(listed, ['ideaGit.showLog', 'ideaGit.keymap.showLog', 'ideaGit.repositories', 'ideaGit.init', 'ideaGit.clone', 'ideaGit.showConsole']);
-  for (const id of ['ideaGit.init', 'ideaGit.clone']) assert.equal(commands.find((c: any) => c.command === id).enablement, '!ideaGit.gitMissing');
+  assert.deepEqual(listed, ['idemGit.showLog', 'idemGit.keymap.showLog', 'idemGit.repositories', 'idemGit.init', 'idemGit.clone', 'idemGit.showConsole']);
+  for (const id of ['idemGit.init', 'idemGit.clone']) assert.equal(commands.find((c: any) => c.command === id).enablement, '!idemGit.gitMissing');
 });
 
 test('Palette › titles tell the commands apart', () => {
   const { commands } = manifest();
   const title = (id: string) => commands.find((c: any) => c.command === id).title;
-  assert.deepEqual(['ideaGit.updateProject', 'ideaGit.pull', 'ideaGit.refresh', 'ideaGit.stash.refresh', 'ideaGit.stash.clear'].map(title),
+  assert.deepEqual(['idemGit.updateProject', 'idemGit.pull', 'idemGit.refresh', 'idemGit.stash.refresh', 'idemGit.stash.clear'].map(title),
     ['Pull…', 'Pull from…', 'Refresh Changes', 'Refresh Stashes', 'Clear Stashes…']);
   // Pull… asks for the method; its twin Pull is listed in its place while the method is stored
-  assert.equal(title('ideaGit.updateProjectNow'), 'Pull');
+  assert.equal(title('idemGit.updateProjectNow'), 'Pull');
   const when = (id: string) => manifest().menus.commandPalette.find((m: any) => m.command === id).when.split(' && ');
   for (const k of ['', 'keymap.']) {
-    assert.ok(when(`ideaGit.${k}updateProject`).includes("config.ideaGit.updateMethod == 'ask'"));
-    assert.ok(when(`ideaGit.${k}updateProjectNow`).includes("config.ideaGit.updateMethod != 'ask'"));
-    const { command: _a, title: _b, ...asks } = commands.find((c: any) => c.command === `ideaGit.${k}updateProject`);
-    const { command: _c, title: _d, ...stored } = commands.find((c: any) => c.command === `ideaGit.${k}updateProjectNow`);
+    assert.ok(when(`idemGit.${k}updateProject`).includes("config.idemGit.updateMethod == 'ask'"));
+    assert.ok(when(`idemGit.${k}updateProjectNow`).includes("config.idemGit.updateMethod != 'ask'"));
+    const { command: _a, title: _b, ...asks } = commands.find((c: any) => c.command === `idemGit.${k}updateProject`);
+    const { command: _c, title: _d, ...stored } = commands.find((c: any) => c.command === `idemGit.${k}updateProjectNow`);
     assert.deepEqual(stored, asks);
   }
   // the palette shows no two commands under one title
   const hidden = new Set(manifest().menus.commandPalette.filter((m: any) => m.when === 'false').map((m: any) => m.command));
-  const titles = commands.filter((c: any) => !hidden.has(c.command) && !c.command.startsWith('ideaGit.keymap.')).map((c: any) => `${c.category}: ${c.title}`);
+  const titles = commands.filter((c: any) => !hidden.has(c.command) && !c.command.startsWith('idemGit.keymap.')).map((c: any) => `${c.category}: ${c.title}`);
   assert.deepEqual(titles.filter((t: string, i: number) => titles.indexOf(t) !== i), []);
 });
