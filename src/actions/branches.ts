@@ -567,6 +567,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     if (enabled) items.push({ label, run: fn });
   };
   if (ref.type === 'tag') {
+    add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name));
     add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
     items.push(sep());
     // a tag the detached HEAD is already at has nothing to check out

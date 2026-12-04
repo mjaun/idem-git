@@ -279,6 +279,7 @@ The context menu of a branch or tag in the Branches pane. '*x*' is the branch or
 
 | Entry | Hidden when | Disabled when |
 |---|---|---|
+| Compare with '*current*' | – | – |
 | Compare with Local | – | – |
 | Checkout | – | HEAD is detached at the tag's commit |
 | Merge into '*current*' | – | Not idle |
@@ -426,6 +427,7 @@ The popup (status bar branch widget, *Idem Git: Branches…*) is a quick pick, w
 
 | Entry | Hidden when |
 |---|---|
+| Compare with '*current*' | – |
 | Compare with Local | – |
 | Checkout | HEAD is detached at the tag's commit |
 | Merge into '*current*' | Not idle |

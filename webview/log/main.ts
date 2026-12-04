@@ -944,6 +944,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const labels = mergeLabels(curQ);
   if (ref.type === 'tag') {
     return [
+      { label: `Compare with ${curQ}`, run: act('compare') },
       { label: 'Compare with Local', run: act('diffWithWorkingTree') },
       { separator: true },
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },

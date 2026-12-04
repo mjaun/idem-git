@@ -373,6 +373,14 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
   assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
+test('Compare with \'main\' of a tag opens a tab with the commits of the tag that the current branch lacks', () => withHarness(async h => {
+  h.git('tag', 'vf', 'feature');
+  await h.refresh();
+  await act(h, 'compare', tag('vf'));
+  const { tab } = h.log.last('openTab');
+  assert.deepEqual([tab.title, tab.kind, tab.filter], ['vf ↔ main', 'compare', { range: 'main..vf' }]);
+}));
+
 test('Compare with Local shows the files that differ from the branch or tag', () => withHarness(async h => {
   h.write('b.txt', 'b1\nlocal\n');
   await act(h, 'diffWithWorkingTree', local('feature'));

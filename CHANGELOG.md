@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A **tag** has **Compare with '*current*'** in its menu, in the Branches pane of the Log and in the
+  Branches popup, as a branch does: a Log tab lists the commits that only the tag has, and those that only
+  the checked-out branch has.
 - **No keyboard shortcuts in VS Code**: the extension binds no keys any more, and the setting
   `idemGit.ideaKeymap` with its commands under *Idem Git Keymap* is gone. `Ctrl+Alt+Z` (Discard Changes…) outside
   the Commit view and the keys of the merge editor (`F7` / `Shift+F7`, `Ctrl+Alt+R` / `A` / `X`) are no longer

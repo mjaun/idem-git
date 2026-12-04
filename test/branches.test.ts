@@ -218,7 +218,7 @@ test('Branch actions while an operation is in progress: nothing that merges, reb
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(items("Branch 'origin/feature'"), ["Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…", "Set as Upstream for 'main'", 'Delete']);
   await popup(h, 'v1', undefined);
-  assert.deepEqual(items("Tag 'v1'"), ['Compare with Local', 'Checkout', 'Push to origin', 'Delete']);
+  assert.deepEqual(items("Tag 'v1'"), ["Compare with 'main'", 'Compare with Local', 'Checkout', 'Push to origin', 'Delete']);
 }, conflicting));
 
 test('Local branch → Checkout', () => withHarness(async h => {
@@ -610,7 +610,7 @@ const tagV2: Fixture = { setup: ({ git }) => { git('tag', 'v2', 'feature'); git(
 test('Tag: the list of actions', () => withHarness(async h => {
   await popup(h, 'v1', undefined);
   assert.equal(ui.last('quickPick')?.title, "Tag 'v1'");
-  assert.deepEqual(items("Tag 'v1'"), ['Compare with Local', 'Checkout', "Merge into 'main'", 'Push to origin', 'Delete']);
+  assert.deepEqual(items("Tag 'v1'"), ["Compare with 'main'", 'Compare with Local', 'Checkout', "Merge into 'main'", 'Push to origin', 'Delete']);
 }));
 
 test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
@@ -618,6 +618,11 @@ test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
   assert.equal(h.branch(), 'HEAD');
   assert.equal(h.rev(), h.rev('v1'));
 }));
+
+test("Tag → Compare with 'main' opens a Log tab with the commits missing in main", () => withHarness(async h => {
+  await popup(h, 'v2', "Compare with 'main'");
+  assert.deepEqual([tab(h).title, tab(h).kind, tab(h).filter], ['v2 ↔ main', 'compare', { range: 'main..v2' }]);
+}, tagV2));
 
 test('Tag → Compare with Local', () => withHarness(async h => {
   await popup(h, 'v1', 'Compare with Local');
