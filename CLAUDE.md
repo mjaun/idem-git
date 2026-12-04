@@ -9,8 +9,8 @@ like VS Code: theme colours, codicons, Quick Picks.
   `repositories`, `remotes`, plus `shared`); `src/protocol.ts` holds the messages between the two sides.
 - `test/` — `node:test` suites that activate the real extension against a stand-in for the VS Code API
   (`test/stub/vscode.ts`, helpers in `test/harness.ts`) and temporary Git repositories.
-- `README.md` (features), `CHANGELOG.md` (per version, user-facing wording), `MENUS.md` (every menu entry and
-  when it is hidden or disabled). Keep them in step with a change that users can see.
+- `README.md` (a brief overview for the Marketplace), `CHANGELOG.md` (per version, user-facing wording). Keep
+  them in step with a change that users can see.
 - `scratch/` (ignored by Git) — `taskboard` (test repository), `make-taskboard.py`.
 
 ## Workflow
