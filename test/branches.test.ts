@@ -69,10 +69,10 @@ test('Branches popup → Pull has no ellipsis while the method is stored: it ask
   assert.equal(h.rev(), incoming);
 }));
 
-test('The Pull twins of the palette pull', () => withHarness(async h => {
+test('The Pull twin of the palette pulls', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   stub.control.setConfig('idemGit.updateMethod', 'merge');
-  await h.run('idemGit.keymap.updateProjectNow', h.root);
+  await h.run('idemGit.updateProjectNow', h.root);
   assert.equal(h.rev(), incoming);
 }));
 

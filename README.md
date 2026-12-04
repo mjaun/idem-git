@@ -149,11 +149,10 @@ is the file itself, so Vim keybindings, language features and other editor exten
   in the hover of its lines (which works with `editor.codeLens` off). An arrow in the gutter of the side panes
   shows which way a change goes. In a conflict the first accepted side replaces the lines, a second one is
   appended below it (the arrow points down).
-- Title bar: Previous / Next Change (`Shift+F7` / `F7`), Apply All Non-Conflicting Changes (and from one side
-  only, in the side panes), Apply (save and mark as resolved), Cancel. To bind them to keys, the same commands
-  are in the Command Palette under *Idem Git Merge* (`idemGit.mergeEditor.*`).
-- For the change at the caret: Accept Yours `Ctrl+Alt+R`, Accept Theirs `Ctrl+Alt+A` (IDEA's keys), Ignore
-  `Ctrl+Alt+X`.
+- Title bar: Previous / Next Change, Apply All Non-Conflicting Changes (and from one side only, in the side
+  panes), Apply (save and mark as resolved), Cancel. To bind them to keys, the same commands are in the Command
+  Palette under *Idem Git Merge* (`idemGit.mergeEditor.*`).
+- For the change at the caret, the Command Palette has Accept Yours, Accept Theirs and Ignore.
 - The panes scroll together vertically; horizontally, the other panes show the column the caret is at. Undo
   and redo in the result bring changes back to pending or resolved. Undo stops at the start of the merge.
 - `idemGit.merge.newWindow` (default on) opens the panes in a window of their own. If that window does not
@@ -171,17 +170,9 @@ is the file itself, so Vim keybindings, language features and other editor exten
 
 ## Keyboard shortcuts
 
-| Action | Default | With `idemGit.ideaKeymap` |
-| --- | --- | --- |
-| Commit view | | `Alt+0` (`Cmd+0`), `Ctrl+K` |
-| Git Log | | `Alt+9` (`Cmd+9`) |
-| Discard Changes… | `Ctrl+Alt+Z` | |
-| Push… | | `Ctrl+Shift+K` |
-| Pull… | | `Ctrl+T` |
-| Branches… | | ``Ctrl+Shift+` `` |
-
-The IDEA shortcuts replace common VS Code bindings (`Ctrl+K` is VS Code's chord prefix), so they are opt-in.
-In *Keyboard Shortcuts* their commands are listed under **Idem Git Keymap**.
+Idem Git binds no keys in VS Code: its commands are in the Command Palette under *Idem Git*, and
+*Keyboard Shortcuts* binds them to the keys you choose. The keys that its own views name in their menus and
+tooltips (`Ctrl+Enter`, `Ctrl+D`, `F4`, …) work while the view has the focus.
 
 ## When something goes wrong
 

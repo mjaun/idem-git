@@ -219,17 +219,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     commitView.focus(files.changesUnder(ctx, uris).flatMap(([r, changes]) => changes.map(c => ({ repo: r.root, path: c.path }))));
   });
 
-  // The IDEA keymap (`idemGit.ideaKeymap`) binds its keys to twins of these commands, which menus and the palette
-  // list in their place while the keymap is on: VS Code shows a command's keybinding whether or not the
-  // binding's `when` holds, so the commands themselves must not carry a shortcut that is switched off.
-  for (const id of ['commit', 'showLog', 'push', 'updateProject', 'branches']) {
-    reg(`idemGit.keymap.${id}`, (...args: unknown[]) => vscode.commands.executeCommand(`idemGit.${id}`, ...args));
-  }
-  // Pull… has twins named Pull, listed in its place while the method is stored (`idemGit.updateMethod`) and
+  // Pull… has a twin named Pull, listed in its place while the method is stored (`idemGit.updateMethod`) and
   // nothing is asked: the title of a command cannot change.
-  for (const id of ['idemGit.updateProjectNow', 'idemGit.keymap.updateProjectNow']) {
-    reg(id, (...args: unknown[]) => vscode.commands.executeCommand('idemGit.updateProject', ...args));
-  }
+  reg('idemGit.updateProjectNow', (...args: unknown[]) => vscode.commands.executeCommand('idemGit.updateProject', ...args));
 
   // the registered repositories are there at once; scanning a large workspace takes a while
   await repos.load();

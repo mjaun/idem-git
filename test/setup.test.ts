@@ -169,8 +169,7 @@ test('Palette › without a repository only the commands that need none are list
     const w = when(id);
     return w !== 'false' && !(w && (implied.test(w) || w.split(' && ').includes('idemGit.hasRepository')));
   });
-  // Show Git Log has a twin for the IDEA keymap: one of the two is listed
-  assert.deepEqual(listed, ['idemGit.showLog', 'idemGit.keymap.showLog', 'idemGit.repositories', 'idemGit.init', 'idemGit.clone', 'idemGit.showConsole']);
+  assert.deepEqual(listed, ['idemGit.showLog', 'idemGit.repositories', 'idemGit.init', 'idemGit.clone', 'idemGit.showConsole']);
   for (const id of ['idemGit.init', 'idemGit.clone']) assert.equal(commands.find((c: any) => c.command === id).enablement, '!idemGit.gitMissing');
 });
 
@@ -182,15 +181,13 @@ test('Palette › titles tell the commands apart', () => {
   // Pull… asks for the method; its twin Pull is listed in its place while the method is stored
   assert.equal(title('idemGit.updateProjectNow'), 'Pull');
   const when = (id: string) => manifest().menus.commandPalette.find((m: any) => m.command === id).when.split(' && ');
-  for (const k of ['', 'keymap.']) {
-    assert.ok(when(`idemGit.${k}updateProject`).includes("config.idemGit.updateMethod == 'ask'"));
-    assert.ok(when(`idemGit.${k}updateProjectNow`).includes("config.idemGit.updateMethod != 'ask'"));
-    const { command: _a, title: _b, ...asks } = commands.find((c: any) => c.command === `idemGit.${k}updateProject`);
-    const { command: _c, title: _d, ...stored } = commands.find((c: any) => c.command === `idemGit.${k}updateProjectNow`);
-    assert.deepEqual(stored, asks);
-  }
+  assert.ok(when('idemGit.updateProject').includes("config.idemGit.updateMethod == 'ask'"));
+  assert.ok(when('idemGit.updateProjectNow').includes("config.idemGit.updateMethod != 'ask'"));
+  const { command: _a, title: _b, ...asks } = commands.find((c: any) => c.command === 'idemGit.updateProject');
+  const { command: _c, title: _d, ...stored } = commands.find((c: any) => c.command === 'idemGit.updateProjectNow');
+  assert.deepEqual(stored, asks);
   // the palette shows no two commands under one title
   const hidden = new Set(manifest().menus.commandPalette.filter((m: any) => m.when === 'false').map((m: any) => m.command));
-  const titles = commands.filter((c: any) => !hidden.has(c.command) && !c.command.startsWith('idemGit.keymap.')).map((c: any) => `${c.category}: ${c.title}`);
+  const titles = commands.filter((c: any) => !hidden.has(c.command)).map((c: any) => `${c.category}: ${c.title}`);
   assert.deepEqual(titles.filter((t: string, i: number) => titles.indexOf(t) !== i), []);
 });

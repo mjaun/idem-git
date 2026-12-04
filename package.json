@@ -48,21 +48,9 @@
         "icon": "$(git-commit)"
       },
       {
-        "command": "idemGit.keymap.commit",
-        "title": "Commit…",
-        "category": "Idem Git Keymap",
-        "icon": "$(git-commit)"
-      },
-      {
         "command": "idemGit.push",
         "title": "Push…",
         "category": "Idem Git",
-        "icon": "$(arrow-up)"
-      },
-      {
-        "command": "idemGit.keymap.push",
-        "title": "Push…",
-        "category": "Idem Git Keymap",
         "icon": "$(arrow-up)"
       },
       {
@@ -73,23 +61,9 @@
         "enablement": "idemGit.canUpdate"
       },
       {
-        "command": "idemGit.keymap.updateProject",
-        "title": "Pull…",
-        "category": "Idem Git Keymap",
-        "icon": "$(arrow-down)",
-        "enablement": "idemGit.canUpdate"
-      },
-      {
         "command": "idemGit.updateProjectNow",
         "title": "Pull",
         "category": "Idem Git",
-        "icon": "$(arrow-down)",
-        "enablement": "idemGit.canUpdate"
-      },
-      {
-        "command": "idemGit.keymap.updateProjectNow",
-        "title": "Pull",
-        "category": "Idem Git Keymap",
         "icon": "$(arrow-down)",
         "enablement": "idemGit.canUpdate"
       },
@@ -125,12 +99,6 @@
         "icon": "$(git-branch)"
       },
       {
-        "command": "idemGit.keymap.branches",
-        "title": "Branches…",
-        "category": "Idem Git Keymap",
-        "icon": "$(git-branch)"
-      },
-      {
         "command": "idemGit.newBranch",
         "title": "New Branch…",
         "category": "Idem Git",
@@ -155,12 +123,6 @@
         "command": "idemGit.showLog",
         "title": "Show Git Log",
         "category": "Idem Git",
-        "icon": "$(git-commit)"
-      },
-      {
-        "command": "idemGit.keymap.showLog",
-        "title": "Show Git Log",
-        "category": "Idem Git Keymap",
         "icon": "$(git-commit)"
       },
       {
@@ -733,51 +695,23 @@
         },
         {
           "command": "idemGit.push",
-          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
-        },
-        {
-          "command": "idemGit.keymap.push",
-          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
+          "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.updateProject",
-          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod == 'ask'"
-        },
-        {
-          "command": "idemGit.keymap.updateProject",
-          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod == 'ask'"
+          "when": "idemGit.hasRepository && config.idemGit.updateMethod == 'ask'"
         },
         {
           "command": "idemGit.updateProjectNow",
-          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod != 'ask'"
-        },
-        {
-          "command": "idemGit.keymap.updateProjectNow",
-          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository && config.idemGit.updateMethod != 'ask'"
+          "when": "idemGit.hasRepository && config.idemGit.updateMethod != 'ask'"
         },
         {
           "command": "idemGit.branches",
-          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
-        },
-        {
-          "command": "idemGit.keymap.branches",
-          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
+          "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.commit",
-          "when": "!config.idemGit.ideaKeymap && idemGit.hasRepository"
-        },
-        {
-          "command": "idemGit.keymap.commit",
-          "when": "config.idemGit.ideaKeymap && idemGit.hasRepository"
-        },
-        {
-          "command": "idemGit.showLog",
-          "when": "!config.idemGit.ideaKeymap"
-        },
-        {
-          "command": "idemGit.keymap.showLog",
-          "when": "config.idemGit.ideaKeymap"
+          "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.pull",
@@ -1223,93 +1157,12 @@
         }
       ]
     },
-    "keybindings": [
-      {
-        "command": "idemGit.keymap.commit",
-        "key": "alt+0",
-        "mac": "cmd+0",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.keymap.showLog",
-        "key": "alt+9",
-        "mac": "cmd+9",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.rollback",
-        "key": "ctrl+alt+z",
-        "mac": "cmd+alt+z",
-        "when": "idemGit.hasRepository && focusedView != 'idemGit.commit'"
-      },
-      {
-        "command": "idemGit.keymap.commit",
-        "key": "ctrl+k",
-        "mac": "cmd+k",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.keymap.push",
-        "key": "ctrl+shift+k",
-        "mac": "cmd+shift+k",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.keymap.updateProject",
-        "key": "ctrl+t",
-        "mac": "cmd+t",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.keymap.updateProjectNow",
-        "key": "ctrl+t",
-        "mac": "cmd+t",
-        "when": "config.idemGit.ideaKeymap && config.idemGit.updateMethod != 'ask'"
-      },
-      {
-        "command": "idemGit.keymap.branches",
-        "key": "ctrl+shift+`",
-        "mac": "ctrl+shift+`",
-        "when": "config.idemGit.ideaKeymap"
-      },
-      {
-        "command": "idemGit.mergeEditor.acceptLeft",
-        "key": "ctrl+alt+r",
-        "when": "idemGit.inMergeEditor && editorTextFocus"
-      },
-      {
-        "command": "idemGit.mergeEditor.acceptRight",
-        "key": "ctrl+alt+a",
-        "when": "idemGit.inMergeEditor && editorTextFocus"
-      },
-      {
-        "command": "idemGit.mergeEditor.ignore",
-        "key": "ctrl+alt+x",
-        "when": "idemGit.inMergeEditor && editorTextFocus"
-      },
-      {
-        "command": "idemGit.mergeEditor.next",
-        "key": "f7",
-        "when": "idemGit.inMergeEditor && editorTextFocus"
-      },
-      {
-        "command": "idemGit.mergeEditor.previous",
-        "key": "shift+f7",
-        "when": "idemGit.inMergeEditor && editorTextFocus"
-      }
-    ],
     "configuration": [
       {
         "id": "idemGit",
         "title": "Idem Git",
         "order": 1,
         "properties": {
-          "idemGit.ideaKeymap": {
-            "type": "boolean",
-            "default": false,
-            "markdownDescription": "Use the keyboard shortcuts of IntelliJ IDEA for Git. They **replace** VS Code's own bindings of these keys, which is why they are off by default:\n\n| Action | Windows / Linux | macOS | Replaces |\n| --- | --- | --- | --- |\n| Commit view | `Alt+0`, `Ctrl+K` | `Cmd+0`, `Cmd+K` | every `Ctrl+K` chord (`Ctrl+K Ctrl+S`, …), Focus Side Bar |\n| Git Log | `Alt+9` | `Cmd+9` | Open Last Editor in Group |\n| Push… | `Ctrl+Shift+K` | `Cmd+Shift+K` | Delete Line |\n| Pull | `Ctrl+T` | `Cmd+T` | Go to Symbol in Workspace |\n| Branches… | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` | New Terminal |\n\nSingle keys can be changed in *Keyboard Shortcuts*: search for `Idem Git Keymap`.",
-            "order": 1
-          },
           "idemGit.updateMethod": {
             "type": "string",
             "enum": [

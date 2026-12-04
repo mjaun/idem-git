@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **No keyboard shortcuts in VS Code**: the extension binds no keys any more, and the setting
+  `idemGit.ideaKeymap` with its commands under *Idem Git Keymap* is gone. `Ctrl+Alt+Z` (Discard Changes…) outside
+  the Commit view and the keys of the merge editor (`F7` / `Shift+F7`, `Ctrl+Alt+R` / `A` / `X`) are no longer
+  bound either. All commands are in the Command Palette and can be bound in *Keyboard Shortcuts*; a key that was
+  bound there to an `idemGit.keymap.*` command has to be bound to the command without `keymap.`. The keys inside
+  the views of the extension (`Ctrl+Enter`, `Ctrl+D`, `F4`, …) work as before.
 - The **three-pane merge editor is the default**: *Merge…* of a file in conflict opens Yours | Result | Theirs.
   `"idemGit.merge.editor": "builtin"` brings back VS Code's merge editor.
 - **Stash in the Commit view takes the selected files**, like *Discard* next to it and everything in the

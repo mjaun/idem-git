@@ -1272,11 +1272,6 @@ test('Branches… invoked on a file or folder (Git submenu) opens the popup of i
     await h.run('idemGit.branches', stub.Uri.file(h.abs(target)));
     assert.deepEqual(ui.log.map(l => l.title), [title]);
   }
-  // the twin that takes the entry's place while the IDEA keymap is on passes the file along
-  ui.log.length = 0;
-  ui.answer(undefined);
-  await h.run('idemGit.keymap.branches', stub.Uri.file(h.abs('libs/inner/file.txt')));
-  assert.deepEqual(ui.log.map(l => l.title), ['Git Branches in inner']);
 }, nested('libs/inner')));
 
 test('Commands invoked on a side of a diff use the repository of that revision', () => withHarness(async h => {

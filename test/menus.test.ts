@@ -191,32 +191,13 @@ test('Menus › every context key an enablement refers to is one the extension s
   assert.deepEqual([...used].filter(k => !set.has(k)), []);
 }));
 
-// VS Code shows the keybinding of a command in the palette and in menus whether or not the binding's `when`
-// holds. A shortcut that a setting switches on therefore belongs to a command that is listed only with it.
-test('Menus › a shortcut that a setting switches on is shown only while it works', () => withHarness(async h => {
-  const { commands, menus, keybindings } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
-  const optional = keybindings.filter((k: any) => /^config\.[\w.]+$/.test(k.when ?? ''));
-  assert.equal(optional.length, 6);
-  for (const k of optional) {
-    const listed = Object.values(menus).flat().filter((m: any) => m.command === k.command) as any[];
-    assert.ok(menus.commandPalette.some((m: any) => m.command === k.command), `${k.command} is in the palette unconditionally`);
-    for (const m of listed) assert.ok(String(m.when).split(' && ').includes(k.when), `${k.command} is listed without ${k.when}`);
-    // its twin without the shortcut takes its place while the setting is off: same title, same rules
-    const twin = k.command.replace('idemGit.keymap.', 'idemGit.');
-    const { command: _a, ...shown } = commands.find((c: any) => c.command === k.command);
-    const { command: _b, ...original } = commands.find((c: any) => c.command === twin);
-    // …but a category of its own, so that Keyboard Shortcuts lists the two as different rows
-    assert.deepEqual(shown, { ...original, category: 'Idem Git Keymap' });
-    assert.ok(!keybindings.some((o: any) => o.command === twin), `${twin} has a shortcut of its own`);
-    const twins = Object.values(menus).flat().filter((m: any) => m.command === twin) as any[];
-    assert.equal(twins.length, listed.length);
-    for (const m of twins) assert.ok(String(m.when).split(' && ').includes(`!${k.when}`), `${twin} is listed while ${k.when}`);
-    assert.ok(stub.state.commands.has(k.command), `${k.command} is not registered`);
-  }
-  // the twin runs the command itself
-  await h.run('idemGit.keymap.branches', h.root);
-  assert.equal(ui.last('quickPick')?.title, 'Git Branches');
-}));
+// The keys are the user's: the extension binds none, and no command has a twin that exists for a key.
+test('Menus › the extension binds no keys', () => {
+  const { commands, keybindings, configuration } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  assert.equal(keybindings, undefined);
+  assert.deepEqual(commands.filter((c: any) => /keymap/i.test(`${c.command} ${c.category}`)), []);
+  assert.deepEqual(configuration.flatMap((s: any) => Object.keys(s.properties)).filter((k: string) => /keymap/i.test(k)), []);
+});
 
 test('Menus › a clean repository: nothing to commit, roll back, add, stash, unstash or resolve', () => withHarness(async () => {
   for (const key of ['hasChanges', 'hasTrackedChanges', 'hasConflicts', 'hasStashes', 'pathsUnknown']) assert.equal(context(`idemGit.${key}`), false, key);
@@ -408,7 +389,7 @@ test('Menus › Stash and Unstash are in the title of the Stash view, not in the
 test('Menus › the Git submenu has only what is about the file', () => {
   const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
   const git: any[] = menus['idemGit.menu'];
-  assert.deepEqual(git.filter(m => /^idemGit\.(keymap\.)?(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);
+  assert.deepEqual(git.filter(m => /^idemGit\.(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);
   assert.deepEqual(git.filter(m => m.group.startsWith('6_branches')), []);
   // not a greyed-out row in every menu
   assert.equal(git.find(m => m.command === 'idemGit.resolveConflicts').when, 'idemGit.hasConflicts');

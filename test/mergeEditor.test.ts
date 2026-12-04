@@ -455,16 +455,6 @@ test('The actions of a change are in its hover too, and an arrow in the gutter o
   assert.deepEqual([...hoverLinks(m.left, 8).keys()], []);
 }, threeWay));
 
-test('Accept and Ignore at the caret have keys', () => {
-  const pkg = JSON.parse(require('node:fs').readFileSync('package.json', 'utf8'));
-  const keys = Object.fromEntries(pkg.contributes.keybindings.filter((k: any) => /mergeEditor/.test(k.command)).map((k: any) => [k.command.split('.').pop(), `${k.key} @ ${k.when}`]));
-  const when = 'idemGit.inMergeEditor && editorTextFocus';
-  assert.deepEqual(keys, {
-    acceptLeft: `ctrl+alt+r @ ${when}`, acceptRight: `ctrl+alt+a @ ${when}`, ignore: `ctrl+alt+x @ ${when}`,
-    next: `f7 @ ${when}`, previous: `shift+f7 @ ${when}`,
-  });
-});
-
 test('Undo does not go back behind the start of the merge', () => withHarness(async h => {
   const m = await openMerge(h);
   const conflicted = h.read('m.txt');
