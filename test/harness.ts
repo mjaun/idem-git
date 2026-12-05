@@ -22,25 +22,71 @@ Object.assign(process.env, {
 const leftovers: string[] = [];
 process.on('exit', () => { for (const d of leftovers) fs.rmSync(d, { recursive: true, force: true }); });
 
-const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+// The timers of the extension that are about to fire (its debounced updates of the views and the menus), so
+// that `settle` does not have to wait a fixed time for them: it runs them early once nothing else is going on.
+// The timers of the harness itself are not among them: it keeps the original `setTimeout`.
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+// up to the 250 ms after which the changed blocks of an editor are read again; the refresh after a change in the
+// working tree (400 ms), the blame after an edit (600 ms) and the scan for repositories (1 s) are left alone
+const SHORT = 300;
+const shortTimers = new Map<NodeJS.Timeout, { run: () => void; due: number }>();
+globalThis.setTimeout = Object.assign(function (fn: (...args: any[]) => void, ms?: number, ...args: any[]): NodeJS.Timeout {
+  if (typeof fn !== 'function' || (ms ?? 0) > SHORT) return realSetTimeout(fn, ms, ...args);
+  const run = () => { shortTimers.delete(t); fn(...args); };
+  const t: NodeJS.Timeout = realSetTimeout(run, ms);
+  shortTimers.set(t, { run, due: Date.now() + (ms ?? 0) });
+  return t;
+}, realSetTimeout) as typeof setTimeout;
+globalThis.clearTimeout = ((t: any) => { shortTimers.delete(t); realClearTimeout(t); }) as typeof clearTimeout;
+
+const sleep = (ms: number) => new Promise<void>(r => realSetTimeout(r, ms));
 
 function childProcesses(): number {
   return ((process as any)._getActiveHandles() as { constructor: { name: string } }[]).filter(h => h.constructor.name === 'ChildProcess').length;
 }
+/** A git process runs or a file is being read or written. */
+function working(): boolean {
+  return process.getActiveResourcesInfo().some(r => r === 'ProcessWrap' || r.startsWith('FSReq'));
+}
+/** Runs the pending short timer that is due first now: nothing else would happen until it fires anyway. */
+function runNextTimer(): void {
+  const [timer, next] = [...shortTimers].reduce((a, b) => (b[1].due < a[1].due ? b : a));
+  realClearTimeout(timer);
+  next.run();
+}
 
 /**
- * Waits until the extension has finished what an action started: no git process has been running for
- * a short while. Needed because webview message handlers and prompts run detached from the caller.
+ * Waits until the extension has finished what an action started. Needed because webview message handlers
+ * and prompts run detached from the caller. Without an argument it returns as soon as no git process runs,
+ * no file is read or written and no timer of up to 300 ms is pending (the debounced updates), for a few
+ * turns of the event loop; such a timer is run early instead of waited for once the rest has come to rest.
+ * With `quiet` it waits until no git process has been running for that many milliseconds, for what starts
+ * later than that or to let real time pass.
  */
-export async function settle(quiet = 120): Promise<void> {
-  let calm = 0;
-  for (let waited = 0; waited < 30000; waited += 10) {
-    calm = childProcesses() === 0 ? calm + 10 : 0;
-    if (calm >= quiet) return;
-    await sleep(10);
+export async function settle(quiet?: number): Promise<void> {
+  const until = Date.now() + 30000;
+  if (quiet === undefined) {
+    for (let calm = 0; Date.now() < until;) {
+      calm = working() ? 0 : calm + 1;
+      if (calm > CALM_TURNS) {
+        if (!shortTimers.size) return;
+        runNextTimer();
+        calm = 0;
+      }
+      // a turn of the event loop including its timers, so that what a finished process or timer set off has started
+      await new Promise<void>(r => setImmediate(r));
+      if (calm % 4 === 0) await sleep(1);
+    }
+  } else {
+    for (let calm = 0; Date.now() < until; await sleep(10)) {
+      calm = childProcesses() === 0 ? calm + 10 : 0;
+      if (calm >= quiet) return;
+    }
   }
   throw new Error('The extension did not settle within 30 s');
 }
+const CALM_TURNS = 8;
 
 /** A webview of the extension, driven from the test. */
 export class Page {
@@ -239,7 +285,7 @@ export class Harness {
   }
 
   async dispose(): Promise<void> {
-    await settle(50);
+    await settle();
     for (const d of this.context?.subscriptions ?? []) { try { d.dispose(); } catch { /* ignore */ } }
     for (const p of stub.state.panels) p.dispose();
     // delayed refreshes may still run git in the folder: remove it when the process ends

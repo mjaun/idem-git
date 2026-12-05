@@ -930,12 +930,12 @@ test('Blame shows date and author of every line; running it again closes the ann
   const lines = gutter(ed);
   assert.equal(lines.length, 8);
   for (const l of lines) assert.match(l, new RegExp(`^${DATE}  Tester$`));
-  const bg = ([...ed.decorations.values()][0] as any[]).map(d => d.renderOptions.before.backgroundColor);
+  const bg = ([...ed.decorations.values()].flat() as any[]).map(d => d.renderOptions.before.backgroundColor);
   // IDEA's order colours: the commits, newest first, spread over the five theme colours
   const commits = [...new Set(h.git('log', '--format=%H', '--', 'a.txt').split('\n'))];
   assert.deepEqual(bg[0], new stub.ThemeColor('idemGit.blame.color1'));
   assert.deepEqual(bg[1], new stub.ThemeColor(`idemGit.blame.color${Math.floor(5 * (commits.length - 1) / commits.length) + 1}`));
-  const before = ([...ed.decorations.values()][0] as any[]).map(d => d.renderOptions.before);
+  const before = ([...ed.decorations.values()].flat() as any[]).map(d => d.renderOptions.before);
   assert.deepEqual([before[0].color.id, before[1].color.id], ['idemGit.blame.lastCommitForeground', 'idemGit.blame.foreground']);
   assert.deepEqual(stub.control.executed('setContext').filter(a => a[0] === 'idemGit.annotated').at(-1), ['idemGit.annotated', true]);
   await h.run('idemGit.annotate');
@@ -970,7 +970,7 @@ test('Annotations follow the blame settings (revision, names, colors)', () => wi
   stub.control.setConfig('idemGit.blame.colors', 'hide');
   await settle();
   assert.deepEqual(gutter(ed).slice(0, 2), [`${h.rev().slice(0, 8)}  T`, `${h.rev('HEAD~2').slice(0, 8)}  T`]);
-  assert.equal(([...ed.decorations.values()][0] as any[])[0].renderOptions.before.backgroundColor, undefined);
+  assert.equal(([...ed.decorations.values()].flat() as any[])[0].renderOptions.before.backgroundColor, undefined);
 }));
 
 test('Blame marks lines that are not committed yet', () => withHarness(async h => {
