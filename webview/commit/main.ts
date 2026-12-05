@@ -589,33 +589,33 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
       { label: 'Accept Yours', run: () => action('acceptYours', conflicts.map(ref)) },
       { separator: true },
     ] as MenuItem[] : []),
-    {
-      label: files.length > 1 || !single ? 'Commit Files…' : 'Commit File…', enabled: tracked.length + untracked.length > 0,
-      run: () => { tree.checked.clear(); for (const f of [...tracked, ...untracked]) tree.checked.add(fileId(f.repo.root, f.change)); tree.refresh(); updateButtons(); message.focus(); },
-    },
-    { label: 'Discard Changes…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
-    { label: 'Stash Changes…', enabled: stashable(files).length > 0, run: () => action('stash', stashable(files).map(ref)) },
+    // what shows the file: nothing changes
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
     { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
-    { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
+    // a file Git does not know yet has no history
+    { label: 'Show History', enabled: single && !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) },
+    // a deleted file is not in the Explorer
+    { label: 'Reveal in Explorer', enabled: single && files[0].change.status !== 'deleted', run: () => action('reveal', refs) },
     { separator: true },
-    { label: 'Delete…', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
+    // what takes something out of the files, which stay as they are
+    { label: 'Copy Path', enabled: files.length > 0, run: () => action('copyPath', refs) },
+    { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },
+    { separator: true },
+    // what happens to the changes
     { label: 'Add', enabled: addable.length > 0, run: () => action('addToVcs', addable.map(ref)) },
+    { label: 'Discard Changes…', hint: 'Ctrl+Alt+Z', enabled: tracked.length > 0, run: () => action('rollback', tracked.map(ref)) },
+    { label: 'Stash Changes…', enabled: stashable(files).length > 0, run: () => action('stash', stashable(files).map(ref)) },
+    { separator: true },
+    // what takes the files away, from Git or from disk
     {
       label: 'Add to .gitignore', enabled: ignorable.length > 0, submenu: [
         { label: '.gitignore', run: () => action('ignore', ignorable.map(ref)) },
         { label: '.git/info/exclude', run: () => action('exclude', ignorable.map(ref)) },
       ],
     },
-    { separator: true },
-    { label: 'Create Patch from Local Changes…', enabled: files.length > 0, run: () => action('createPatch', refs) },
+    { label: 'Delete…', hint: 'Del', enabled: canDelete(files), run: () => action('delete', refs) },
     { separator: true },
     { label: 'Refresh', run: () => post({ type: 'refresh' }) },
-    { separator: true },
-    // a deleted file is not in the Explorer
-    { label: 'Reveal in Explorer', enabled: single && files[0].change.status !== 'deleted', run: () => action('reveal', refs) },
-    // a file Git does not know yet has no history
-    { label: 'Show History', enabled: single && !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) },
   ].filter(Boolean) as MenuItem[];
 }
 

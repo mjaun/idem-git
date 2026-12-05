@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The **context menu of the Commit view** is grouped by what the entries do, as the menus of the Log are. On
+  top what only shows the file: *Show Diff*, *Jump to Source*, *Show History*, *Reveal in Explorer*. Then what
+  takes something out of it: *Copy Path*, *Create Patch from Local Changes…*. Then what happens to the changes:
+  *Add*, *Discard Changes…*, *Stash Changes…*. Then what takes the file away: *Add to .gitignore*, *Delete…*.
+  *Refresh* is last. **Commit File…** is gone from this menu: the checkbox of the file says the same. (It
+  stays in the *Git* submenu of the editor, the editor tab and the Explorer.)
 - A **tag** has **Compare with '*current*'** in its menu, in the Branches pane of the Log and in the
   Branches popup, as a branch does: a Log tab lists the commits that only the tag has, and those that only
   the checked-out branch has.
