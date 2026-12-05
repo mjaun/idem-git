@@ -2,7 +2,7 @@
   "name": "idem-git",
   "displayName": "Idem Git",
   "description": "JetBrains IDEA-style Git integration: Commit view, Git Log with commit graph, Branches popup, Push dialog, interactive rebase, blame, stash and more.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "idem-git",
   "icon": "media/icon.png",
   "license": "Apache-2.0",

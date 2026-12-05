@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - The **context menu of the Commit view** is grouped by what the entries do, as the menus of the Log are. On
   top what only shows the file: *Show Diff*, *Jump to Source*, *Show History*, *Reveal in Explorer*. Then what
