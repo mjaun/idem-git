@@ -1,7 +1,6 @@
-// Which changes are checked for the commit when the list of changes is (re)built. Like IDEA
-// (ChangesViewCommitWorkflowHandler), a refresh never checks anything: a file that a save or a formatter
-// changed does not slip into a commit the user has narrowed down. New changes are checked when the Commit…
-// action is invoked.
+// Which changes are checked for the commit when the list of changes is (re)built. Like IDEA, a refresh never
+// checks anything: a file that a save or a formatter changed does not slip into a commit the user has
+// narrowed down. New changes are checked when the Commit… action is invoked.
 
 export interface Inclusion {
   /** Ids of the checked files. */

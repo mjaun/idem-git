@@ -30,6 +30,9 @@ if (!test) {
   mkdirSync('media/codicons', { recursive: true });
   cpSync('node_modules/@vscode/codicons/dist/codicon.css', 'media/codicons/codicon.css');
   cpSync('node_modules/@vscode/codicons/dist/codicon.ttf', 'media/codicons/codicon.ttf');
+  // The font is CC BY 4.0 (LICENSE), the style sheet MIT (LICENSE-CODE): both texts go with the copies.
+  cpSync('node_modules/@vscode/codicons/LICENSE', 'media/codicons/LICENSE');
+  cpSync('node_modules/@vscode/codicons/LICENSE-CODE', 'media/codicons/LICENSE-CODE');
 }
 
 if (watch) {

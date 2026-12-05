@@ -1,4 +1,3 @@
-// Reference labels for the commit table, following GitRefManager.groupForTable / LabelIcon of the IntelliJ Platform.
 import { h } from '../shared/dom';
 import type { Ref } from '../../src/git/types';
 

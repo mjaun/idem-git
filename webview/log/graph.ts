@@ -1,7 +1,3 @@
-// Commit graph layout, ported from the IntelliJ Platform VCS Log
-// (GraphLayoutBuilder, PrintElementGeneratorImpl, GraphElementComparatorByLayoutIndex,
-// GraphColorGetterByHead, DefaultColorGenerator). Apache 2.0, Copyright JetBrains s.r.o.
-//
 // Pure module: no DOM access, so it can be unit tested under node.
 
 export interface GraphCommit {
