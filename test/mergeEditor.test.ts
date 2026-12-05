@@ -1,4 +1,4 @@
-// The three-pane merge editor (idemGit.merge.editor = threePane): Yours | Result | Theirs as regular
+// The three-pane merge editor (idemGit.merge.editor = threePane, the default): Yours | Result | Theirs as regular
 // editors. The tests act like the user: CodeLens actions, the title bar commands, typing, undo, closing tabs.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
@@ -33,7 +33,6 @@ interface Merge {
 
 /** Stops a merge (or rebase) of topic on conflicts and opens m.txt from the Conflicts dialog. */
 async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow = false): Promise<Merge> {
-  stub.control.setConfig('idemGit.merge.editor', 'threePane');
   stub.control.setConfig('idemGit.merge.newWindow', newWindow);
   await stopped(h, op, 'topic');
   await h.run('idemGit.resolveConflicts', h.root);
@@ -379,7 +378,8 @@ test('A window of its own is used only when it can be: otherwise the panes open 
   assert.equal(m.status(), '$(git-merge) Merge: 3 changes, 1 conflict');
 }, threeWay));
 
-test('With the built-in merge editor configured (default) the three panes are not used', () => withHarness(async h => {
+test('With the built-in merge editor configured the three panes are not used', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.merge.editor', 'builtin');
   await stopped(h, 'merge', 'topic');
   await h.run('idemGit.resolveConflicts', h.root);
   const page = h.panel('idemGit.conflicts');

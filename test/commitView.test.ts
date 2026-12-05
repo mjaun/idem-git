@@ -118,6 +118,7 @@ test('Show Diff of an unversioned and of a deleted file compares with an empty s
 }));
 
 test('Show Diff (double click, Enter) of a conflicting file opens the merge of that file; a preview shows nothing', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.merge.editor', 'builtin');
   assert.deepEqual(h.changes(), ['conflict a.txt']);
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: true });
   assert.equal(stub.control.executed('_open.mergeEditor').length, 0);

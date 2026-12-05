@@ -1592,7 +1592,7 @@
               "builtin",
               "threePane"
             ],
-            "default": "builtin",
+            "default": "threePane",
             "enumDescriptions": [
               "VS Code's merge editor.",
               "IDEA-style three panes (Yours | Result | Theirs) made of regular editors, so Vim and other editor extensions keep working (experimental)."

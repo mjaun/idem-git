@@ -127,8 +127,8 @@ for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the n
   Push tags, Run Git hooks, Force Push (with lease), and Merge / Rebase / Force Push when a push is rejected.
 - **Interactive rebase**: reorder, Pick, Reword (inline), Squash, Fixup, Drop, Stop to Edit, then *Start
   Rebasing*.
-- **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens VS Code's
-  three-way merge editor, or the three-pane merge editor below); offers to continue the operation when
+- **Conflicts**: table with *Yours* / *Theirs* state, Accept Yours, Accept Theirs and Merge… (opens the
+  three-pane merge editor below, or VS Code's three-way merge editor); offers to continue the operation when
   everything is resolved. In VS Code's merge editor, **Apply** in the title bar saves the result and
   marks the file as resolved (its *Complete Merge* button belongs to the built-in Git extension).
 - Pull… (from the upstream branch, by merge or rebase; *Always Merge* / *Always Rebase* in the question store
@@ -137,9 +137,9 @@ for …, Rename…, Delete (with *Restore* and *Delete Upstream Branch* in the n
 
 ### Three-pane merge editor (experimental)
 
-With `"idemGit.merge.editor": "threePane"`, *Merge…* opens IDEA's layout: **Yours | Result | Theirs**. The panes
-are regular text editors and the result is the file itself, so Vim keybindings, language features and other
-editor extensions work while merging.
+*Merge…* opens IDEA's layout: **Yours | Result | Theirs**. The panes are regular text editors and the result
+is the file itself, so Vim keybindings, language features and other editor extensions work while merging.
+`"idemGit.merge.editor": "builtin"` opens VS Code's merge editor instead.
 
 - The result starts as the common ancestor. Changes are highlighted in IDEA's colours (blue: modified,
   green: added, grey: deleted, red: conflict) in the panes and the overview ruler.
@@ -250,7 +250,7 @@ longer read and can be deleted.
 - *Fixup…* turns the Commit view into a fixup of the selected commit: *Fixup Commit* folds the checked changes
   into that commit right away (the commit keeps its message), *Cancel Fixup* returns to committing. There is no
   *Squash Into…*.
-- Diffs and three-way merges use VS Code's own editors by default. The optional three-pane merge editor is built
+- Diffs use VS Code's own editor. The three-pane merge editor is built
   from regular editors, which sets its limits: no connecting ribbons between the panes, actions are CodeLens
   links rather than gutter arrows, scrolling is synchronised line by line (horizontally the panes only
   follow the caret, as VS Code does not tell how far an editor is scrolled sideways), and the panes are not

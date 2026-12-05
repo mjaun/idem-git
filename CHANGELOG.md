@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The **three-pane merge editor is the default**: *Merge…* of a file in conflict opens Yours | Result | Theirs.
+  `"idemGit.merge.editor": "builtin"` brings back VS Code's merge editor.
 - **Stash in the Commit view takes the selected files**, like *Discard* next to it and everything in the
   context menu, instead of the checked ones: the checkboxes only say what the commit takes. The toolbar button
   is *Stash the Selected Files…*, and the context menu has *Stash Changes…* below *Discard Changes…*.

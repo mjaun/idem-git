@@ -655,7 +655,8 @@ test('Conflicts dialog: Merge… (double click, Enter) of a file that one side d
   assert.equal(h.read('b.txt'), 'b main\n');
 }, moreConflicts));
 
-test('Conflicts dialog → Merge… opens the three-way merge editor; closing it resolves the file', () => withHarness(async h => {
+test('Conflicts dialog → Merge… with the built-in merge editor configured opens the three-way merge editor; closing it resolves the file', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.merge.editor', 'builtin');
   await pause(h, 'merge');
   const page = await openConflicts(h);
   await page.send({ type: 'merge', path: 'a.txt' });
@@ -676,7 +677,8 @@ test('Conflicts dialog → Merge… opens the three-way merge editor; closing it
   assert.equal(page.panel.disposed, true);
 }, conflicting));
 
-test('Conflicts dialog → Merge…: closing the editor with conflict markers left keeps the conflict', () => withHarness(async h => {
+test('Conflicts dialog → Merge…: closing the built-in editor with conflict markers left keeps the conflict', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.merge.editor', 'builtin');
   await pause(h, 'merge');
   const page = await openConflicts(h);
   await page.send({ type: 'merge', path: 'a.txt' });
@@ -695,6 +697,7 @@ test('Conflicts dialog → Close', () => withHarness(async h => {
 }, conflicting));
 
 test('Conflicts dialog during a rebase: Yours is the rebased branch, Theirs the new base', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.merge.editor', 'builtin');
   await pause(h, 'rebase');
   const page = await openConflicts(h);
   assert.deepEqual(page.last('state'), { type: 'state', description: 'Rebasing branch main onto branch feature', yours: 'main', theirs: 'feature', files: [{ path: 'a.txt', yours: 'Modified', theirs: 'Modified' }] });

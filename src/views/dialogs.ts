@@ -687,7 +687,7 @@ async function openMergeEditor(ctx: Ctx, repo: Repository, relPath: string, labe
   // During a rebase stage 2 is the new base and stage 3 holds your commit, so swap the panes.
   const yoursStage = rebase ? ':3' : ':2';
   const theirsStage = rebase ? ':2' : ':3';
-  if (cfg<string>('merge.editor', 'builtin') === 'threePane') {
+  if (cfg<string>('merge.editor', 'threePane') === 'threePane') {
     const text = async (stage: string) => { try { return (await repo.show(stage, relPath)).toString('utf8'); } catch { return ''; } };
     const [base, left, right] = await Promise.all([text(':1'), text(yoursStage), text(theirsStage)]);
     await ctx.openMerge({
