@@ -8,6 +8,11 @@
   *Add*, *Discard Changes…*, *Stash Changes…*. Then what takes the file away: *Add to .gitignore*, *Delete…*.
   *Refresh* is last. **Commit File…** is gone from this menu: the checkbox of the file says the same. (It
   stays in the *Git* submenu of the editor, the editor tab and the Explorer.)
+- The **context menu of a changed file** in the details pane of the Log is grouped the same way. On top what
+  only shows the file: *Show Diff*, *Edit Source*, *Open File at Commit*, *History Up to Here*, *Blame*. Then
+  the comparisons: *Compare with Local*, *Compare Before with Local*. Then what changes the working tree, in
+  the order of the menu of a commit: *Cherry-Pick Selected Changes*, *Revert Selected Changes*, *Restore from
+  Commit…*.
 - A **tag** has **Compare with '*current*'** in its menu, in the Branches pane of the Log and in the
   Branches popup, as a branch does: a Log tab lists the commits that only the tag has, and those that only
   the checked-out branch has.

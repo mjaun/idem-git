@@ -1353,17 +1353,20 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
   // what one commit did to a file can be reverted or cherry-picked, not what several did together
   const oneCommit = actedOn(f).some(d => d.commits) ? { enabled: false, reason: SEVERAL } : {};
   return [
+    // what shows the file: nothing changes
     { label: 'Show Diff', hint: 'Ctrl+D', icon: 'diff', run: () => openDiff(f[0], false) },
-    { label: 'Compare with Local', run: a('compareFileWithLocal') },
-    { label: 'Compare Before with Local', enabled: can.compareBeforeWithLocal, run: a('compareBeforeWithLocal') },
     { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
     { label: 'Open File at Commit', run: a('openRepositoryVersion') },
-    { separator: true },
-    { label: 'Revert Selected Changes', icon: 'discard', ...oneCommit, run: a('revertChanges') },
-    { label: 'Cherry-Pick Selected Changes', ...oneCommit, run: a('cherryPickChanges') },
-    { label: 'Restore from Commit…', run: a('getFromRevision') },
     { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
     { label: 'Blame', enabled: can.annotate, run: a('annotate') },
+    { separator: true },
+    { label: 'Compare with Local', run: a('compareFileWithLocal') },
+    { label: 'Compare Before with Local', enabled: can.compareBeforeWithLocal, run: a('compareBeforeWithLocal') },
+    { separator: true },
+    // what changes the working tree by the files
+    { label: 'Cherry-Pick Selected Changes', ...oneCommit, run: a('cherryPickChanges') },
+    { label: 'Revert Selected Changes', icon: 'discard', ...oneCommit, run: a('revertChanges') },
+    { label: 'Restore from Commit…', run: a('getFromRevision') },
   ];
 }
 
