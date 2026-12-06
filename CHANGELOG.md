@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Interactive rebase dialog**: after a commit was moved (*Move Up* / *Move Down*) past the commit that a
+  Shift selection starts from, Shift+click and Shift+arrow selected the wrong range, and the action buttons
+  could stop working. The start of the range now stays with its commit.
 - **Idem Git: Show Third-Party Notices** in the Command Palette opens the attributions and licences of what
   the extension includes (its `NOTICE` file).
 - The **Command Palette names the operation in progress**: during a merge it lists *Abort Merge* and *Commit

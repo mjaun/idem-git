@@ -172,13 +172,17 @@ function move(delta: number): void {
     return;
   }
 
+  // The anchor is a row, not a place: it goes along when it is one of the moved rows, and is where the moved
+  // rows pushed it otherwise (it need not be selected: Ctrl+click takes the anchor out of the selection).
+  const anchorEntry = entries[anchor];
+
   const order = delta < 0 ? idx : idx.reverse();
   for (const i of order) {
     [entries[i], entries[i + delta]] = [entries[i + delta], entries[i]];
   }
 
   selected = new Set(idx.map(i => i + delta));
-  anchor += delta;
+  anchor = Math.max(0, entries.indexOf(anchorEntry));
 
   // a squash/fixup that ended up first becomes a pick
   const first = entries.findIndex(e => e.action !== 'drop');
