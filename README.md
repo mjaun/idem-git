@@ -78,5 +78,5 @@ while the view has the focus.
 
 ## License
 
-Apache-2.0. Idem Git is an independent project and is not affiliated with or endorsed by JetBrains; see
-`NOTICE` for attributions.
+Apache-2.0. Idem Git is an independent project and is not affiliated with or endorsed by JetBrains.
+*Idem Git: Show Third-Party Notices* in the Command Palette opens the attributions (the `NOTICE` file).

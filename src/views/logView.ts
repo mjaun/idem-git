@@ -179,7 +179,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   /**
-   * The log could not go to a commit. As in IDEA its filters are not dropped silently: the message offers to
+   * The log could not go to a commit. Its filters are not dropped silently: the message offers to
    * reset them, or to look in a log tab without filters.
    */
   private async revealFailed(repo: Repository, m: { tab?: string; hash: string; label?: string; filtered?: boolean }): Promise<void> {
@@ -452,7 +452,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       }
       case 'openCommit': {
         // Double click or Enter on a commit of a history tab: the diff of the file, or the changed files of a
-        // folder history. In the other tabs they do nothing, as in IDEA: the changed files are in the details pane.
+        // folder history. In the other tabs they do nothing: the changed files are in the details pane.
         const tab = this.tabs.find(t => t.id === m.tab);
         if (!c || tab?.kind !== 'history') break;
         const change = await repo.historyChange(tab.filter, c.hash);

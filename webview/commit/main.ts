@@ -306,7 +306,7 @@ function setStatus(text: string, error: boolean): void {
   status.title = text;
   status.classList.toggle('error', error);
   status.classList.toggle('hidden', !text);
-  // read out when it appears, like IDEA's commit error label
+  // read out when it appears
   status.setAttribute('role', error ? 'alert' : 'status');
 }
 

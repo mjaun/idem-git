@@ -30,7 +30,7 @@ function shortenName(name: string, mode: string): string {
     case 'initials': return parts.map(p => p[0]?.toUpperCase() ?? '').join('');
     case 'firstName': return parts[0];
     case 'fullName': return name;
-    default: return parts[parts.length - 1]; // lastName (IDEA default)
+    default: return parts[parts.length - 1]; // lastName (the default)
   }
 }
 
@@ -48,8 +48,8 @@ function blameCfg<T>(key: string, def: T): T {
 }
 
 /**
- * The gutter colours, newest to oldest: five theme colours (idemGit.blame.color1 … color5). IDEA mixes further
- * shades between its five; a decoration can only name a theme colour, so the five are the steps here.
+ * The gutter colours, newest to oldest: five theme colours (idemGit.blame.color1 … color5). A decoration can only
+ * name a theme colour, so there are no shades between the five.
  */
 const PALETTE = [1, 2, 3, 4, 5].map(n => new vscode.ThemeColor(`idemGit.blame.color${n}`));
 /** The same colours in an order that sets neighbours apart, for the authors. */
@@ -161,7 +161,7 @@ export class Annotator implements vscode.Disposable {
     const names = blameCfg('names', 'lastName');
     const colors = blameCfg<'order' | 'author' | 'hide'>('colors', 'order');
 
-    // The colours are IDEA's: the commits, newest first, spread over the palette ("Order"), or a colour per
+    // The colours: the commits, newest first, spread over the palette ("Order"), or a colour per
     // author, in the order of their names ("Author"). A file of one commit, or of one author, gets none.
     const committed = a.lines.filter(l => !ZERO.test(l.hash));
     const commits = [...new Map(committed.map(l => [l.hash, l.date]))].sort((x, y) => y[1] - x[1]).map(c => c[0]);
@@ -188,7 +188,7 @@ export class Annotator implements vscode.Disposable {
       const l = a.lines[i];
       const uncommitted = ZERO.test(l.hash);
       const bg = uncommitted ? undefined : background(l);
-      // the lines of the newest commit stand out, as in IDEA
+      // the lines of the newest commit stand out
       const last = !uncommitted && l.hash === newest && commits.length > 1;
       const text = texts[i].length > width ? texts[i].slice(0, width - 1) + '…' : texts[i].padEnd(width, ' ');
       decos.push({

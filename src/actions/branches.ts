@@ -112,7 +112,7 @@ export async function checkoutTagOrRevision(ctx: Ctx, repo: Repository): Promise
 
 // ------------------------------------------------------------------ create / rename / delete
 
-/** Input box with IDEA's "Checkout branch" checkbox modelled as a toggle button. */
+/** Input box with a "Checkout branch" toggle button. */
 function branchNameInput(repo: Repository, title: string, initial: string, okLabel: string, withCheckout: boolean, oldName?: string):
   Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
   return new Promise(resolve => {
@@ -228,8 +228,8 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   if (!first.ok) return;
   let unmerged = false;
   if (notMerged) {
-    // IDEA deletes such a branch at once and offers to restore it in a notification. A notification here is
-    // gone after a few seconds, so commits that no other branch or tag has are not discarded without asking.
+    // A notification that offers to restore the branch would be gone after a few seconds, so commits that no
+    // other branch or tag has are not discarded without asking.
     const lost = Number((await repo.run(['rev-list', '--count', tip, '--not', 'HEAD', `--exclude=refs/heads/${branch.name}`, '--all']).then(o => o.stdout, () => '1')).trim()) || 0;
     if (lost > 0) {
       const choice = await vscode.window.showWarningMessage(`Delete Branch ${branch.name}?`, {
@@ -377,7 +377,7 @@ async function mergedNotCommitted(ctx: Ctx, repo: Repository, from: string, into
 }
 
 /**
- * Runs a merge or a rebase the way IDEA does: local changes that are in the way are stashed and come back
+ * Runs a merge or a rebase: local changes that are in the way are stashed and come back
  * afterwards (when it stops on conflicts: once it is continued or aborted). A rebase refuses to start with
  * any change to a tracked file (`always`); a merge only when it would overwrite one, which git tells before
  * it touches anything. `restored` is undefined when nothing had to be stashed.
@@ -503,7 +503,7 @@ export async function rebaseInteractivelyOnto(ctx: Ctx, repo: Repository, onto: 
 
 export async function pull(ctx: Ctx, repo: Repository, remote: string, branch: string, mode: 'merge' | 'rebase', options: string[] = [], signal?: AbortSignal): Promise<boolean> {
   const before = repo.head.hash;
-  // Like IDEA's update, local changes that are in the way are stashed and come back afterwards (when the
+  // Local changes that are in the way are stashed and come back afterwards (when the
   // pull stops on conflicts: once it is continued or aborted). A rebase refuses to start with any change to
   // a tracked file; a merge only when it would overwrite one, which git tells before it touches anything.
   const r = await run(ctx, repo, `Pulling ${repo.name}…`, io => preservingChanges(ctx, repo, 'Pull', mode === 'rebase', () => repo.pull(remote, branch, mode, options, io)),

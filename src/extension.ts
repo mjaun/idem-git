@@ -122,6 +122,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('idemGit.commit', () => commitView.focus(undefined, true));
   reg('idemGit.showLog', () => vscode.commands.executeCommand('idemGit.log.focus'));
   reg('idemGit.showConsole', () => output.show());
+  // the NOTICE file of the package: the attributions and licences of what the extension includes
+  reg('idemGit.showNotices', () => vscode.window.showTextDocument(vscode.Uri.joinPath(context.extensionUri, 'NOTICE')));
   reg('idemGit.builtinMerge.apply', () => applyBuiltinMerge());
   reg('idemGit.refresh', () => repos.scan().then(() => repos.refreshAll()));
   reg('idemGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(arg)));

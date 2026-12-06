@@ -8,7 +8,7 @@ function shortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { year: '2-digit', month: 'numeric', day: 'numeric' });
 }
 
-/** IDEA-style "pretty" date: "Moments ago", "12 minutes ago", "Today 10:42", "Yesterday 18:03", "11/3/26, 9:15 AM". */
+/** "Pretty" date: "Moments ago", "12 minutes ago", "Today 10:42", "Yesterday 18:03", "11/3/26, 9:15 AM". */
 export function prettyDate(seconds: number, now = Date.now()): string {
   const d = new Date(seconds * 1000);
   const diff = now - d.getTime();

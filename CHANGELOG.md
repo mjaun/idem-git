@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Idem Git: Show Third-Party Notices** in the Command Palette opens the attributions and licences of what
+  the extension includes (its `NOTICE` file).
+
 ## 0.4.0
 
 - The **context menu of the Commit view** is grouped by what the entries do, as the menus of the Log are. On

@@ -55,7 +55,7 @@ function kindsOf(refs: Ref[], withHead: boolean): LabelKind[] {
 
 /**
  * Groups the refs of one commit into labels.
- * In compact mode (IDEA's default) everything collapses into a single label named after the first group.
+ * In compact mode everything collapses into a single label named after the first group.
  */
 export function groupRefs(refs: Ref[], isHead: boolean, currentBranch: string | undefined, compact: boolean, showTagNames: boolean): RefGroup[] {
   const sorted = refs.slice().sort((a, b) => typeOrder(a, currentBranch) - typeOrder(b, currentBranch) || a.name.localeCompare(b.name));

@@ -856,7 +856,7 @@ export class Repository {
       return this.run(args, { input: o.message });
     }
     if (hasPartial) return this.commitPartial(o, args);
-    // Like IDEA: commit exactly the selected files regardless of what is staged.
+    // Commit exactly the selected files regardless of what is staged.
     args.push('--only');
     if (paths.size) args.push('--', ...paths);
     try {
@@ -985,7 +985,7 @@ export class Repository {
 
   /**
    * Runs a cherry-pick or its continuation. A commit whose changes the branch has already would leave the
-   * cherry-pick stopped on an empty commit that `--continue` never gets past: it is skipped, as IDEA does, and
+   * cherry-pick stopped on an empty commit that `--continue` never gets past: it is skipped, and
    * the cherry-pick goes on with the commits after it. `skipped` says how many were.
    */
   private async pickSkippingEmpty(args: string[]): Promise<ExecResult & { skipped: number }> {

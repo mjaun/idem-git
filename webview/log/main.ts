@@ -141,7 +141,7 @@ table.el.setAttribute('aria-multiselectable', 'true');
 table.el.setAttribute('aria-label', 'Commits');
 tabsBar.setAttribute('role', 'tablist');
 const emptyMsg = h('div.empty.hidden');
-/** Runs along the top of the table while its commits are loaded anew, like IDEA's progress stripe. */
+/** Runs along the top of the table while its commits are loaded anew. */
 const loadingBar = h('div.log-progress', { role: 'progressbar', 'aria-label': 'Loading commits' });
 mainPane.append(toolbar, head, loadingBar, emptyMsg, table.el);
 root.append(h('div.log-root', tabsBar, h('div.log-body', branchesPane, splitL, mainPane, splitR, detailsPane)));
@@ -332,7 +332,7 @@ function relatedRows(t: TabState, row: number, parents: boolean): number[] {
   return out.reverse();
 }
 
-/** Go to Parent / Child Commit: with several of them (a merge, a commit branches start from) it is asked which, as in IDEA. */
+/** Go to Parent / Child Commit: with several of them (a merge, a commit branches start from) it is asked which. */
 function goToRelated(t: TabState, row: number, parents: boolean): void {
   const rows = relatedRows(t, row, parents);
   if (rows.length <= 1) { if (rows.length) selectRow(t, rows[0]); return; }
@@ -571,7 +571,7 @@ function updateCherryPickButton(): void {
 }
 
 type SizedCol = 'author' | 'date';
-/** Widest a column gets from its content alone, as in IDEA. */
+/** Widest a column gets from its content alone. */
 const MAX_AUTO_COL = 300;
 const MIN_COL = 40;
 /** Rows whose content the widths are taken from. */
@@ -588,7 +588,7 @@ function textWidth(text: string, bold: boolean): number {
 
 /**
  * Author and Date are as wide as their content, unless the user has dragged them to a width; the subject
- * gets all the rest (IDEA sizes the columns of its log the same way).
+ * gets all the rest.
  */
 function applyColumnWidths(): void {
   const t = active;
@@ -806,7 +806,7 @@ function renderRow(i: number): HTMLElement {
 
 /**
  * Double click or Enter on a commit. In a file history they show what the commit did to the file; elsewhere
- * they do nothing, as in IDEA: the files of the commit are in the details pane (Ctrl+D shows their diff).
+ * they do nothing: the files of the commit are in the details pane (Ctrl+D shows their diff).
  */
 function openCommit(t: TabState, c: LogCommit): void {
   if (t.tab.kind === 'history') post({ type: 'action', id: 'openCommit', repo: c.repo, commits: [c], tab: t.tab.id });
@@ -1423,7 +1423,7 @@ function renderDetails(): void {
   for (const [repo, hashes] of missing) post({ type: 'details', repo, hashes });
 
   // ---- files: the changes of all selected commits. A file that several of them changed is listed once,
-  // with what they did to it together (as IDEA merges the changes of the selected commits).
+  // with what they did to it together.
   const touched = new Map<string, { change: Change; commit: LogCommit }[]>();
   let loaded = true;
   for (const c of shown) { // newest first
@@ -1508,7 +1508,7 @@ function renderDetails(): void {
 
 /**
  * Goes to a commit of the active tab, loading the log up to it when needed. Filters stay as they are: when
- * they hide the commit, or the log lacks it, the extension says so and offers what IDEA offers.
+ * they hide the commit, or the log lacks it, the extension says so and offers a way to it.
  */
 function reveal(repo: string, hash: string, label?: string): void {
   const t = active;

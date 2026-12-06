@@ -146,7 +146,7 @@ test('New Branch (toolbar, nothing selected) creates a branch at HEAD', () => wi
   ui.answer('from head');
   await act(h, 'newBranch');
   assert.equal(ui.last('input')!.title, 'Create New Branch');
-  assert.equal(h.branch(), 'from-head'); // spaces are replaced as in IDEA
+  assert.equal(h.branch(), 'from-head'); // spaces are replaced
   assert.equal(h.rev(), h.rev('main'));
 }));
 

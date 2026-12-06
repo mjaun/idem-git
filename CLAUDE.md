@@ -10,7 +10,9 @@ like VS Code: theme colours, codicons, Quick Picks.
 - `test/` — `node:test` suites that activate the real extension against a stand-in for the VS Code API
   (`test/stub/vscode.ts`, helpers in `test/harness.ts`) and temporary Git repositories.
 - `README.md` (a brief overview for the Marketplace), `CHANGELOG.md` (per version, user-facing wording). Keep
-  them in step with a change that users can see.
+  them in step with a change that users can see. A changelog entry goes under `## Unreleased` at the top (add the
+  heading when it is missing), never under a version that has its number already; the heading gets the number
+  when the version is made.
 - `scratch/` (ignored by Git) — `taskboard` (test repository), `make-taskboard.py`.
 
 ## Workflow
@@ -20,7 +22,9 @@ like VS Code: theme colours, codicons, Quick Picks.
 2. **Commit the changes on the worktree's branch** before asking for feedback. A change made after
    feedback that belongs to an earlier commit of the branch goes **into that commit**: `git commit --amend`
    for the last one, `git commit --fixup <commit>` and `git rebase --autosquash main` for an older one. Only
-   a change that stands on its own is a further commit.
+   a change that stands on its own is a further commit. Keep the commits few: what was asked for together
+   is **one commit**, including its tests and its README and changelog entries. Do not split a request into a
+   commit per part.
 3. Report to the user. For a change with a visual impact, include **screenshots** showing it (see below).
 4. When told to commit to `main`, and only then, **rebase the branch's commits onto `main`** (`git rebase main`
    in the worktree) and fast-forward `main` to them (`git merge --ff-only <name>` in `/workdir`). The history

@@ -95,7 +95,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   /**
    * Shows the view with the caret in the message; `only` are the files to check, unchecking all others.
    * `includeNew` (the Commit… action) also checks the changes that have appeared
-   * since: like in IDEA they are not checked just because the files changed.
+   * since: they are not checked just because the files changed.
    */
   focus(only?: FileRef[], includeNew = false): void {
     if (only?.length) this.pendingOnly = only;
@@ -226,7 +226,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (!entry) break;
         const repo = entry[0];
         const change = entry[1][0];
-        // a conflict has no diff: double click and Enter open its merge, as in IDEA; a preview shows nothing
+        // a conflict has no diff: double click and Enter open its merge; a preview shows nothing
         if (change.status === 'conflict') { if (m.preview === false) await ctx.mergeConflict(repo, change.path); break; }
         await openChangeDiff(repo, change, 'HEAD', undefined, { preview: m.preview !== false, preserveFocus: m.preview !== false });
         break;
@@ -277,7 +277,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   /**
    * A commit takes the files as they are on disk: what is edited but not saved in the repositories is saved
-   * first, as IDEA does, so that it is not left out without a word. False when a file could not be saved.
+   * first, so that it is not left out without a word. False when a file could not be saved.
    */
   private async saveEditors(): Promise<boolean> {
     const repos = this.ctx.repos.repositories;

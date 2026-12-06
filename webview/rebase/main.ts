@@ -11,7 +11,7 @@ const post = (m: unknown) => api.postMessage(m);
 type Action = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
 interface Entry { commit: Commit; action: Action; message?: string; }
 
-/** Entries newest first, the way the dialog shows them (IDEA lists oldest first; we follow IDEA). */
+/** Entries in the order the dialog shows them. */
 let entries: Entry[] = [];
 let original: string[] = [];
 let messages: Record<string, string> = {};

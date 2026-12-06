@@ -22,6 +22,14 @@ test('Show Git Log focuses the Log view', () => withHarness(async h => {
   assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
 }));
 
+test('Show Third-Party Notices opens the NOTICE file of the extension', () => withHarness(async h => {
+  await h.run('idemGit.showNotices');
+  const doc = stub.window.activeTextEditor!.document;
+  assert.equal(path.basename(doc.uri.fsPath), 'NOTICE');
+  assert.match(doc.getText(), /^Idem Git\n/);
+  assert.match(doc.getText(), /Apache License, Version 2\.0/);
+}));
+
 test('Show Git Console shows the output channel with the executed commands', () => withHarness(async h => {
   await h.run('idemGit.fetch', h.root);
   await h.run('idemGit.showConsole');
@@ -931,7 +939,7 @@ test('Blame shows date and author of every line; running it again closes the ann
   assert.equal(lines.length, 8);
   for (const l of lines) assert.match(l, new RegExp(`^${DATE}  Tester$`));
   const bg = ([...ed.decorations.values()].flat() as any[]).map(d => d.renderOptions.before.backgroundColor);
-  // IDEA's order colours: the commits, newest first, spread over the five theme colours
+  // the order colours: the commits, newest first, spread over the five theme colours
   const commits = [...new Set(h.git('log', '--format=%H', '--', 'a.txt').split('\n'))];
   assert.deepEqual(bg[0], new stub.ThemeColor('idemGit.blame.color1'));
   assert.deepEqual(bg[1], new stub.ThemeColor(`idemGit.blame.color${Math.floor(5 * (commits.length - 1) / commits.length) + 1}`));

@@ -51,7 +51,7 @@ const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; to
   copied: { badge: 'C', color: 'idemGit.addedFileForeground', tooltip: 'Copied' },
 };
 
-/** Directory tree of the changes; chains of directories with a single child are shown as one node, as in IDEA. */
+/** Directory tree of the changes; chains of directories with a single child are shown as one node. */
 export function buildTree(changes: Change[]): ChangesNode[] {
   const root: DirNode = { kind: 'dir', path: '', label: '', children: [], files: 0 };
   const dirs = new Map<string, DirNode>([['', root]]);
@@ -93,7 +93,7 @@ function nameOf(n: ChangesNode): string {
 
 /**
  * The "Changes" view: the files that differ between two revisions, or between a revision and the working
- * tree, as IDEA lists them for Compare with Local. Clicking a file opens its diff.
+ * tree. Clicking a file opens its diff.
  */
 export class ChangesViewProvider implements vscode.TreeDataProvider<ChangesNode>, vscode.FileDecorationProvider, vscode.Disposable {
   static readonly viewId = 'idemGit.changes';

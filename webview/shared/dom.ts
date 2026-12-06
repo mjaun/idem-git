@@ -115,7 +115,7 @@ export function splitter(handle: HTMLElement, target: HTMLElement, opts: { verti
 }
 
 /**
- * What a view shows while there is no repository: the ways to get one, as IDEA's Commit tool window does
+ * What a view shows while there is no repository: the ways to get one
  * ("To commit changes, Create Git repository…"), or that Git itself is missing. `run` gets the id of a link.
  */
 export function setupEmptyState(setup: { gitMissing: boolean; hasFolder: boolean; searching?: boolean }, purpose: string, run: (id: string) => void): HTMLElement {

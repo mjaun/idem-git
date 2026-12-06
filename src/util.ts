@@ -13,7 +13,7 @@ export function plural(n: number, one: string, many = one + 's'): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Truncates a branch name for use inside menu labels, as IDEA does (40 chars). */
+/** Truncates a branch name for use inside menu labels (40 chars). */
 export function q(name: string): string {
   return `'${name.length > 40 ? name.slice(0, 39) + '…' : name}'`;
 }
@@ -55,7 +55,7 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: numb
   };
 }
 
-/** Sanitises user input into a valid branch name the way IDEA does (spaces become dashes). */
+/** Sanitises user input into a valid branch name (spaces become dashes). */
 export function sanitizeBranchName(s: string): string {
   return s.trim().replace(/\s+/g, '-');
 }

@@ -17,7 +17,7 @@ export interface CommitSelection {
   pushed?: boolean;
 }
 
-/** Why an entry cannot be used; undefined when it can. The words are IDEA's where it has some. */
+/** Why an entry cannot be used; undefined when it can. */
 type Why = string | undefined;
 
 const NOT_IN_HEAD = 'The commit is not in the current branch';

@@ -389,7 +389,7 @@ test('With the built-in merge editor configured the three panes are not used', (
   assert.deepEqual(open(), []);
 }, threeWay));
 
-// ------------------------------------------------------------------ closer to IDEA's merge window
+// ------------------------------------------------------------------ the merge window
 
 // main changes a word of "alpha" and of "gamma", topic another word of "gamma" and rewrites "delta"
 const WORDS_BASE = lines('alpha(one, two)', 'beta', 'gamma(one, two)', 'beta', 'delta');

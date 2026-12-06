@@ -327,7 +327,7 @@ export interface PathItem { path: string; }
 
 /**
  * Builds a directory tree from repo-relative paths, merging single-child directory chains
- * ("src/main/java" as one node) the way IDEA and VS Code compact folders do.
+ * ("src/main/java" as one node) the way VS Code compacts folders.
  */
 export function buildPathTree<T extends PathItem, D>(
   items: T[],

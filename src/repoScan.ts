@@ -47,7 +47,7 @@ async function submodulePaths(root: string): Promise<string[]> {
 const isInside = (dir: string, parent: string) => dir.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 
 /**
- * Looks for repositories the way IntelliJ IDEA looks for VCS roots:
+ * Looks for repositories:
  * - below each folder, `maxDepth` levels deep (negative: the whole tree), also inside a repository found on
  *   the way, but not in hidden, `vendor` and `node_modules` directories and not through symbolic links;
  * - above a folder that is not a repository itself: the nearest repository that does not ignore the folder,

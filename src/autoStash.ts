@@ -1,5 +1,5 @@
 // Local changes that are stashed for an operation (checkout, rebase, cherry-pick, revert) and come back
-// after it, as IDEA's "preserving process" does. Only a stash the operation really made is ever popped,
+// after it. Only a stash the operation really made is ever popped,
 // and it is found by its hash: stashes of the user are never touched.
 //
 // An operation that stops (on conflicts, or to edit a commit) keeps its stash until it is continued or

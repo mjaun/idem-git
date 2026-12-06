@@ -173,7 +173,7 @@ export async function rebaseDialog(ctx: Ctx, repo: Repository): Promise<void> {
   let sel: vscode.QuickPickItem | undefined;
   let opts: string[] = [];
   const pickUpstream = async (pos: StepPos) => {
-    // as in IDEA, the upstream is any revision: a commit hash, HEAD~2, …
+    // the upstream is any revision: a commit hash, HEAD~2, …
     const custom = async (text: string): Promise<vscode.QuickPickItem | undefined> => {
       const hash = await repo.resolve(text);
       return hash ? { label: text, description: hash.startsWith(text) ? 'commit' : `commit ${hash.slice(0, 8)}`, alwaysShow: true } : undefined;

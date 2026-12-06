@@ -240,7 +240,7 @@ export class MergeEditor implements vscode.Disposable {
       }
       await this.arrange(session, req.newWindow);
 
-      // like IDEA the result starts as the common ancestor; the changes of both sides are applied to it
+      // the result starts as the common ancestor; the changes of both sides are applied to it
       session.applying = true;
       const before = doc.getText();
       if (before !== this.baseText(session)) {

@@ -169,7 +169,7 @@ test('Palette › without a repository only the commands that need none are list
     const w = when(id);
     return w !== 'false' && !(w && (implied.test(w) || w.split(' && ').includes('idemGit.hasRepository')));
   });
-  assert.deepEqual(listed, ['idemGit.showLog', 'idemGit.repositories', 'idemGit.init', 'idemGit.clone', 'idemGit.showConsole']);
+  assert.deepEqual(listed, ['idemGit.showLog', 'idemGit.repositories', 'idemGit.init', 'idemGit.clone', 'idemGit.showConsole', 'idemGit.showNotices']);
   for (const id of ['idemGit.init', 'idemGit.clone']) assert.equal(commands.find((c: any) => c.command === id).enablement, '!idemGit.gitMissing');
 });
 

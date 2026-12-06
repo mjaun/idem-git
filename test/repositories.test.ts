@@ -1,4 +1,4 @@
-// Registration of repositories: scanning like IntelliJ IDEA, the workspace settings, and the Repositories dialog.
+// Registration of repositories: scanning, the workspace settings, and the Repositories dialog.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';

@@ -89,7 +89,7 @@ export async function editMessage(
 // ------------------------------------------------------------------ simple commit operations
 
 /**
- * Cherry-picks or reverts (`fn`). Like IDEA, local changes that are in the way are not stashed unasked: the
+ * Cherry-picks or reverts (`fn`). Local changes that are in the way are not stashed unasked: the
  * failure offers to stash them and retry. They come back by themselves when the operation succeeds; when it
  * stops on conflicts they stay in the stash and Restore is offered once it is continued or aborted.
  */
@@ -116,7 +116,7 @@ async function applyCommits<T>(ctx: Ctx, repo: Repository, name: 'Cherry-Pick' |
 }
 
 export async function cherryPick(ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
-  // apply oldest first, as IDEA does
+  // apply oldest first
   const ordered = commits.slice().reverse();
   await applyCommits(ctx, repo, 'Cherry-Pick', ordered.length === 1 ? `Cherry-picking '${ordered[0].subject}'…` : `Cherry-picking ${ordered.length} commits…`,
     () => repo.cherryPick(ordered.map(c => c.hash), { recordOrigin: cfg('cherryPick.addSuffix', false) }),
