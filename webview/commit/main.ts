@@ -3,7 +3,7 @@ import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, setupEmpt
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
-import type { CommitViewState, FileRef, RepoState } from '../../src/protocol';
+import type { CommitActionId, CommitToHost, CommitToWebview, CommitViewState, FileRef, RepoState } from '../../src/protocol';
 import { isAddable, type Change } from '../../src/git/types';
 import { noteIncluded, syncInclusion } from './inclusion';
 
@@ -228,7 +228,7 @@ document.addEventListener('mouseup', () => document.body.classList.remove('v'));
 
 // ------------------------------------------------------------------ helpers
 
-function post(m: unknown): void { api.postMessage(m); }
+function post(m: CommitToHost): void { api.postMessage(m); }
 
 function persist(): void {
   saved.message = message.value;
@@ -237,7 +237,9 @@ function persist(): void {
 
 function ref(d: { repo: RepoState; change: Change }): FileRef { return { repo: d.repo.root, path: d.change.path }; }
 
-function action(id: string, files: FileRef[], extra: Record<string, unknown> = {}): void { post({ type: 'action', id, files, ...extra }); }
+function action(id: CommitActionId, files: FileRef[], extra: { repo?: string } = {}): void {
+  post({ type: 'action', id, files, ...extra });
+}
 
 let diffTimer: number | undefined;
 function scheduleDiff(file: FileRef): void {
@@ -941,11 +943,11 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
 
 // ------------------------------------------------------------------ messages
 
-window.addEventListener('message', e => {
+window.addEventListener('message', (e: MessageEvent<CommitToWebview>) => {
   const m = e.data;
   switch (m.type) {
     case 'check': {
-      for (const f of m.files as FileRef[]) {
+      for (const f of m.files) {
         const id = `f:${f.repo}\n${f.path}`;
         if (m.value && tree.node(id)?.checkable !== false) {
           tree.checked.add(id);
@@ -960,7 +962,7 @@ window.addEventListener('message', e => {
     }
     case 'checkOnly': {
       // Commit File… of the editor and the Explorer: these files alone are committed
-      const ids = (m.files as FileRef[])
+      const ids = m.files
         .flatMap(f => ['f', 'u'].map(kind => `${kind}:${f.repo}\n${f.path}`))
         .filter(id => tree.node(id) && tree.node(id)!.checkable !== false);
       if (!ids.length) {
@@ -979,10 +981,7 @@ window.addEventListener('message', e => {
     }
     case 'state':
       state = m.state;
-      partial = new Map((m.state.partial ?? []).map(
-        (p: { repo: string; path: string; included: number; total: number }) =>
-          [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }],
-      ));
+      partial = new Map((m.state.partial ?? []).map(p => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));
       history = m.history ?? [];
       includeNew ||= !!m.includeNew;
 

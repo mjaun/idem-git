@@ -8,13 +8,15 @@ import { showDatePopup } from './datePopup';
 import { DATE_PRESETS } from './dateFilter';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
-import { PathSel, ROOT } from '../shared/pathTree';
+import { ROOT } from '../shared/pathTree';
 import { commitMenuState, commitMenuWhy, fileMenuState, refMenuWhy } from './menuState';
-import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
+import type {
+  LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogRepoInfo, LogTab, LogToHost, LogToWebview, PathSel, SetupState,
+} from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';
 
 const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const post = (m: LogToHost) => api.postMessage(m);
 const ROW = 24;
 const COL = 16; // graph column pitch
 const R = 4; // node radius
@@ -98,7 +100,7 @@ const ui: Persisted = {
 const saveUi = () => api.setState(ui);
 
 let repos: LogRepoInfo[] = [];
-let setup: { gitMissing: boolean; hasFolder: boolean; searching?: boolean } = { gitMissing: false, hasFolder: true };
+let setup: SetupState = { gitMissing: false, hasFolder: true };
 /** The first message with the repositories has arrived. */
 let initialized = false;
 let tabs: TabState[] = [];
@@ -691,9 +693,11 @@ const joinValues = (v: string[]) => {
   return s.length > 20 ? s.slice(0, 19) + '…' : s;
 };
 
-function pick(t: TabState, pickKey: string, extra: Record<string, unknown> = {}): void {
+/** Has the host ask for a filter (`current`: what it is now), or for the commit to go to. */
+function pick(t: TabState, pickKey: 'users' | 'branches' | 'goto', current?: string[]): void {
   const roots = shownRoots(t);
-  post({ type: 'pick', key: pickKey, tab: t.tab.id, repo: roots[0], repos: roots, ...extra });
+  const from = { type: 'pick' as const, tab: t.tab.id, repo: roots[0], repos: roots };
+  post(pickKey === 'goto' ? { ...from, key: pickKey } : { ...from, key: pickKey, current });
 }
 
 function branchFilterMenu(t: TabState): MenuItem[] {
@@ -719,7 +723,7 @@ function branchFilterMenu(t: TabState): MenuItem[] {
   const listed = new Set(['HEAD', ...locals, ...remotes.flatMap(r => r.submenu.map(i => i.label))]);
 
   return [
-    { label: 'Select…', run: () => pick(t, 'branches', { current: t.filter.branches }) },
+    { label: 'Select…', run: () => pick(t, 'branches', t.filter.branches) },
     item('HEAD'),
     ...names((r, info) => r.type !== 'tag' && info.favorites.includes(r.name)).map(item),
     // what the filter has besides the branches below: tags, hashes, ranges
@@ -836,7 +840,7 @@ function renderToolbar(): void {
   if (t.tab.kind !== 'history') {
     toolbar.append(
       filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
-        { label: 'Select…', run: () => pick(t, 'users', { current: f.users }) },
+        { label: 'Select…', run: () => pick(t, 'users', f.users) },
         ...['me', ...f.users.filter(u => u !== 'me')].map(u => ({
           label: u,
           checked: () => f.users.includes(u),
@@ -1456,7 +1460,7 @@ document.addEventListener('keydown', e => {
 
 // =================================================================== commit context menu
 
-function commitAction(id: string, extra: Record<string, unknown> = {}): void {
+function commitAction(id: LogActionId, extra: Partial<LogActionMessage> = {}): void {
   const t = active;
   if (!t) {
     return;
@@ -1493,7 +1497,7 @@ function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const curQ = cur ? q(cur) : 'HEAD';
   const isCurrent = ref.type === 'local' && ref.name === cur;
 
-  const act = (id: string, extra: Record<string, unknown> = {}) => () =>
+  const act = (id: LogActionId, extra: Partial<LogActionMessage> = {}) => () =>
     post({ type: 'action', id, repo: repo.root, ref: ref.fullName, ...extra });
   const why = refMenuWhy(repo, ref);
   const on = (k: keyof typeof why) => ({ enabled: !why[k], reason: why[k] });
@@ -1545,7 +1549,7 @@ function commitMenu(t: TabState): MenuItem[] {
     return [];
   }
 
-  const a = (id: string, extra?: Record<string, unknown>) => () => commitAction(id, extra);
+  const a = (id: LogActionId, extra?: Partial<LogActionMessage>) => () => commitAction(id, extra);
   if (commits.some(x => x.repo !== info.root)) {
     return [{ label: 'Copy Commit Hash', hint: 'Ctrl+C', run: a('copyRevision') }];
   }
@@ -1932,7 +1936,7 @@ function renderBranches(): void {
         fn(r);
       }
     };
-    const act = (id: string) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
+    const act = (id: LogActionId) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
 
     branchesPane.append(
       h('div.toolbar.branches-toolbar',
@@ -2060,7 +2064,7 @@ function openDiff(d: Extract<FileNode, { kind: 'file' }>, preview: boolean): voi
   post({ type: 'diff', repo: d.commit.repo, change: d.change, from: d.commits ? d.from : d.commit.parents[0], to: d.commit.hash, preview });
 }
 
-function fileAction(id: string, datas: Extract<FileNode, { kind: 'file' }>[]): void {
+function fileAction(id: LogActionId, datas: Extract<FileNode, { kind: 'file' }>[]): void {
   if (!active || !datas.length) {
     return;
   }
@@ -2085,7 +2089,7 @@ function showFileMenu(nodes: TreeNode<FileNode>[], x: number, y: number): void {
 }
 
 function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<string>): MenuItem[] {
-  const a = (id: string) => () => fileAction(id, f);
+  const a = (id: LogActionId) => () => fileAction(id, f);
   const can = fileMenuState(f[0].commit, actedOn(f).map(d => d.change), local);
   // what one commit did to a file can be reverted or cherry-picked, not what several did together
   const oneCommit = actedOn(f).some(d => d.commits) ? { enabled: false, reason: SEVERAL } : {};
@@ -2388,24 +2392,8 @@ function refsSignature(t: TabState): string {
   return JSON.stringify(shownRepos(t).map(r => [r.root, r.head.hash, r.head.branch, r.refs.map(x => [x.fullName, x.hash])]));
 }
 
-/** What the extension sends to the Log. */
-type HostMessage =
-  | { type: 'config'; config: { pageSize: number } }
-  | { type: 'init'; repos: LogRepoInfo[]; setup: typeof setup; tabs: LogTab[]; config: { pageSize: number } }
-  | { type: 'repos'; repos: LogRepoInfo[]; setup: typeof setup }
-  | {
-    type: 'commits'; tab: string; req: number; append: boolean; commits: LogCommit[]; hasMore: boolean;
-    revealMissing?: boolean; error?: string;
-  }
-  | { type: 'details'; repo: string; details: CommitDetails }
-  | { type: 'contained'; repo: string; hash: string; containedIn?: string[]; failed?: boolean }
-  | { type: 'rangeChanges'; key: string; changes: Change[] }
-  | { type: 'localFiles'; req: number; existing: string[] }
-  | { type: 'openTab'; tab: LogTab; background?: boolean }
-  | { type: 'reveal'; tab?: string; repo: string; hash: string; label?: string; resetFilters?: boolean }
-  | { type: 'filterValue'; tab: string; key: 'paths'; value: PathSel[] }
-  | { type: 'filterValue'; tab: string; key: 'users' | 'branches'; value: string[] };
-type Message<T extends HostMessage['type']> = Extract<HostMessage, { type: T }>;
+/** A message of the extension to the Log, by its type. */
+type Message<T extends LogToWebview['type']> = Extract<LogToWebview, { type: T }>;
 
 /** A setting changed. */
 function onConfig(m: Message<'config'>): void {
@@ -2690,7 +2678,7 @@ function onFilterValue(m: Message<'filterValue'>): void {
   }
 }
 
-window.addEventListener('message', (e: MessageEvent<HostMessage>) => {
+window.addEventListener('message', (e: MessageEvent<LogToWebview>) => {
   const m = e.data;
   switch (m.type) {
     case 'config':

@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Repository, RebaseTodoEntry, ResetMode } from '../git/repository';
-import { Change, Commit } from '../git/types';
+import { Repository, ResetMode } from '../git/repository';
+import { Change, Commit, RebaseTodoEntry } from '../git/types';
 import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
 import { savedChangesSettled, withSavedChanges } from '../autoStash';
 import { plural, shortHash } from '../util';

@@ -1,13 +1,11 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { clear, h, icon, vscode } from '../shared/dom';
+import { channel, clear, h, icon } from '../shared/dom';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
+import type { ConflictRow, ConflictsToHost, ConflictsToWebview } from '../../src/protocol';
 
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<ConflictsToHost, ConflictsToWebview>();
 
-interface FileRow { path: string; yours: string; theirs: string; }
-
-let files: FileRow[] = [];
+let files: ConflictRow[] = [];
 let selected = new Set<string>();
 let anchor = 0;
 /** A file is selected by its path. */
@@ -111,12 +109,7 @@ box.addEventListener('keydown', e => {
   e.preventDefault();
 });
 
-window.addEventListener('message', e => {
-  const m = e.data;
-  if (m.type !== 'state') {
-    return;
-  }
-
+onMessage(m => {
   files = m.files;
   desc.textContent = m.description;
   thYours.textContent = m.yours ? `Yours (${m.yours})` : 'Yours';

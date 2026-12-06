@@ -1,11 +1,9 @@
-import { clear, h, icon, vscode } from '../shared/dom';
+import { channel, clear, h, icon } from '../shared/dom';
+import type { RemoteInfo, RemotesToHost, RemotesToWebview } from '../../src/protocol';
 
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<RemotesToHost, RemotesToWebview>();
 
-interface Remote { name: string; fetchUrl: string; pushUrl: string; }
-
-let remotes: Remote[] = [];
+let remotes: RemoteInfo[] = [];
 /** Name of the repository, when there are several. */
 let repoName = '';
 let selected: string | undefined;
@@ -125,8 +123,7 @@ window.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('message', e => {
-  const m = e.data;
+onMessage(m => {
   if (m.type === 'state') {
     remotes = m.remotes;
     repoName = m.repo ?? '';

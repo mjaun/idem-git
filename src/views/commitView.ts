@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import { Ctx, cfg, conflictCount, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { CommitViewState, FileRef, RepoState } from '../protocol';
+import { CommitActionId, CommitRequest, CommitToHost, CommitToWebview, CommitViewState, FileRef, RepoState } from '../protocol';
 import { debounce, plural } from '../util';
 import { setupWebview } from '../iconTheme';
 import { PartialCommit } from '../partial';
@@ -49,7 +49,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
     partial.setFilesChecked = (files, value) => {
       if (this.loaded && !this.pendingChecks.length) {
-        void this.view?.webview.postMessage({ type: 'check', files, value });
+        this.send({ type: 'check', files, value });
       } else {
         this.pendingChecks.push({ files, value });
       }
@@ -68,7 +68,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
-    view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
+    view.webview.onDidReceiveMessage((m: CommitToHost) => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
 
     view.onDidChangeVisibility(() => {
       if (view.visible) {
@@ -87,9 +87,14 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.updateBadge();
   }
 
+  /** Posts to the page, if there is one. */
+  private send(m: CommitToWebview): void {
+    void this.view?.webview.postMessage(m);
+  }
+
   setMessage(message: string, amend?: boolean, keepDraft = false, replaces?: string): void {
     if (this.view) {
-      void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft, replaces });
+      this.send({ type: 'setMessage', message, amend, keepDraft, replaces });
     } else {
       this.pendingMessage = { message, amend, keepDraft };
     }
@@ -101,7 +106,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       this.pendingMessage = undefined;
     }
 
-    void this.view?.webview.postMessage({ type: 'withdrawMessage', message });
+    this.send({ type: 'withdrawMessage', message });
   }
 
   /** Offers a message (of a commit that was taken back): it does not replace one that is being written, and is in the history either way. */
@@ -153,10 +158,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   private sendFocus(): void {
     if (this.pendingOnly) {
-      void this.view?.webview.postMessage({ type: 'checkOnly', files: this.pendingOnly });
+      this.send({ type: 'checkOnly', files: this.pendingOnly });
     }
 
-    void this.view?.webview.postMessage({ type: 'focusMessage' });
+    this.send({ type: 'focusMessage' });
     this.pendingOnly = undefined;
     this.pendingFocus = false;
   }
@@ -273,7 +278,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    void this.view.webview.postMessage({
+    this.send({
       type: 'state', state: this.buildState(),
       history: this.ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []),
       includeNew: this.pendingInclude || undefined,
@@ -283,7 +288,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     // the webview restores what was checked with its first list of changes: what changed since comes after it
     if (this.loaded && this.pendingChecks.length && this.ctx.repos.repositories.length) {
       for (const c of this.pendingChecks.splice(0)) {
-        void this.view.webview.postMessage({ type: 'check', ...c });
+        this.send({ type: 'check', ...c });
       }
     }
   }
@@ -305,7 +310,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     return out;
   }
 
-  private async onMessage(m: any): Promise<void> {
+  private async onMessage(m: CommitToHost): Promise<void> {
     const ctx = this.ctx;
 
     switch (m.type) {
@@ -358,11 +363,11 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       }
       case 'amendMessage': {
-        const repo = ctx.repos.byRoot(m.repo) ?? ctx.repos.active;
+        const repo = (m.repo ? ctx.repos.byRoot(m.repo) : undefined) ?? ctx.repos.active;
         if (repo?.head.hash) {
           const hash = repo.head.hash;
           const message = await repo.commitMessage(hash);
-          void this.view?.webview.postMessage({
+          this.send({
             type: 'amendMessage',
             repo: repo.root,
             hash,
@@ -450,25 +455,16 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
 
     this.committing = true;
-    void this.view?.webview.postMessage({ type: 'busy', busy: true });
+    this.send({ type: 'busy', busy: true });
     try {
       await fn();
     } finally {
       this.committing = false;
-      void this.view?.webview.postMessage({ type: 'busy', busy: false });
+      this.send({ type: 'busy', busy: false });
     }
   }
 
-  private async commit(m: {
-    message: string;
-    files: FileRef[];
-    amend: boolean;
-    amendRepo?: string;
-    push: boolean;
-    signOff?: boolean;
-    noVerify?: boolean;
-    author?: string;
-  }): Promise<void> {
+  private async commit(m: CommitRequest): Promise<void> {
     const ctx = this.ctx;
     const byRepo = this.resolve(m.files);
 
@@ -579,7 +575,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
     // remember the message
     await this.remember(m.message);
-    void this.view?.webview.postMessage({ type: 'committed' });
+    this.send({ type: 'committed' });
     this.sendState();
 
     const subject = m.message.split('\n')[0];
@@ -623,7 +619,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     this.sendState();
   }
 
-  private async action(id: string, refs: FileRef[], repoRoot?: string): Promise<void> {
+  private async action(id: CommitActionId, refs: FileRef[], repoRoot?: string): Promise<void> {
     const ctx = this.ctx;
     const byRepo = this.resolve(refs);
     const first = [...byRepo][0];

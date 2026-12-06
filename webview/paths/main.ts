@@ -1,16 +1,13 @@
 // "Select in Tree…" of the Git Log's Paths filter: an editor tab with the repositories' files as an
 // expandable tree. The files and folders to filter by are ticked, in any number of repositories.
 import { fileIcon, folderIcon } from '../shared/fileIcon';
-import { h, vscode } from '../shared/dom';
+import { channel, h } from '../shared/dom';
 import { plural } from '../shared/format';
 import { Tree, TreeNode } from '../shared/tree';
-import { ancestors, buildFileTree, idOf, PathNode, PathRepo, PathSel, ROOT } from '../shared/pathTree';
+import { ancestors, buildFileTree, idOf, PathNode, ROOT } from '../shared/pathTree';
+import type { PathSel, PathsToHost, PathsToWebview } from '../../src/protocol';
 
-/** `selected` is the current filter: its paths are ticked when the tab opens. */
-interface State { repos: PathRepo[]; selected: PathSel[]; }
-
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<PathsToHost, PathsToWebview>();
 
 /** Folders that start expanded. */
 const open = new Set<string>();
@@ -88,13 +85,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('message', e => {
-  if (e.data.type !== 'state') {
-    return;
-  }
-
-  const s = e.data as State;
-
+onMessage(s => {
   // a single repository starts opened, several start as a list of repositories;
   // the folders above the current filter's paths are expanded, so the ticks are visible
   open.clear();

@@ -1,19 +1,14 @@
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
-import { checkBox, clear, h, icon, kb, vscode } from '../shared/dom';
+import { channel, checkBox, clear, h, icon, kb } from '../shared/dom';
 import { showDropdown } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural, prettyDate, shortHash } from '../shared/format';
 import type { Change, Commit, CommitDetails } from '../../src/git/types';
+import type { PushState, PushToHost, PushToWebview } from '../../src/protocol';
 
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<PushToHost, PushToWebview>();
 
-interface State {
-  repo: string; source: string; remote: string; target: string; remotes: string[]; remoteBranches: string[];
-  isNew: boolean; setUpstream: boolean; commits: Commit[]; behind: number;
-}
-
-let state: State | undefined;
+let state: PushState | undefined;
 const details = new Map<string, CommitDetails>();
 let pushTags = false;
 let tagsMode: 'all' | 'follow' = 'all';
@@ -233,8 +228,7 @@ function renderRight(): void {
   }
 }
 
-window.addEventListener('message', e => {
-  const m = e.data;
+onMessage(m => {
   if (m.type === 'state') {
     state = m;
     render();

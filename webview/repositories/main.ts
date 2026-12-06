@@ -1,22 +1,11 @@
-import { clear, h, icon, linkButton, vscode } from '../shared/dom';
+import { channel, clear, h, icon, linkButton } from '../shared/dom';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
 import { REPO_PALETTE } from '../../src/repoColor';
+import type { RepositoriesToHost, RepositoriesToWebview, RepositoryRow } from '../../src/protocol';
 
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<RepositoriesToHost, RepositoriesToWebview>();
 
-interface Entry {
-  root: string;
-  name: string;
-  path: string;
-  registered: boolean;
-  valid: boolean;
-  ignored: boolean;
-  scanned: boolean;
-  branch?: string;
-  color?: string;
-  customColor?: boolean;
-}
+type Entry = RepositoryRow;
 
 let entries: Entry[] = [];
 let auto = true;
@@ -357,22 +346,17 @@ window.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('message', e => {
-  const m = e.data;
+onMessage(m => {
   if (m.type === 'select') {
     selected = new Set([m.root]);
     render();
     return;
   }
 
-  if (m.type !== 'state') {
-    return;
-  }
-
   entries = m.entries;
   auto = m.auto;
   scanning = m.scanning;
-  gitMissing = !!m.gitMissing;
+  gitMissing = m.gitMissing;
 
   selected = new Set([...selected].filter(r => entries.some(x => x.root === r)));
   render();

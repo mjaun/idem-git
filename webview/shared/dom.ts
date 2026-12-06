@@ -133,6 +133,19 @@ export function vscode(): VsCodeApi {
   return api;
 }
 
+/** The two directions of the messages of a page, with their types (see `src/protocol.ts`). */
+export interface Channel<ToHost, ToWebview> {
+  post(m: ToHost): void;
+  onMessage(handle: (m: ToWebview) => void): void;
+}
+
+export function channel<ToHost, ToWebview>(): Channel<ToHost, ToWebview> {
+  return {
+    post: m => vscode().postMessage(m),
+    onMessage: handle => window.addEventListener('message', (e: MessageEvent<ToWebview>) => handle(e.data)),
+  };
+}
+
 export function isDark(): boolean {
   return document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast');
 }

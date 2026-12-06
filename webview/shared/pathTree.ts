@@ -1,11 +1,9 @@
 // The tree of "Select in Tree…" of the Git Log's Paths filter: the files of the repositories.
 import type { TreeNode } from './tree';
+import type { PathRepo } from '../../src/protocol';
 
 /** `path` is relative to the repository `repo`; the repository's own node has the path ".". */
 export interface PathNode { name: string; repo: string; path: string; dir: boolean; }
-export interface PathRepo { root: string; name: string; files: string[]; }
-/** Paths of one repository, relative to its root. */
-export interface PathSel { repo: string; paths: string[]; }
 
 export const ROOT = '.';
 export const idOf = (repo: string, path: string) => `${repo}\n${path}`;

@@ -4,7 +4,8 @@ import * as os from 'node:os';
 import * as crypto from 'node:crypto';
 import { ExecIo, ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
-  BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, Hunk, LogFilter, OperationState, Ref, StashEntry,
+  BlameLine, Change, Commit, CommitDetails, FileStatus, HeadInfo, Hunk, LogFilter, OperationState, RebaseTodoEntry, Ref,
+  StashEntry,
 } from './types';
 
 type Listener<T> = (e: T) => void;
@@ -214,13 +215,6 @@ export interface PushOptions {
 }
 
 export type ResetMode = 'soft' | 'mixed' | 'hard' | 'keep';
-
-export interface RebaseTodoEntry {
-  action: 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
-  hash: string;
-  /** New message for reword, or for the resulting commit of a squash group (set on the group's last entry). */
-  message?: string;
-}
 
 /** A stash made of the local changes for an operation, to be popped after it. */
 export interface SavedChanges {

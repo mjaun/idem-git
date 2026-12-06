@@ -1,5 +1,5 @@
 // Message shapes exchanged between the extension host and the webviews.
-import { Change, Commit, CommitDetails, HeadInfo, LogFilter, Ref } from './git/types';
+import { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, Ref } from './git/types';
 
 export interface RepoState {
   root: string;
@@ -117,4 +117,281 @@ export interface IconThemeData extends IconAssociations {
   langByName: Record<string, string>;
 }
 
-export type { Change, Commit, CommitDetails, HeadInfo, LogFilter, Ref };
+
+/** A row of the Repositories dialog. */
+export interface RepositoryEntry {
+  /** Absolute path of the root. */
+  root: string;
+  registered: boolean;
+  /** Registered: a repository was found there. */
+  valid: boolean;
+  /** Unregistered: ignored by the repository around it. */
+  ignored: boolean;
+  /** Registered: the last scan found it and registers it, while automatic registration is on. */
+  scanned: boolean;
+  branch?: string;
+  /** Registered with a repository: the colour that marks it, `#rrggbb`. */
+  color?: string;
+  /** The colour is assigned, not the one of its position in the list. */
+  customColor?: boolean;
+}
+
+/** The tracked files of a repository, for the tree of the Paths dialog. */
+export interface PathRepo { root: string; name: string; files: string[]; }
+/** Paths of one repository, relative to its root. */
+export interface PathSel { repo: string; paths: string[]; }
+
+export type { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, Ref };
+
+// ===================================================================================== messages
+//
+// Per page the two directions: `…ToHost` is what the page posts, `…ToWebview` what the extension posts. Both
+// sides take their types from here, so a message that one side changes does not compile on the other.
+
+/** The page has loaded and takes messages. */
+export interface ReadyMessage { type: 'ready' }
+/** A link of the empty state of a view was clicked (`runSetupAction`). */
+export interface SetupMessage { type: 'setup'; id: string }
+
+// ------------------------------------------------------------------ Commit view
+
+/** What the Commit button asks for. */
+export interface CommitRequest {
+  message: string;
+  files: FileRef[];
+  amend: boolean;
+  /** Root of the repository whose last commit is amended. */
+  amendRepo?: string;
+  push: boolean;
+  signOff?: boolean;
+  noVerify?: boolean;
+  author?: string;
+}
+
+/** The actions of the Commit view on files (`files`) or on a repository (`repo`). */
+export type CommitActionId =
+  | 'rollback' | 'addToVcs' | 'ignore' | 'exclude' | 'delete' | 'createPatch' | 'history' | 'stash'
+  | 'resolve' | 'acceptYours' | 'acceptTheirs' | 'continue' | 'abort' | 'copyPath' | 'reveal';
+
+export type CommitToHost =
+  | ReadyMessage
+  | SetupMessage
+  | { type: 'refresh' }
+  /** `preview` false: opened for good (double click, Enter), which for a conflict opens its merge. */
+  | { type: 'diff'; file: FileRef; preview: boolean }
+  | { type: 'open'; file: FileRef }
+  /** Asks for the message of the commit that Amend is about. */
+  | { type: 'amendMessage'; repo?: string }
+  | { type: 'setGroupBy'; value: 'directory' | 'none' }
+  | { type: 'setGroupByRepository'; value: boolean }
+  /** The files that are checked. */
+  | { type: 'inclusion'; files: FileRef[] }
+  /** Files that are included whole again. */
+  | { type: 'clearPartial'; files: FileRef[] }
+  | ({ type: 'commit' } & CommitRequest)
+  | { type: 'fixup'; files: FileRef[]; noVerify?: boolean }
+  | { type: 'cancelFixup' }
+  | { type: 'action'; id: CommitActionId; files: FileRef[]; repo?: string };
+
+export type CommitToWebview =
+  /** `history`: the commit messages used before; `includeNew`: files that appear from now on are checked. */
+  | { type: 'state'; state: CommitViewState; history: string[]; includeNew?: boolean }
+  | { type: 'check'; files: FileRef[]; value: boolean }
+  /** These files alone are checked. */
+  | { type: 'checkOnly'; files: FileRef[] }
+  /** `keepDraft`: a message that is being written stays, unless it is `replaces`. */
+  | { type: 'setMessage'; message: string; amend?: boolean; keepDraft?: boolean; replaces?: string }
+  /** Takes `message` out of the message box again, unless it was edited. */
+  | { type: 'withdrawMessage'; message: string }
+  | { type: 'amendMessage'; repo: string; hash: string; subject: string; message: string }
+  | { type: 'busy'; busy: boolean }
+  | { type: 'committed' }
+  | { type: 'focusMessage' };
+
+// ------------------------------------------------------------------ Git Log
+
+/** The actions of the Log: of its commits, of its branches and tags, of the changed files, and of the view. */
+export type LogActionId =
+  // commits
+  | 'copyRevision' | 'createPatch' | 'cherryPick' | 'checkoutRevision' | 'compareVersions' | 'compareWithLocal'
+  | 'compareWithHead' | 'reset' | 'revert' | 'reword' | 'fixup' | 'drop' | 'squash' | 'interactiveRebase' | 'pushUpTo'
+  | 'mergeCommit' | 'rebaseOntoCommit' | 'rebaseInteractivelyOntoCommit' | 'newBranch' | 'newTag'
+  // branches, tags and their repository
+  | 'checkout' | 'compare' | 'compareBranches' | 'showFilesDiff' | 'diffWithWorkingTree' | 'merge' | 'rebaseOnto'
+  | 'rebaseInteractivelyOnto' | 'update' | 'push' | 'pullRebase' | 'pullMerge' | 'setAsUpstream' | 'unsetUpstream'
+  | 'rename' | 'delete' | 'pushTag' | 'fetch' | 'manageRemotes'
+  // changed files
+  | 'openFile' | 'openRepositoryVersion' | 'compareFileWithLocal' | 'compareBeforeWithLocal' | 'revertChanges'
+  | 'cherryPickChanges' | 'getFromRevision' | 'fileHistory' | 'annotate' | 'showInChanges'
+  // the view
+  | 'refresh' | 'openCommit' | 'showInLog';
+
+/** A changed file of the details pane: `from` is set where several commits changed it together. */
+export interface LogShownFile { change: Change; commit: Commit; from?: string }
+
+/** An entry of a context menu, a toolbar button or a key of the Log, with what it acts on. */
+export interface LogActionMessage {
+  type: 'action';
+  id: LogActionId;
+  repo: string;
+  /** The tab it comes from (`openCommit`). */
+  tab?: string;
+  /** The selected commits. */
+  commits?: Commit[];
+  /** Full name of the branch or tag. */
+  ref?: string;
+  /** The selected changed files. */
+  changes?: Change[];
+  /** `compareWithHead`: the names the menu told the two sides by. */
+  name?: string;
+  base?: string;
+  /** `compareBranches`, `showFilesDiff`: the two branches. */
+  a?: string;
+  b?: string;
+  /** `pushTag`: where to. */
+  remote?: string;
+  /** `showInChanges`: the files of the details pane. */
+  files?: LogShownFile[];
+}
+
+/** A filter of the Log that is chosen with UI of the host; `repos` are the roots the tab shows, `repo` the first. */
+export type LogPickMessage = { type: 'pick'; tab: string; repo: string; repos: string[] } & (
+  | { key: 'users' | 'branches'; current?: string[] }
+  | { key: 'paths'; current?: PathSel[] }
+  | { key: 'goto' }
+);
+
+export type LogToHost =
+  | ReadyMessage
+  | SetupMessage
+  /** A page of commits of a tab; `reveal`: load as far as that commit. */
+  | { type: 'load'; tab: string; req: number; append: boolean; parts: LogLoadPart[]; reveal?: { repo: string; hash: string } }
+  | { type: 'details'; repo: string; hashes: string[] }
+  | { type: 'contained'; repo: string; hash: string }
+  | { type: 'rangeChanges'; repo: string; key: string; from: string; to?: string }
+  /** Which of the paths exist in the working tree. */
+  | { type: 'localFiles'; req: number; repo: string; paths: string[] }
+  | { type: 'closeTab'; id: string }
+  | { type: 'swapTab'; id: string }
+  | { type: 'diff'; repo: string; change: Change; from?: string; to: string; preview?: boolean }
+  /** The commit is not among the loaded ones; `filtered`: the tab has a filter that may hide it. */
+  | { type: 'revealFailed'; tab?: string; repo: string; hash: string; label?: string; filtered?: boolean }
+  | { type: 'favorite'; repo: string; name: string }
+  | LogPickMessage
+  | LogActionMessage;
+
+export type LogToWebview =
+  | { type: 'config'; config: { pageSize: number } }
+  | { type: 'init'; repos: LogRepoInfo[]; setup: SetupState; tabs: LogTab[]; active?: string; config: { pageSize: number } }
+  | { type: 'repos'; repos: LogRepoInfo[]; setup: SetupState }
+  | {
+    type: 'commits'; tab: string; req: number; append: boolean; commits: LogCommit[]; hasMore: boolean;
+    revealMissing?: boolean; error?: string;
+  }
+  | { type: 'details'; repo: string; details: CommitDetails }
+  | { type: 'contained'; repo: string; hash: string; containedIn?: string[]; failed?: boolean }
+  | { type: 'rangeChanges'; key: string; changes: Change[] }
+  | { type: 'localFiles'; req: number; existing: string[] }
+  | { type: 'openTab'; tab: LogTab; background?: boolean }
+  | { type: 'reveal'; tab?: string; repo: string; hash: string; label?: string; resetFilters?: boolean }
+  | { type: 'filterValue'; tab: string; key: 'paths'; value: PathSel[] }
+  | { type: 'filterValue'; tab: string; key: 'users' | 'branches'; value: string[] };
+
+// ------------------------------------------------------------------ Paths dialog
+
+export type PathsToHost = ReadyMessage | { type: 'select'; paths: PathSel[] } | { type: 'cancel' };
+/** `selected` is the current filter: its paths are ticked when the tab opens. */
+export type PathsToWebview = { type: 'state'; repos: PathRepo[]; selected: PathSel[] };
+
+// ------------------------------------------------------------------ Repositories dialog
+
+/** A repository as the dialog lists it: `path` is how the user reads its root. */
+export interface RepositoryRow extends RepositoryEntry { name: string; path: string }
+
+export type RepositoriesToHost =
+  | ReadyMessage
+  | SetupMessage
+  | { type: 'rescan' }
+  | { type: 'register' | 'unregister' | 'reorder'; roots: string[] }
+  /** `color` null: the colour of the position in the list again. */
+  | { type: 'setColor'; roots: string[]; color: string | null }
+  | { type: 'setAuto'; value: boolean }
+  | { type: 'add' }
+  | { type: 'close' };
+
+export type RepositoriesToWebview =
+  | { type: 'state'; auto: boolean; scanning: boolean; gitMissing: boolean; entries: RepositoryRow[] }
+  | { type: 'select'; root: string };
+
+// ------------------------------------------------------------------ Remotes dialog
+
+export interface RemoteInfo { name: string; fetchUrl: string; pushUrl: string }
+
+export type RemotesToHost = ReadyMessage | { type: 'add' } | { type: 'edit' | 'remove'; name: string } | { type: 'close' };
+
+export type RemotesToWebview =
+  /** `reset`: the dialog starts anew, for another repository; `repo`: its name, when there are several. */
+  | { type: 'state'; reset: boolean; repo?: string; remotes: RemoteInfo[] }
+  | { type: 'select'; name: string };
+
+// ------------------------------------------------------------------ Push dialog
+
+export interface PushState {
+  repo: string; root: string; source: string; remote: string; target: string; remotes: string[]; remoteBranches: string[];
+  isNew: boolean; setUpstream: boolean; commits: Commit[]; behind: number;
+}
+
+/** The options of a push as the page sends them. */
+export interface PushChoice {
+  force: boolean;
+  tags?: 'all' | 'follow';
+  noVerify?: boolean;
+}
+
+export type PushToHost =
+  | ReadyMessage
+  | { type: 'setTarget'; remote?: string; target?: string }
+  | { type: 'editTarget' | 'editRemote' | 'fetch' | 'cancel' }
+  | { type: 'details'; hash: string }
+  | { type: 'diff'; hash: string; change: Change }
+  | ({ type: 'push' } & PushChoice);
+
+export type PushToWebview =
+  | ({ type: 'state' } & PushState)
+  | { type: 'details'; details: CommitDetails }
+  /** What the dialog is busy with, or nothing any more. */
+  | { type: 'busy'; label?: string };
+
+// ------------------------------------------------------------------ Interactive rebase dialog
+
+export type RebaseToHost =
+  | ReadyMessage
+  /** The planned actions as they are now, or none: the host keeps them for a tab that is closed without Cancel. */
+  | { type: 'plan'; entries?: RebaseTodoEntry[] }
+  | { type: 'details'; hash: string }
+  | { type: 'diff'; hash: string; change: Change }
+  | { type: 'cancel'; dirty: boolean }
+  | { type: 'start'; entries: RebaseTodoEntry[] };
+
+export type RebaseToWebview =
+  /** `messages`: the full messages by hash; `changed`: the commits were read again; `plan`: the plan to start with. */
+  | {
+    type: 'state'; branch: string; onto?: string; commits: Commit[]; messages: Record<string, string>;
+    changed: boolean; plan?: RebaseTodoEntry[];
+  }
+  | { type: 'busy'; label?: string }
+  | { type: 'failed'; message: string }
+  | { type: 'details'; details: CommitDetails };
+
+// ------------------------------------------------------------------ Conflicts dialog
+
+export type ConflictSide = 'Modified' | 'Deleted' | 'Added';
+export interface ConflictRow { path: string; yours: ConflictSide; theirs: ConflictSide }
+
+export type ConflictsToHost =
+  | ReadyMessage
+  | { type: 'accept'; side: 'yours' | 'theirs'; paths: string[] }
+  | { type: 'merge'; path: string }
+  | { type: 'close' };
+
+export type ConflictsToWebview = { type: 'state'; description: string; yours: string; theirs: string; files: ConflictRow[] };

@@ -121,3 +121,16 @@ export function mergeLogs<T extends { commitDate: number }>(
     out.push(logs[best].commits[pos[best]++]);
   }
 }
+
+/** The two directions of the messages of a page, with their types (see `protocol.ts`). */
+export interface Channel<ToWebview, ToHost> {
+  post(m: ToWebview): Thenable<boolean>;
+  onMessage(handle: (m: ToHost) => unknown): vscode.Disposable;
+}
+
+export function channel<ToWebview, ToHost>(webview: vscode.Webview): Channel<ToWebview, ToHost> {
+  return {
+    post: m => webview.postMessage(m),
+    onMessage: handle => webview.onDidReceiveMessage(handle),
+  };
+}

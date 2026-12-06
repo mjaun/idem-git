@@ -6,6 +6,7 @@ import { configureGit, gitVersion } from './git/exec';
 import { debounce } from './util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
 import { defaultRepoColor, normalizeColor } from './repoColor';
+import type { RepositoryEntry } from './protocol';
 
 const SELECTED_KEY = 'idemGit.selectedRepository';
 // kept in the workspace state: per user and machine, in no file of the workspace
@@ -17,24 +18,6 @@ const COLORS = 'idemGit.repositoryColors';
 export function gitPathSetting(): string | null {
   const p = vscode.workspace.getConfiguration('git').get<string | string[] | null>('path');
   return (Array.isArray(p) ? p[0] : p) || null;
-}
-
-/** A row of the Repositories dialog. */
-export interface RepositoryEntry {
-  /** Absolute path of the root. */
-  root: string;
-  registered: boolean;
-  /** Registered: a repository was found there. */
-  valid: boolean;
-  /** Unregistered: ignored by the repository around it. */
-  ignored: boolean;
-  /** Registered: the last scan found it and registers it, while automatic registration is on. */
-  scanned: boolean;
-  branch?: string;
-  /** Registered with a repository: the colour that marks it, `#rrggbb`. */
-  color?: string;
-  /** The colour is assigned, not the one of its position in the list. */
-  customColor?: boolean;
 }
 
 /**

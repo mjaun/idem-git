@@ -153,3 +153,10 @@ export interface BlameLine {
   origPath: string;
   previous?: { hash: string; path: string };
 }
+
+export interface RebaseTodoEntry {
+  action: 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
+  hash: string;
+  /** New message for reword, or for the resulting commit of a squash group (set on the group's last entry). */
+  message?: string;
+}

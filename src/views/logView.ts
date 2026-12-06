@@ -4,7 +4,9 @@ import { Ctx, cfg, showError, status } from '../ctx';
 import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
 import { Change, Commit, LogFilter, Ref } from '../git/types';
-import { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../protocol';
+import {
+  LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost, LogToWebview,
+} from '../protocol';
 import { debounce, mergeLogs } from '../util';
 import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revTabUri, revUri } from '../content';
@@ -22,7 +24,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   static readonly viewId = 'idemGit.log';
   private view: vscode.WebviewView | undefined;
   private ready = false;
-  private queue: unknown[] = [];
+  private queue: LogToWebview[] = [];
   private tabs: LogTab[] = [];
   private readonly users = new Map<string, { name?: string; email?: string }>();
 
@@ -50,7 +52,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.view = view;
     this.ready = false;
     const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'log', 'Git Log');
-    view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
+    view.webview.onDidReceiveMessage((m: LogToHost) => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
 
     view.onDidChangeVisibility(() => {
       if (view.visible) {
@@ -65,7 +67,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
-  private postMessage(m: unknown): void {
+  private postMessage(m: LogToWebview): void {
     if (this.view && this.ready) {
       void this.view.webview.postMessage(m);
     } else {
@@ -263,7 +265,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    const again = { type: 'reveal', tab: m.tab, repo: repo.root, hash: m.hash, label: m.label };
+    const again = { type: 'reveal' as const, tab: m.tab, repo: repo.root, hash: m.hash, label: m.label };
     const choice = await vscode.window.showWarningMessage(
       `${what} doesn't match the filters`,
       'View and Reset Filters',
@@ -289,9 +291,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async onMessage(m: any): Promise<void> {
+  private async onMessage(m: LogToHost): Promise<void> {
     const ctx = this.ctx;
-    const repo = m.repo ? ctx.repos.byRoot(m.repo) : undefined;
+    const repo = 'repo' in m && m.repo ? ctx.repos.byRoot(m.repo) : undefined;
 
     switch (m.type) {
       case 'ready':
@@ -333,7 +335,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'diff':
         if (repo) {
           const inPreview = m.preview !== false;
-          await openChangeDiff(repo, m.change as Change, m.from, m.to, { preview: inPreview, preserveFocus: inPreview });
+          await openChangeDiff(repo, m.change, m.from, m.to, { preview: inPreview, preserveFocus: inPreview });
         }
         break;
       case 'revealFailed':
@@ -365,10 +367,11 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.ready = true;
     const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
 
-    void this.view?.webview.postMessage({
+    const init: LogToWebview = {
       type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
       config: { pageSize: cfg('log.pageSize', 2000) },
-    });
+    };
+    void this.view?.webview.postMessage(init);
 
     for (const q of this.queue.splice(0)) {
       void this.view?.webview.postMessage(q);
@@ -379,15 +382,15 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * Loads a page of commits of a tab, of all its repositories in one list, and posts it. A failure is
    * posted as well, for the place of the list.
    */
-  private async load(m: any): Promise<void> {
+  private async load(m: Extract<LogToHost, { type: 'load' }>): Promise<void> {
     try {
       // A branch or revision of the filter may exist in some of the repositories only: the others have
       // no commits to show. When no repository knows it, the error is reported.
       const missing = m.reveal
-        ? !(await this.extendTo(m.parts as LogLoadPart[], m.reveal.repo, m.reveal.hash))
+        ? !(await this.extendTo(m.parts, m.reveal.repo, m.reveal.hash))
         : undefined;
 
-      const results = await Promise.all((m.parts as LogLoadPart[]).map(p => this.loadPart(p).catch((e: unknown) => {
+      const results = await Promise.all(m.parts.map(p => this.loadPart(p).catch((e: unknown) => {
         if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) {
           return e as GitError;
         }
@@ -433,7 +436,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** Which of the files exist in the working tree: the files' context menu depends on it. */
-  private async sendLocalFiles(repo: Repository | undefined, m: { req: unknown; paths: string[] }): Promise<void> {
+  private async sendLocalFiles(repo: Repository | undefined, m: { req: number; paths: string[] }): Promise<void> {
     const paths: string[] = repo ? m.paths : [];
     const found = await Promise.all(paths.map(p => fs.promises.access(repo!.abs(p)).then(() => true, () => false)));
     this.postMessage({ type: 'localFiles', req: m.req, existing: paths.filter((_, i) => found[i]) });
@@ -470,19 +473,16 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** Filter popups that need host UI (user list, path picker). */
-  private async pickFilter(repo: Repository, m: any): Promise<void> {
-    const reply = (value: unknown, extra: Record<string, unknown> = {}) =>
-      this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value, ...extra });
-
+  private async pickFilter(repo: Repository, m: LogPickMessage): Promise<void> {
     // the repositories the log shows; `repo` is the first of them
-    const shown = ((m.repos ?? []) as string[]).map(r => this.ctx.repos.byRoot(r)).filter((r): r is Repository => !!r);
+    const shown = (m.repos ?? []).map(r => this.ctx.repos.byRoot(r)).filter((r): r is Repository => !!r);
     if (!shown.length) {
       shown.push(repo);
     }
 
     if (m.key === 'users') {
       const authors = [...new Set((await Promise.all(shown.map(r => r.authors()))).flat())];
-      const current: string[] = m.current ?? [];
+      const current = m.current ?? [];
 
       const qp = vscode.window.createQuickPick();
       qp.title = 'Select User';
@@ -513,12 +513,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       });
 
       if (sel) {
-        reply(sel.map(s => s.label));
+        this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: sel.map(s => s.label) });
       }
     } else if (m.key === 'paths') {
       // a tree of our own in an editor tab: the host's open dialog cannot expand folders on remote and web hosts
       showPathsDialog(this.ctx, shown, m.current ?? [], paths => {
-        reply(paths);
+        this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: paths });
         void this.show();
       });
     } else if (m.key === 'branches') {
@@ -528,7 +528,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         value: (m.current ?? []).join(', '),
       });
       if (v !== undefined) {
-        reply(v.split(/[,\n]/).map(s => s.trim()).filter(Boolean));
+        this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: v.split(/[,\n]/).map(s => s.trim()).filter(Boolean) });
       }
     } else if (m.key === 'goto') {
       const v = await vscode.window.showInputBox({ title: 'Go to Hash/Branch/Tag', prompt: 'Hash, branch or tag name' });
@@ -553,8 +553,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * An entry of a context menu, a toolbar button or a key of the page. Most actions are in the tables
    * below the class, by what they act on; the ones here need the view itself.
    */
-  private async action(repo: Repository, m: any): Promise<void> {
-    const commits: Commit[] = m.commits ?? [];
+  private async action(repo: Repository, m: LogActionMessage): Promise<void> {
+    const commits = m.commits ?? [];
     const a: LogAction = {
       ctx: this.ctx,
       repo,
@@ -565,13 +565,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       changes: m.changes ?? [],
     };
 
-    const handler = logActions.get(m.id as string);
+    const handler = Object.hasOwn(logActions, m.id) ? logActions[m.id as keyof typeof logActions] : undefined;
     if (handler) {
       await handler(a);
       return;
     }
 
-    switch (m.id as string) {
+    switch (m.id) {
       case 'refresh':
         await repo.refresh();
         await this.sendRepos();
@@ -616,7 +616,7 @@ interface LogAction {
   ctx: Ctx;
   repo: Repository;
   /** The message itself, for what only single actions use (`name`, `base`, `a`, `b`, `remote`, `files`, `tab`). */
-  m: any;
+  m: LogActionMessage;
   /** The selected commits. */
   commits: Commit[];
   /** The first of the commits. An action of a branch or of the toolbar has none, although the type does not say so. */
@@ -631,7 +631,7 @@ interface LogAction {
 type LogActionHandler = (a: LogAction) => unknown;
 
 /** The actions of the commits' context menu. */
-const commitActions: Record<string, LogActionHandler> = {
+const commitActions = {
   copyRevision,
   createPatch: ({ ctx, repo, commits }) => hist.createPatch(ctx, repo, commits),
   cherryPick: ({ ctx, repo, commits }) => hist.cherryPick(ctx, repo, commits),
@@ -657,14 +657,14 @@ const commitActions: Record<string, LogActionHandler> = {
   rebaseInteractivelyOntoCommit: ({ ctx, repo, c, ref }) => br.rebaseInteractivelyOnto(ctx, repo, ref?.name ?? c.hash),
   newBranch: ({ ctx, repo, c, ref }) => br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name),
   newTag: ({ ctx, repo, c, ref }) => br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'),
-};
+} satisfies Record<string, LogActionHandler>;
 
 /** The actions of the branches and tags, and of the repository they are in. */
-const branchActions: Record<string, LogActionHandler> = {
+const branchActions = {
   checkout: onRef(({ ctx, repo }, ref) => br.checkout(ctx, repo, ref)),
   compare: onRef(({ ctx, repo }, ref) => br.compareWithCurrent(ctx, repo, ref.name)),
-  compareBranches: ({ ctx, repo, m }) => ctx.compareInLog(repo, m.b, m.a),
-  showFilesDiff: ({ ctx, repo, m }) => br.showFilesDiff(ctx, repo, m.a, m.b),
+  compareBranches: ({ ctx, repo, m }) => (m.a && m.b ? ctx.compareInLog(repo, m.b, m.a) : undefined),
+  showFilesDiff: ({ ctx, repo, m }) => (m.a && m.b ? br.showFilesDiff(ctx, repo, m.a, m.b) : undefined),
   diffWithWorkingTree: onRef(({ ctx, repo }, ref) => br.showDiffWithWorkingTree(ctx, repo, ref.name)),
   merge: onRef(({ ctx, repo }, ref) => br.merge(ctx, repo, ref.name)),
   rebaseOnto: onRef(({ ctx, repo }, ref) => br.rebaseOnto(ctx, repo, ref.name)),
@@ -677,13 +677,13 @@ const branchActions: Record<string, LogActionHandler> = {
   unsetUpstream: onRef(({ ctx, repo }, ref) => br.unsetUpstream(ctx, repo, ref)),
   rename: onRef(({ ctx, repo }, ref) => br.renameBranch(ctx, repo, ref)),
   delete: onRef(({ ctx, repo }, ref) => br.deleteBranch(ctx, repo, ref)),
-  pushTag: onRef(({ ctx, repo, m }, ref) => br.pushTag(ctx, repo, ref, m.remote)),
+  pushTag: onRef(({ ctx, repo, m }, ref) => (m.remote ? br.pushTag(ctx, repo, ref, m.remote) : undefined)),
   fetch: ({ ctx, repo }) => fetch(ctx, repo),
   manageRemotes: ({ ctx, repo }) => showRemotesDialog(ctx, repo),
-};
+} satisfies Record<string, LogActionHandler>;
 
 /** The actions of the changed files of a commit. */
-const fileActions: Record<string, LogActionHandler> = {
+const fileActions = {
   openFile,
   openRepositoryVersion,
   compareFileWithLocal,
@@ -694,10 +694,13 @@ const fileActions: Record<string, LogActionHandler> = {
   fileHistory,
   annotate,
   showInChanges,
-};
+} satisfies Record<string, LogActionHandler>;
 
-/** All the actions that do not need the view, by the `id` of the message. */
-const logActions = new Map(Object.entries({ ...commitActions, ...branchActions, ...fileActions }));
+/** The actions that need the view itself: see `LogViewProvider.action`. */
+type ViewActionId = 'refresh' | 'openCommit' | 'showInLog';
+
+/** All the actions that do not need the view, by the `id` of the message: every id has its handler. */
+const logActions: Record<Exclude<LogActionId, ViewActionId>, LogActionHandler> = { ...commitActions, ...branchActions, ...fileActions };
 
 /** An action of a branch or tag: it does nothing when the message names none that the repository has. */
 function onRef(run: (a: LogAction, ref: Ref) => unknown): LogActionHandler {
@@ -792,7 +795,7 @@ async function annotate({ repo, c, changes }: LogAction): Promise<void> {
 /** Shows the files of the details pane in the Changes view. */
 async function showInChanges({ ctx, repo, commits, c, m }: LogAction): Promise<void> {
   // the files of the details pane: those of the selected commits
-  const shown: { change: Change; commit: Commit; from?: string }[] = m.files ?? [];
+  const shown = m.files ?? [];
   const title = commits.length === 1 ? `Commit ${c.hash.slice(0, 8)}` : `${commits.length} Commits`;
   await ctx.showCommitChanges(
     repo,

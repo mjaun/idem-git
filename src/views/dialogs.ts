@@ -5,9 +5,13 @@ import * as path from 'node:path';
 import {
   ConflictCause, Ctx, PushRequest, RunResult, cfg, conflictCount, isGitError, run, sameOperation, showError, status,
 } from '../ctx';
-import { RebaseTodoEntry, Repository } from '../git/repository';
-import { Change, Commit, Ref } from '../git/types';
-import { plural, shortHash, validateRefName } from '../util';
+import { Repository } from '../git/repository';
+import { Change, Commit, RebaseTodoEntry, Ref } from '../git/types';
+import { Channel, channel, plural, shortHash, validateRefName } from '../util';
+import {
+  ConflictSide, ConflictsToHost, ConflictsToWebview, PathSel, PathsToHost, PathsToWebview, PushChoice, PushToHost, PushToWebview,
+  RebaseToHost, RebaseToWebview, RemotesToHost, RemotesToWebview, RepositoriesToHost, RepositoriesToWebview,
+} from '../protocol';
 import { setupWebview } from '../iconTheme';
 import { runSetupAction as runSetupLink } from '../actions/setup';
 import { openChangeDiff, revUri } from '../content';
@@ -65,8 +69,7 @@ let pathsPanel: vscode.WebviewPanel | undefined;
  * (the Git Log is often too low for a tree). `selected` is ticked at first; `onSelect` gets the ticked paths.
  */
 export function showPathsDialog(
-  ctx: Ctx, repos: Repository[], selected: { repo: string; paths: string[] }[],
-  onSelect: (paths: { repo: string; paths: string[] }[]) => void,
+  ctx: Ctx, repos: Repository[], selected: PathSel[], onSelect: (paths: PathSel[]) => void,
 ): void {
   pathsPanel?.dispose();
 
@@ -80,10 +83,11 @@ export function showPathsDialog(
     }
   });
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  const page = channel<PathsToWebview, PathsToHost>(panel.webview);
+  page.onMessage(async m => {
     try {
       if (m.type === 'ready') {
-        void panel.webview.postMessage({ type: 'state', repos: await trees, selected });
+        void page.post({ type: 'state', repos: await trees, selected });
       } else if (m.type === 'select') {
         panel.dispose();
         onSelect(m.paths);
@@ -114,6 +118,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
 
   const repos = ctx.repos;
   const panel = repositoriesPanel = createPanel(ctx, 'idemGit.repositories', 'Repositories', 'repositories');
+  const page = channel<RepositoriesToWebview, RepositoriesToHost>(panel.webview);
   let disposed = false;
   let scanning = false;
   const home = os.homedir();
@@ -135,7 +140,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
       return;
     }
 
-    void panel.webview.postMessage({
+    void page.post({
       type: 'state', auto: repos.auto, scanning, gitMissing: repos.gitMissing,
       entries: repos.entries().map(e => ({ ...e, name: path.basename(e.root), path: display(e.root) })),
     });
@@ -172,7 +177,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
     }
   });
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  page.onMessage(async m => {
     try {
       switch (m.type) {
         case 'ready': case 'rescan':
@@ -213,7 +218,7 @@ export function showRepositoriesDialog(ctx: Ctx): void {
           if (!root) {
             void vscode.window.showWarningMessage(`No Git repository was found in ${uri.fsPath}`);
           } else if (!disposed) {
-            void panel.webview.postMessage({ type: 'select', root });
+            void page.post({ type: 'select', root });
           }
           break;
         }
@@ -264,6 +269,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
   const several = () => ctx.repos.repositories.length > 1;
   const titleOf = () => (several() ? `Git Remotes of ${repo.name}` : 'Git Remotes');
   const panel = createPanel(ctx, 'idemGit.remotes', titleOf(), 'remotes');
+  const page = channel<RemotesToWebview, RemotesToHost>(panel.webview);
   let disposed = false;
   let ready = false;
   let sent = 0;
@@ -279,7 +285,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
     }
 
     panel.title = titleOf();
-    await panel.webview.postMessage({ type: 'state', reset, repo: several() ? repo.name : undefined, remotes });
+    await page.post({ type: 'state', reset, repo: several() ? repo.name : undefined, remotes });
   };
 
   const self = remotesPanel = {
@@ -360,7 +366,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
 
     await send();
     if (!disposed) {
-      await panel.webview.postMessage({ type: 'select', name });
+      await page.post({ type: 'select', name });
     }
   };
 
@@ -372,7 +378,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
     }
   };
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  page.onMessage(async m => {
     try {
       switch (m.type) {
         case 'ready':
@@ -392,7 +398,7 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
           break;
         }
         case 'remove': {
-          const name = String(m.name);
+          const name = m.name;
           const ok = await vscode.window.showWarningMessage(
             'Remove Remote',
             { modal: true, detail: `Remove remote ${name}?\n\nIts remote branches go with it.` },
@@ -431,6 +437,7 @@ interface PushDialog {
   readonly repo: Repository;
   readonly req: PushRequest;
   readonly panel: vscode.WebviewPanel;
+  readonly page: Channel<PushToWebview, PushToHost>;
   readonly openDiff: ReturnType<typeof dialogDiffs>;
 
   /** The local branch that is pushed, and its ref as it was when the dialog opened. */
@@ -460,13 +467,6 @@ interface PushDialog {
 
   /** Stops the push or fetch that is running: what Cancel does meanwhile. */
   abort: AbortController;
-}
-
-/** The options of a push as the page sends them. */
-interface PushOptions {
-  force: boolean;
-  tags?: 'all' | 'follow';
-  noVerify?: boolean;
 }
 
 export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}): void {
@@ -499,7 +499,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     'push',
   );
   const d: PushDialog = {
-    ctx, repo, req, panel, openDiff: dialogDiffs(panel),
+    ctx, repo, req, panel, page: channel(panel.webview), openDiff: dialogDiffs(panel),
     branch, local, source, sourceLabel,
     remote, target,
     commits: [], disposed: false, shown: '', busy: false, abort: new AbortController(),
@@ -517,7 +517,7 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     sub.dispose();
   });
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  d.page.onMessage(async m => {
     try {
       await handlePushMessage(d, m);
     } catch (e) {
@@ -571,7 +571,7 @@ async function sendPushState(d: PushDialog, refresh = true): Promise<void> {
   d.commits = list;
   d.shown = at;
 
-  void d.panel.webview.postMessage({
+  void d.page.post({
     type: 'state', repo: repo.name, root: repo.root, source: d.sourceLabel, remote: d.remote, target: d.target, remotes: repo.remotes,
     remoteBranches: pushTargetBranches(d),
     isNew: !targetRef, setUpstream: !!branch && !(local?.upstream && !local.upstreamGone), commits: d.commits, behind,
@@ -586,14 +586,14 @@ async function exclusiveInPushDialog(d: PushDialog, label: string, fn: () => Pro
 
   d.busy = true;
   d.abort = new AbortController();
-  void d.panel.webview.postMessage({ type: 'busy', label });
+  void d.page.post({ type: 'busy', label });
 
   try {
     await fn();
   } finally {
     d.busy = false;
     if (!d.disposed) {
-      void d.panel.webview.postMessage({ type: 'busy' });
+      void d.page.post({ type: 'busy' });
     }
   }
 }
@@ -605,7 +605,7 @@ async function fetchForPush(d: PushDialog): Promise<void> {
 }
 
 /** Pushes as the dialog says. The dialog closes when that worked; a rejected push offers the ways out. */
-async function doPush(d: PushDialog, o: PushOptions): Promise<void> {
+async function doPush(d: PushDialog, o: PushChoice): Promise<void> {
   const { ctx, repo, req, branch, local, source, sourceLabel, remote, target } = d;
 
   if (o.force) {
@@ -653,7 +653,7 @@ async function doPush(d: PushDialog, o: PushOptions): Promise<void> {
 }
 
 /** A push that Git or the remote refused: tells why, and offers what helps (fetch, merge, rebase, force push). */
-async function pushFailed(d: PushDialog, o: PushOptions, error: unknown): Promise<void> {
+async function pushFailed(d: PushDialog, o: PushChoice, error: unknown): Promise<void> {
   const err = isGitError(error) ? error.stdout + error.stderr : String(error);
 
   if (o.force && /stale info/.test(err)) {
@@ -694,7 +694,7 @@ async function forcePushStale(d: PushDialog): Promise<void> {
 }
 
 /** A push the remote rejected for commits the local branch lacks: pulls them in and pushes again, or force pushes. */
-async function pushRejected(d: PushDialog, o: PushOptions): Promise<void> {
+async function pushRejected(d: PushDialog, o: PushChoice): Promise<void> {
   const { ctx, repo, branch, remote, target } = d;
 
   const choice = await vscode.window.showWarningMessage('Push Rejected', {
@@ -771,8 +771,8 @@ function editPushTarget(d: PushDialog): void {
 }
 
 /** What the page of the Push dialog asks for. */
-async function handlePushMessage(d: PushDialog, m: any): Promise<void> {
-  const { repo, panel } = d;
+async function handlePushMessage(d: PushDialog, m: PushToHost): Promise<void> {
+  const { repo, panel, page } = d;
 
   switch (m.type) {
     case 'ready':
@@ -812,13 +812,13 @@ async function handlePushMessage(d: PushDialog, m: any): Promise<void> {
     }
     case 'details': {
       const details = await repo.commitDetails(m.hash);
-      void panel.webview.postMessage({ type: 'details', details });
+      void page.post({ type: 'details', details });
       break;
     }
     case 'diff': {
       const c = d.commits.find(x => x.hash === m.hash);
       if (c) {
-        await d.openDiff(repo, m.change as Change, c.parents[0], c.hash);
+        await d.openDiff(repo, m.change, c.parents[0], c.hash);
       }
       break;
     }
@@ -844,7 +844,7 @@ async function handlePushMessage(d: PushDialog, m: any): Promise<void> {
 // ================================================================== Interactive rebase
 
 /** The plan of a rebase dialog that was closed with its tab (which cannot ask): offered again for the same commits. */
-const closedPlans = new Map<string, { base: string | undefined; tip: string; entries: unknown[] }>();
+const closedPlans = new Map<string, { base: string | undefined; tip: string; entries: RebaseTodoEntry[] }>();
 
 /** What an open interactive rebase dialog works with: what it was opened for, and what changes while it is open. */
 interface RebaseDialog {
@@ -853,6 +853,7 @@ interface RebaseDialog {
   readonly base: string | undefined;
   readonly onto: { name: string; options: string[] } | undefined;
   readonly panel: vscode.WebviewPanel;
+  readonly page: Channel<RebaseToWebview, RebaseToHost>;
   readonly openDiff: ReturnType<typeof dialogDiffs>;
 
   /** The commits that are listed, the oldest first, and the full messages of all commits that were listed. */
@@ -867,7 +868,7 @@ interface RebaseDialog {
   finished: boolean;
 
   /** The planned actions as the page last told them. */
-  plan: unknown[] | undefined;
+  plan: RebaseTodoEntry[] | undefined;
 
   /** The reading of the commits that is under way after HEAD moved. */
   reloading: Promise<void> | undefined;
@@ -900,7 +901,7 @@ export async function showRebaseDialog(
 
   const panel = createPanel(ctx, 'idemGit.rebase', 'Rebasing Commits', 'rebase');
   const d: RebaseDialog = {
-    ctx, repo, base, onto, panel, openDiff: dialogDiffs(panel),
+    ctx, repo, base, onto, panel, page: channel(panel.webview), openDiff: dialogDiffs(panel),
     commits, messages,
     disposed: false, starting: false, finished: false, plan: undefined, reloading: undefined,
   };
@@ -923,7 +924,7 @@ export async function showRebaseDialog(
     }
   });
 
-  panel.webview.onDidReceiveMessage((m: any) => handleRebaseMessage(d, m));
+  d.page.onMessage(m => handleRebaseMessage(d, m));
 }
 
 /** The newest of the listed commits: HEAD as the dialog knows it. */
@@ -932,8 +933,8 @@ function rebaseTip(d: RebaseDialog): string {
 }
 
 /** Shows the commits in the page. `changed`: they were read again; `restored`: the plan to start with. */
-function sendRebaseState(d: RebaseDialog, changed = false, restored?: unknown[]): void {
-  void d.panel.webview.postMessage({
+function sendRebaseState(d: RebaseDialog, changed = false, restored?: RebaseTodoEntry[]): void {
+  void d.page.post({
     type: 'state',
     branch: d.repo.head.branch ?? 'HEAD',
     onto: d.onto?.name,
@@ -1013,7 +1014,7 @@ async function cancelRebaseDialog(d: RebaseDialog, dirty: boolean): Promise<void
  * case the plan stays with what went wrong.
  */
 async function startPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): Promise<void> {
-  const { ctx, repo, base, panel } = d;
+  const { ctx, repo, base, panel, page } = d;
 
   if (d.starting) {
     return;
@@ -1032,7 +1033,7 @@ async function startPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): 
 
   if (!base && entries.every(e => e.action === 'drop')) {
     // down to the first commit of the repository: Git would leave one empty commit without a message
-    void panel.webview.postMessage({
+    void page.post({
       type: 'failed',
       message: 'every commit of the branch is dropped, which would leave nothing of it. Keep at least one commit.',
     });
@@ -1040,7 +1041,7 @@ async function startPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): 
   }
 
   d.starting = true;
-  void panel.webview.postMessage({ type: 'busy', label: 'Rebasing…' });
+  void page.post({ type: 'busy', label: 'Rebasing…' });
 
   const oldHead = repo.head.hash;
   const r = await runPlannedRebase(d, entries);
@@ -1084,7 +1085,7 @@ function runPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): Promise<
 
 /** Nothing was rebased: the plan stays, with what git said. */
 function plannedRebaseNotDone(d: RebaseDialog, error: unknown): void {
-  const { ctx, repo, panel } = d;
+  const { ctx, repo, page } = d;
 
   if (d.disposed) {
     void showError(ctx, 'Rebase failed', error);
@@ -1092,8 +1093,8 @@ function plannedRebaseNotDone(d: RebaseDialog, error: unknown): void {
   }
 
   const text = isGitError(error) ? (error.stderr || error.stdout || error.message) : String(error);
-  void panel.webview.postMessage({ type: 'busy' });
-  void panel.webview.postMessage({ type: 'failed', message: text.trim().split('\n').slice(0, 6).join('\n') });
+  void page.post({ type: 'busy' });
+  void page.post({ type: 'failed', message: text.trim().split('\n').slice(0, 6).join('\n') });
   ctx.output.appendLine(`Rebase failed: ${text.trim()}`);
 
   if (repo.head.hash !== rebaseTip(d)) {
@@ -1138,8 +1139,8 @@ async function reportPlannedRebase(d: RebaseDialog, restored: boolean, oldHead: 
 }
 
 /** What the page of the interactive rebase dialog asks for. */
-async function handleRebaseMessage(d: RebaseDialog, m: any): Promise<void> {
-  const { repo, panel } = d;
+async function handleRebaseMessage(d: RebaseDialog, m: RebaseToHost): Promise<void> {
+  const { repo, page } = d;
 
   switch (m.type) {
     case 'ready': {
@@ -1153,21 +1154,21 @@ async function handleRebaseMessage(d: RebaseDialog, m: any): Promise<void> {
       break;
     case 'details': {
       const details = await repo.commitDetails(m.hash);
-      void panel.webview.postMessage({ type: 'details', details });
+      void page.post({ type: 'details', details });
       break;
     }
     case 'diff': {
       const c = d.commits.find(x => x.hash === m.hash);
       if (c) {
-        await d.openDiff(repo, m.change as Change, c.parents[0], c.hash);
+        await d.openDiff(repo, m.change, c.parents[0], c.hash);
       }
       break;
     }
     case 'cancel':
-      await cancelRebaseDialog(d, !!m.dirty);
+      await cancelRebaseDialog(d, m.dirty);
       break;
     case 'start':
-      await startPlannedRebase(d, m.entries as RebaseTodoEntry[]);
+      await startPlannedRebase(d, m.entries);
       break;
   }
 }
@@ -1176,7 +1177,7 @@ async function handleRebaseMessage(d: RebaseDialog, m: any): Promise<void> {
 
 const panels = new Map<string, vscode.WebviewPanel>();
 
-function sideStatus(xy: string | undefined, stage: 2 | 3): 'Modified' | 'Deleted' | 'Added' {
+function sideStatus(xy: string | undefined, stage: 2 | 3): ConflictSide {
   // XY: first char = ours (stage 2), second = theirs (stage 3)
   const code = xy ?? 'UU';
   const ch = code[stage === 2 ? 0 : 1];
@@ -1431,6 +1432,7 @@ export async function showConflictsDialog(ctx: Ctx, repo: Repository, cause?: Co
   }
 
   const panel = createPanel(ctx, 'idemGit.conflicts', 'Conflicts', 'conflicts');
+  const page = channel<ConflictsToWebview, ConflictsToHost>(panel.webview);
   panels.set(repo.root, panel);
 
   // no operation of git is in progress after a stash or a patch left conflicts: the one that did it tells
@@ -1446,7 +1448,7 @@ export async function showConflictsDialog(ctx: Ctx, repo: Repository, cause?: Co
       theirs: sideStatus(c.xy, rebase ? 2 : 3),
     }));
 
-    void panel.webview.postMessage({ type: 'state', ...labels, files: filesList });
+    void page.post({ type: 'state', ...labels, files: filesList });
     if (!filesList.length) {
       panel.dispose();
     }
@@ -1458,7 +1460,7 @@ export async function showConflictsDialog(ctx: Ctx, repo: Repository, cause?: Co
     panels.delete(repo.root);
   });
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
+  page.onMessage(async m => {
     try {
       switch (m.type) {
         case 'ready':

@@ -1,15 +1,15 @@
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
-import { clear, h, icon, iconButton, linkButton, vscode } from '../shared/dom';
+import { channel, clear, h, icon, iconButton, linkButton } from '../shared/dom';
 import { showMenu, MenuItem } from '../shared/menu';
 import { buildPathTree, Tree } from '../shared/tree';
 import { plural, shortHash } from '../shared/format';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
-import type { Change, Commit, CommitDetails } from '../../src/git/types';
+import type { Change, Commit, CommitDetails, RebaseTodoEntry } from '../../src/git/types';
+import type { RebaseToHost, RebaseToWebview } from '../../src/protocol';
 
-const api = vscode();
-const post = (m: unknown) => api.postMessage(m);
+const { post, onMessage } = channel<RebaseToHost, RebaseToWebview>();
 
-type Action = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop' | 'edit';
+type Action = RebaseTodoEntry['action'];
 interface Entry { commit: Commit; action: Action; message?: string; }
 
 /** Entries in the order the dialog shows them. */
@@ -434,11 +434,10 @@ tableBox.addEventListener('keydown', e => {
   e.stopPropagation();
 });
 
-window.addEventListener('message', e => {
-  const m = e.data;
+onMessage(m => {
   if (m.type === 'state') {
     messages = m.messages;
-    const commits = m.commits as Commit[];
+    const commits = m.commits;
     title.textContent = m.onto ? `Rebasing ${m.branch} onto ${m.onto}` : `Rebasing Commits (${m.branch})`;
 
     if (m.changed) {
@@ -461,7 +460,7 @@ window.addEventListener('message', e => {
     entries = commits.map(c => ({ commit: c, action: 'pick' as Action }));
     original = entries.map(x => x.commit.hash);
 
-    const plan = m.plan as { hash: string; action: Action; message?: string }[] | undefined;
+    const plan = m.plan;
     if (plan && plan.length === commits.length && plan.every(p => commits.some(c => c.hash === p.hash))) {
       // the dialog was closed with its tab while it had a plan: here it is again
       const byHash = new Map(commits.map(c => [c.hash, c]));
