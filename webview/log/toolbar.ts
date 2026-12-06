@@ -1,6 +1,6 @@
 // The toolbar of the Git Log and its filters.
-import type { Ref } from '../../src/git/types';
-import type { LogRepoInfo } from '../../src/protocol';
+import type { Ref } from '../../src/common/types';
+import type { LogRepoInfo } from '../../src/common/protocol';
 import { clear, h, icon, iconButton, kb } from '../shared/dom';
 import { MenuItem, showDropdown } from '../shared/menu';
 import { ROOT } from '../shared/pathTree';

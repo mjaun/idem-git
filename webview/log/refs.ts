@@ -1,5 +1,5 @@
 import { h } from '../shared/dom';
-import type { Ref } from '../../src/git/types';
+import type { Ref } from '../../src/common/types';
 
 export type LabelKind = 'head' | 'local' | 'remote' | 'tag';
 

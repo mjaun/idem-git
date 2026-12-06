@@ -7,10 +7,10 @@ import { withHarness, settle, ui, stub, Harness, loadPage } from './harness';
 import { A, buttons, conflicting, pause, remoteCommit } from './scenarios';
 import { configureGit, git, GitError, isCancelled } from '../src/git/exec';
 import { commitMenuState, commitMenuWhy, refMenuState, refMenuWhy } from '../webview/log/menuState';
-import type { LogRepoInfo } from '../src/protocol';
+import type { LogRepoInfo } from '../src/common/protocol';
 import { brief, explainFailure } from '../src/git/explain';
 import { logFailure } from '../src/views/logView';
-import type { Commit, Ref } from '../src/git/types';
+import type { Commit, Ref } from '../src/common/types';
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 

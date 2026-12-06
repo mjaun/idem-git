@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import { Ctx } from '../ctx';
 import { run } from '../run';
 import { Repository } from '../git/repository';
-import { Change, FileStatus } from '../git/types';
+import { Change, FileStatus } from '../common/types';
 import { openChangeDiff } from '../content';
 import { plural, status } from '../util';
 import { confirmRestore, trashFile } from '../actions/files';

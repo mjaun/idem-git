@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { Repository } from './git/repository';
 import { ExecIo, GitError, isCancelled } from './git/exec';
 import { brief, explainFailure } from './git/explain';
-import { credentialPromptDismissedSince } from './askpass';
+import { credentialPromptDismissedSince } from './features/askpass';
 import { ConflictCause, Ctx } from './ctx';
 import { cfg, status } from './util';
 

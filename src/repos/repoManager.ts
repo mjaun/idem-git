@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Repository, RepositoryChange } from './git/repository';
-import { Emitter } from './git/emitter';
-import { configureGit, gitVersion } from './git/exec';
-import { debounce } from './util';
+import { Repository, RepositoryChange } from '../git/repository';
+import { Emitter } from '../git/emitter';
+import { configureGit, gitVersion } from '../git/exec';
+import { debounce } from '../util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
-import { defaultRepoColor, normalizeColor } from './repoColor';
-import type { RepositoryEntry } from './protocol';
+import { defaultRepoColor, normalizeColor } from '../common/repoColor';
+import type { RepositoryEntry } from '../common/protocol';
 
 const SELECTED_KEY = 'idemGit.selectedRepository';
 // kept in the workspace state: per user and machine, in no file of the workspace

@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import { ExecIo, ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
   BlameLine, Change, Commit, CommitDetails, HeadInfo, Hunk, LogFilter, OperationState, RebaseTodoEntry, Ref, StashEntry,
-} from './types';
+} from '../common/types';
 import { Emitter } from './emitter';
 import { LOG_FORMAT, parseBlame, parseLog, parseNameStatus, parseStatus } from './parse';
 import { DiffSide, RawHunk, alignWithEditor, includedParts, parseHunks, renumber } from './hunks';

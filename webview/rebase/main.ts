@@ -4,8 +4,8 @@ import { showMenu, MenuItem } from '../shared/menu';
 import { buildPathTree, Tree } from '../shared/tree';
 import { plural, shortHash } from '../shared/format';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
-import type { Change, Commit, CommitDetails, RebaseTodoEntry } from '../../src/git/types';
-import type { RebaseToHost, RebaseToWebview } from '../../src/protocol';
+import type { Change, Commit, CommitDetails, RebaseTodoEntry } from '../../src/common/types';
+import type { RebaseToHost, RebaseToWebview } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<RebaseToHost, RebaseToWebview>();
 

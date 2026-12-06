@@ -1,7 +1,7 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { channel, clear, h, icon } from '../shared/dom';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
-import type { ConflictRow, ConflictsToHost, ConflictsToWebview } from '../../src/protocol';
+import type { ConflictRow, ConflictsToHost, ConflictsToWebview } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<ConflictsToHost, ConflictsToWebview>();
 

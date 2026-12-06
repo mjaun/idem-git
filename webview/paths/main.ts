@@ -5,7 +5,7 @@ import { channel, h } from '../shared/dom';
 import { plural } from '../shared/format';
 import { Tree, TreeNode } from '../shared/tree';
 import { ancestors, buildFileTree, idOf, PathNode, ROOT } from '../shared/pathTree';
-import type { PathSel, PathsToHost, PathsToWebview } from '../../src/protocol';
+import type { PathSel, PathsToHost, PathsToWebview } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<PathsToHost, PathsToWebview>();
 

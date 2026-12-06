@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';
-import { Change, Commit } from '../git/types';
+import { Change, Commit } from '../common/types';
 import { Ctx } from '../ctx';
 import { isGitError, run } from '../run';
 import { SCHEME, openChangeDiff, revUri } from '../content';

@@ -4,7 +4,7 @@ import { Ctx } from '../../ctx';
 import { showError } from '../../run';
 import { Repository } from '../../git/repository';
 import { channel } from '../../util';
-import { PathSel, PathsToHost, PathsToWebview } from '../../protocol';
+import { PathSel, PathsToHost, PathsToWebview } from '../../common/protocol';
 import { createPanel } from './panel';
 
 let pathsPanel: vscode.WebviewPanel | undefined;

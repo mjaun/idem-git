@@ -8,8 +8,8 @@ import { withHarness, stub, ui, packageJson } from './harness';
 import { conflicting, pause } from './scenarios';
 import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
-import type { LogRepoInfo } from '../src/protocol';
-import type { Commit, HeadInfo, Ref } from '../src/git/types';
+import type { LogRepoInfo } from '../src/common/protocol';
+import type { Commit, HeadInfo, Ref } from '../src/common/types';
 
 test('Shortcut hints of the pages are written as the platform writes them', () => {
   assert.equal(kb('Ctrl+Alt+Z', false), 'Ctrl+Alt+Z');

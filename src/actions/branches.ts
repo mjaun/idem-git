@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
-import { Ref } from '../git/types';
+import { Ref } from '../common/types';
 import { Ctx } from '../ctx';
 import { isGitError, pullLabel, run, showError } from '../run';
-import { withSavedChanges } from '../autoStash';
+import { withSavedChanges } from '../features/autoStash';
 import { GIT_MISSING, noRepository } from './setup';
 import { updateProject } from './remote';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName, cfg, status } from '../util';

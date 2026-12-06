@@ -3,8 +3,8 @@ import { channel, checkBox, clear, h, icon, kb } from '../shared/dom';
 import { showDropdown } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural, prettyDate, shortHash } from '../shared/format';
-import type { Change, Commit, CommitDetails } from '../../src/git/types';
-import type { PushState, PushToHost, PushToWebview } from '../../src/protocol';
+import type { Change, Commit, CommitDetails } from '../../src/common/types';
+import type { PushState, PushToHost, PushToWebview } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<PushToHost, PushToWebview>();
 

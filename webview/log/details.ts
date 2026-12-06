@@ -1,6 +1,6 @@
 // The details pane: the changed files of the selected commits, and what the commits say about themselves.
-import type { Change, CommitDetails } from '../../src/git/types';
-import type { LogActionId, LogCommit } from '../../src/protocol';
+import type { Change, CommitDetails } from '../../src/common/types';
+import type { LogActionId, LogCommit } from '../../src/common/protocol';
 import { clear, cmdKey, h, iconButton, kb, linkButton, splitter } from '../shared/dom';
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { fullDate, plural, shortHash } from '../shared/format';

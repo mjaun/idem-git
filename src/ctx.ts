@@ -1,7 +1,7 @@
 import type * as vscode from 'vscode';
-import type { RepoManager } from './repoManager';
+import type { RepoManager } from './repos/repoManager';
 import type { Repository } from './git/repository';
-import type { Commit, LogFilter } from './git/types';
+import type { Commit, LogFilter } from './common/types';
 import type { MergeRequest } from './merge/mergeEditor';
 import type { CommitChange } from './views/changesView';
 

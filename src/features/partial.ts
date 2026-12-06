@@ -5,12 +5,12 @@
 // (Show Diff): the blocks of that diff are exactly the ones that can be left out. A file of which something
 // is left out shows its checkboxes in the editor as well.
 import * as vscode from 'vscode';
-import { Hunk } from './git/types';
-import { Repository } from './git/repository';
-import { RepoManager } from './repoManager';
-import { FileRef, PartialInfo } from './protocol';
-import { debounce } from './util';
-import { SCHEME } from './content';
+import { Hunk } from '../common/types';
+import { Repository } from '../git/repository';
+import { RepoManager } from '../repos/repoManager';
+import { FileRef, PartialInfo } from '../common/protocol';
+import { debounce } from '../util';
+import { SCHEME } from '../content';
 
 const key = (root: string, path: string) => `${root}\n${path}`;
 const STATE_KEY = 'idemGit.partialCommit';

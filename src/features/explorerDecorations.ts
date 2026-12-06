@@ -2,9 +2,9 @@
 // and badge of a changed file, and the colour of the folders it is in. The built-in Git extension does that
 // while it is on, and this does it while it is off.
 import * as vscode from 'vscode';
-import { Repository } from './git/repository';
-import { Change, FileStatus, STATUS_BADGES } from './git/types';
-import { RepoManager } from './repoManager';
+import { Repository } from '../git/repository';
+import { Change, FileStatus, STATUS_BADGES } from '../common/types';
+import { RepoManager } from '../repos/repoManager';
 import { builtinGitEnabled } from './builtinGit';
 
 /** In the colours of the lists of changes. */

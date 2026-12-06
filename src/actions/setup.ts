@@ -7,8 +7,8 @@ import { showError } from '../run';
 import { status } from '../util';
 import { git } from '../git/exec';
 import { Repository } from '../git/repository';
-import { isGitRoot } from '../repoScan';
-import type { SetupState } from '../protocol';
+import { isGitRoot } from '../repos/repoScan';
+import type { SetupState } from '../common/protocol';
 
 export const GIT_MISSING = 'Git is not installed. Install Git and add it to the PATH, or point the git.path setting to its executable.';
 const DOWNLOAD = 'Download Git';

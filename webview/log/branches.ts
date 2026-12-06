@@ -1,6 +1,6 @@
 // The Branches pane of the Log tab.
-import type { Ref } from '../../src/git/types';
-import type { LogActionId, LogRepoInfo } from '../../src/protocol';
+import type { Ref } from '../../src/common/types';
+import type { LogActionId, LogRepoInfo } from '../../src/common/protocol';
 import { h, icon, iconButton } from '../shared/dom';
 import { MenuItem, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';

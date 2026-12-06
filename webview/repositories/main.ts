@@ -1,7 +1,7 @@
 import { channel, clear, h, icon, linkButton } from '../shared/dom';
 import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
-import { REPO_PALETTE } from '../../src/repoColor';
-import type { RepositoriesToHost, RepositoriesToWebview, RepositoryRow } from '../../src/protocol';
+import { REPO_PALETTE } from '../../src/common/repoColor';
+import type { RepositoriesToHost, RepositoriesToWebview, RepositoryRow } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<RepositoriesToHost, RepositoriesToWebview>();
 

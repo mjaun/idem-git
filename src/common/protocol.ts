@@ -1,5 +1,5 @@
 // Message shapes exchanged between the extension host and the webviews.
-import { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, Ref } from './git/types';
+import { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, Ref } from './types';
 
 export interface RepoState {
   root: string;

@@ -1,5 +1,5 @@
 // What git prints, read into the types of the extension.
-import { BlameLine, Change, Commit, FileStatus, HeadInfo } from './types';
+import { BlameLine, Change, Commit, FileStatus, HeadInfo } from '../common/types';
 
 /** The format of `git log` that `parseLog` reads: a record per commit. */
 export const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%at', '%cn', '%ce', '%ct', '%s'].join('%x1f') + '%x1e';

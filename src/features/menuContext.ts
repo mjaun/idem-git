@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { Ctx } from './ctx';
-import { conflictCount } from './run';
-import { debounce } from './util';
-import type { Repository } from './git/repository';
-import { isAddable } from './git/types';
+import { Ctx } from '../ctx';
+import { conflictCount } from '../run';
+import { debounce } from '../util';
+import type { Repository } from '../git/repository';
+import { isAddable } from '../common/types';
 
 /**
  * A changed path takes its folders along, so more paths than this are not handed to VS Code:

@@ -6,8 +6,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Harness, Fixture, withHarness, stub, stored, settingsWritten, ui, settle, packageJson } from './harness';
-import { detectRepositories, isGitRoot } from '../src/repoScan';
-import { defaultRepoColor } from '../src/repoColor';
+import { detectRepositories, isGitRoot } from '../src/repos/repoScan';
+import { defaultRepoColor } from '../src/common/repoColor';
 
 const REGISTERED = 'idemGit.registeredRepositories';
 const AUTO = 'idemGit.autoRegisterRepositories';

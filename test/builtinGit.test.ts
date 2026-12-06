@@ -35,7 +35,7 @@ test("Don't Ask Again is remembered across windows and leaves Git enabled", () =
   assert.equal(h.context.globalState.get('idemGit.builtinGit.dontAsk'), true);
   assert.equal(stub.state.config.has('git.enabled'), false);
   // the next start does not ask
-  const { offerToDisableBuiltinGit } = await import('../src/builtinGit');
+  const { offerToDisableBuiltinGit } = await import('../src/features/builtinGit');
   await offerToDisableBuiltinGit(h.context);
   assert.equal(asked().length, 1);
 }, builtin(() => ui.answer("Don't Ask Again"))));

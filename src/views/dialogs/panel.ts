@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { Ctx } from '../../ctx';
 import { Repository } from '../../git/repository';
-import { Change } from '../../git/types';
-import { setupWebview } from '../../iconTheme';
+import { Change } from '../../common/types';
+import { setupWebview } from '../iconTheme';
 import { openChangeDiff } from '../../content';
 
 /** A dialog of the extension: a webview in an editor tab, with the script of its page. */

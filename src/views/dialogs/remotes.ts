@@ -4,7 +4,7 @@ import { Ctx } from '../../ctx';
 import { run, showError } from '../../run';
 import { Repository } from '../../git/repository';
 import { channel, status } from '../../util';
-import { RemotesToHost, RemotesToWebview } from '../../protocol';
+import { RemotesToHost, RemotesToWebview } from '../../common/protocol';
 import { createPanel } from './panel';
 
 let remotesPanel: { panel: vscode.WebviewPanel; show(repo: Repository): void } | undefined;

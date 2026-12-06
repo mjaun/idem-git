@@ -1,11 +1,11 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { Repository } from './git/repository';
-import { BlameLine } from './git/types';
-import { Ctx } from './ctx';
-import { showError } from './run';
-import { openChangeDiff, revTabUri, revUri, SCHEME } from './content';
-import { debounce, shortHash, cfg, status } from './util';
+import { Repository } from '../git/repository';
+import { BlameLine } from '../common/types';
+import { Ctx } from '../ctx';
+import { showError } from '../run';
+import { openChangeDiff, revTabUri, revUri, SCHEME } from '../content';
+import { debounce, shortHash, cfg, status } from '../util';
 
 interface Annotation {
   repo: Repository;

@@ -3,11 +3,11 @@ import * as vscode from 'vscode';
 import { Ctx } from '../../ctx';
 import { RunResult, isGitError, run, sameOperation, showError } from '../../run';
 import { Repository } from '../../git/repository';
-import { Commit, RebaseTodoEntry } from '../../git/types';
+import { Commit, RebaseTodoEntry } from '../../common/types';
 import { Channel, channel } from '../../util';
-import { RebaseToHost, RebaseToWebview } from '../../protocol';
+import { RebaseToHost, RebaseToWebview } from '../../common/protocol';
 import { undoable, rewrittenWithoutUndo } from '../../actions/history';
-import { withSavedChanges } from '../../autoStash';
+import { withSavedChanges } from '../../features/autoStash';
 import { createPanel, dialogDiffs } from './panel';
 
 /** The plan of a rebase dialog that was closed with its tab (which cannot ask): offered again for the same commits. */

@@ -1,6 +1,6 @@
 // The Git Log: the messages of the extension, and the panes put together.
-import type { Change } from '../../src/git/types';
-import type { LogToWebview } from '../../src/protocol';
+import type { Change } from '../../src/common/types';
+import type { LogToWebview } from '../../src/common/protocol';
 import { renderBranches } from './branches';
 import { applyColumnWidths } from './columns';
 import { keepSelection, makeTab, rebuild, refsSignature, RowsBefore } from './commits';

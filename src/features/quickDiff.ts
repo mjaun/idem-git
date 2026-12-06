@@ -2,9 +2,9 @@
 // VS Code draws them for whoever names the original of a file; the built-in Git extension does that while it
 // is on, and this does it while it is off. The original is the file in HEAD: there is no staging area here.
 import * as vscode from 'vscode';
-import { Repository } from './git/repository';
-import { RepoManager } from './repoManager';
-import { RevisionContentProvider, revUri } from './content';
+import { Repository } from '../git/repository';
+import { RepoManager } from '../repos/repoManager';
+import { RevisionContentProvider, revUri } from '../content';
 import { builtinGitEnabled } from './builtinGit';
 
 export class QuickDiff implements vscode.Disposable {

@@ -1,6 +1,6 @@
 // The tree of "Select in Tree…" of the Git Log's Paths filter: the files of the repositories.
 import type { TreeNode } from './tree';
-import type { PathRepo } from '../../src/protocol';
+import type { PathRepo } from '../../src/common/protocol';
 
 /** `path` is relative to the repository `repo`; the repository's own node has the path ".". */
 export interface PathNode { name: string; repo: string; path: string; dir: boolean; }

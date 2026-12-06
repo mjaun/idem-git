@@ -1,6 +1,6 @@
 // The actions of commits and of branches and tags: their context menus and the Cherry-Pick button.
-import type { Ref } from '../../src/git/types';
-import type { LogActionId, LogActionMessage, LogRepoInfo } from '../../src/protocol';
+import type { Ref } from '../../src/common/types';
+import type { LogActionId, LogActionMessage, LogRepoInfo } from '../../src/common/protocol';
 import { iconButton } from '../shared/dom';
 import { shortHash } from '../shared/format';
 import { MenuItem } from '../shared/menu';

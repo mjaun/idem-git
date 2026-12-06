@@ -7,11 +7,11 @@ import * as fs from 'node:fs';
 import { withHarness, settle, ui, stub, Harness, Fixture, commitFiles, logCommit } from './harness';
 import { A, conflicting, localCommit, pause } from './scenarios';
 import { failureText, GitError } from '../src/git/exec';
-import { carryOver } from '../src/partial';
+import { carryOver } from '../src/features/partial';
 import { editedMessage } from '../src/actions/history';
 import { revUri } from '../src/content';
 import { commitMenuWhy } from '../webview/log/menuState';
-import type { Hunk } from '../src/git/types';
+import type { Hunk } from '../src/common/types';
 
 const logAct = async (h: Harness, id: string, subject: string) =>
   h.log.send({ type: 'action', id, repo: h.root, commits: [await logCommit(h, subject)] });

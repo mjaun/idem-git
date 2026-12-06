@@ -1,5 +1,5 @@
 // The commit table: loading its commits, its rows with the graph, the selection and the keyboard.
-import type { LogCommit, LogLoadPart, LogRepoInfo } from '../../src/protocol';
+import type { LogCommit, LogLoadPart, LogRepoInfo } from '../../src/common/protocol';
 import { clear, cmdKey, h, icon, isDark, linkButton, setupEmptyState } from '../shared/dom';
 import { prettyDate, shortHash } from '../shared/format';
 import { VirtualList } from '../shared/list';

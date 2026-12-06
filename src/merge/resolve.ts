@@ -6,7 +6,7 @@ import { Ctx } from '../ctx';
 import { conflictCount, sameOperation, showError } from '../run';
 import { Repository } from '../git/repository';
 import { shortHash, cfg } from '../util';
-import { ConflictSide } from '../protocol';
+import { ConflictSide } from '../common/protocol';
 import { revUri } from '../content';
 import { continueOperation } from '../actions/remote';
 

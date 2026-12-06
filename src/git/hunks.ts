@@ -1,7 +1,7 @@
 // The changed blocks of a file as a zero-context diff: reading them, moving them to where the editor shows
 // them, and making the patch of the ones that are committed (partial commits).
 import * as crypto from 'node:crypto';
-import { Hunk } from './types';
+import { Hunk } from '../common/types';
 
 /** A hunk with its text in the diff (latin1, to stay byte-exact). */
 export type RawHunk = Hunk & { text: string };

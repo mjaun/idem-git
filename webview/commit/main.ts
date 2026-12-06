@@ -3,8 +3,8 @@ import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, setupEmpt
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { plural } from '../shared/format';
-import type { CommitActionId, CommitToHost, CommitToWebview, CommitViewState, FileRef, RepoState } from '../../src/protocol';
-import { isAddable, type Change } from '../../src/git/types';
+import type { CommitActionId, CommitToHost, CommitToWebview, CommitViewState, FileRef, RepoState } from '../../src/common/protocol';
+import { isAddable, type Change } from '../../src/common/types';
 import { noteIncluded, syncInclusion } from './inclusion';
 
 type NodeData =

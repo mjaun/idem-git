@@ -4,11 +4,21 @@ A VS Code extension for Git: a Commit view with checkbox inclusion instead of a 
 with a commit graph, Branches popup, Push dialog, interactive rebase, merge editor, blame and stash. It looks
 like VS Code: theme colours, codicons, Quick Picks.
 
-- `src/` — the extension host side (`extension.ts` is the entry, `commands.ts` registers the commands; `git/`, `actions/`, `views/`, `merge/`).
+- `src/` — the extension host side. `extension.ts` is the entry and builds `Ctx` (`ctx.ts`: what the commands and
+  the views share), `commands.ts` registers the commands, `run.ts` runs a Git operation with progress and reports
+  how it went. The folders: `git/` (running Git and reading its output, free of the VS Code API), `repos/` (which
+  repositories there are), `actions/` (what the commands do), `views/` (the webview views; `views/dialogs/` has a
+  file per dialog), `merge/` (the merge editor and resolving conflicts), `features/` (what is registered once and
+  works by itself: blame, change markers, partial commits, askpass, …).
+- `src/common/` — what the extension host and the webviews share: `protocol.ts` (the state and the messages
+  between the two sides, typed per page as `…ToHost` and `…ToWebview`), `types.ts` (the Git types),
+  `repoColor.ts`. Nothing in it may import `vscode` or Node modules: it is bundled into the webviews.
 - `webview/` — the webview UIs, one folder per bundle (`commit`, `log`, `push`, `rebase`, `conflicts`, `paths`,
-  `repositories`, `remotes`, plus `shared`); `src/protocol.ts` holds the messages between the two sides.
+  `repositories`, `remotes`, plus `shared`). The Git Log is a module per pane around `log/state.ts`; a module
+  imports only what is below it (state, layout, commits, menu, details, columns, table, toolbar, branches, tabs,
+  main), and the few calls upwards go through `panes` of `state.ts`.
 - `test/` — `node:test` suites that activate the real extension against a stand-in for the VS Code API
-  (`test/stub/vscode.ts`, helpers in `test/harness.ts`) and temporary Git repositories.
+  (`test/stub/vscode.ts`, helpers in `test/harness.ts` and `test/scenarios.ts`) and temporary Git repositories.
 - `README.md` (a brief overview for the Marketplace), `CHANGELOG.md` (per version, user-facing wording). Keep
   them in step with a change that users can see. A changelog entry goes under `## Unreleased` at the top (add the
   heading when it is missing), never under a version that has its number already; the heading gets the number

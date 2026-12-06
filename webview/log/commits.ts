@@ -1,6 +1,6 @@
 // The commits of a tab: the filter they are loaded by, their graph, and the rows of related commits.
-import type { LogFilter } from '../../src/git/types';
-import type { LogCommit, LogRepoInfo, LogTab } from '../../src/protocol';
+import type { LogFilter } from '../../src/common/types';
+import type { LogCommit, LogRepoInfo, LogTab } from '../../src/common/protocol';
 import { DATE_PRESETS } from './dateFilter';
 import { Graph, GraphRef } from './graph';
 import { emptyFilter, idOf, key, repos, shownRepos, TabState, ui, UserFilter } from './state';

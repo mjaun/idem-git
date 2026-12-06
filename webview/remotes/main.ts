@@ -1,5 +1,5 @@
 import { channel, clear, h, icon } from '../shared/dom';
-import type { RemoteInfo, RemotesToHost, RemotesToWebview } from '../../src/protocol';
+import type { RemoteInfo, RemotesToHost, RemotesToWebview } from '../../src/common/protocol';
 
 const { post, onMessage } = channel<RemotesToHost, RemotesToWebview>();
 

@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { RepoManager } from './repoManager';
+import { RepoManager } from './repos/repoManager';
 import { Repository } from './git/repository';
-import { Change } from './git/types';
+import { Change } from './common/types';
 import { shortHash } from './util';
 
 export const SCHEME = 'idem-git';

@@ -4,12 +4,12 @@ import { Ctx } from '../ctx';
 import { showError } from '../run';
 import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
-import { Change, Commit, LogFilter, Ref } from '../git/types';
+import { Change, Commit, LogFilter, Ref } from '../common/types';
 import {
   LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost, LogToWebview,
-} from '../protocol';
+} from '../common/protocol';
 import { debounce, mergeLogs, cfg, status } from '../util';
-import { setupWebview } from '../iconTheme';
+import { setupWebview } from './iconTheme';
 import { openChangeDiff, revTabUri, revUri } from '../content';
 import * as br from '../actions/branches';
 import { runSetupAction, setupState } from '../actions/setup';

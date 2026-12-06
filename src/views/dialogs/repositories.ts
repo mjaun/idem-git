@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { Ctx } from '../../ctx';
 import { showError } from '../../run';
 import { channel } from '../../util';
-import { RepositoriesToHost, RepositoriesToWebview } from '../../protocol';
+import { RepositoriesToHost, RepositoriesToWebview } from '../../common/protocol';
 import { runSetupAction as runSetupLink } from '../../actions/setup';
 import { createPanel } from './panel';
 

@@ -4,8 +4,8 @@
 // a theme that is installed only on the local side cannot be reached and codicons are used instead;
 // a theme that is also installed in the remote is found on disk.
 import * as vscode from 'vscode';
-import { IconAssociations, IconDef, IconThemeData } from './protocol';
-import { webviewHtml } from './util';
+import { IconAssociations, IconDef, IconThemeData } from '../common/protocol';
+import { webviewHtml } from '../util';
 import builtinLanguages from './builtinLanguages.json';
 
 interface ThemeFont { id: string; src: { path: string; format: string }[]; weight?: string; style?: string; size?: string; }

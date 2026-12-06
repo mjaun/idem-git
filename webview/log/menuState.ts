@@ -1,7 +1,7 @@
 // Which entries of the Log's context menus can be used in the current state of the repository.
 // Kept free of the DOM, so the rules can be tested on their own.
-import type { LogRepoInfo } from '../../src/protocol';
-import type { Change, Commit, Ref } from '../../src/git/types';
+import type { LogRepoInfo } from '../../src/common/protocol';
+import type { Change, Commit, Ref } from '../../src/common/types';
 
 export interface CommitSelection {
   /** The selected commits of one repository. */

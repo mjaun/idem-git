@@ -2,10 +2,10 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository, ResetMode } from '../git/repository';
-import { Change, Commit, RebaseTodoEntry } from '../git/types';
+import { Change, Commit, RebaseTodoEntry } from '../common/types';
 import { Ctx } from '../ctx';
 import { isGitError, run, showError } from '../run';
-import { savedChangesSettled, withSavedChanges } from '../autoStash';
+import { savedChangesSettled, withSavedChanges } from '../features/autoStash';
 import { plural, shortHash, cfg, status } from '../util';
 import { BACK, Back, StepPos, inputStep, pickStep, runSteps } from '../steps';
 

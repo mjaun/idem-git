@@ -133,7 +133,7 @@ export function vscode(): VsCodeApi {
   return api;
 }
 
-/** The two directions of the messages of a page, with their types (see `src/protocol.ts`). */
+/** The two directions of the messages of a page, with their types (see `src/common/protocol.ts`). */
 export interface Channel<ToHost, ToWebview> {
   post(m: ToHost): void;
   onMessage(handle: (m: ToWebview) => void): void;

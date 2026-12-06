@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { parseNameStatus } from '../git/parse';
-import { Change, StashEntry } from '../git/types';
+import { Change, StashEntry } from '../common/types';
 import { Ctx } from '../ctx';
 import { run } from '../run';
 import { openChangeDiff, revUri } from '../content';

@@ -1,6 +1,6 @@
 // What the Git Log knows and shows: its repositories, its tabs and what the user set, shared by its panes.
-import type { CommitDetails, Ref } from '../../src/git/types';
-import type { LogCommit, LogRepoInfo, LogTab, LogToHost, PathSel, SetupState } from '../../src/protocol';
+import type { CommitDetails, Ref } from '../../src/common/types';
+import type { LogCommit, LogRepoInfo, LogTab, LogToHost, PathSel, SetupState } from '../../src/common/protocol';
 import { vscode } from '../shared/dom';
 import { Graph } from './graph';
 
