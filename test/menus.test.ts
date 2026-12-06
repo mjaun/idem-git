@@ -5,7 +5,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, stub, ui, packageJson } from './harness';
-import { conflicting, pause } from './commands.util';
+import { conflicting, pause } from './scenarios';
 import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
 import type { LogRepoInfo } from '../src/protocol';

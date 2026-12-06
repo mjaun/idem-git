@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { withHarness, settle, ui, stub, Harness, loadPage } from './harness';
-import { A, buttons, conflicting, pause, remoteCommit } from './commands.util';
+import { A, buttons, conflicting, pause, remoteCommit } from './scenarios';
 import { configureGit, git, GitError, isCancelled } from '../src/git/exec';
 import { commitMenuState, commitMenuWhy, refMenuState, refMenuWhy } from '../webview/log/menuState';
 import type { LogRepoInfo } from '../src/protocol';

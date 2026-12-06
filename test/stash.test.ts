@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { withHarness, ui, stub, Harness, fileRef } from './harness';
-import { A, buttons, items } from './commands.util';
+import { A, buttons, items } from './scenarios';
 
 const EDITED = 'a1 stashed\n' + A;
 const COMMITTED = 'a1 changed\n' + A;

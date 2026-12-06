@@ -5,7 +5,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, ui, stub, Harness, Fixture, Page, settle } from './harness';
-import { A, buttons, conflicting, localCommit, originRef, pause, remoteCommit } from './commands.util';
+import { A, buttons, conflicting, localCommit, originRef, pause, remoteCommit } from './scenarios';
 
 type Panel = Page & { panel: stub.StubPanel };
 

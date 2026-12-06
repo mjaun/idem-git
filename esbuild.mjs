@@ -17,7 +17,7 @@ const configs = test
     }]
   : [
       { ...common, platform: 'node', format: 'cjs', target: 'node20', external: ['vscode'],
-        entryPoints: { extension: 'src/extension.ts', askpass: 'src/git/askpassMain.ts' },
+        entryPoints: { extension: 'src/extension.ts', askpass: 'src/askpassMain.ts' },
         outdir: 'dist' },
       { ...common, platform: 'browser', format: 'iife', target: 'es2022',
         entryPoints: { commit: 'webview/commit/main.ts', log: 'webview/log/main.ts', push: 'webview/push/main.ts',

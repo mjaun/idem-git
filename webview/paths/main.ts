@@ -4,7 +4,7 @@ import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { h, vscode } from '../shared/dom';
 import { plural } from '../shared/format';
 import { Tree, TreeNode } from '../shared/tree';
-import { ancestors, buildFileTree, idOf, PathNode, PathRepo, PathSel, ROOT } from './tree';
+import { ancestors, buildFileTree, idOf, PathNode, PathRepo, PathSel, ROOT } from '../shared/pathTree';
 
 /** `selected` is the current filter: its paths are ticked when the tab opens. */
 interface State { repos: PathRepo[]; selected: PathSel[]; }

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
-import { stopped } from './commands.util';
+import { stopped } from './scenarios';
 
 const lines = (...l: string[]) => l.join('\n') + '\n';
 const BASE = lines('one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten');

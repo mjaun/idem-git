@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, ui, stub, Harness, Fixture, settle, packageJson } from './harness';
 import { Repository } from '../src/git/repository';
-import { A, buttons, conflicting, items, localCommit, pause, remoteCommit } from './commands.util';
+import { A, buttons, conflicting, items, localCommit, pause, remoteCommit } from './scenarios';
 
 const parents = (h: Harness, rev = 'HEAD') => h.git('log', '-1', '--format=%P', rev).split(' ').filter(Boolean);
 const upstream = (h: Harness, branch: string) => h.git('rev-parse', '--abbrev-ref', `${branch}@{upstream}`);

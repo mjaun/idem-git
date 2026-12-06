@@ -8,7 +8,7 @@ import { showDatePopup } from './datePopup';
 import { DATE_PRESETS } from './dateFilter';
 import { Graph, graphColor, GraphRef } from './graph';
 import { groupRefs, refChip, renderLabels } from './refs';
-import { PathSel, ROOT } from '../paths/tree';
+import { PathSel, ROOT } from '../shared/pathTree';
 import { commitMenuState, commitMenuWhy, fileMenuState, refMenuWhy } from './menuState';
 import type { LogCommit, LogLoadPart, LogRepoInfo, LogTab } from '../../src/protocol';
 import type { Change, Commit, CommitDetails, LogFilter, Ref } from '../../src/git/types';

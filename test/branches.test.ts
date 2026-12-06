@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { withHarness, ui, stub, Harness, Fixture } from './harness';
-import { A, buttons, conflicting, items, localCommit, originRef, pause, remoteCommit } from './commands.util';
+import { A, buttons, conflicting, items, localCommit, originRef, pause, remoteCommit } from './scenarios';
 
 /** Opens the popup, chooses an entry (branch, tag or command) and answers the prompts that follow. */
 async function popup(h: Harness, ...answers: Parameters<typeof ui.answer>): Promise<void> {
