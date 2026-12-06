@@ -15,7 +15,8 @@ import { runSetupAction, setupState } from '../actions/setup';
 import * as hist from '../actions/history';
 import * as files from '../actions/files';
 import { fetch } from '../actions/remote';
-import { showPathsDialog, showRemotesDialog } from './dialogs';
+import { showPathsDialog } from './dialogs/paths';
+import { showRemotesDialog } from './dialogs/remotes';
 
 const FAV_KEY = 'idemGit.favoriteBranches';
 const TABS_KEY = 'idemGit.logTabs';

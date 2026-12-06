@@ -5,13 +5,11 @@ import { Repository } from './git/repository';
 import type { OperationState } from './git/types';
 import { Ctx, conflictCount, run, showError } from './ctx';
 import type { CommitViewProvider } from './views/commitView';
-import {
-  applyBuiltinMerge,
-  showConflictsDialog,
-  showPushDialog,
-  showRemotesDialog,
-  showRepositoriesDialog,
-} from './views/dialogs';
+import { showConflictsDialog } from './views/dialogs/conflicts';
+import { showPushDialog } from './views/dialogs/push';
+import { showRemotesDialog } from './views/dialogs/remotes';
+import { showRepositoriesDialog } from './views/dialogs/repositories';
+import { applyBuiltinMerge } from './merge/resolve';
 import { LineChange, PartialCommit } from './partial';
 import * as br from './actions/branches';
 import * as hist from './actions/history';
