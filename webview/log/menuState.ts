@@ -38,8 +38,10 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
   const op = info.head.operation;
   const idle = op === 'none';
   const during = (what: string): Why => (idle ? undefined : `Cannot ${what} during ${op}`);
+
   // commits can be applied while a rebase is stopped; a merge, cherry-pick or revert has to be finished first
   const canApply = idle || op === 'rebase';
+
   const single = commits.length === 1;
   const one: Why = single ? undefined : SINGLE;
   const c = commits[0];
@@ -51,6 +53,7 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     : merge ? parents(merge)
     : 'There are merge commits between the selected commit and HEAD, which cannot be rewritten';
   const rewrite = (what: string): Why => during(what) ?? notRewritable;
+
   return {
     // git needs to be told which parent a merge commit is taken against, which there is no saying here
     cherryPick: !canApply ? `Cannot cherry-pick during ${op}` : merge ? 'A merge commit cannot be cherry-picked here' : undefined,
@@ -68,7 +71,10 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
     drop: rewrite('drop'),
     squash: rewrite('squash'),
     interactiveRebase: one ?? rewrite('rebase'),
-    pushUpTo: one ?? (allInHead ? undefined : NOT_IN_HEAD) ?? (info.head.branch ? undefined : DETACHED_PUSH) ?? (info.remotes.length ? undefined : NO_REMOTES)
+    pushUpTo: one
+      ?? (allInHead ? undefined : NOT_IN_HEAD)
+      ?? (info.head.branch ? undefined : DETACHED_PUSH)
+      ?? (info.remotes.length ? undefined : NO_REMOTES)
       ?? (sel.pushed ? `Nothing to push: ${info.head.upstream ?? 'the upstream branch'} has the commit already` : undefined),
     // onto or into the current branch; a commit it has already is neither merged nor rebased onto
     rebaseOnto: one ?? (allInHead ? IN_HEAD : undefined) ?? (info.head.branch ? during('rebase') : DETACHED),
@@ -92,6 +98,7 @@ export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
   const current: Why = isCurrent ? CURRENT : undefined;
   const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
   const noRemotes: Why = info.remotes.length ? undefined : NO_REMOTES;
+
   return {
     /** A tag the detached HEAD is already at has nothing to check out. */
     checkout: current ?? (ref.type === 'tag' && !cur && ref.hash === info.head.hash ? 'HEAD is already at this tag' : undefined),
@@ -99,7 +106,11 @@ export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
     merge: current ?? during('merge'),
     /** Another branch is updated by a fetch; the current one is pulled into. */
     update: noRemotes
-      ?? (tracked ? undefined : ref.type === 'local' && ref.upstream ? `The upstream branch ${ref.upstream} no longer exists` : 'The branch has no upstream branch')
+      ?? (tracked
+        ? undefined
+        : ref.type === 'local' && ref.upstream
+          ? `The upstream branch ${ref.upstream} no longer exists`
+          : 'The branch has no upstream branch')
       ?? (isCurrent ? during('pull') : undefined),
     pull: (cur ? undefined : 'Pull is not possible in the detached HEAD state') ?? during('pull'),
     /** A remote branch that the current branch does not track yet. */

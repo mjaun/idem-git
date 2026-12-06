@@ -62,12 +62,22 @@ export class Tree<T> {
   constructor(private readonly opts: TreeOptions<T>) {
     this.list = new VirtualList(opts.rowHeight ?? 22, i => this.renderRow(i), 'tree');
     this.el = this.list.el;
+
     this.el.setAttribute('role', 'tree');
-    if (opts.multiSelect !== false) this.el.setAttribute('aria-multiselectable', 'true');
-    if (opts.label) this.el.setAttribute('aria-label', opts.label);
+    if (opts.multiSelect !== false) {
+      this.el.setAttribute('aria-multiselectable', 'true');
+    }
+    if (opts.label) {
+      this.el.setAttribute('aria-label', opts.label);
+    }
+
     this.el.addEventListener('keydown', e => this.onKeyDown(e));
+
     this.el.addEventListener('contextmenu', e => {
-      if ((e.target as HTMLElement).closest('.tree-row')) return;
+      if ((e.target as HTMLElement).closest('.tree-row')) {
+        return;
+      }
+
       e.preventDefault();
       this.opts.onContextMenu?.([], e.clientX, e.clientY);
     });
@@ -76,27 +86,53 @@ export class Tree<T> {
   setRoots(roots: TreeNode<T>[]): void {
     this.roots = roots;
     this.byId.clear();
-    const walk = (n: TreeNode<T>) => { this.byId.set(n.id, n); n.children?.forEach(walk); };
+
+    const walk = (n: TreeNode<T>) => {
+      this.byId.set(n.id, n);
+      n.children?.forEach(walk);
+    };
     roots.forEach(walk);
-    for (const id of [...this.selected]) if (!this.byId.has(id)) this.selected.delete(id);
-    for (const id of [...this.checked]) if (!this.byId.has(id)) this.checked.delete(id);
+
+    for (const id of [...this.selected]) {
+      if (!this.byId.has(id)) {
+        this.selected.delete(id);
+      }
+    }
+
+    for (const id of [...this.checked]) {
+      if (!this.byId.has(id)) {
+        this.checked.delete(id);
+      }
+    }
+
     this.reflow();
   }
 
   private isExpanded(n: TreeNode<T>): boolean {
-    if (this.opts.forceExpanded?.()) return true;
-    if (this.collapsed.has(n.id)) return false;
-    if (this.expandedExplicit.has(n.id)) return true;
+    if (this.opts.forceExpanded?.()) {
+      return true;
+    }
+    if (this.collapsed.has(n.id)) {
+      return false;
+    }
+    if (this.expandedExplicit.has(n.id)) {
+      return true;
+    }
+
     return this.opts.defaultExpanded ? this.opts.defaultExpanded(n) : true;
   }
 
   private reflow(): void {
     this.flat = [];
+
     const walk = (n: TreeNode<T>, depth: number, pos: number, size: number) => {
       this.flat.push({ node: n, depth, pos, size });
-      if (n.children && this.isExpanded(n)) n.children.forEach((c, i) => walk(c, depth + 1, i + 1, n.children!.length));
+      if (n.children && this.isExpanded(n)) {
+        n.children.forEach((c, i) => walk(c, depth + 1, i + 1, n.children!.length));
+      }
     };
     this.roots.forEach((r, i) => walk(r, 0, i + 1, this.roots.length));
+
     this.list.setCount(this.flat.length);
     this.syncActive();
   }
@@ -104,11 +140,17 @@ export class Tree<T> {
   /** Tells assistive technology which row has the focus: the rows themselves are never focused. */
   private syncActive(): void {
     const i = this.focusId === undefined ? -1 : this.flat.findIndex(r => r.node.id === this.focusId);
-    if (i >= 0) this.el.setAttribute('aria-activedescendant', `${this.domId}-${i}`);
-    else this.el.removeAttribute('aria-activedescendant');
+    if (i >= 0) {
+      this.el.setAttribute('aria-activedescendant', `${this.domId}-${i}`);
+    } else {
+      this.el.removeAttribute('aria-activedescendant');
+    }
   }
 
-  refresh(): void { this.list.invalidate(); this.syncActive(); }
+  refresh(): void {
+    this.list.invalidate();
+    this.syncActive();
+  }
 
   /** Updates selection classes without re-creating rows (keeps click/dblclick targets alive). */
   private syncSelection(): void {
@@ -118,6 +160,7 @@ export class Tree<T> {
       el.classList.toggle('focused', id !== undefined && this.focusId === id);
       el.setAttribute('aria-selected', String(id !== undefined && this.selected.has(id)));
     });
+
     this.syncActive();
   }
 
@@ -128,7 +171,9 @@ export class Tree<T> {
   }
 
   leaves(n: TreeNode<T>): TreeNode<T>[] {
-    if (!n.children) return [n];
+    if (!n.children) {
+      return [n];
+    }
     return n.children.flatMap(c => this.leaves(c));
   }
 
@@ -136,67 +181,107 @@ export class Tree<T> {
 
   checkState(n: TreeNode<T>): boolean | 'mixed' | undefined {
     const leaves = this.leaves(n).filter(l => l.checkable);
-    if (!leaves.length) return undefined;
+    if (!leaves.length) {
+      return undefined;
+    }
+
     const c = leaves.filter(l => this.checked.has(l.id)).length;
-    if (c === 0) return false;
+    if (c === 0) {
+      return false;
+    }
+
     return c === leaves.length && !(this.opts.isPartial && leaves.some(l => this.opts.isPartial!(l))) ? true : 'mixed';
   }
 
   setChecked(n: TreeNode<T>, value: boolean): void {
     for (const l of this.leaves(n)) {
-      if (!l.checkable) continue;
-      if (value) this.checked.add(l.id); else this.checked.delete(l.id);
+      if (!l.checkable) {
+        continue;
+      }
+      if (value) {
+        this.checked.add(l.id);
+      } else {
+        this.checked.delete(l.id);
+      }
     }
+
     this.refresh();
     this.opts.onCheckChange?.([n], value);
   }
 
   expandAll(): void {
     this.collapsed.clear();
-    for (const n of this.byId.values()) if (n.children) this.expandedExplicit.add(n.id);
+    for (const n of this.byId.values()) {
+      if (n.children) {
+        this.expandedExplicit.add(n.id);
+      }
+    }
+
     this.reflow();
   }
 
   collapseAll(): void {
     this.expandedExplicit.clear();
-    for (const n of this.byId.values()) if (n.children) this.collapsed.add(n.id);
+    for (const n of this.byId.values()) {
+      if (n.children) {
+        this.collapsed.add(n.id);
+      }
+    }
+
     this.reflow();
   }
 
   toggle(n: TreeNode<T>, expand?: boolean): void {
     const want = expand ?? !this.isExpanded(n);
-    if (want) { this.collapsed.delete(n.id); this.expandedExplicit.add(n.id); }
-    else { this.collapsed.add(n.id); this.expandedExplicit.delete(n.id); }
+    if (want) {
+      this.collapsed.delete(n.id);
+      this.expandedExplicit.add(n.id);
+    } else {
+      this.collapsed.add(n.id);
+      this.expandedExplicit.delete(n.id);
+    }
+
     this.reflow();
   }
 
   select(ids: string[], reveal = true): void {
     this.selected.clear();
-    for (const id of ids) this.selected.add(id);
+    for (const id of ids) {
+      this.selected.add(id);
+    }
     this.anchor = this.focusId = ids[ids.length - 1];
+
     if (reveal && this.focusId) {
       const idx = this.flat.findIndex(r => r.node.id === this.focusId);
-      if (idx >= 0) this.list.scrollToIndex(idx);
+      if (idx >= 0) {
+        this.list.scrollToIndex(idx);
+      }
     }
+
     this.refresh();
     this.opts.onSelectionChange?.(this.selectedNodes());
   }
 
   private renderRow(i: number): HTMLElement {
     const { node, depth, pos, size } = this.flat[i];
+
     const content = h('span.tree-content');
     const hasChildren = !!node.children;
     this.opts.render(node, content, hasChildren && this.isExpanded(node));
+
     const twistie = h('span.tree-twistie', hasChildren ? icon(this.isExpanded(node) ? 'chevron-down' : 'chevron-right') : null);
+
     let checkbox: HTMLElement | null = null;
     let checkState: boolean | 'mixed' | undefined;
     if (this.opts.checkboxes) {
       const state = this.checkState(node);
       if (state !== undefined) {
         checkState = state;
+
         // the row carries the state for assistive technology
         checkbox = h('span.checkbox', { 'aria-hidden': 'true', className: state === true ? 'checked' : state === 'mixed' ? 'mixed' : '' },
           state === true ? icon('check') : state === 'mixed' ? icon('dash') : null);
+
         checkbox.addEventListener('click', e => {
           e.stopPropagation();
           this.setChecked(node, state !== true);
@@ -204,6 +289,7 @@ export class Tree<T> {
         checkbox.addEventListener('dblclick', e => e.stopPropagation());
       }
     }
+
     const row = h('div.tree-row', {
       id: `${this.domId}-${i}`,
       role: 'treeitem',
@@ -214,84 +300,156 @@ export class Tree<T> {
       className: (this.selected.has(node.id) ? 'selected ' : '') + (this.focusId === node.id ? 'focused' : ''),
       style: `padding-left:${4 + depth * 16}px`,
     }, twistie, checkbox, content);
-    twistie.addEventListener('click', e => { if (hasChildren) { e.stopPropagation(); this.toggle(node); } });
+
+    twistie.addEventListener('click', e => {
+      if (hasChildren) {
+        e.stopPropagation();
+        this.toggle(node);
+      }
+    });
+
     row.addEventListener('mousedown', e => {
-      if (e.button === 2 && this.selected.has(node.id)) return;
-      if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) return;
+      if (e.button === 2 && this.selected.has(node.id)) {
+        return;
+      }
+      if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) {
+        return;
+      }
+
       this.clickSelect(i, e);
     });
+
     row.addEventListener('click', e => {
       // the second click of a double click activates instead; a click with Ctrl or Shift selects
-      if (!singleClickOpens || hasChildren || e.detail > 1 || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) return;
+      if (!singleClickOpens || hasChildren || e.detail > 1 || e.ctrlKey || e.metaKey || e.shiftKey) {
+        return;
+      }
+      if ((e.target as HTMLElement).closest('.checkbox, .tree-twistie, a')) {
+        return;
+      }
+
       this.opts.onPreview?.(node);
     });
+
     row.addEventListener('dblclick', () => {
-      if (hasChildren) this.toggle(node);
-      else this.opts.onActivate?.(node);
+      if (hasChildren) {
+        this.toggle(node);
+      } else {
+        this.opts.onActivate?.(node);
+      }
     });
+
     row.addEventListener('contextmenu', e => {
       e.preventDefault();
       e.stopPropagation();
       this.opts.onContextMenu?.(this.selectedNodes(), e.clientX, e.clientY);
     });
+
     return row;
   }
 
   private clickSelect(i: number, e: MouseEvent | KeyboardEvent): void {
     const id = this.flat[i].node.id;
     const multi = this.opts.multiSelect !== false;
+
     if (multi && e.shiftKey && this.anchor) {
       const a = this.flat.findIndex(r => r.node.id === this.anchor);
-      if (!(e.ctrlKey || e.metaKey)) this.selected.clear();
-      if (a >= 0) for (let k = Math.min(a, i); k <= Math.max(a, i); k++) this.selected.add(this.flat[k].node.id);
+      if (!(e.ctrlKey || e.metaKey)) {
+        this.selected.clear();
+      }
+      if (a >= 0) {
+        for (let k = Math.min(a, i); k <= Math.max(a, i); k++) {
+          this.selected.add(this.flat[k].node.id);
+        }
+      }
     } else if (multi && (e.ctrlKey || e.metaKey) && e instanceof MouseEvent) {
-      if (this.selected.has(id)) this.selected.delete(id); else this.selected.add(id);
+      if (this.selected.has(id)) {
+        this.selected.delete(id);
+      } else {
+        this.selected.add(id);
+      }
+
       this.anchor = id;
     } else {
       this.selected.clear();
       this.selected.add(id);
       this.anchor = id;
     }
+
     this.focusId = id;
     this.syncSelection();
     this.opts.onSelectionChange?.(this.selectedNodes(), e);
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (this.opts.onKey?.(e, this.selectedNodes())) { e.preventDefault(); return; }
+    if (this.opts.onKey?.(e, this.selectedNodes())) {
+      e.preventDefault();
+      return;
+    }
+
     const idx = this.flat.findIndex(r => r.node.id === this.focusId);
+
     const go = (i: number) => {
       i = Math.max(0, Math.min(this.flat.length - 1, i));
-      if (!this.flat[i]) return;
+      if (!this.flat[i]) {
+        return;
+      }
+
       this.clickSelect(i, e);
       this.list.scrollToIndex(i);
       e.preventDefault();
     };
+
     const cur = this.flat[idx];
     switch (e.key) {
-      case 'ArrowDown': go(idx + 1); break;
-      case 'ArrowUp': go(idx < 0 ? 0 : idx - 1); break;
-      case 'Home': go(0); break;
-      case 'End': go(this.flat.length - 1); break;
-      case 'PageDown': go(idx + this.list.pageSize()); break;
-      case 'PageUp': go(idx - this.list.pageSize()); break;
+      case 'ArrowDown':
+        go(idx + 1);
+        break;
+      case 'ArrowUp':
+        go(idx < 0 ? 0 : idx - 1);
+        break;
+      case 'Home':
+        go(0);
+        break;
+      case 'End':
+        go(this.flat.length - 1);
+        break;
+      case 'PageDown':
+        go(idx + this.list.pageSize());
+        break;
+      case 'PageUp':
+        go(idx - this.list.pageSize());
+        break;
       case 'ArrowRight':
         if (cur?.node.children) {
-          if (!this.isExpanded(cur.node)) this.toggle(cur.node, true); else go(idx + 1);
+          if (!this.isExpanded(cur.node)) {
+            this.toggle(cur.node, true);
+          } else {
+            go(idx + 1);
+          }
           e.preventDefault();
         }
         break;
       case 'ArrowLeft':
-        if (cur?.node.children && this.isExpanded(cur.node)) this.toggle(cur.node, false);
-        else if (cur) {
-          for (let k = idx - 1; k >= 0; k--) if (this.flat[k].depth < cur.depth) { go(k); break; }
+        if (cur?.node.children && this.isExpanded(cur.node)) {
+          this.toggle(cur.node, false);
+        } else if (cur) {
+          for (let k = idx - 1; k >= 0; k--) {
+            if (this.flat[k].depth < cur.depth) {
+              go(k);
+              break;
+            }
+          }
         }
         e.preventDefault();
         break;
       case 'Enter':
         if (cur) {
-          if (cur.node.children) this.toggle(cur.node); else this.opts.onActivate?.(cur.node);
+          if (cur.node.children) {
+            this.toggle(cur.node);
+          } else {
+            this.opts.onActivate?.(cur.node);
+          }
           e.preventDefault();
         }
         break;
@@ -300,10 +458,19 @@ export class Tree<T> {
           const nodes = this.selectedNodes();
           if (nodes.length) {
             const allOn = nodes.every(n => this.checkState(n) === true);
-            for (const n of nodes) for (const l of this.leaves(n)) {
-              if (!l.checkable) continue;
-              if (allOn) this.checked.delete(l.id); else this.checked.add(l.id);
+            for (const n of nodes) {
+              for (const l of this.leaves(n)) {
+                if (!l.checkable) {
+                  continue;
+                }
+                if (allOn) {
+                  this.checked.delete(l.id);
+                } else {
+                  this.checked.add(l.id);
+                }
+              }
             }
+
             this.refresh();
             this.opts.onCheckChange?.(nodes, !allOn);
           }
@@ -313,7 +480,9 @@ export class Tree<T> {
       case 'a':
         if ((e.ctrlKey || e.metaKey) && this.opts.multiSelect !== false) {
           this.selected.clear();
-          for (const r of this.flat) this.selected.add(r.node.id);
+          for (const r of this.flat) {
+            this.selected.add(r.node.id);
+          }
           this.refresh();
           this.opts.onSelectionChange?.(this.selectedNodes(), e);
           e.preventDefault();
@@ -338,6 +507,7 @@ export function buildPathTree<T extends PathItem, D>(
 ): TreeNode<D>[] {
   interface Dir { name: string; path: string; dirs: Map<string, Dir>; files: T[]; }
   const root: Dir = { name: '', path: '', dirs: new Map(), files: [] };
+
   for (const it of items) {
     const parts = it.path.split('/');
     let d = root;
@@ -349,10 +519,13 @@ export function buildPathTree<T extends PathItem, D>(
       }
       d = next;
     }
+
     d.files.push(it);
   }
+
   const conv = (d: Dir): TreeNode<D>[] => {
     const out: TreeNode<D>[] = [];
+
     for (const sub of [...d.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       let cur = sub;
       let name = sub.name;
@@ -360,12 +533,16 @@ export function buildPathTree<T extends PathItem, D>(
         cur = cur.dirs.values().next().value!;
         name += '/' + cur.name;
       }
+
       out.push({ id: `${idPrefix}dir:${cur.path}`, data: makeDir(name, cur.path), children: conv(cur) });
     }
+
     for (const f of d.files.sort((a, b) => a.path.localeCompare(b.path))) {
       out.push({ id: leafId(f), data: makeLeaf(f), checkable: true });
     }
+
     return out;
   };
+
   return conv(root);
 }

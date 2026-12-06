@@ -21,8 +21,13 @@ export async function isGitRoot(dir: string): Promise<boolean> {
   const dotGit = path.join(dir, '.git');
   try {
     const st = await fs.promises.stat(dotGit);
-    if (st.isDirectory()) return (await fs.promises.stat(path.join(dotGit, 'HEAD'))).isFile();
-    if (!st.isFile()) return false;
+    if (st.isDirectory()) {
+      return (await fs.promises.stat(path.join(dotGit, 'HEAD'))).isFile();
+    }
+    if (!st.isFile()) {
+      return false;
+    }
+
     const m = /^gitdir:\s*(.+)$/m.exec(await fs.promises.readFile(dotGit, 'utf8'));
     return !!m && (await fs.promises.stat(path.resolve(dir, m[1].trim()))).isDirectory();
   } catch {
@@ -40,7 +45,12 @@ async function isIgnoredBy(root: string, dir: string): Promise<boolean> {
 
 async function submodulePaths(root: string): Promise<string[]> {
   let text: string;
-  try { text = await fs.promises.readFile(path.join(root, '.gitmodules'), 'utf8'); } catch { return []; }
+  try {
+    text = await fs.promises.readFile(path.join(root, '.gitmodules'), 'utf8');
+  } catch {
+    return [];
+  }
+
   return [...text.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map(m => path.resolve(root, m[1]));
 }
 
@@ -57,23 +67,45 @@ const isInside = (dir: string, parent: string) => dir.startsWith(parent.endsWith
 export async function detectRepositories(folders: string[], maxDepth: number, known: string[] = []): Promise<DetectedRoot[]> {
   const roots: string[] = [];
   const checked = new Map<string, boolean>();
+
   const isRoot = async (dir: string) => {
     let r = checked.get(dir);
-    if (r === undefined) checked.set(dir, r = await isGitRoot(dir));
+    if (r === undefined) {
+      checked.set(dir, r = await isGitRoot(dir));
+    }
     return r;
   };
-  const add = (dir: string) => { if (!roots.includes(dir)) roots.push(dir); };
+
+  const add = (dir: string) => {
+    if (!roots.includes(dir)) {
+      roots.push(dir);
+    }
+  };
+
   /** Roots that are registered whether or not a repository around them ignores them. */
   const direct = new Set<string>();
 
   const below = async (dir: string, depth: number, out: string[]): Promise<void> => {
-    if (maxDepth >= 0 && depth > maxDepth) return;
+    if (maxDepth >= 0 && depth > maxDepth) {
+      return;
+    }
+
     let entries: fs.Dirent[];
-    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
     await Promise.all(entries.map(async e => {
-      if (!e.isDirectory() || SKIPPED.test(e.name)) return;
+      if (!e.isDirectory() || SKIPPED.test(e.name)) {
+        return;
+      }
+
       const sub = path.join(dir, e.name);
-      if (await isRoot(sub)) out.push(sub);
+      if (await isRoot(sub)) {
+        out.push(sub);
+      }
       await below(sub, depth + 1, out);
     }));
   };
@@ -92,9 +124,13 @@ export async function detectRepositories(folders: string[], maxDepth: number, kn
           direct.add(dir);
           break;
         }
-        if (path.dirname(dir) === dir) break;
+
+        if (path.dirname(dir) === dir) {
+          break;
+        }
       }
     }
+
     const nested: string[] = [];
     await below(folder, 1, nested);
     nested.sort().forEach(add);
@@ -104,7 +140,10 @@ export async function detectRepositories(folders: string[], maxDepth: number, kn
   const queue = [...roots, ...known.filter(k => !roots.includes(k))];
   for (let i = 0; i < queue.length; i++) {
     for (const sub of await submodulePaths(queue[i])) {
-      if (queue.includes(sub) || !await isRoot(sub)) continue;
+      if (queue.includes(sub) || !await isRoot(sub)) {
+        continue;
+      }
+
       queue.push(sub);
       add(sub);
       submodules.add(sub);
@@ -118,9 +157,13 @@ export async function detectRepositories(folders: string[], maxDepth: number, kn
     let ignored = false;
     if (!direct.has(root) && !submodules.has(root)) {
       const parent = all.filter(r => r !== root && isInside(root, r)).sort((a, b) => b.length - a.length)[0];
-      if (parent) ignored = !!result.find(r => r.root === parent)?.ignored || await isIgnoredBy(parent, root);
+      if (parent) {
+        ignored = !!result.find(r => r.root === parent)?.ignored || await isIgnoredBy(parent, root);
+      }
     }
+
     result.push({ root, ignored });
   }
+
   return roots.map(root => result.find(r => r.root === root)!);
 }

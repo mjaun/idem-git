@@ -16,9 +16,11 @@ test('A refresh does not check a change that appeared, whether the selection was
   const all = inc(['a', 'b'], ['a', 'b']);
   syncInclusion(all, ['a', 'b', 'new'], 'refresh');
   assert.deepEqual(checked(all), ['a', 'b']);
+
   const narrowed = inc(['a'], ['a', 'b']); // after Commit File… on a
   syncInclusion(narrowed, ['a', 'b', 'new'], 'refresh');
   assert.deepEqual(checked(narrowed), ['a']);
+
   const none = inc();
   syncInclusion(none, ['new'], 'refresh');
   assert.deepEqual(checked(none), []);

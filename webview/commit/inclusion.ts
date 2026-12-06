@@ -19,17 +19,38 @@ export interface Inclusion {
  */
 export function syncInclusion(inc: Inclusion, changes: string[], mode: 'first' | 'commit' | 'refresh'): void {
   const all = new Set(changes);
-  for (const id of [...inc.known]) if (!all.has(id)) inc.known.delete(id);
-  if (mode === 'first') {
-    for (const id of changes) inc.checked.add(id);
-  } else if (mode === 'commit') {
-    for (const id of changes) if (!inc.known.has(id)) inc.checked.add(id);
-    if (!inc.checked.size) for (const id of changes) inc.checked.add(id);
+  for (const id of [...inc.known]) {
+    if (!all.has(id)) {
+      inc.known.delete(id);
+    }
   }
+
+  if (mode === 'first') {
+    for (const id of changes) {
+      inc.checked.add(id);
+    }
+  } else if (mode === 'commit') {
+    for (const id of changes) {
+      if (!inc.known.has(id)) {
+        inc.checked.add(id);
+      }
+    }
+
+    if (!inc.checked.size) {
+      for (const id of changes) {
+        inc.checked.add(id);
+      }
+    }
+  }
+
   noteIncluded(inc, changes);
 }
 
 /** Remembers the checked changes: unchecking one later is a decision that is kept. */
 export function noteIncluded(inc: Inclusion, changes: Iterable<string>): void {
-  for (const id of changes) if (inc.checked.has(id)) inc.known.add(id);
+  for (const id of changes) {
+    if (inc.checked.has(id)) {
+      inc.known.add(id);
+    }
+  }
 }

@@ -17,10 +17,17 @@ const ZERO = /^0+$/;
 
 function prettyDate(sec: number): string {
   const d = new Date(sec * 1000);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
   const t = d.getTime();
-  if (t >= today.getTime()) return 'Today';
-  if (t >= today.getTime() - 86400_000) return 'Yesterday';
+  if (t >= today.getTime()) {
+    return 'Today';
+  }
+  if (t >= today.getTime() - 86400_000) {
+    return 'Yesterday';
+  }
+
   return d.toLocaleDateString(undefined, { year: '2-digit', month: 'numeric', day: 'numeric' });
 }
 
@@ -44,6 +51,7 @@ function blameCfg<T>(key: string, def: T): T {
     const i = conf.inspect(k);
     return !!i && [i.globalValue, i.workspaceValue, i.workspaceFolderValue].some(v => v !== undefined);
   };
+
   return !isSet(`blame.${key}`) && isSet(`annotate.${key}`) ? conf.get<T>(`annotate.${key}`, def) : conf.get<T>(`blame.${key}`, def);
 }
 
@@ -66,14 +74,29 @@ export class Annotator implements vscode.Disposable {
       this.decoration,
       vscode.window.onDidChangeVisibleTextEditors(eds => eds.forEach(e => this.apply(e))),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateContext()),
-      vscode.workspace.onDidChangeTextDocument(e => { if (this.annotations.has(e.document.uri.toString())) reblame(e.document); }),
-      vscode.workspace.onDidCloseTextDocument(d => { if (this.annotations.delete(d.uri.toString())) this.updateContext(); }),
-      vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('idemGit.blame') || e.affectsConfiguration('idemGit.annotate')) {
-          for (const ed of vscode.window.visibleTextEditors) if (this.annotations.has(ed.document.uri.toString())) void this.reload(ed.document);
+      vscode.workspace.onDidChangeTextDocument(e => {
+        if (this.annotations.has(e.document.uri.toString())) {
+          reblame(e.document);
         }
       }),
-      vscode.languages.registerHoverProvider([{ scheme: 'file' }, { scheme: SCHEME }], { provideHover: (doc, pos) => this.hover(doc, pos) }),
+      vscode.workspace.onDidCloseTextDocument(d => {
+        if (this.annotations.delete(d.uri.toString())) {
+          this.updateContext();
+        }
+      }),
+      vscode.workspace.onDidChangeConfiguration(e => {
+        if (e.affectsConfiguration('idemGit.blame') || e.affectsConfiguration('idemGit.annotate')) {
+          for (const ed of vscode.window.visibleTextEditors) {
+            if (this.annotations.has(ed.document.uri.toString())) {
+              void this.reload(ed.document);
+            }
+          }
+        }
+      }),
+      vscode.languages.registerHoverProvider(
+        [{ scheme: 'file' }, { scheme: SCHEME }],
+        { provideHover: (doc, pos) => this.hover(doc, pos) },
+      ),
     );
   }
 
@@ -82,8 +105,10 @@ export class Annotator implements vscode.Disposable {
     const lines = (ed && this.annotations.get(ed.document.uri.toString()))?.lines;
     const set = (key: string, value: unknown) => void vscode.commands.executeCommand('setContext', key, value);
     set('idemGit.annotated', !!lines);
+
     // for the menus of the Explorer and of the tabs, which are about a file that need not be the one in the editor
     set('idemGit.annotatedPaths', [...this.annotations.keys()].map(k => vscode.Uri.parse(k).fsPath));
+
     // for the gutter menu, which knows the line (1-based) it was opened on: lines without a commit, or without an earlier one
     const numbers = (test: (l: BlameLine) => boolean) => (lines ?? []).flatMap((l, i) => (test(l) ? [i + 1] : []));
     set('idemGit.annotate.uncommittedLines', numbers(l => ZERO.test(l.hash)));
@@ -98,29 +123,53 @@ export class Annotator implements vscode.Disposable {
       const repo = this.ctx.repos.byRoot(q.repo);
       return repo && q.rev !== 'empty' ? { repo, path: q.path, rev: q.rev } : undefined;
     }
-    if (doc.uri.scheme !== 'file') return undefined;
+
+    if (doc.uri.scheme !== 'file') {
+      return undefined;
+    }
+
     const repo = this.ctx.repos.forUri(doc.uri);
     const rel = repo?.rel(doc.uri.fsPath);
     return repo && rel !== undefined ? { repo, path: rel } : undefined;
   }
 
   async toggle(editor = vscode.window.activeTextEditor): Promise<void> {
-    if (!editor) return;
-    if (this.isAnnotated(editor.document)) this.close(editor.document.uri);
-    else await this.annotate(editor);
+    if (!editor) {
+      return;
+    }
+
+    if (this.isAnnotated(editor.document)) {
+      this.close(editor.document.uri);
+    } else {
+      await this.annotate(editor);
+    }
   }
 
   async annotate(editor = vscode.window.activeTextEditor): Promise<void> {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
+
     const loc = this.locate(editor.document);
-    if (!loc) { void vscode.window.showWarningMessage('Blame is not available: the file is not under Git version control'); return; }
+    if (!loc) {
+      void vscode.window.showWarningMessage('Blame is not available: the file is not under Git version control');
+      return;
+    }
+
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Loading blame…' }, () => this.load(editor.document, loc));
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: 'Loading blame…' },
+        () => this.load(editor.document, loc),
+      );
     } catch (e) {
       void showError(this.ctx, 'Cannot blame', e);
       return;
     }
-    for (const ed of vscode.window.visibleTextEditors) this.apply(ed);
+
+    for (const ed of vscode.window.visibleTextEditors) {
+      this.apply(ed);
+    }
+
     this.updateContext();
   }
 
@@ -132,29 +181,53 @@ export class Annotator implements vscode.Disposable {
       ignoreWhitespace: blameCfg('ignoreWhitespaces', true),
       detectMoves: moves,
     });
+
     this.annotations.set(doc.uri.toString(), { ...loc, lines });
   }
 
   private async reload(doc: vscode.TextDocument): Promise<void> {
     const a = this.annotations.get(doc.uri.toString());
-    if (!a) return;
-    try { await this.load(doc, a); } catch { return; }
-    for (const ed of vscode.window.visibleTextEditors) this.apply(ed);
+    if (!a) {
+      return;
+    }
+
+    try {
+      await this.load(doc, a);
+    } catch {
+      return;
+    }
+
+    for (const ed of vscode.window.visibleTextEditors) {
+      this.apply(ed);
+    }
+
     this.updateContext();
   }
 
   /** Closes the blame of a document, in every editor that shows it. */
   close(doc = vscode.window.activeTextEditor?.document.uri): void {
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
+
     const key = doc.toString();
     this.annotations.delete(key);
-    for (const ed of vscode.window.visibleTextEditors) if (ed.document.uri.toString() === key) ed.setDecorations(this.decoration, []);
+
+    for (const ed of vscode.window.visibleTextEditors) {
+      if (ed.document.uri.toString() === key) {
+        ed.setDecorations(this.decoration, []);
+      }
+    }
+
     this.updateContext();
   }
 
   private apply(editor: vscode.TextEditor): void {
     const a = this.annotations.get(editor.document.uri.toString());
-    if (!a) return;
+    if (!a) {
+      return;
+    }
+
     const showDate = blameCfg('showDate', true);
     const showAuthor = blameCfg('showAuthor', true);
     const showRev = blameCfg('showRevision', false);
@@ -167,20 +240,36 @@ export class Annotator implements vscode.Disposable {
     const commits = [...new Map(committed.map(l => [l.hash, l.date]))].sort((x, y) => y[1] - x[1]).map(c => c[0]);
     const authors = [...new Set(committed.map(l => l.author))].sort((x, y) => x.localeCompare(y));
     const newest = commits[0];
+
     const background = (l: BlameLine): vscode.ThemeColor | undefined => {
-      if (colors === 'order' && commits.length > 1) return PALETTE[Math.floor(PALETTE.length * commits.indexOf(l.hash) / commits.length)];
-      if (colors === 'author' && authors.length > 1) return AUTHOR_PALETTE[authors.indexOf(l.author) % AUTHOR_PALETTE.length];
+      if (colors === 'order' && commits.length > 1) {
+        return PALETTE[Math.floor(PALETTE.length * commits.indexOf(l.hash) / commits.length)];
+      }
+      if (colors === 'author' && authors.length > 1) {
+        return AUTHOR_PALETTE[authors.indexOf(l.author) % AUTHOR_PALETTE.length];
+      }
       return undefined;
     };
 
     const texts = a.lines.map(l => {
-      if (ZERO.test(l.hash)) return '';
+      if (ZERO.test(l.hash)) {
+        return '';
+      }
+
       const parts: string[] = [];
-      if (showRev) parts.push(shortHash(l.hash));
-      if (showDate) parts.push(prettyDate(l.date));
-      if (showAuthor) parts.push(shortenName(l.author, names));
+      if (showRev) {
+        parts.push(shortHash(l.hash));
+      }
+      if (showDate) {
+        parts.push(prettyDate(l.date));
+      }
+      if (showAuthor) {
+        parts.push(shortenName(l.author, names));
+      }
+
       return parts.join('  ');
     });
+
     const width = Math.min(40, Math.max(4, ...texts.map(t => t.length)));
     const decos: vscode.DecorationOptions[] = [];
     const n = Math.min(a.lines.length, editor.document.lineCount);
@@ -191,6 +280,7 @@ export class Annotator implements vscode.Disposable {
       // the lines of the newest commit stand out
       const last = !uncommitted && l.hash === newest && commits.length > 1;
       const text = texts[i].length > width ? texts[i].slice(0, width - 1) + '…' : texts[i].padEnd(width, ' ');
+
       decos.push({
         range: new vscode.Range(i, 0, i, 0),
         renderOptions: {
@@ -204,6 +294,7 @@ export class Annotator implements vscode.Disposable {
         },
       });
     }
+
     editor.setDecorations(this.decoration, decos);
   }
 
@@ -214,18 +305,31 @@ export class Annotator implements vscode.Disposable {
   }
 
   private hover(doc: vscode.TextDocument, pos: vscode.Position): vscode.Hover | undefined {
-    if (pos.character !== 0) return undefined;
+    if (pos.character !== 0) {
+      return undefined;
+    }
+
     const info = this.lineInfo(doc, pos.line);
-    if (!info) return undefined;
+    if (!info) {
+      return undefined;
+    }
+
     const { a, l } = info;
     const md = new vscode.MarkdownString(undefined, true);
     md.isTrusted = true;
-    if (ZERO.test(l.hash)) { md.appendMarkdown('Not committed yet'); return new vscode.Hover(md); }
+
+    if (ZERO.test(l.hash)) {
+      md.appendMarkdown('Not committed yet');
+      return new vscode.Hover(md);
+    }
+
     const arg = encodeURIComponent(JSON.stringify([{ repo: a.repo.root, hash: l.hash, path: l.origPath, line: pos.line }]));
     md.appendMarkdown(`commit [${l.hash}](command:idemGit.annotate.showInLog?${arg})\n\n`);
     md.appendMarkdown(`Author: ${escapeMd(l.author)} <${escapeMd(l.email)}>\n\n`);
     md.appendMarkdown(`Date: ${new Date(l.date * 1000).toLocaleString()}\n\n`);
-    if (l.origPath !== a.path) md.appendMarkdown(`Path: ${escapeMd(l.origPath)}\n\n`);
+    if (l.origPath !== a.path) {
+      md.appendMarkdown(`Path: ${escapeMd(l.origPath)}\n\n`);
+    }
     md.appendMarkdown(`${escapeMd(l.subject)}\n\n---\n\n`);
     md.appendMarkdown([
       `[Show Diff](command:idemGit.annotate.showDiff?${arg})`,
@@ -233,6 +337,7 @@ export class Annotator implements vscode.Disposable {
       `[Blame Commit](command:idemGit.annotate.annotateRevision?${arg})`,
       l.previous ? `[Blame Previous Commit](command:idemGit.annotate.annotatePrevious?${arg})` : '',
     ].filter(Boolean).join(' &nbsp;|&nbsp; '));
+
     return new vscode.Hover(md);
   }
 
@@ -246,23 +351,40 @@ export class Annotator implements vscode.Disposable {
 
   register(): vscode.Disposable[] {
     interface Arg { repo: string; hash: string; path: string; line: number }
+
     /** Resolves the argument from a hover link, or from the cursor line when invoked from a menu. */
     const resolve = (arg?: Arg): { repo: Repository; l: BlameLine; line: number } | undefined => {
       const ed = vscode.window.activeTextEditor;
+
       if (arg && typeof arg === 'object' && 'hash' in arg) {
         const repo = this.ctx.repos.byRoot(arg.repo);
         const info = ed && this.lineInfo(ed.document, arg.line);
-        if (repo && info) return { repo, l: info.l, line: arg.line };
+        if (repo && info) {
+          return { repo, l: info.l, line: arg.line };
+        }
       }
-      if (!ed) return undefined;
+
+      if (!ed) {
+        return undefined;
+      }
+
       const line = typeof (arg as any)?.lineNumber === 'number' ? (arg as any).lineNumber - 1 : ed.selection.active.line;
       const info = this.lineInfo(ed.document, line);
-      if (!info) return undefined;
+      if (!info) {
+        return undefined;
+      }
+
       // the editor's own context menu does not know the line when it opens, so its entries cannot be disabled
-      if (ZERO.test(info.l.hash)) { status('This line is not committed yet'); return undefined; }
+      if (ZERO.test(info.l.hash)) {
+        status('This line is not committed yet');
+        return undefined;
+      }
+
       return { repo: info.a.repo, l: info.l, line };
     };
+
     const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
+
     return [
       reg('idemGit.annotate', async (arg?: unknown) => {
         // from the Explorer: the file the menu was opened on, which need not be the one in the editor
@@ -271,25 +393,52 @@ export class Annotator implements vscode.Disposable {
         await this.toggle(other ? await vscode.window.showTextDocument(arg, { preview: false }) : active);
       }),
       // from the Explorer or a tab: the blame of the file the menu was opened on
-      reg('idemGit.closeAnnotations', (arg?: unknown) => this.close(arg instanceof vscode.Uri && this.annotations.has(arg.toString()) ? arg : undefined)),
+      reg('idemGit.closeAnnotations', (arg?: unknown) =>
+        this.close(arg instanceof vscode.Uri && this.annotations.has(arg.toString()) ? arg : undefined)),
       reg('idemGit.annotate.copyRevision', async (arg?: Arg) => {
         const r = resolve(arg);
-        if (r) { await vscode.env.clipboard.writeText(r.l.hash); status(`Copied ${shortHash(r.l.hash)}`); }
+        if (r) {
+          await vscode.env.clipboard.writeText(r.l.hash);
+          status(`Copied ${shortHash(r.l.hash)}`);
+        }
       }),
-      reg('idemGit.annotate.showInLog', (arg?: Arg) => { const r = resolve(arg); if (r) this.ctx.revealInLog(r.repo, r.l.hash); }),
+      reg('idemGit.annotate.showInLog', (arg?: Arg) => {
+        const r = resolve(arg);
+        if (r) {
+          this.ctx.revealInLog(r.repo, r.l.hash);
+        }
+      }),
       reg('idemGit.annotate.showDiff', async (arg?: Arg) => {
         const r = resolve(arg);
-        if (!r) return;
+        if (!r) {
+          return;
+        }
         const prev = r.l.previous;
-        await openChangeDiff(r.repo,
-          { path: r.l.origPath, oldPath: prev && prev.path !== r.l.origPath ? prev.path : undefined, status: prev ? 'modified' : 'added' },
-          prev?.hash, r.l.hash, { title: `${path.posix.basename(r.l.origPath)} (${prev ? shortHash(prev.hash) : 'added'} ↔ ${shortHash(r.l.hash)})` });
+        await openChangeDiff(
+          r.repo,
+          {
+            path: r.l.origPath,
+            oldPath: prev && prev.path !== r.l.origPath ? prev.path : undefined,
+            status: prev ? 'modified' : 'added',
+          },
+          prev?.hash,
+          r.l.hash,
+          { title: `${path.posix.basename(r.l.origPath)} (${prev ? shortHash(prev.hash) : 'added'} ↔ ${shortHash(r.l.hash)})` },
+        );
       }),
-      reg('idemGit.annotate.annotateRevision', async (arg?: Arg) => { const r = resolve(arg); if (r) await this.openRevision(r.repo, r.l.hash, r.l.origPath, r.l.origLine - 1); }),
+      reg('idemGit.annotate.annotateRevision', async (arg?: Arg) => {
+        const r = resolve(arg);
+        if (r) {
+          await this.openRevision(r.repo, r.l.hash, r.l.origPath, r.l.origLine - 1);
+        }
+      }),
       reg('idemGit.annotate.annotatePrevious', async (arg?: Arg) => {
         const r = resolve(arg);
-        if (r?.l.previous) await this.openRevision(r.repo, r.l.previous.hash, r.l.previous.path, r.l.origLine - 1);
-        else if (r) void vscode.window.showInformationMessage('This line was added in the first commit of the file');
+        if (r?.l.previous) {
+          await this.openRevision(r.repo, r.l.previous.hash, r.l.previous.path, r.l.origLine - 1);
+        } else if (r) {
+          void vscode.window.showInformationMessage('This line was added in the first commit of the file');
+        }
       }),
     ];
   }

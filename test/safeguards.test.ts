@@ -14,14 +14,24 @@ import { commitMenuWhy } from '../webview/log/menuState';
 import type { Hunk } from '../src/git/types';
 
 let req = 0;
+
 async function logCommit(h: Harness, subject: string): Promise<any> {
   const id = ++req;
-  await h.log.send({ type: 'load', tab: 'main', req: id, append: false, parts: [{ repo: h.root, filter: {}, skip: 0, count: 100 }] });
+  await h.log.send({
+    type: 'load',
+    tab: 'main',
+    req: id,
+    append: false,
+    parts: [{ repo: h.root, filter: {}, skip: 0, count: 100 }],
+  });
+
   const c = h.log.posted('commits').find(m => m.req === id).commits.find((x: any) => x.subject === subject);
   assert.ok(c, `no commit "${subject}" in the log`);
   return c;
 }
-const logAct = async (h: Harness, id: string, subject: string) => h.log.send({ type: 'action', id, repo: h.root, commits: [await logCommit(h, subject)] });
+
+const logAct = async (h: Harness, id: string, subject: string) =>
+  h.log.send({ type: 'action', id, repo: h.root, commits: [await logCommit(h, subject)] });
 const messageOf = (h: Harness, rev = 'HEAD') => h.git('log', '-1', '--format=%B', rev).trim();
 const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
 
@@ -30,10 +40,13 @@ const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
 test('Commit Merge leaves local changes of other files uncommitted and takes a resolved file as it is now', () => withHarness(async h => {
   h.write('b.txt', 'b1\nmy own work\n'); // the merge does not touch b.txt
   await pause(h, 'merge');
-  h.write('a.txt', 'a1 merged\n' + A); h.git('add', 'a.txt');
+  h.write('a.txt', 'a1 merged\n' + A);
+  h.git('add', 'a.txt');
   h.write('a.txt', 'a1 merged, and polished\n' + A); // edited again after it was resolved
   await h.refresh();
+
   await h.run('idemGit.continueOperation', h.root);
+
   assert.deepEqual(ui.messages(), ['Merge successful']);
   assert.equal(h.git('show', 'HEAD:a.txt'), 'a1 merged, and polished\n' + A.trimEnd());
   assert.equal(h.git('show', 'HEAD:b.txt'), 'b1');
@@ -49,15 +62,21 @@ test('The message of the editor tab ends at the scissors line; a # line above it
   assert.equal(editedMessage('no scissors\r\n# kept\r\n'), 'no scissors\n# kept');
 });
 
-const hashLine: Fixture = { setup: ({ git, write }) => { write('b.txt', 'b1\nlong\n'); git('commit', '-qam', 'Fix crash\n\n#123 reported by QA'); } };
+const hashLine: Fixture = { setup: ({ git, write }) => {
+  write('b.txt', 'b1\nlong\n');
+  git('commit', '-qam', 'Fix crash\n\n#123 reported by QA');
+} };
 
 test('Edit Commit Message…: closing the tab untouched changes nothing, also for a message with a # line', () => withHarness(async h => {
   const old = h.rev();
   await logAct(h, 'reword', 'Fix crash');
+
   const doc = stub.window.activeTextEditor!.document;
   assert.match(doc.getText(), /^Fix crash\n\n#123 reported by QA\n\n# -+ >8 -+\n/);
+
   stub.control.closeTab(doc.uri);
   await settle();
+
   assert.equal(h.rev(), old);
   assert.deepEqual(ui.messages(), []);
 }, hashLine));
@@ -68,11 +87,13 @@ test('Edit Commit Message…: two edits that are open at the same time have a fi
   await logAct(h, 'reword', 'Fix crash');
   const second = stub.window.activeTextEditor!.document;
   assert.notEqual(first.uri.fsPath, second.uri.fsPath);
+
   // the first one is applied with its own text, the second one is closed untouched
   fs.writeFileSync(first.uri.fsPath, first.getText().replace('Fix crash', 'Fix the crash'));
   stub.control.closeTab(first.uri);
   await settle();
   assert.equal(messageOf(h), 'Fix the crash\n\n#123 reported by QA');
+
   const now = h.rev();
   stub.control.closeTab(second.uri);
   await settle();
@@ -83,11 +104,14 @@ test('Edit Commit Message… of a one-line message: the button of the input box 
   ui.answer({ buttons: [0] });
   await logAct(h, 'reword', 'change a');
   assert.match(ui.last('input')!.title, /^Edit Commit Message/);
+
   const doc = stub.window.activeTextEditor!.document;
   assert.match(doc.getText(), /^change a\n\n\n\n# -+ >8 -+\n/);
+
   fs.writeFileSync(doc.uri.fsPath, doc.getText().replace('change a\n\n', 'change a\n\nWhy it was changed.\n'));
   stub.control.closeTab(doc.uri);
   await settle();
+
   assert.equal(messageOf(h), 'change a\n\nWhy it was changed.');
 }));
 
@@ -96,9 +120,14 @@ test('Edit Commit Message… of a one-line message: the button of the input box 
 test('Delete (tag) › Restore brings an annotated tag back as it was, with its message', () => withHarness(async h => {
   const object = h.rev('release');
   assert.equal(h.git('cat-file', '-t', object), 'tag');
+
   ui.answer('Delete', 'Restore');
   await h.log.send({ type: 'action', id: 'delete', repo: h.root, ref: 'refs/tags/release' });
-  assert.equal(ui.log.find(s => s.title === 'Delete Tag release?')!.detail, 'The annotated tag is deleted in this repository, not on the remote.');
+
+  assert.equal(
+    ui.log.find(s => s.title === 'Delete Tag release?')!.detail,
+    'The annotated tag is deleted in this repository, not on the remote.',
+  );
   assert.equal(h.rev('release'), object);
   assert.equal(h.git('tag', '-l', '--format=%(contents:subject)', 'release'), 'The first release');
   assert.ok(stub.state.output.some(l => l === `Deleted tag release (was ${object.slice(0, 8)})`));
@@ -106,12 +135,16 @@ test('Delete (tag) › Restore brings an annotated tag back as it was, with its 
 
 // ------------------------------------------------------------------ partial commits
 
-const hunk = (key: string, oldStart: number, oldLines: number, newStart: number, newLines: number): Hunk => ({ key, oldStart, oldLines, newStart, newLines, splittable: newLines > 1 });
+const hunk = (key: string, oldStart: number, oldLines: number, newStart: number, newLines: number): Hunk =>
+  ({ key, oldStart, oldLines, newStart, newLines, splittable: newLines > 1 });
 
 test('Partial commit: a block that is edited stays left out of the commit', () => {
   // the block that replaces line 5 of HEAD is edited: it has another content, so another key
   const ex = new Set(['old']);
-  assert.equal(carryOver(ex, [hunk('keep', 1, 1, 1, 1), hunk('old', 5, 1, 5, 2)], [hunk('keep', 1, 1, 1, 1), hunk('new', 5, 1, 5, 3)]), true);
+  assert.equal(
+    carryOver(ex, [hunk('keep', 1, 1, 1, 1), hunk('old', 5, 1, 5, 2)], [hunk('keep', 1, 1, 1, 1), hunk('new', 5, 1, 5, 3)]),
+    true,
+  );
   assert.deepEqual([...ex], ['new']);
 
   // an edit beside it joins it with the line above: the joined block is left out as a whole
@@ -123,6 +156,7 @@ test('Partial commit: a block that is edited stays left out of the commit', () =
   const lines = new Set(['old#1']);
   carryOver(lines, [hunk('old', 5, 0, 6, 3)], [hunk('new', 5, 0, 6, 3)]);
   assert.deepEqual([...lines], ['new#1']);
+
   const grown = new Set(['old#1']);
   carryOver(grown, [hunk('old', 5, 0, 6, 3)], [hunk('new', 5, 0, 6, 4)]);
   assert.deepEqual([...grown], ['new']);
@@ -131,6 +165,7 @@ test('Partial commit: a block that is edited stays left out of the commit', () =
   const gone = new Set(['old']);
   carryOver(gone, [hunk('old', 5, 1, 5, 1)], [hunk('far', 40, 1, 40, 1)]);
   assert.deepEqual([...gone], []);
+
   const same = new Set(['keep']);
   assert.equal(carryOver(same, [hunk('keep', 1, 1, 1, 1)], [hunk('keep', 1, 1, 1, 1)]), false);
 });
@@ -143,10 +178,18 @@ test('Commit saves the unsaved editors of the repository first', () => withHarne
   ed.document.isDirty = true;
   h.write('a.txt', 'changed on disk\n' + A);
   await h.refresh();
-  await h.commit.send({ type: 'commit', message: 'both', files: [ref(h, 'a.txt')], amend: false, push: false, signOff: false, noVerify: false, author: '' });
+
+  await h.commit.send({
+    type: 'commit',
+    message: 'both',
+    files: [ref(h, 'a.txt')],
+    amend: false, push: false, signOff: false, noVerify: false, author: '',
+  });
   await settle();
+
   assert.equal(ed.document.isDirty, false);
   assert.equal(h.read('b.txt'), 'b1\nnot saved yet\n');
+
   // what was checked is committed; the saved file shows up as a change
   assert.equal(messageOf(h), 'both');
   assert.equal(h.status(), ' M b.txt');
@@ -155,12 +198,16 @@ test('Commit saves the unsaved editors of the repository first', () => withHarne
 test('A merge that waits to be committed puts its prepared message into the Commit view, once', () => withHarness(async h => {
   h.git('merge', '--no-commit', '--no-ff', 'feature');
   await h.refresh();
+
   const offered = h.commit.posted('setMessage');
   assert.deepEqual(offered.map(m => [m.message, m.keepDraft]), [["Merge branch 'feature'", true]]);
+
   await h.refresh();
   assert.equal(h.commit.posted('setMessage').length, 1);
+
   // once the merge is committed (or aborted) the message leaves the box: it is not the one of the next commit
   assert.deepEqual(h.commit.posted('withdrawMessage'), []);
+
   h.git('commit', '-q', '--no-edit');
   await h.refresh();
   assert.deepEqual(h.commit.posted('withdrawMessage').map(m => m.message), ["Merge branch 'feature'"]);
@@ -172,17 +219,32 @@ test('Push All up to Here… is not offered on a detached HEAD, and refused', ()
   await localCommit(h);
   h.git('checkout', '-q', '--detach');
   await h.refresh();
+
   await logAct(h, 'pushUpTo', 'local change');
   assert.deepEqual(ui.messages(), ['Cannot push: detached HEAD. Check out a branch first.']);
-  const info = { root: h.root, name: 'work', head: { ahead: 0, behind: 0, operation: 'none' }, refs: [], remotes: ['origin'], favorites: [] } as any;
-  assert.equal(commitMenuWhy(info, { commits: [{ hash: 'c', parents: ['p'] } as any], allInHead: true, rewritable: true }).pushUpTo, 'Check out a branch to push: the HEAD is detached');
+
+  const info = {
+    root: h.root,
+    name: 'work',
+    head: { ahead: 0, behind: 0, operation: 'none' },
+    refs: [],
+    remotes: ['origin'],
+    favorites: [],
+  } as any;
+  assert.equal(
+    commitMenuWhy(info, { commits: [{ hash: 'c', parents: ['p'] } as any], allInHead: true, rewritable: true }).pushUpTo,
+    'Check out a branch to push: the HEAD is detached',
+  );
 }));
 
 test('Push All up to Here… of a commit the upstream has already says so instead of offering a push that is rejected', () => withHarness(async h => {
   await localCommit(h);
   const pushed = h.git('log', '-1', '--format=%s', 'origin/main');
   await logAct(h, 'pushUpTo', pushed);
-  assert.deepEqual(ui.messages(), [`Nothing to push: origin/main has commit ${h.git('rev-parse', 'origin/main').slice(0, 8)} already.`]);
+  assert.deepEqual(
+    ui.messages(),
+    [`Nothing to push: origin/main has commit ${h.git('rev-parse', 'origin/main').slice(0, 8)} already.`],
+  );
   assert.equal(stub.state.panels.filter((p: any) => p.viewType === 'idemGit.push').length, 0);
 }));
 
@@ -191,10 +253,13 @@ test('Push to another branch name leaves the upstream of the branch as it is', (
   await h.run('idemGit.push', h.root);
   const page = h.panel('idemGit.push');
   await page.send({ type: 'ready' });
+
   await page.send({ type: 'setTarget', target: 'main-backup' });
   assert.deepEqual([page.last('state').isNew, page.last('state').setUpstream], [true, false]);
+
   await page.send({ type: 'push', force: false, tags: undefined, noVerify: false });
   await settle();
+
   assert.equal(h.git({ cwd: h.origin } as any, 'rev-parse', 'refs/heads/main-backup'), h.rev());
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'main@{upstream}'), 'origin/main');
 }));
@@ -214,10 +279,13 @@ test('The message of a failed pull is its failure, not the progress of the trans
     'hint: Diverging branches can\'t be fast-forwarded',
     'fatal: Not possible to fast-forward, aborting.',
   ].join('\n');
+
   assert.equal(new GitError(['pull'], 128, '', stderr).message, 'Not possible to fast-forward, aborting.');
+
   // what a push was refused for stays, with the message of the server
   const rejected = 'remote: error: GH006: Protected branch update failed\nTo /tmp/origin\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to \'/tmp/origin\'';
   assert.equal(failureText(rejected), rejected);
+
   // nothing but progress: the output is not swallowed
   assert.equal(new GitError(['fetch'], 1, '', 'Receiving objects: 100% (3/3), done.').message, 'Receiving objects: 100% (3/3), done.');
 });
@@ -233,13 +301,14 @@ test('The Git menu on a file at a revision is about that file', () => withHarnes
 
 test('Close Blame closes the blame of the file the menu was opened on, in every editor', () => withHarness(async h => {
   const paths = () => stub.control.executed('setContext').filter(a => a[0] === 'idemGit.annotatedPaths').at(-1)![1];
+
   const a = await h.open('a.txt');
   await h.run('idemGit.annotate');
   assert.deepEqual(paths(), [h.abs('a.txt')]);
+
   // another file is in the editor now; Close Blame comes from the Explorer, for a.txt
   await h.open('b.txt');
   await h.run('idemGit.closeAnnotations', h.uri('a.txt'));
   assert.deepEqual(paths(), []);
   assert.deepEqual([...a.decorations.values()].flat(), []);
 }));
-

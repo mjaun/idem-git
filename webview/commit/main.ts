@@ -15,10 +15,26 @@ type NodeData =
   | { kind: 'dir'; name: string; count: number }
   | { kind: 'file'; repo: RepoState; change: Change; display?: string };
 
-interface Persisted { message: string; amend: boolean; /** What was typed before Amend replaced it with the commit's message. */ draft?: string; signOff: boolean; runHooks: boolean; author: string; /** The checked files (and those that were checked once): a reload of the window does not check everything again. */ inclusion?: { checked: string[]; known: string[] }; }
+interface Persisted {
+  message: string;
+  amend: boolean;
+  /** What was typed before Amend replaced it with the commit's message. */
+  draft?: string;
+  signOff: boolean;
+  runHooks: boolean;
+  author: string;
+  /** The checked files (and those that were checked once): a reload of the window does not check everything again. */
+  inclusion?: { checked: string[]; known: string[] };
+}
 
 const api = vscode();
-let state: CommitViewState = { repos: [], setup: { gitMissing: false, hasFolder: true }, groupBy: 'directory', groupByRepository: true, partial: [] };
+let state: CommitViewState = {
+  repos: [],
+  setup: { gitMissing: false, hasFolder: true },
+  groupBy: 'directory',
+  groupByRepository: true,
+  partial: [],
+};
 /** Partially included files by tree node id. */
 let partial = new Map<string, { included: number; total: number }>();
 let history: string[] = [];
@@ -48,9 +64,14 @@ const amendTarget = h('div.amend-target.muted.ellipsis.hidden');
 const authorRow = h('div.row.commit-author.hidden');
 const commitBtn = h('button.button.primary', { title: `Commit (${kb('Ctrl+Enter')})` }, 'Commit') as HTMLButtonElement;
 const commitPushBtn = h('button.button', { title: `Commit and Push… (${kb('Ctrl+Alt+K')})` }, 'Commit and Push…') as HTMLButtonElement;
+
 // after Fixup… in the Log the panel folds the checked changes into that commit instead of committing them
 const fixupTarget = h('div.fixup-target.hidden');
-const fixupBtn = h('button.button.primary.hidden', { title: `Fold the checked changes into the commit (${kb('Ctrl+Enter')})` }, 'Fixup Commit') as HTMLButtonElement;
+const fixupBtn = h(
+  'button.button.primary.hidden',
+  { title: `Fold the checked changes into the commit (${kb('Ctrl+Enter')})` },
+  'Fixup Commit',
+) as HTMLButtonElement;
 const cancelFixupBtn = h('button.button.hidden', { title: 'Back to committing' }, 'Cancel Fixup') as HTMLButtonElement;
 
 const tree: Tree<NodeData> = new Tree<NodeData>({
@@ -62,39 +83,59 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
   // a file in conflict has a merge to open instead, which takes a double click or Enter.
   onPreview: node => {
     const d = node.data;
-    if (d.kind === 'file' && d.change.status !== 'conflict') scheduleDiff(ref(d));
+    if (d.kind === 'file' && d.change.status !== 'conflict') {
+      scheduleDiff(ref(d));
+    }
   },
   onActivate: node => {
     clearTimeout(diffTimer);
-    if (node.data.kind === 'file') post({ type: 'diff', file: ref(node.data), preview: false });
+    if (node.data.kind === 'file') {
+      post({ type: 'diff', file: ref(node.data), preview: false });
+    }
   },
   onContextMenu: (nodes, x, y) => showMenu(contextMenu(nodes), x, y),
   onCheckChange: (nodes, value) => {
     // (un)checking a file by hand makes it whole again: that file, not the ones that happen to be selected
     const touched = nodes.flatMap(n => tree.leaves(n)).filter(l => partial.has(l.id));
     if (touched.length) {
-      for (const l of touched) partial.delete(l.id);
+      for (const l of touched) {
+        partial.delete(l.id);
+      }
       post({ type: 'clearPartial', files: touched.map(l => ref(l.data as any)) });
       tree.refresh();
     }
+
     updateButtons();
   },
   isPartial: node => tree.checked.has(node.id) && partial.has(node.id),
   onKey: (e, nodes) => {
     const fileNodes = nodes.flatMap(n => tree.leaves(n)).filter(n => n.data.kind === 'file');
     const refs = fileNodes.map(n => ref(n.data as any));
+
     if (e.key === 'F4' && refs.length) {
       // Jump to Source: a deleted file has none (the entry of the menu is disabled for it)
       fileNodes.filter(n => (n.data as any).change?.status !== 'deleted').forEach(n => post({ type: 'open', file: ref(n.data as any) }));
       return true;
     }
-    if (e.key === 'd' && cmdKey(e) && refs.length) { post({ type: 'diff', file: refs[0], preview: false }); return true; }
-    if (e.key === 'Delete') {
-      if (canDelete(fileNodes.map(n => n.data as Extract<NodeData, { kind: 'file' }>))) action('delete', refs);
+
+    if (e.key === 'd' && cmdKey(e) && refs.length) {
+      post({ type: 'diff', file: refs[0], preview: false });
       return true;
     }
+
+    if (e.key === 'Delete') {
+      if (canDelete(fileNodes.map(n => n.data as Extract<NodeData, { kind: 'file' }>))) {
+        action('delete', refs);
+      }
+      return true;
+    }
+
     // the code of the key: with Alt, macOS gives the key another character
-    if (e.code === 'KeyZ' && cmdKey(e) && e.altKey && refs.length) { action('rollback', refs); return true; }
+    if (e.code === 'KeyZ' && cmdKey(e) && e.altKey && refs.length) {
+      action('rollback', refs);
+      return true;
+    }
+
     return false;
   },
   defaultExpanded: n => n.data.kind !== 'unversioned' || n.data.count <= 50,
@@ -103,8 +144,18 @@ const tree: Tree<NodeData> = new Tree<NodeData>({
 // Discard and Stash act on the selection (the rows that are highlighted), as the context menu does: the checkboxes
 // only say what the commit takes
 const rollbackBtn = iconButton('discard', 'Discard Changes of the Selected Files…', () => action('rollback', selectedFiles()));
-const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => { const f = selectedFiles()[0]; if (f) post({ type: 'diff', file: f, preview: false }); });
-const stashBtn = iconButton('archive', 'Stash the Selected Files…', () => action('stash', stashable(fileNodesOf(tree.selectedNodes())).map(ref)));
+const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => {
+  const f = selectedFiles()[0];
+  if (f) {
+    post({ type: 'diff', file: f, preview: false });
+  }
+});
+const stashBtn = iconButton(
+  'archive',
+  'Stash the Selected Files…',
+  () => action('stash', stashable(fileNodesOf(tree.selectedNodes())).map(ref)),
+);
+
 const toolbar = h('div.toolbar',
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
@@ -112,8 +163,16 @@ const toolbar = h('div.toolbar',
   stashBtn,
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
-    { label: 'Directory', checked: state.groupBy === 'directory', run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }) },
-    { label: 'Repository', checked: state.groupByRepository, run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }) },
+    {
+      label: 'Directory',
+      checked: state.groupBy === 'directory',
+      run: () => post({ type: 'setGroupBy', value: state.groupBy === 'directory' ? 'none' : 'directory' }),
+    },
+    {
+      label: 'Repository',
+      checked: state.groupByRepository,
+      run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }),
+    },
   ])),
   h('span.spacer'),
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
@@ -121,19 +180,36 @@ const toolbar = h('div.toolbar',
 );
 
 const options = h('div.commit-options',
-    amend.el,
-    iconButton('history', 'Commit Message History', e => showDropdown(e.currentTarget as HTMLElement,
-      history.length ? history.map(m => ({ label: m.split('\n')[0].slice(0, 80), run: () => setMessage(m) })) : [{ label: 'No commit message history', enabled: false }])),
-    h('span', { style: 'flex:1' }),
-    iconButton('gear', 'Show Commit Options', e => showDropdown(e.currentTarget as HTMLElement, [
-      { label: 'Git', enabled: false },
-      { label: 'Author…', checked: !!saved.author, run: editAuthor },
-      { label: 'Sign-off commit', checked: saved.signOff, run: () => { saved.signOff = !saved.signOff; persist(); } },
-      { separator: true },
-      { label: 'Commit Checks', enabled: false },
-      { label: 'Run Git hooks', checked: saved.runHooks, run: () => { saved.runHooks = !saved.runHooks; persist(); } },
-    ])),
+  amend.el,
+  iconButton('history', 'Commit Message History', e => showDropdown(e.currentTarget as HTMLElement,
+    history.length
+      ? history.map(m => ({ label: m.split('\n')[0].slice(0, 80), run: () => setMessage(m) }))
+      : [{ label: 'No commit message history', enabled: false }])),
+  h('span', { style: 'flex:1' }),
+  iconButton('gear', 'Show Commit Options', e => showDropdown(e.currentTarget as HTMLElement, [
+    { label: 'Git', enabled: false },
+    { label: 'Author…', checked: !!saved.author, run: editAuthor },
+    {
+      label: 'Sign-off commit',
+      checked: saved.signOff,
+      run: () => {
+        saved.signOff = !saved.signOff;
+        persist();
+      },
+    },
+    { separator: true },
+    { label: 'Commit Checks', enabled: false },
+    {
+      label: 'Run Git hooks',
+      checked: saved.runHooks,
+      run: () => {
+        saved.runHooks = !saved.runHooks;
+        persist();
+      },
+    },
+  ])),
 );
+
 const panel = h('div.commit-panel',
   options,
   message,
@@ -143,6 +219,7 @@ const panel = h('div.commit-panel',
   status,
   h('div.commit-buttons', commitBtn, commitPushBtn, fixupBtn, cancelFixupBtn),
 );
+
 const split = h('div.split-v');
 root.append(h('div.commit-root', toolbar, banners, tree.el, split, panel));
 splitter(split, panel, { vertical: true, invert: true, min: 110 });
@@ -152,8 +229,14 @@ document.addEventListener('mouseup', () => document.body.classList.remove('v'));
 // ------------------------------------------------------------------ helpers
 
 function post(m: unknown): void { api.postMessage(m); }
-function persist(): void { saved.message = message.value; api.setState(saved); }
+
+function persist(): void {
+  saved.message = message.value;
+  api.setState(saved);
+}
+
 function ref(d: { repo: RepoState; change: Change }): FileRef { return { repo: d.repo.root, path: d.change.path }; }
+
 function action(id: string, files: FileRef[], extra: Record<string, unknown> = {}): void { post({ type: 'action', id, files, ...extra }); }
 
 let diffTimer: number | undefined;
@@ -165,19 +248,30 @@ function scheduleDiff(file: FileRef): void {
 function fileNodesOf(nodes: TreeNode<NodeData>[]): Extract<NodeData, { kind: 'file' }>[] {
   const seen = new Set<string>();
   const out: Extract<NodeData, { kind: 'file' }>[] = [];
-  for (const n of nodes) for (const l of tree.leaves(n)) {
-    if (l.data.kind === 'file' && !seen.has(l.id)) { seen.add(l.id); out.push(l.data); }
+
+  for (const n of nodes) {
+    for (const l of tree.leaves(n)) {
+      if (l.data.kind === 'file' && !seen.has(l.id)) {
+        seen.add(l.id);
+        out.push(l.data);
+      }
+    }
   }
+
   return out;
 }
+
 function selectedFiles(): FileRef[] { return fileNodesOf(tree.selectedNodes()).map(ref); }
+
 function checkedFiles(): Extract<NodeData, { kind: 'file' }>[] {
   return tree.allLeaves().filter(l => l.data.kind === 'file' && l.checkable && tree.checked.has(l.id)).map(l => l.data as any);
 }
+
 /** What Stash takes of the selected files: a file in conflict cannot be stashed. */
 function stashable<T extends { change: { status: string } }>(files: T[]): T[] {
   return files.filter(f => f.change.status !== 'conflict');
 }
+
 /** Ids of the changes of tracked files that can be committed: what Commit… and Check All check. */
 function changeIds(): string[] {
   return state.repos.flatMap(r => r.changes.filter(c => c.status !== 'untracked' && c.status !== 'conflict').map(c => fileId(r.root, c)));
@@ -208,7 +302,10 @@ let amendReplaces = false;
  */
 function amendRepo(): string | undefined {
   const roots = [...new Set(checkedFiles().map(f => f.repo.root))];
-  if (roots.length > 1) return undefined;
+  if (roots.length > 1) {
+    return undefined;
+  }
+
   return roots[0] ?? (state.repos.some(r => r.root === state.activeRepo) ? state.activeRepo : state.repos[0]?.root);
 }
 
@@ -221,9 +318,12 @@ function toggleAmend(on: boolean): void {
     saved.draft = message.value.trim() ? message.value : undefined;
   } else {
     // back to what was being written, unless the loaded message was edited into something to keep
-    if (saved.draft !== undefined && amendInfo && message.value === amendInfo.message) message.value = saved.draft;
+    if (saved.draft !== undefined && amendInfo && message.value === amendInfo.message) {
+      message.value = saved.draft;
+    }
     saved.draft = undefined;
   }
+
   setAmend(on);
 }
 
@@ -232,10 +332,15 @@ function syncAmend(): void {
   const root = saved.amend && !state.fixup ? amendRepo() : undefined;
   const repo = state.repos.find(r => r.root === root);
   const shown = repo && amendInfo?.repo === repo.root && amendInfo.hash === repo.head.hash ? amendInfo : undefined;
+
   if (repo?.head.hash) {
     const want = `${repo.root}\n${repo.head.hash}`;
-    if (!shown && amendRequested !== want) { amendRequested = want; post({ type: 'amendMessage', repo: repo.root }); }
+    if (!shown && amendRequested !== want) {
+      amendRequested = want;
+      post({ type: 'amendMessage', repo: repo.root });
+    }
   }
+
   clear(amendTarget);
   amendTarget.classList.toggle('hidden', !shown);
   if (shown) {
@@ -248,17 +353,39 @@ function syncAmend(): void {
 function editAuthor(): void {
   clear(authorRow);
   authorRow.classList.remove('hidden');
+
   const input = h('input', { type: 'text', placeholder: 'Author: Name <email>', value: saved.author, style: 'flex:1' }) as HTMLInputElement;
-  const done = () => { saved.author = input.value.trim(); persist(); renderAuthor(); };
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') done(); if (e.key === 'Escape') renderAuthor(); });
+
+  const done = () => {
+    saved.author = input.value.trim();
+    persist();
+    renderAuthor();
+  };
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      done();
+    }
+    if (e.key === 'Escape') {
+      renderAuthor();
+    }
+  });
+
   input.addEventListener('blur', done);
   authorRow.append(input);
   input.focus();
 }
+
 function renderAuthor(): void {
   clear(authorRow);
   authorRow.classList.toggle('hidden', !saved.author || !!state.fixup);
-  if (saved.author) authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => { saved.author = ''; persist(); renderAuthor(); }));
+  if (saved.author) {
+    authorRow.append(h('span.ellipsis', { style: 'flex:1' }, `By ${saved.author}`), iconButton('close', 'Remove', () => {
+      saved.author = '';
+      persist();
+      renderAuthor();
+    }));
+  }
 }
 
 /** Discard and Stash act on the selected files; untracked files have nothing to discard. */
@@ -271,26 +398,44 @@ function updateToolbar(): void {
 
 function updateButtons(): void {
   updateToolbar();
+
   const files = checkedFiles();
   noteIncluded({ checked: tree.checked, known }, changeIds());
+
   commitBtn.textContent = saved.amend ? 'Amend Commit' : 'Commit';
   commitPushBtn.textContent = saved.amend ? 'Amend Commit and Push…' : 'Commit and Push…';
+
   reportInclusion(files);
   if (!firstState) {
     const inclusion = { checked: [...tree.checked], known: [...known] };
     const sig = JSON.stringify(inclusion);
-    if (sig !== inclusionSaved) { inclusionSaved = sig; saved.inclusion = inclusion; persist(); }
+    if (sig !== inclusionSaved) {
+      inclusionSaved = sig;
+      saved.inclusion = inclusion;
+      persist();
+    }
   }
+
   syncAmend();
-  if (busy) return; // the status line shows the progress
+
+  if (busy) {
+    return; // the status line shows the progress
+  }
+
   // what a refused Commit complained about stays until it is put right (the state is sent anew all the time)
   const problem = complained === 'commit' ? commitProblem() : complained === 'fixup' && state.fixup ? fixupProblem() : '';
-  if (!problem) complained = undefined;
+  if (!problem) {
+    complained = undefined;
+  }
   setStatus(problem || (files.length ? `${plural(files.length, 'file')} checked` : ''), !!problem);
+
   // nothing is checked, which a refresh never changes: one click checks the changes
   if (problem && complained === 'commit' && !checkedFiles().length && changeIds().length) {
     status.append(' ', linkButton('Check All', () => {
-      for (const id of changeIds()) tree.checked.add(id);
+      for (const id of changeIds()) {
+        tree.checked.add(id);
+      }
+
       tree.refresh();
       updateButtons();
       (message.value.trim() ? commitBtn : message).focus();
@@ -306,16 +451,26 @@ function setStatus(text: string, error: boolean): void {
   status.title = text;
   status.classList.toggle('error', error);
   status.classList.toggle('hidden', !text);
+
   // read out when it appears
   status.setAttribute('role', error ? 'alert' : 'status');
 }
 
 function commitProblem(): string {
   // one amend rewrites one commit
-  if (saved.amend && new Set(checkedFiles().map(f => f.repo.root)).size > 1) return 'Amend changes one commit: check the files of one repository only';
+  if (saved.amend && new Set(checkedFiles().map(f => f.repo.root)).size > 1) {
+    return 'Amend changes one commit: check the files of one repository only';
+  }
+
   const hasMsg = !!message.value.trim();
   const needFiles = !saved.amend && checkedFiles().length === 0;
-  return needFiles && !hasMsg ? 'Select files to commit and specify commit message' : needFiles ? 'Select files to commit' : !hasMsg ? 'Specify commit message' : '';
+  return needFiles && !hasMsg
+    ? 'Select files to commit and specify commit message'
+    : needFiles
+      ? 'Select files to commit'
+      : !hasMsg
+        ? 'Specify commit message'
+        : '';
 }
 
 function fixupProblem(): string {
@@ -327,7 +482,10 @@ let reported = '';
 function reportInclusion(files: { repo: RepoState; change: Change }[]): void {
   const refs = files.map(ref);
   const sig = JSON.stringify(refs);
-  if (sig === reported) return;
+  if (sig === reported) {
+    return;
+  }
+
   reported = sig;
   post({ type: 'inclusion', files: refs });
 }
@@ -335,9 +493,15 @@ function reportInclusion(files: { repo: RepoState; change: Change }[]): void {
 /** Shows either the commit controls or, during a fixup, its target with the two fixup buttons. */
 function renderMode(): void {
   const fixup = state.fixup;
-  for (const el of [options, message, commitBtn, commitPushBtn]) el.classList.toggle('hidden', !!fixup);
-  for (const el of [fixupTarget, fixupBtn, cancelFixupBtn]) el.classList.toggle('hidden', !fixup);
+  for (const el of [options, message, commitBtn, commitPushBtn]) {
+    el.classList.toggle('hidden', !!fixup);
+  }
+  for (const el of [fixupTarget, fixupBtn, cancelFixupBtn]) {
+    el.classList.toggle('hidden', !fixup);
+  }
+
   renderAuthor();
+
   clear(fixupTarget);
   if (fixup) {
     fixupTarget.append(
@@ -352,26 +516,43 @@ function fixupFiles(): FileRef[] {
 }
 
 function fixup(): void {
-  if (busy) return;
+  if (busy) {
+    return;
+  }
+
   if (fixupProblem()) {
     complained = 'fixup';
     updateButtons();
     return;
   }
+
   post({ type: 'fixup', files: fixupFiles(), noVerify: !saved.runHooks });
 }
+
 fixupBtn.addEventListener('click', fixup);
 cancelFixupBtn.addEventListener('click', () => post({ type: 'cancelFixup' }));
+
 document.addEventListener('keydown', e => {
-  if (!state.fixup) return;
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fixup(); }
+  if (!state.fixup) {
+    return;
+  }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    fixup();
+  }
 });
 
 function validate(): boolean {
-  if (!commitProblem()) return true;
+  if (!commitProblem()) {
+    return true;
+  }
+
   complained = 'commit';
   updateButtons();
-  if (!message.value.trim()) message.focus();
+  if (!message.value.trim()) {
+    message.focus();
+  }
+
   return false;
 }
 
@@ -379,6 +560,7 @@ function validate(): boolean {
 let busy = false;
 function renderBusy(): void {
   commitBtn.disabled = commitPushBtn.disabled = fixupBtn.disabled = cancelFixupBtn.disabled = busy;
+
   if (busy) {
     complained = undefined;
     setStatus('', false);
@@ -390,18 +572,41 @@ function renderBusy(): void {
 }
 
 function commit(push: boolean): void {
-  if (busy || !validate()) return;
+  if (busy || !validate()) {
+    return;
+  }
+
   post({
-    type: 'commit', message: message.value.trim(), files: checkedFiles().map(ref), amend: saved.amend, amendRepo: saved.amend ? amendRepo() : undefined, push,
-    signOff: saved.signOff, noVerify: !saved.runHooks, author: saved.author,
+    type: 'commit',
+    message: message.value.trim(),
+    files: checkedFiles().map(ref),
+    amend: saved.amend,
+    amendRepo: saved.amend ? amendRepo() : undefined,
+    push,
+    signOff: saved.signOff,
+    noVerify: !saved.runHooks,
+    author: saved.author,
   });
 }
+
 commitBtn.addEventListener('click', () => commit(false));
 commitPushBtn.addEventListener('click', () => commit(true));
-message.addEventListener('input', () => { persist(); updateButtons(); });
+
+message.addEventListener('input', () => {
+  persist();
+  updateButtons();
+});
+
 message.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(false); }
-  if (e.code === 'KeyK' && cmdKey(e) && e.altKey) { e.preventDefault(); commit(true); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    commit(false);
+  }
+
+  if (e.code === 'KeyK' && cmdKey(e) && e.altKey) {
+    e.preventDefault();
+    commit(true);
+  }
 });
 
 // ------------------------------------------------------------------ rendering
@@ -413,6 +618,7 @@ function changeIcon(c: Change): HTMLElement {
 function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean): void {
   const d = node.data;
   const count = (n: number) => h('span.count', n === 0 ? 'No files' : plural(n, 'file'));
+
   switch (d.kind) {
     case 'changes':
       el.append(h('span.name', 'Changes'), count(d.count));
@@ -422,7 +628,10 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       break;
     case 'conflicts':
       el.append(h('span.name', 'Merge Conflicts'), count(d.count),
-        linkButton('Resolve', e => { e.stopPropagation(); action('resolve', []); }, { style: 'margin-left:6px', tabindex: -1 }));
+        linkButton('Resolve', e => {
+          e.stopPropagation();
+          action('resolve', []);
+        }, { style: 'margin-left:6px', tabindex: -1 }));
       break;
     case 'repo':
       el.append(icon('repo'), h('span.name', d.repo.name), h('span.count', d.repo.head.branch ?? 'detached'), count(d.count));
@@ -435,13 +644,25 @@ function renderNode(node: TreeNode<NodeData>, el: HTMLElement, expanded: boolean
       const slash = c.path.lastIndexOf('/');
       const name = c.path.slice(slash + 1);
       const dir = slash >= 0 ? c.path.slice(0, slash) : '';
+
       el.classList.add(`st-${c.status}`, 'st');
       el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
       el.append(changeIcon(c), h('span.name', name));
+
       const part = tree.checked.has(node.id) ? partial.get(node.id) : undefined;
-      if (part) el.append(h('span.count', { title: 'Only some changes of this file are included in the commit' }, `${part.included} of ${part.total} changes`));
+      if (part) {
+        el.append(h(
+          'span.count',
+          { title: 'Only some changes of this file are included in the commit' },
+          `${part.included} of ${part.total} changes`,
+        ));
+      }
+
       const shownDir = d.display !== undefined ? d.display.slice(0, Math.max(0, d.display.lastIndexOf('/'))) : dir;
-      if (state.groupBy === 'none' && shownDir) el.append(h('span.desc', shownDir));
+      if (state.groupBy === 'none' && shownDir) {
+        el.append(h('span.desc', shownDir));
+      }
+
       el.append(statusBadge(c.status));
       break;
     }
@@ -453,16 +674,24 @@ function filesToNodes(repo: RepoState, changes: Change[], prefix: string): TreeN
     return changes.slice().sort((a, b) => a.path.localeCompare(b.path))
       .map(c => ({ id: fileId(repo.root, c), data: { kind: 'file' as const, repo, change: c }, checkable: true }));
   }
+
   const nodes = buildPathTree<Change, NodeData>(changes, `${prefix}${repo.root}:`,
     name => ({ kind: 'dir', name, count: 0 }),
     c => ({ kind: 'file', repo, change: c }),
     c => fileId(repo.root, c));
+
   const fill = (n: TreeNode<NodeData>): number => {
-    if (!n.children) return 1;
+    if (!n.children) {
+      return 1;
+    }
+
     const total = n.children.reduce((s, c) => s + fill(c), 0);
-    if (n.data.kind === 'dir') n.data.count = total;
+    if (n.data.kind === 'dir') {
+      n.data.count = total;
+    }
     return total;
   };
+
   nodes.forEach(fill);
   return nodes;
 }
@@ -471,28 +700,51 @@ function filesToNodes(repo: RepoState, changes: Change[], prefix: string): TreeN
 function repoPrefixes(): Map<string, string> {
   const roots = state.repos.map(r => r.root.replace(/\\/g, '/').split('/'));
   let common = roots[0]?.length ?? 0;
-  for (const r of roots) { let i = 0; while (i < common && i < r.length && r[i] === roots[0][i]) i++; common = i; }
+  for (const r of roots) {
+    let i = 0;
+    while (i < common && i < r.length && r[i] === roots[0][i]) {
+      i++;
+    }
+    common = i;
+  }
+
   return new Map(state.repos.map((r, i) => [r.root, roots[i].slice(common).join('/')]));
 }
 
 /** All repositories in one tree, with paths starting at the repository folder. */
 function mergedNodes(items: { repo: RepoState; change: Change }[], prefix: string): TreeNode<NodeData>[] {
   const prefixes = repoPrefixes();
-  const shown = items.map(it => { const p = prefixes.get(it.repo.root); return { ...it, path: p ? `${p}/${it.change.path}` : it.change.path }; });
+  const shown = items.map(it => {
+    const p = prefixes.get(it.repo.root);
+    return { ...it, path: p ? `${p}/${it.change.path}` : it.change.path };
+  });
+
   if (state.groupBy === 'none') {
     return shown.sort((a, b) => a.path.localeCompare(b.path))
-      .map(it => ({ id: fileId(it.repo.root, it.change), data: { kind: 'file' as const, repo: it.repo, change: it.change, display: it.path }, checkable: true }));
+      .map(it => ({
+        id: fileId(it.repo.root, it.change),
+        data: { kind: 'file' as const, repo: it.repo, change: it.change, display: it.path },
+        checkable: true,
+      }));
   }
+
   const nodes = buildPathTree<(typeof shown)[number], NodeData>(shown, `${prefix}all:`,
     name => ({ kind: 'dir', name, count: 0 }),
     it => ({ kind: 'file', repo: it.repo, change: it.change, display: it.path }),
     it => fileId(it.repo.root, it.change));
+
   const fill = (n: TreeNode<NodeData>): number => {
-    if (!n.children) return 1;
+    if (!n.children) {
+      return 1;
+    }
+
     const total = n.children.reduce((s, c) => s + fill(c), 0);
-    if (n.data.kind === 'dir') n.data.count = total;
+    if (n.data.kind === 'dir') {
+      n.data.count = total;
+    }
     return total;
   };
+
   nodes.forEach(fill);
   return nodes;
 }
@@ -503,67 +755,125 @@ function group(prefix: string, pick: (c: Change) => boolean): { nodes: TreeNode<
     const items = state.repos.flatMap(repo => repo.changes.filter(pick).map(change => ({ repo, change })));
     return { nodes: mergedNodes(items, prefix), count: items.length };
   }
+
   const nodes: TreeNode<NodeData>[] = [];
   let count = 0;
   for (const repo of state.repos) {
     const changes = repo.changes.filter(pick);
-    if (!changes.length) continue;
+    if (!changes.length) {
+      continue;
+    }
+
     count += changes.length;
     const children = filesToNodes(repo, changes, prefix);
-    if (multi) nodes.push({ id: `${prefix}repo:${repo.root}`, data: { kind: 'repo', repo, count: changes.length }, children });
-    else nodes.push(...children);
+    if (multi) {
+      nodes.push({ id: `${prefix}repo:${repo.root}`, data: { kind: 'repo', repo, count: changes.length }, children });
+    } else {
+      nodes.push(...children);
+    }
   }
+
   return { nodes, count };
 }
 
 function render(): void {
   const roots: TreeNode<NodeData>[] = [];
   const conflicts = group('c:', c => c.status === 'conflict');
+
   // a file in conflict cannot be committed: no checkbox
-  for (const n of conflicts.nodes) for (const l of tree.leaves(n)) l.checkable = false;
-  if (conflicts.count) roots.push({ id: 'conflicts', data: { kind: 'conflicts', count: conflicts.count }, children: conflicts.nodes });
+  for (const n of conflicts.nodes) {
+    for (const l of tree.leaves(n)) {
+      l.checkable = false;
+    }
+  }
+
+  if (conflicts.count) {
+    roots.push({ id: 'conflicts', data: { kind: 'conflicts', count: conflicts.count }, children: conflicts.nodes });
+  }
+
   const changes = group('l:', c => c.status !== 'untracked' && c.status !== 'conflict');
   roots.push({ id: 'changes', data: { kind: 'changes', count: changes.count }, children: changes.nodes });
+
   const unv = group('u:', c => c.status === 'untracked');
-  if (unv.count) roots.push({ id: 'unversioned', data: { kind: 'unversioned', count: unv.count }, children: unv.nodes });
+  if (unv.count) {
+    roots.push({ id: 'unversioned', data: { kind: 'unversioned', count: unv.count }, children: unv.nodes });
+  }
 
   // inclusion: a refresh checks nothing; the Commit… action checks the new changes
   const all = new Map<string, Change>();
-  for (const r of state.repos) for (const c of r.changes) all.set(fileId(r.root, c), c);
+  for (const r of state.repos) {
+    for (const c of r.changes) {
+      all.set(fileId(r.root, c), c);
+    }
+  }
+
   tree.setRoots(roots);
-  for (const [id, c] of all) if (c.status === 'conflict') tree.checked.delete(id);
+  for (const [id, c] of all) {
+    if (c.status === 'conflict') {
+      tree.checked.delete(id);
+    }
+  }
+
   const first = firstState && state.repos.length > 0;
-  if (first && restored) for (const id of restored) if (all.has(id) && all.get(id)!.status !== 'conflict') tree.checked.add(id);
-  syncInclusion({ checked: tree.checked, known }, changeIds(), first ? (restored ? 'refresh' : 'first') : includeNew ? 'commit' : 'refresh');
-  if (first) restored = undefined;
+  if (first && restored) {
+    for (const id of restored) {
+      if (all.has(id) && all.get(id)!.status !== 'conflict') {
+        tree.checked.add(id);
+      }
+    }
+  }
+
+  syncInclusion(
+    { checked: tree.checked, known },
+    changeIds(),
+    first ? (restored ? 'refresh' : 'first') : includeNew ? 'commit' : 'refresh',
+  );
+
+  if (first) {
+    restored = undefined;
+  }
   includeNew = false;
-  if (state.repos.length) firstState = false;
+  if (state.repos.length) {
+    firstState = false;
+  }
+
   tree.refresh();
 
   // banners for operations in progress
   clear(banners);
   for (const r of state.repos) {
     const op = r.head.operation;
-    if (op === 'none') continue;
+    if (op === 'none') {
+      continue;
+    }
+
     const nConf = r.changes.filter(c => c.status === 'conflict').length;
     const name = { merge: 'Merging', rebase: 'Rebasing', 'cherry-pick': 'Cherry-picking', revert: 'Reverting' }[op];
     const cont = { merge: 'Commit Merge', rebase: 'Continue Rebase', 'cherry-pick': 'Continue Cherry-Pick', revert: 'Continue Revert' }[op];
     const abort = { merge: 'Abort Merge', rebase: 'Abort Rebase', 'cherry-pick': 'Abort Cherry-Pick', revert: 'Abort Revert' }[op];
+
     banners.append(h('div.banner',
       icon('warning'), h('span', { title: r.savedChanges ? 'The local changes that were in the way are in the stash' : '' },
         `${name}${state.repos.length > 1 ? ` in ${r.name}` : ''}${nConf ? `: ${plural(nConf, 'conflict')}` : ''}${r.savedChanges === 'auto' ? '. Local changes are stashed and will be restored afterwards' : r.savedChanges ? '. Local changes are stashed' : ''}`),
       h('span.spacer'),
-      nConf ? linkButton('Resolve…', () => action('resolve', [], { repo: r.root })) : linkButton(cont, () => action('continue', [], { repo: r.root })),
+      nConf
+        ? linkButton('Resolve…', () => action('resolve', [], { repo: r.root }))
+        : linkButton(cont, () => action('continue', [], { repo: r.root })),
       linkButton(abort, () => action('abort', [], { repo: r.root })),
     ));
   }
+
   // without a repository there is nothing to act on: only the ways to get one are shown
   const none = !state.repos.length;
-  for (const el of [toolbar, tree.el, split, panel]) el.classList.toggle('hidden', none);
+  for (const el of [toolbar, tree.el, split, panel]) {
+    el.classList.toggle('hidden', none);
+  }
+
   if (none) {
     clear(banners);
     banners.append(setupEmptyState(state.setup, 'To commit changes', id => post({ type: 'setup', id })));
   }
+
   updateButtons();
 }
 
@@ -582,6 +892,7 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
   const ignorable = files.filter(f => f.change.status !== 'conflict' && f.change.status !== 'deleted');
   const conflicts = files.filter(f => f.change.status === 'conflict');
   const single = files.length === 1;
+
   return [
     ...(conflicts.length ? [
       { label: 'Merge…', run: () => action('resolve', conflicts.map(ref)) },
@@ -591,9 +902,18 @@ function contextMenu(nodes: TreeNode<NodeData>[]): MenuItem[] {
     ] as MenuItem[] : []),
     // what shows the file: nothing changes
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => post({ type: 'diff', file: refs[0], preview: false }) },
-    { label: 'Jump to Source', hint: 'F4', enabled: files.some(f => f.change.status !== 'deleted'), run: () => refs.forEach(f => post({ type: 'open', file: f })) },
+    {
+      label: 'Jump to Source',
+      hint: 'F4',
+      enabled: files.some(f => f.change.status !== 'deleted'),
+      run: () => refs.forEach(f => post({ type: 'open', file: f })),
+    },
     // a file Git does not know yet has no history
-    { label: 'Show History', enabled: single && !['untracked', 'added'].includes(files[0].change.status), run: () => action('history', refs) },
+    {
+      label: 'Show History',
+      enabled: single && !['untracked', 'added'].includes(files[0].change.status),
+      run: () => action('history', refs),
+    },
     // a deleted file is not in the Explorer
     { label: 'Reveal in Explorer', enabled: single && files[0].change.status !== 'deleted', run: () => action('reveal', refs) },
     { separator: true },
@@ -627,28 +947,45 @@ window.addEventListener('message', e => {
     case 'check': {
       for (const f of m.files as FileRef[]) {
         const id = `f:${f.repo}\n${f.path}`;
-        if (m.value && tree.node(id)?.checkable !== false) tree.checked.add(id); else tree.checked.delete(id);
+        if (m.value && tree.node(id)?.checkable !== false) {
+          tree.checked.add(id);
+        } else {
+          tree.checked.delete(id);
+        }
       }
+
       tree.refresh();
       updateButtons();
       break;
     }
     case 'checkOnly': {
       // Commit File… of the editor and the Explorer: these files alone are committed
-      const ids = (m.files as FileRef[]).flatMap(f => ['f', 'u'].map(kind => `${kind}:${f.repo}\n${f.path}`)).filter(id => tree.node(id) && tree.node(id)!.checkable !== false);
-      if (!ids.length) break;
+      const ids = (m.files as FileRef[])
+        .flatMap(f => ['f', 'u'].map(kind => `${kind}:${f.repo}\n${f.path}`))
+        .filter(id => tree.node(id) && tree.node(id)!.checkable !== false);
+      if (!ids.length) {
+        break;
+      }
+
       tree.checked.clear();
       known.clear();
-      for (const id of ids) tree.checked.add(id);
+      for (const id of ids) {
+        tree.checked.add(id);
+      }
+
       tree.refresh();
       updateButtons();
       break;
     }
     case 'state':
       state = m.state;
-      partial = new Map((m.state.partial ?? []).map((p: { repo: string; path: string; included: number; total: number }) => [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }]));
+      partial = new Map((m.state.partial ?? []).map(
+        (p: { repo: string; path: string; included: number; total: number }) =>
+          [`f:${p.repo}\n${p.path}`, { included: p.included, total: p.total }],
+      ));
       history = m.history ?? [];
       includeNew ||= !!m.includeNew;
+
       renderMode();
       render();
       break;
@@ -659,17 +996,26 @@ window.addEventListener('message', e => {
         setStatus('Your message was kept: the prepared one is in the Commit Message History', false);
         break;
       }
+
       setMessage(m.message);
-      if (m.amend !== undefined) { saved.draft = undefined; setAmend(m.amend); }
+      if (m.amend !== undefined) {
+        saved.draft = undefined;
+        setAmend(m.amend);
+      }
       break;
     case 'withdrawMessage':
-      if (message.value === m.message) setMessage('');
+      if (message.value === m.message) {
+        setMessage('');
+      }
       break;
     case 'amendMessage': {
       // the message of the commit to amend; what was typed is kept as the draft that unticking brings back
       const previous = amendInfo?.message;
       amendInfo = { repo: m.repo, hash: m.hash, subject: m.subject, message: m.message };
-      if (saved.amend && (amendReplaces || !message.value.trim() || message.value === previous)) setMessage(m.message);
+      if (saved.amend && (amendReplaces || !message.value.trim() || message.value === previous)) {
+        setMessage(m.message);
+      }
+
       amendReplaces = false;
       updateButtons();
       break;
@@ -683,7 +1029,9 @@ window.addEventListener('message', e => {
       saved.draft = undefined;
       amendInfo = undefined;
       amendRequested = '';
-      if (saved.amend) setAmend(false);
+      if (saved.amend) {
+        setAmend(false);
+      }
       break;
     case 'focusMessage':
       (state.fixup ? fixupBtn : message).focus();

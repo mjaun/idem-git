@@ -102,19 +102,23 @@ interface KindDecorations {
 function decorations(kind: ChunkKind): KindDecorations {
   const [r, g, b] = COLORS[kind];
   const fill = (a: number) => `rgba(${r},${g},${b},${a})`;
+
   const marker = (width: string) => vscode.window.createTextEditorDecorationType({
     isWholeLine: true, borderStyle: 'solid', borderWidth: width, borderColor: fill(0.9),
     overviewRulerColor: fill(0.8), overviewRulerLane: vscode.OverviewRulerLane.Full,
   });
+
   const done = (width: string) => vscode.window.createTextEditorDecorationType({
     isWholeLine: true, borderStyle: 'dotted', borderWidth: width, borderColor: fill(0.9),
   });
+
   const arrow = (a: Arrow) => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="${ARROW_PATHS[a]}" fill="none" stroke="rgb(${r},${g},${b})" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     return vscode.window.createTextEditorDecorationType({
       gutterIconPath: vscode.Uri.parse(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`), gutterIconSize: 'contain',
     });
   };
+
   return {
     inner: vscode.window.createTextEditorDecorationType({
       dark: { backgroundColor: fill(0.34) },
@@ -159,25 +163,38 @@ export class MergeEditor implements vscode.Disposable {
         return !t || t.pane === 'result' ? '' : t.session.req[t.pane];
       },
     };
+
     const lensProvider: vscode.CodeLensProvider = {
       onDidChangeCodeLenses: this.lenses.event,
       provideCodeLenses: doc => this.codeLenses(doc),
     };
-    const cmd = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`idemGit.mergeEditor.${id}`, async (...args: unknown[]) => {
-      try { await fn(...args); } catch (e) { void vscode.window.showErrorMessage(`Merge failed: ${e instanceof Error ? e.message : e}`); }
-    });
+
+    const cmd = (id: string, fn: (...args: any[]) => unknown) =>
+      vscode.commands.registerCommand(`idemGit.mergeEditor.${id}`, async (...args: unknown[]) => {
+        try {
+          await fn(...args);
+        } catch (e) {
+          void vscode.window.showErrorMessage(`Merge failed: ${e instanceof Error ? e.message : e}`);
+        }
+      });
+
     /** Runs a command on the session of the given pane (title bar button) or of the active editor. */
     const onSession = (fn: (s: Session) => unknown) => (arg?: unknown) => {
       const s = (arg instanceof vscode.Uri ? this.byUri.get(arg.toString()) : undefined)?.session ?? this.active()?.session;
       return s ? fn(s) : undefined;
     };
+
     this.disposables.push(
       ...this.decorationTypes(),
       this.lenses, this.statusItem,
       ...SIDES.map(s => vscode.workspace.registerTextDocumentContentProvider(SCHEMES[s], content)),
       vscode.languages.registerCodeLensProvider([{ scheme: 'file' }, ...SIDES.map(s => ({ scheme: SCHEMES[s] }))], lensProvider),
       vscode.workspace.onDidChangeTextDocument(e => this.documentChanged(e)),
-      vscode.workspace.onDidOpenTextDocument(doc => { if (this.unsavedResults.has(doc.uri.toString())) setTimeout(() => void this.resultOpened(doc), 200); }),
+      vscode.workspace.onDidOpenTextDocument(doc => {
+        if (this.unsavedResults.has(doc.uri.toString())) {
+          setTimeout(() => void this.resultOpened(doc), 200);
+        }
+      }),
       vscode.window.onDidChangeTextEditorVisibleRanges(e => this.scrolled(e)),
       vscode.window.onDidChangeTextEditorSelection(e => this.caretMoved(e)),
       vscode.window.onDidChangeVisibleTextEditors(() => this.decorate()),
@@ -186,7 +203,9 @@ export class MergeEditor implements vscode.Disposable {
       cmd('chunk', (key: string, index: number, action: 'accept' | 'ignore', sides: Side[]) => {
         const s = this.sessions.get(key);
         const c = s?.model.chunks[index];
-        if (s && c) return action === 'accept' ? this.accept(s, sides.map(side => ({ chunk: c, side }))) : this.ignore(s, c, sides);
+        if (s && c) {
+          return action === 'accept' ? this.accept(s, sides.map(side => ({ chunk: c, side }))) : this.ignore(s, c, sides);
+        }
       }),
       cmd('acceptLeft', () => this.atCaret('accept', 'left')),
       cmd('acceptRight', () => this.atCaret('accept', 'right')),
@@ -213,13 +232,16 @@ export class MergeEditor implements vscode.Disposable {
       await vscode.window.showTextDocument(existing.doc, { viewColumn: column, preview: false });
       return;
     }
+
     const original = await vscode.workspace.fs.readFile(req.result);
     const doc = await vscode.workspace.openTextDocument(req.result);
     const name = path.posix.basename(req.result.path);
+
     // the title is part of the name shown on the tab; a slash (branch names) would cut it
     const sideUri = (side: Side, title: string) => vscode.Uri.from({
       scheme: SCHEMES[side], path: `/${title.replace(/[\\/]/g, '∕')} · ${name}`, query: key,
     });
+
     const session: Session = {
       key, req, doc, original,
       model: new MergeModel(splitLines(req.base), splitLines(req.left), splitLines(req.right)),
@@ -228,16 +250,22 @@ export class MergeEditor implements vscode.Disposable {
       applying: false, closing: false, announced: false,
       history: [], scrollAt: 0, scrollingTo: {},
     };
+
     this.sessions.set(key, session);
-    for (const p of PANES) this.byUri.set(session.uris[p].toString(), { session, pane: p });
+    for (const p of PANES) {
+      this.byUri.set(session.uris[p].toString(), { session, pane: p });
+    }
     this.backup(key, original);
 
     try {
       for (const side of SIDES) {
         const sideDoc = await vscode.workspace.openTextDocument(session.uris[side]);
         // the name of the pane is not the file name any more: take the language from the file
-        if (sideDoc.languageId !== doc.languageId) await vscode.languages.setTextDocumentLanguage(sideDoc, doc.languageId);
+        if (sideDoc.languageId !== doc.languageId) {
+          await vscode.languages.setTextDocumentLanguage(sideDoc, doc.languageId);
+        }
       }
+
       await this.arrange(session, req.newWindow);
 
       // the result starts as the common ancestor; the changes of both sides are applied to it
@@ -253,23 +281,35 @@ export class MergeEditor implements vscode.Disposable {
     } finally {
       session.applying = false;
     }
+
     this.remember(session);
     this.changed(session);
+
     const first = session.model.unresolved[0];
-    if (first) this.reveal(session, first);
+    if (first) {
+      this.reveal(session, first);
+    }
   }
 
   /** Three editor groups side by side, in a window of their own or instead of the current layout. */
   private async arrange(s: Session, newWindow: boolean): Promise<void> {
     s.ownWindow = newWindow && await this.openInNewWindow(s);
     if (s.ownWindow) {
-      if (!this.memento?.get(LAYOUT_KEY)) void this.memento?.update(LAYOUT_KEY, { ownWindow: true });
+      if (!this.memento?.get(LAYOUT_KEY)) {
+        void this.memento?.update(LAYOUT_KEY, { ownWindow: true });
+      }
       return;
     }
-    const show = (pane: Pane, viewColumn: number, preserveFocus = false) => this.show(s, pane, { viewColumn, preview: false, preserveFocus });
+
+    const show = (pane: Pane, viewColumn: number, preserveFocus = false) =>
+      this.show(s, pane, { viewColumn, preview: false, preserveFocus });
     s.layout ??= await vscode.commands.executeCommand('vscode.getEditorLayout');
+
     // the layout of the first merge is the one from before the merges
-    if (!this.memento?.get<{ layout?: unknown }>(LAYOUT_KEY)?.layout) void this.memento?.update(LAYOUT_KEY, { layout: s.layout });
+    if (!this.memento?.get<{ layout?: unknown }>(LAYOUT_KEY)?.layout) {
+      void this.memento?.update(LAYOUT_KEY, { layout: s.layout });
+    }
+
     await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}, {}, {}] });
     await show('left', 1, true);
     await show('right', 3, true);
@@ -284,17 +324,26 @@ export class MergeEditor implements vscode.Disposable {
   private async openInNewWindow(s: Session): Promise<boolean> {
     const groups = vscode.window.tabGroups;
     const before = new Set(groups.all);
+
     // the result may be open already (and unsaved, when its merge goes on): those tabs are not touched
     const tabsBefore = new Set(groups.all.flatMap(g => g.tabs));
     const added = () => groups.all.filter(g => !before.has(g));
+
     const waitFor = async (test: () => boolean) => {
-      for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 50));
+      for (let i = 0; i < 40 && !test(); i++) {
+        await new Promise(r => setTimeout(r, 50));
+      }
       return test();
     };
+
     const show = (pane: Pane, viewColumn: number) => this.show(s, pane, { viewColumn, preview: false });
+
     await vscode.commands.executeCommand('workbench.action.newEmptyEditorWindow');
     // the extension host learns about the new group a moment later
-    if (!await waitFor(() => added().length === 1)) return false;
+    if (!await waitFor(() => added().length === 1)) {
+      return false;
+    }
+
     // the groups of other windows come after those of the main window
     const column = added()[0].viewColumn;
     await show('left', column);
@@ -305,6 +354,7 @@ export class MergeEditor implements vscode.Disposable {
       await show('result', column + 1);
       return true;
     }
+
     s.closing = true;
     try {
       const mine = new Set(PANES.map(p => s.uris[p].toString()));
@@ -313,6 +363,7 @@ export class MergeEditor implements vscode.Disposable {
     } finally {
       s.closing = false;
     }
+
     return false;
   }
 
@@ -334,8 +385,11 @@ export class MergeEditor implements vscode.Disposable {
     const out: { editor: vscode.TextEditor; pane: Pane }[] = [];
     for (const editor of vscode.window.visibleTextEditors) {
       const t = this.byUri.get(editor.document.uri.toString());
-      if (t?.session === s) out.push({ editor, pane: t.pane });
+      if (t?.session === s) {
+        out.push({ editor, pane: t.pane });
+      }
     }
+
     return out;
   }
 
@@ -346,14 +400,25 @@ export class MergeEditor implements vscode.Disposable {
     this.decorate();
     this.lenses.fire();
     this.updateStatus();
-    void vscode.commands.executeCommand('setContext', 'idemGit.mergeEditor.results', [...this.sessions.values()].map(x => x.doc.uri.fsPath));
+    void vscode.commands.executeCommand(
+      'setContext',
+      'idemGit.mergeEditor.results',
+      [...this.sessions.values()].map(x => x.doc.uri.fsPath),
+    );
+
     if (!s.model.unresolved.length && !s.announced && this.sessions.has(s.key)) {
       s.announced = true;
       void vscode.window.showInformationMessage('All changes have been processed. Save the result and mark the file as resolved?', 'Apply')
         .then(c => {
-          if (!c) return undefined;
+          if (!c) {
+            return undefined;
+          }
+
           // the notification outlives the merge (and a later merge of the same file is another one)
-          if (this.sessions.get(s.key) === s) return this.apply(s);
+          if (this.sessions.get(s.key) === s) {
+            return this.apply(s);
+          }
+
           vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(s.req.result.path)} is over already`, 5000);
           return undefined;
         });
@@ -370,62 +435,107 @@ export class MergeEditor implements vscode.Disposable {
   private decorate(): void {
     for (const editor of vscode.window.visibleTextEditors) {
       const t = this.byUri.get(editor.document.uri.toString());
-      if (!t) continue;
+      if (!t) {
+        continue;
+      }
+
       const { session: s, pane } = t;
       const doc = editor.document;
       const ranges = new Map<vscode.TextEditorDecorationType, vscode.DecorationOptions[]>(this.decorationTypes().map(type => [type, []]));
       const last = doc.lineCount - 1;
       const lineEnd = (line: number) => doc.lineAt(line).text.length;
+
       for (const c of s.model.chunks) {
         const kind = s.model.kind(c, pane);
-        if (!kind) continue;
+        if (!kind) {
+          continue;
+        }
+
         const r = c[pane];
         const d = this.deco[kind];
         const from = Math.min(r.start, last), to = Math.min(Math.max(r.end - 1, r.start), last);
+
         if (!this.shown(s, c, pane)) {
           // done: the change stays visible as an outline
-          if (r.end > r.start || r.start <= last) ranges.get(d.doneTop)!.push({ range: new vscode.Range(from, 0, from, 0) });
-          if (r.end > r.start || r.start > last) ranges.get(d.doneBottom)!.push({ range: new vscode.Range(to, 0, to, 0) });
+          if (r.end > r.start || r.start <= last) {
+            ranges.get(d.doneTop)!.push({ range: new vscode.Range(from, 0, from, 0) });
+          }
+
+          if (r.end > r.start || r.start > last) {
+            ranges.get(d.doneBottom)!.push({ range: new vscode.Range(to, 0, to, 0) });
+          }
+
           continue;
         }
+
         const hoverMessage = this.hover(s, c, pane);
         // the whole text of the lines, so that the hover shows anywhere on them
         const range = new vscode.Range(from, 0, to, lineEnd(to));
         ranges.get(r.end > r.start ? d.block : r.start <= last ? d.above : d.below)!.push({ range, hoverMessage });
+
         if (pane !== 'result') {
           ranges.get(d.arrow[c.applied ? 'down' : pane === 'left' ? 'right' : 'left'])!.push({ range: new vscode.Range(from, 0, from, 0) });
         }
+
         const inner = (list: InnerRange[]) => {
-          for (const w of list) ranges.get(d.inner)!.push({ range: new vscode.Range(r.start + w.line, w.start, r.start + w.line, w.end) });
+          for (const w of list) {
+            ranges.get(d.inner)!.push({ range: new vscode.Range(r.start + w.line, w.start, r.start + w.line, w.end) });
+          }
         };
-        if (pane !== 'result') inner(s.model.inner(c, pane).side);
-        else if (s.model.untouched(c, l => l <= last ? doc.lineAt(l).text : undefined)) {
-          for (const side of SIDES) if (c.pending[side]) inner(s.model.inner(c, side).base);
+
+        if (pane !== 'result') {
+          inner(s.model.inner(c, pane).side);
+        } else if (s.model.untouched(c, l => l <= last ? doc.lineAt(l).text : undefined)) {
+          for (const side of SIDES) {
+            if (c.pending[side]) {
+              inner(s.model.inner(c, side).base);
+            }
+          }
         }
       }
-      for (const [type, list] of ranges) editor.setDecorations(type, list);
+
+      for (const [type, list] of ranges) {
+        editor.setDecorations(type, list);
+      }
     }
   }
 
   private decorationTypes(): vscode.TextEditorDecorationType[] {
-    return Object.values(this.deco).flatMap(d => [d.block, d.above, d.below, d.inner, d.doneTop, d.doneBottom, ...ARROWS.map(a => d.arrow[a])]);
+    return Object.values(this.deco).flatMap(d => [
+      d.block, d.above, d.below, d.inner, d.doneTop, d.doneBottom,
+      ...ARROWS.map(a => d.arrow[a]),
+    ]);
   }
 
   /** What can be done with a change in a pane (the CodeLens actions and the links of the hover). */
-  private actions(s: Session, c: Chunk, pane: Pane): { title: string; tooltip: string; action: 'accept' | 'ignore'; sides: Side[] }[] {
+  private actions(
+    s: Session,
+    c: Chunk,
+    pane: Pane,
+  ): { title: string; tooltip: string; action: 'accept' | 'ignore'; sides: Side[] }[] {
     // a second accepted side of a conflict goes below the first one
     const verb = c.applied ? 'Append' : 'Accept';
+
     if (pane !== 'result') {
       return [
-        { title: pane === 'left' ? `${verb} »` : `« ${verb}`, tooltip: `${verb} this change in the result`, action: 'accept', sides: [pane] },
+        {
+          title: pane === 'left' ? `${verb} »` : `« ${verb}`,
+          tooltip: `${verb} this change in the result`,
+          action: 'accept',
+          sides: [pane],
+        },
         { title: 'Ignore', tooltip: 'Do not take this change', action: 'ignore', sides: [pane] },
       ];
     }
+
     const pending = SIDES.filter(side => c.pending[side]);
     return [
       // the same change on both sides is accepted once
       ...(c.conflict ? pending : pending.slice(0, 1)).map(side => ({
-        title: `${verb} ${c.conflict || pending.length === 1 ? NAME[side] : 'Both'}`, tooltip: `${verb} the lines of the ${side} pane`, action: 'accept' as const, sides: [side],
+        title: `${verb} ${c.conflict || pending.length === 1 ? NAME[side] : 'Both'}`,
+        tooltip: `${verb} the lines of the ${side} pane`,
+        action: 'accept' as const,
+        sides: [side],
       })),
       { title: 'Ignore', tooltip: c.conflict ? 'Keep the result as it is' : 'Do not take this change', action: 'ignore', sides: pending },
     ];
@@ -435,6 +545,7 @@ export class MergeEditor implements vscode.Disposable {
   private hover(s: Session, c: Chunk, pane: Pane): vscode.MarkdownString {
     const links = this.actions(s, c, pane).map(a =>
       `[${a.title}](command:idemGit.mergeEditor.chunk?${encodeURIComponent(JSON.stringify([s.key, c.index, a.action, a.sides]))} "${a.tooltip}")`);
+
     const md = new vscode.MarkdownString(links.join('&nbsp;&nbsp;|&nbsp;&nbsp;'));
     md.isTrusted = { enabledCommands: ['idemGit.mergeEditor.chunk'] };
     return md;
@@ -443,11 +554,18 @@ export class MergeEditor implements vscode.Disposable {
   private updateStatus(): void {
     const a = this.active();
     void vscode.commands.executeCommand('setContext', 'idemGit.inMergeEditor', !!a);
-    if (!a) { this.statusItem.hide(); return; }
+    if (!a) {
+      this.statusItem.hide();
+      return;
+    }
+
     const { changes, conflicts } = a.session.model.counts();
     const part = (n: number, word: string) => `${n === 0 ? 'No' : n} ${word}${n === 1 ? '' : 's'}`;
     const done = changes + conflicts === 0;
-    this.statusItem.text = done ? '$(check) Merge: all changes processed' : `$(git-merge) Merge: ${part(changes, 'change')}, ${part(conflicts, 'conflict')}`;
+
+    this.statusItem.text = done
+      ? '$(check) Merge: all changes processed'
+      : `$(git-merge) Merge: ${part(changes, 'change')}, ${part(conflicts, 'conflict')}`;
     this.statusItem.tooltip = done ? 'Save the result and mark the file as resolved' : 'Go to the next change';
     this.statusItem.command = done ? 'idemGit.mergeEditor.apply' : 'idemGit.mergeEditor.next';
     this.statusItem.show();
@@ -455,18 +573,31 @@ export class MergeEditor implements vscode.Disposable {
 
   private codeLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
     const t = this.byUri.get(doc.uri.toString());
-    if (!t) return [];
+    if (!t) {
+      return [];
+    }
+
     const { session: s, pane } = t;
     const out: vscode.CodeLens[] = [];
     const last = doc.lineCount - 1;
+
     for (const c of s.model.chunks) {
-      if (!this.shown(s, c, pane)) continue;
+      if (!this.shown(s, c, pane)) {
+        continue;
+      }
+
       const line = Math.min(c[pane].start, last);
       const range = new vscode.Range(line, 0, line, 0);
       for (const a of this.actions(s, c, pane)) {
-        out.push(new vscode.CodeLens(range, { title: a.title, tooltip: a.tooltip, command: 'idemGit.mergeEditor.chunk', arguments: [s.key, c.index, a.action, a.sides] }));
+        out.push(new vscode.CodeLens(range, {
+          title: a.title,
+          tooltip: a.tooltip,
+          command: 'idemGit.mergeEditor.chunk',
+          arguments: [s.key, c.index, a.action, a.sides],
+        }));
       }
     }
+
     return out;
   }
 
@@ -474,41 +605,66 @@ export class MergeEditor implements vscode.Disposable {
 
   private remember(s: Session): void {
     s.history.push({ text: digest(s.doc.getText()), model: s.model.snapshot() });
-    if (s.history.length > MAX_HISTORY) s.history.splice(1, 1); // the first entry is the start of the merge
+    if (s.history.length > MAX_HISTORY) {
+      s.history.splice(1, 1); // the first entry is the start of the merge
+    }
   }
 
   /** Puts the lines of the given sides into the result as one (undoable) edit. */
   private async accept(s: Session, actions: { chunk: Chunk; side: Side }[]): Promise<void> {
     actions = actions.filter(a => a.chunk.pending[a.side]);
-    if (!actions.length) return;
+    if (!actions.length) {
+      return;
+    }
+
     const doc = s.doc;
     const eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
     const backup = s.model.snapshot();
+
     // the text the result has now (after typing) is one undo comes back to
-    if (s.history[s.history.length - 1]?.text !== digest(doc.getText())) this.remember(s);
+    if (s.history[s.history.length - 1]?.text !== digest(doc.getText())) {
+      this.remember(s);
+    }
+
     const edit = new vscode.WorkspaceEdit();
     // later chunks first: every edit is then in the coordinates of the document as it is now
     for (const { chunk, side } of [...actions].sort((a, b) => b.chunk.index - a.chunk.index)) {
       const e = s.model.accept(chunk, side);
-      if (!e) continue;
+      if (!e) {
+        continue;
+      }
+
       const r = toTextReplace(e, doc.lineCount, l => doc.lineAt(l).text.length, eol);
       edit.replace(doc.uri, new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character), r.text);
     }
+
     s.applying = true;
     let ok = false;
-    try { ok = await vscode.workspace.applyEdit(edit); } finally { s.applying = false; }
+    try {
+      ok = await vscode.workspace.applyEdit(edit);
+    } finally {
+      s.applying = false;
+    }
+
     if (!ok) {
       s.model.restore(backup);
       throw new Error('the result could not be edited');
     }
+
     this.remember(s);
     this.changed(s);
   }
 
   private ignore(s: Session, c: Chunk, sides: Side[]): void {
     let any = false;
-    for (const side of sides) any = s.model.ignore(c, side) || any;
-    if (!any) return;
+    for (const side of sides) {
+      any = s.model.ignore(c, side) || any;
+    }
+
+    if (!any) {
+      return;
+    }
+
     this.remember(s);
     this.changed(s);
   }
@@ -520,20 +676,34 @@ export class MergeEditor implements vscode.Disposable {
   /** Accept / ignore for the change at the caret of the active pane. */
   private async atCaret(action: 'accept' | 'ignore', side?: Side): Promise<void> {
     const a = this.active();
-    if (!a) return;
+    if (!a) {
+      return;
+    }
+
     const c = this.chunkAt(a.session, a.pane, a.editor.selection.active.line);
-    if (!c) { vscode.window.setStatusBarMessage('No unresolved change at the caret', 4000); return; }
-    if (action === 'accept') await this.accept(a.session, [{ chunk: c, side: side! }]);
-    else this.ignore(a.session, c, a.pane === 'result' ? SIDES : [a.pane]);
+    if (!c) {
+      vscode.window.setStatusBarMessage('No unresolved change at the caret', 4000);
+      return;
+    }
+
+    if (action === 'accept') {
+      await this.accept(a.session, [{ chunk: c, side: side! }]);
+    } else {
+      this.ignore(a.session, c, a.pane === 'result' ? SIDES : [a.pane]);
+    }
   }
 
   private reveal(s: Session, c: Chunk, pane?: Pane): void {
     const eds = this.editors(s);
     const target = eds.find(e => e.pane === pane) ?? eds.find(e => e.pane === 'result') ?? eds[0];
-    if (!target) return;
+    if (!target) {
+      return;
+    }
+
     const line = Math.min(c[target.pane].start, target.editor.document.lineCount - 1);
     const pos = new vscode.Position(line, 0);
     target.editor.selection = new vscode.Selection(pos, pos);
+
     // the other panes follow through the scroll synchronisation
     s.scrollMaster = target.pane;
     s.scrollAt = Date.now();
@@ -545,30 +715,51 @@ export class MergeEditor implements vscode.Disposable {
     const a = this.active();
     const pane = a?.session === s ? a.pane : 'result';
     const line = a?.session === s ? a.editor.selection.active.line : -1;
+
     const list = s.model.chunks.filter(c => this.shown(s, c, pane));
-    const next = dir > 0 ? list.find(c => c[pane].start > line) : [...list].reverse().find(c => Math.max(c[pane].end, c[pane].start + 1) <= line);
-    if (next) this.reveal(s, next, pane);
-    else vscode.window.setStatusBarMessage(list.length ? `No more changes ${dir > 0 ? 'below' : 'above'}` : 'All changes have been processed', 4000);
+    const next = dir > 0
+      ? list.find(c => c[pane].start > line)
+      : [...list].reverse().find(c => Math.max(c[pane].end, c[pane].start + 1) <= line);
+    if (next) {
+      this.reveal(s, next, pane);
+    } else {
+      vscode.window.setStatusBarMessage(
+        list.length ? `No more changes ${dir > 0 ? 'below' : 'above'}` : 'All changes have been processed',
+        4000,
+      );
+    }
   }
 
   // ------------------------------------------------------------------ following the result document
 
   private documentChanged(e: vscode.TextDocumentChangeEvent): void {
     const s = this.sessions.get(e.document.uri.toString());
-    if (!s || s.applying || !e.contentChanges.length) return;
+    if (!s || s.applying || !e.contentChanges.length) {
+      return;
+    }
+
     const undo = e.reason === vscode.TextDocumentChangeReason.Undo;
     const text = undo || e.reason === vscode.TextDocumentChangeReason.Redo ? digest(e.document.getText()) : undefined;
-    if (undo && text === s.floor) { void this.undoneTooFar(s); return; }
+    if (undo && text === s.floor) {
+      void this.undoneTooFar(s);
+      return;
+    }
+
     // bottom-up, so that a change does not move the ones still to come
     for (const c of [...e.contentChanges].sort((a, b) => b.range.start.compareTo(a.range.start))) {
       s.model.track(c.range.start, c.range.end, c.text.replace(/\r\n/g, '\n'));
     }
+
     if (text) {
       // back at a text the merge has been at: accepted changes are pending (or resolved) again
       for (let i = s.history.length - 1; i >= 0; i--) {
-        if (s.history[i].text === text) { s.model.restore(s.history[i].model); break; }
+        if (s.history[i].text === text) {
+          s.model.restore(s.history[i].model);
+          break;
+        }
       }
     }
+
     this.changed(s);
   }
 
@@ -581,11 +772,17 @@ export class MergeEditor implements vscode.Disposable {
     s.applying = true;
     try {
       // redo keeps what else was undone on the way redoable; it acts on the editor that has the focus
-      if (vscode.window.activeTextEditor?.document === doc) await vscode.commands.executeCommand('redo');
-      if (digest(doc.getText()) === s.floor) await this.replaceAll(doc, this.baseText(s));
+      if (vscode.window.activeTextEditor?.document === doc) {
+        await vscode.commands.executeCommand('redo');
+      }
+
+      if (digest(doc.getText()) === s.floor) {
+        await this.replaceAll(doc, this.baseText(s));
+      }
     } finally {
       s.applying = false;
     }
+
     vscode.window.setStatusBarMessage('The merge starts here: there is nothing more to undo', 4000);
   }
 
@@ -601,12 +798,21 @@ export class MergeEditor implements vscode.Disposable {
 
   private scrolled(e: vscode.TextEditorVisibleRangesChangeEvent): void {
     const t = this.byUri.get(e.textEditor.document.uri.toString());
-    if (!t) return;
+    if (!t) {
+      return;
+    }
+
     const s = t.session;
-    if (s.scrollingTo[t.pane]?.top === e.visibleRanges[0]?.start.line) delete s.scrollingTo[t.pane];
+    if (s.scrollingTo[t.pane]?.top === e.visibleRanges[0]?.start.line) {
+      delete s.scrollingTo[t.pane];
+    }
+
     const now = Date.now();
     // the panes scrolled by the extension report back: only the pane the user scrolls leads
-    if (s.scrollMaster && s.scrollMaster !== t.pane && now - s.scrollAt < 250) return;
+    if (s.scrollMaster && s.scrollMaster !== t.pane && now - s.scrollAt < 250) {
+      return;
+    }
+
     s.scrollMaster = t.pane;
     s.scrollAt = now;
     this.follow(s, t.pane, e.textEditor);
@@ -615,13 +821,22 @@ export class MergeEditor implements vscode.Disposable {
   /** Scrolls the other panes to the lines shown in `editor`. */
   private follow(s: Session, pane: Pane, editor: vscode.TextEditor): void {
     const top = editor.visibleRanges[0]?.start.line;
-    if (top === undefined) return;
+    if (top === undefined) {
+      return;
+    }
+
     const height = this.paneHeight(s);
     for (const other of this.editors(s)) {
-      if (other.editor === editor || other.pane === pane) continue;
+      if (other.editor === editor || other.pane === pane) {
+        continue;
+      }
+
       const doc = other.editor.document;
       const line = Math.max(0, Math.min(s.model.mapLine(pane, other.pane, top), doc.lineCount - 1));
-      if (other.editor.visibleRanges[0]?.start.line === line) continue;
+      if (other.editor.visibleRanges[0]?.start.line === line) {
+        continue;
+      }
+
       const at = this.lineToRevealAtTop(doc, line, height);
       s.scrollingTo[other.pane] = { top: line, at: Date.now() };
       other.editor.revealRange(new vscode.Range(at, 0, at, 0), vscode.TextEditorRevealType.AtTop);
@@ -635,11 +850,15 @@ export class MergeEditor implements vscode.Disposable {
    * line, and the rows of the actions (CodeLens) in between take the place of lines.
    */
   private lineToRevealAtTop(doc: vscode.TextDocument, line: number, height: number): number {
-    if (line === 0) return 0;
+    if (line === 0) {
+      return 0;
+    }
+
     let at = line + this.revealMargin(doc, height);
     if (vscode.workspace.getConfiguration('editor', doc).get('codeLens', true)) {
       at -= new Set(this.codeLenses(doc).map(l => l.range.start.line).filter(l => l > line && l <= at)).size;
     }
+
     return Math.max(line, Math.min(at, doc.lineCount - 1));
   }
 
@@ -666,21 +885,34 @@ export class MergeEditor implements vscode.Disposable {
    * caret is. So the other panes show the column the caret of the active pane is at.
    */
   private caretMoved(e: vscode.TextEditorSelectionChangeEvent): void {
-    if (e.textEditor !== vscode.window.activeTextEditor) return;
+    if (e.textEditor !== vscode.window.activeTextEditor) {
+      return;
+    }
+
     const t = this.byUri.get(e.textEditor.document.uri.toString());
-    if (!t) return;
+    if (!t) {
+      return;
+    }
+
     const s = t.session;
     const caret = e.selections[0].active;
     s.caret = { pane: t.pane, line: caret.line, column: caret.character };
+
     const now = Date.now();
     const height = this.paneHeight(s);
     for (const other of this.editors(s)) {
-      if (other.editor === e.textEditor || other.pane === t.pane) continue;
+      if (other.editor === e.textEditor || other.pane === t.pane) {
+        continue;
+      }
+
       // a pane that is just following vertically has not arrived yet
       const to = s.scrollingTo[other.pane];
       const top = to && now - to.at < 400 ? to.top : other.editor.visibleRanges[0]?.start.line;
-      if (top !== undefined) this.showCaretColumn(s, other, top, height);
+      if (top !== undefined) {
+        this.showCaretColumn(s, other, top, height);
+      }
     }
+
     // should a pane scroll vertically after all, it does not take the lead
     s.scrollMaster = t.pane;
     s.scrollAt = now;
@@ -688,20 +920,33 @@ export class MergeEditor implements vscode.Disposable {
 
   /** Scrolls a pane, whose first line is `top`, horizontally to the column of the caret. */
   private showCaretColumn(s: Session, other: { editor: vscode.TextEditor; pane: Pane }, top: number, height: number): void {
-    if (!s.caret || s.caret.pane === other.pane) return;
+    if (!s.caret || s.caret.pane === other.pane) {
+      return;
+    }
+
     const doc = other.editor.document;
     // a line in the middle: one near the top or the bottom would scroll the pane vertically, to keep lines free there
     const margin = this.revealMargin(doc, height);
     let first = top + margin + 1, last = top + height - margin - 3;
-    if (last < first) first = last = top + Math.floor(height / 2);
-    if (first > doc.lineCount - 1) return;
+    if (last < first) {
+      first = last = top + Math.floor(height / 2);
+    }
+
+    if (first > doc.lineCount - 1) {
+      return;
+    }
+
     last = Math.min(last, doc.lineCount - 1);
     const length = (l: number) => doc.lineAt(l).text.length;
     let line = Math.max(first, Math.min(s.model.mapLine(s.caret.pane, other.pane, s.caret.line), last));
+
     // the corresponding line may be shorter than the column: the longest line reaches furthest
     for (let l = first; l <= last && length(line) < s.caret.column; l++) {
-      if (length(l) > length(line)) line = l;
+      if (length(l) > length(line)) {
+        line = l;
+      }
     }
+
     const pos = new vscode.Position(line, Math.min(s.caret.column, length(line)));
     other.editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.Default);
   }
@@ -711,17 +956,26 @@ export class MergeEditor implements vscode.Disposable {
   private async apply(s: Session): Promise<void> {
     const { changes, conflicts } = s.model.counts();
     if (changes + conflicts > 0) {
-      const what = [changes && `${changes} unprocessed change${changes === 1 ? '' : 's'}`, conflicts && `${conflicts} unresolved conflict${conflicts === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+      const what = [
+        changes && `${changes} unprocessed change${changes === 1 ? '' : 's'}`,
+        conflicts && `${conflicts} unresolved conflict${conflicts === 1 ? '' : 's'}`,
+      ].filter(Boolean).join(' and ');
       const c = await vscode.window.showWarningMessage(`There ${changes + conflicts === 1 ? 'is' : 'are'} ${what} left.`,
         { modal: true, detail: 'Apply the result as it is and mark the file as resolved?' }, 'Apply');
-      if (c !== 'Apply') return;
+      if (c !== 'Apply') {
+        return;
+      }
     }
+
     await this.finish(s);
   }
 
   /** Saves the result as it is and marks the file as resolved. */
   private async finish(s: Session): Promise<void> {
-    if (!await s.doc.save() && s.doc.isDirty) throw new Error('the result could not be saved');
+    if (!await s.doc.save() && s.doc.isDirty) {
+      throw new Error('the result could not be saved');
+    }
+
     await this.close(s);
     await s.req.onApply();
   }
@@ -730,8 +984,11 @@ export class MergeEditor implements vscode.Disposable {
     if (s.doc.isDirty || s.model.chunks.some(c => s.model.resolved(c))) {
       const c = await vscode.window.showWarningMessage('Cancel the merge of this file?',
         { modal: true, detail: 'What you resolved so far is discarded; the file stays in conflict.' }, 'Cancel Merge');
-      if (c !== 'Cancel Merge') return;
+      if (c !== 'Cancel Merge') {
+        return;
+      }
     }
+
     await this.discard(s);
   }
 
@@ -740,11 +997,15 @@ export class MergeEditor implements vscode.Disposable {
     s.applying = true;
     try {
       await vscode.workspace.fs.writeFile(s.req.result, s.original);
-      await vscode.window.showTextDocument(s.doc, { viewColumn: vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn, preview: false });
+      await vscode.window.showTextDocument(s.doc, {
+        viewColumn: vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn,
+        preview: false,
+      });
       await vscode.commands.executeCommand('workbench.action.files.revert');
     } finally {
       s.applying = false;
     }
+
     await this.close(s);
   }
 
@@ -759,12 +1020,18 @@ export class MergeEditor implements vscode.Disposable {
    */
   async abandon(result: vscode.Uri): Promise<void> {
     const s = this.sessions.get(result.toString());
-    if (!s || s.closing) return;
+    if (!s || s.closing) {
+      return;
+    }
+
     s.closing = true;
     s.applying = true;
     try {
       if (s.doc.isDirty) {
-        await vscode.window.showTextDocument(s.doc, { viewColumn: vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn, preview: false });
+        await vscode.window.showTextDocument(s.doc, {
+          viewColumn: vscode.window.visibleTextEditors.find(e => e.document === s.doc)?.viewColumn,
+          preview: false,
+        });
         const exists = await vscode.workspace.fs.stat(result).then(() => true, () => false);
         // a file that is gone cannot be read again: its editor is closed without saving
         await vscode.commands.executeCommand(exists ? 'workbench.action.files.revert' : 'workbench.action.revertAndCloseActiveEditor');
@@ -772,8 +1039,12 @@ export class MergeEditor implements vscode.Disposable {
     } catch { /* the panes are closed all the same */ } finally {
       s.applying = false;
     }
+
     await this.close(s);
-    vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(result.path)} was closed: the file is no longer in conflict`, 6000);
+    vscode.window.setStatusBarMessage(
+      `The merge of ${path.posix.basename(result.path)} was closed: the file is no longer in conflict`,
+      6000,
+    );
   }
 
   /** Closes the panes and forgets the session. */
@@ -782,17 +1053,30 @@ export class MergeEditor implements vscode.Disposable {
     const mine = new Set([s.uris.left.toString(), s.uris.right.toString(), ...(s.wasOpen ? [] : [s.key])]);
     const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => mine.has(this.tabUri(t) ?? ''));
     this.end(s);
-    try { await vscode.window.tabGroups.close(tabs); } catch { /* already closed */ }
+
+    try {
+      await vscode.window.tabGroups.close(tabs);
+    } catch { /* already closed */ }
+
     if (s.layout) {
-      try { await vscode.commands.executeCommand('vscode.setEditorLayout', s.layout); } catch { /* keep the layout */ }
+      try {
+        await vscode.commands.executeCommand('vscode.setEditorLayout', s.layout);
+      } catch { /* keep the layout */ }
     }
   }
 
   private backup(key: string, original: Uint8Array | undefined): void {
-    if (!this.memento) return;
+    if (!this.memento) {
+      return;
+    }
+
     const all = { ...this.memento.get<Record<string, string>>(BACKUP_KEY, {}) };
-    if (original && original.length <= MAX_BACKUP) all[key] = Buffer.from(original).toString('base64');
-    else delete all[key];
+    if (original && original.length <= MAX_BACKUP) {
+      all[key] = Buffer.from(original).toString('base64');
+    } else {
+      delete all[key];
+    }
+
     void this.memento.update(BACKUP_KEY, all);
   }
 
@@ -805,27 +1089,48 @@ export class MergeEditor implements vscode.Disposable {
     const restored: string[] = [];
     let interrupted = false;
     for (const [key, text] of Object.entries(all)) {
-      if (this.sessions.has(key)) continue;
+      if (this.sessions.has(key)) {
+        continue;
+      }
+
       interrupted = true;
       this.backup(key, undefined);
+
       try {
         const uri = vscode.Uri.parse(key);
         const name = path.posix.basename(uri.path);
-        if (!inConflict(uri)) continue;
+        if (!inConflict(uri)) {
+          continue;
+        }
+
         const original = Buffer.from(text, 'base64');
         if (!original.equals(Buffer.from(await vscode.workspace.fs.readFile(uri)))) {
           await vscode.workspace.fs.writeFile(uri, original);
           restored.push(name);
         }
+
         // The result that was not saved comes back with the window (hot exit) as an unsaved editor: the common
         // ancestor with what was accepted so far. Saving it would replace the conflict markers by that.
         const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === key);
-        if (open) { if (await this.discardUnsaved(open) && !restored.includes(name)) restored.push(name); }
-        else this.unsavedResults.add(key);
+        if (open) {
+          if (await this.discardUnsaved(open) && !restored.includes(name)) {
+            restored.push(name);
+          }
+        } else {
+          this.unsavedResults.add(key);
+        }
       } catch { /* the file is gone */ }
     }
-    if (interrupted) await this.restoreLayout();
-    if (restored.length) void vscode.window.showInformationMessage(`The merge of ${restored.join(', ')} was interrupted: ${restored.length === 1 ? 'the file is' : 'the files are'} in conflict as before, with ${restored.length === 1 ? 'its' : 'their'} conflict markers.`);
+
+    if (interrupted) {
+      await this.restoreLayout();
+    }
+
+    if (restored.length) {
+      void vscode.window.showInformationMessage(
+        `The merge of ${restored.join(', ')} was interrupted: ${restored.length === 1 ? 'the file is' : 'the files are'} in conflict as before, with ${restored.length === 1 ? 'its' : 'their'} conflict markers.`,
+      );
+    }
   }
 
   /** Results of interrupted merges whose editors have not been loaded since the window came back. */
@@ -833,32 +1138,52 @@ export class MergeEditor implements vscode.Disposable {
 
   /** An editor of an interrupted merge is loaded (its tab is shown for the first time after the reload). */
   private async resultOpened(doc: vscode.TextDocument): Promise<void> {
-    if (!this.unsavedResults.delete(doc.uri.toString())) return;
+    if (!this.unsavedResults.delete(doc.uri.toString())) {
+      return;
+    }
+
     if (await this.discardUnsaved(doc)) {
-      vscode.window.setStatusBarMessage(`The merge of ${path.posix.basename(doc.uri.path)} was interrupted: the file is in conflict as before, with its conflict markers`, 8000);
+      vscode.window.setStatusBarMessage(
+        `The merge of ${path.posix.basename(doc.uri.path)} was interrupted: the file is in conflict as before, with its conflict markers`,
+        8000,
+      );
     }
   }
 
   /** Throws away what an editor holds unsaved, so that it shows the file on disk. Returns whether there was something. */
   private async discardUnsaved(doc: vscode.TextDocument): Promise<boolean> {
-    if (!doc.isDirty) return false;
+    if (!doc.isDirty) {
+      return false;
+    }
+
     try {
       await vscode.window.showTextDocument(doc, { preview: false });
       await vscode.commands.executeCommand('workbench.action.files.revert');
-    } catch { return false; }
+    } catch {
+      return false;
+    }
+
     return true;
   }
 
   /** The window was reloaded during a merge: the panes are gone, their editor groups (or their window) are not. */
   private async restoreLayout(): Promise<void> {
     const before = this.memento?.get<{ layout?: unknown; ownWindow?: boolean }>(LAYOUT_KEY);
-    if (!before || this.sessions.size) return;
+    if (!before || this.sessions.size) {
+      return;
+    }
+
     void this.memento?.update(LAYOUT_KEY, undefined);
     try {
-      if (before.layout) await vscode.commands.executeCommand('vscode.setEditorLayout', before.layout);
+      if (before.layout) {
+        await vscode.commands.executeCommand('vscode.setEditorLayout', before.layout);
+      }
+
       // the window of the merge comes back with empty groups: closing them closes it
       const empty = vscode.window.tabGroups.all.filter(g => g.tabs.length === 0);
-      if (before.ownWindow && empty.length && empty.length < vscode.window.tabGroups.all.length) await vscode.window.tabGroups.close(empty);
+      if (before.ownWindow && empty.length && empty.length < vscode.window.tabGroups.all.length) {
+        await vscode.window.tabGroups.close(empty);
+      }
     } catch { /* keep the layout */ }
   }
 
@@ -869,24 +1194,36 @@ export class MergeEditor implements vscode.Disposable {
    */
   private async closedByUser(s: Session): Promise<void> {
     s.closing = true;
+
     let saved = false;
-    try { saved = !Buffer.from(await vscode.workspace.fs.readFile(s.req.result)).equals(Buffer.from(s.original)); } catch { /* the file is gone */ }
+    try {
+      saved = !Buffer.from(await vscode.workspace.fs.readFile(s.req.result)).equals(Buffer.from(s.original));
+    } catch { /* the file is gone */ }
+
     const name = path.posix.basename(s.req.result.path);
     let apply = false;
     if (saved) {
       const { changes, conflicts } = s.model.counts();
-      const left = changes + conflicts ? ` ${plural(changes + conflicts)} of it ${changes + conflicts === 1 ? 'is' : 'are'} not resolved.` : '';
+      const left = changes + conflicts
+        ? ` ${plural(changes + conflicts)} of it ${changes + conflicts === 1 ? 'is' : 'are'} not resolved.`
+        : '';
       apply = await vscode.window.showWarningMessage(`The merge of ${name} was closed`, {
         modal: true,
         detail: `The result was saved, but the file is still in conflict.${left}\nApply marks the file as resolved; Cancel Merge puts it back as it was, with its conflict markers.`,
       }, 'Apply', 'Cancel Merge') === 'Apply';
       if (!apply) {
-        try { await vscode.workspace.fs.writeFile(s.req.result, s.original); } catch { /* the file is gone */ }
+        try {
+          await vscode.workspace.fs.writeFile(s.req.result, s.original);
+        } catch { /* the file is gone */ }
       }
     }
+
     await this.close(s);
-    if (apply) await s.req.onApply();
-    else if (saved) vscode.window.setStatusBarMessage(`The merge of ${name} was cancelled: the file is in conflict as before`, 6000);
+    if (apply) {
+      await s.req.onApply();
+    } else if (saved) {
+      vscode.window.setStatusBarMessage(`The merge of ${name} was cancelled: the file is in conflict as before`, 6000);
+    }
   }
 
   /**
@@ -901,38 +1238,57 @@ export class MergeEditor implements vscode.Disposable {
     try {
       // the tabs of a closed window go one after the other
       await new Promise(r => setTimeout(r, 250));
-      if (!this.sessions.has(s.key)) return;
-      if (!this.hasTab(s.key)) { await this.closedByUser(s); return; }
+      if (!this.sessions.has(s.key)) {
+        return;
+      }
+      if (!this.hasTab(s.key)) {
+        await this.closedByUser(s);
+        return;
+      }
+
       const name = path.posix.basename(s.req.result.path);
-      const worked = s.doc.getText() !== this.baseText(s) || s.model.chunks.some(c => SIDES.some(side => c.pending[side] !== c.changed[side]));
+      const worked = s.doc.getText() !== this.baseText(s)
+        || s.model.chunks.some(c => SIDES.some(side => c.pending[side] !== c.changed[side]));
       if (!worked) {
         await this.discard(s);
         vscode.window.setStatusBarMessage(`The merge of ${name} was cancelled: the file is in conflict as before`, 6000);
         return;
       }
+
       const { changes, conflicts } = s.model.counts();
       const left = changes + conflicts ? `${plural(changes + conflicts)} ${changes + conflicts === 1 ? 'is' : 'are'} not resolved. ` : '';
       const answer = await vscode.window.showWarningMessage(`The merge of ${name} was closed`, {
         modal: true,
         detail: `${left}Apply saves the result and marks the file as resolved; Cancel Merge puts the file back as it was, with its conflict markers.`,
       }, 'Apply', 'Continue Merging', 'Cancel Merge');
-      if (!this.sessions.has(s.key)) return;
-      if (answer === 'Apply') await this.finish(s);
-      else if (answer === 'Cancel Merge') await this.discard(s);
-      else {
+
+      if (!this.sessions.has(s.key)) {
+        return;
+      }
+
+      if (answer === 'Apply') {
+        await this.finish(s);
+      } else if (answer === 'Cancel Merge') {
+        await this.discard(s);
+      } else {
         goesOn = true;
+
         // where it was: in a window of its own again when its window was closed
         const leftIn = new Set(this.tabsOf(s.key));
         await this.arrange(s, !!s.ownWindow);
+
         // the result is in its pane again: the tab it was left in is not needed (it is not the last one, so nothing is asked)
         if (!s.wasOpen && this.tabsOf(s.key).some(t => !leftIn.has(t))) {
           // the editor that shows instead (the Conflicts dialog, in the main window) must not take the focus from the merge
           await vscode.window.tabGroups.close(this.tabsOf(s.key).filter(t => leftIn.has(t)), true);
         }
+
         this.changed(s);
       }
     } finally {
-      if (goesOn) s.closing = false;
+      if (goesOn) {
+        s.closing = false;
+      }
     }
   }
 
@@ -944,23 +1300,42 @@ export class MergeEditor implements vscode.Disposable {
 
   private end(s: Session): void {
     this.backup(s.key, undefined);
+
     // the result may stay open: it is an ordinary editor again
-    for (const { editor } of this.editors(s)) for (const type of this.decorationTypes()) editor.setDecorations(type, []);
+    for (const { editor } of this.editors(s)) {
+      for (const type of this.decorationTypes()) {
+        editor.setDecorations(type, []);
+      }
+    }
+
     this.sessions.delete(s.key);
-    if (!this.sessions.size) void this.memento?.update(LAYOUT_KEY, undefined);
-    for (const p of PANES) this.byUri.delete(s.uris[p].toString());
+    if (!this.sessions.size) {
+      void this.memento?.update(LAYOUT_KEY, undefined);
+    }
+
+    for (const p of PANES) {
+      this.byUri.delete(s.uris[p].toString());
+    }
+
     this.changed(s);
   }
 
   private tabsChanged(e: vscode.TabChangeEvent): void {
     for (const tab of e.closed) {
       const t = this.byUri.get(this.tabUri(tab) ?? '');
-      if (!t || t.session.closing) continue;
+      if (!t || t.session.closing) {
+        continue;
+      }
+
       const s = t.session;
-      const report = (p: Promise<void>) => void p.catch(err => vscode.window.showErrorMessage(`Merge failed: ${err instanceof Error ? err.message : err}`));
+      const report = (p: Promise<void>) =>
+        void p.catch(err => vscode.window.showErrorMessage(`Merge failed: ${err instanceof Error ? err.message : err}`));
+
       if (t.pane === 'result') {
         // the user closed the result pane: the merge of the file is over (the file stays in conflict)
-        if (!this.hasTab(s.key)) report(this.closedByUser(s));
+        if (!this.hasTab(s.key)) {
+          report(this.closedByUser(s));
+        }
       } else if (!SIDES.some(side => this.hasTab(s.uris[side].toString()))) {
         report(this.paneClosed(s));
       }

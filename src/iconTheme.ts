@@ -9,6 +9,7 @@ import { webviewHtml } from './util';
 import builtinLanguages from './builtinLanguages.json';
 
 interface ThemeFont { id: string; src: { path: string; format: string }[]; weight?: string; style?: string; size?: string; }
+
 interface ThemeDoc extends RawAssociations {
   fonts?: ThemeFont[];
   iconDefinitions?: Record<string, { iconPath?: string; fontCharacter?: string; fontColor?: string; fontSize?: string; fontId?: string }>;
@@ -16,6 +17,7 @@ interface ThemeDoc extends RawAssociations {
   highContrast?: RawAssociations;
   usesCurrentColor?: boolean;
 }
+
 interface RawAssociations {
   file?: string; folder?: string; folderExpanded?: string;
   fileExtensions?: Record<string, string>; fileNames?: Record<string, string>;
@@ -56,10 +58,17 @@ type ThemeContribution = { id: string; path: string };
  */
 function extensionDirs(): vscode.Uri[] {
   const dirs = [vscode.Uri.joinPath(extensionUri, '..')];
-  if (globalStorageUri) dirs.push(vscode.Uri.joinPath(globalStorageUri, '../../../../extensions'));
-  for (const e of vscode.extensions.all) {
-    if (!e.id.startsWith('vscode.')) dirs.push(vscode.Uri.joinPath(e.extensionUri, '..'));
+
+  if (globalStorageUri) {
+    dirs.push(vscode.Uri.joinPath(globalStorageUri, '../../../../extensions'));
   }
+
+  for (const e of vscode.extensions.all) {
+    if (!e.id.startsWith('vscode.')) {
+      dirs.push(vscode.Uri.joinPath(e.extensionUri, '..'));
+    }
+  }
+
   const seen = new Set<string>();
   return dirs.filter(d => !seen.has(d.toString()) && !!seen.add(d.toString()));
 }
@@ -74,49 +83,83 @@ async function installedOnDisk(): Promise<{ root: vscode.Uri; themes: ThemeContr
   for (const dir of extensionDirs()) {
     try {
       for (const [name, type] of await vscode.workspace.fs.readDirectory(dir)) {
-        if (!(type & vscode.FileType.Directory)) continue;
+        if (!(type & vscode.FileType.Directory)) {
+          continue;
+        }
+
         const root = vscode.Uri.joinPath(dir, name);
         try {
           const pkg = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'package.json'))));
           const themes = pkg?.contributes?.iconThemes;
-          if (Array.isArray(themes) && themes.length) out.push({ root, themes });
+          if (Array.isArray(themes) && themes.length) {
+            out.push({ root, themes });
+          }
         } catch { /* not an extension */ }
       }
     } catch { /* directory missing or not readable */ }
   }
+
   return out;
 }
 
 async function load(): Promise<Loaded | undefined> {
   const id = vscode.workspace.getConfiguration('workbench').get<string | null>('iconTheme');
-  if (!id) return undefined;
-  const sources = vscode.extensions.all.map(e => ({ root: e.extensionUri, themes: (e.packageJSON?.contributes?.iconThemes ?? []) as ThemeContribution[] }));
+  if (!id) {
+    return undefined;
+  }
+
+  const sources = vscode.extensions.all.map(e => ({
+    root: e.extensionUri,
+    themes: (e.packageJSON?.contributes?.iconThemes ?? []) as ThemeContribution[],
+  }));
   for (const list of [sources, undefined]) {
     for (const src of list ?? await installedOnDisk()) {
       const theme = src.themes.find(t => t.id === id);
-      if (!theme) continue;
+      if (!theme) {
+        continue;
+      }
+
       try {
         return await read(src.root, theme.path);
       } catch { /* try the next source */ }
     }
   }
+
   return undefined;
 }
 
 function languageMap(): NonNullable<typeof languages> {
-  if (languages) return languages;
+  if (languages) {
+    return languages;
+  }
+
   const byExt: Record<string, string> = {};
   const byName: Record<string, string> = {};
+
   for (const ext of vscode.extensions.all) {
     for (const lang of ext.packageJSON?.contributes?.languages ?? []) {
-      if (!lang?.id) continue;
-      for (const e of lang.extensions ?? []) byExt[String(e).replace(/^\./, '').toLowerCase()] ??= lang.id;
-      for (const n of lang.filenames ?? []) byName[String(n).toLowerCase()] ??= lang.id;
+      if (!lang?.id) {
+        continue;
+      }
+
+      for (const e of lang.extensions ?? []) {
+        byExt[String(e).replace(/^\./, '').toLowerCase()] ??= lang.id;
+      }
+
+      for (const n of lang.filenames ?? []) {
+        byName[String(n).toLowerCase()] ??= lang.id;
+      }
     }
   }
+
   // Built-in languages are missing from a remote extension host; fill the gaps.
-  for (const [k, v] of Object.entries(builtinLanguages.byExt)) byExt[k] ??= v;
-  for (const [k, v] of Object.entries(builtinLanguages.byName)) byName[k] ??= v;
+  for (const [k, v] of Object.entries(builtinLanguages.byExt)) {
+    byExt[k] ??= v;
+  }
+  for (const [k, v] of Object.entries(builtinLanguages.byName)) {
+    byName[k] ??= v;
+  }
+
   return (languages = { byExt, byName });
 }
 
@@ -133,18 +176,23 @@ function associations(a: RawAssociations): IconAssociations {
 
 /** The theme with all resource paths rewritten for the given webview. */
 function dataFor(webview: vscode.Webview): IconThemeData | undefined {
-  if (!loaded) return undefined;
+  if (!loaded) {
+    return undefined;
+  }
   const { dir, doc } = loaded;
   const uri = (p: string) => webview.asWebviewUri(vscode.Uri.joinPath(dir, p)).toString();
+
   const fonts = doc.fonts ?? [];
   const css = fonts.map(f =>
     `@font-face { font-family: 'icon-theme-${f.id}'; src: ${f.src.map(s => `url('${uri(s.path)}') format('${s.format}')`).join(', ')}; ` +
     `font-weight: ${f.weight ?? 'normal'}; font-style: ${f.style ?? 'normal'}; font-display: block; }`).join('\n');
   const sizes = new Map(fonts.map(f => [f.id, f.size]));
+
   const defs: Record<string, IconDef> = {};
   for (const [id, d] of Object.entries(doc.iconDefinitions ?? {})) {
-    if (d.iconPath) defs[id] = { img: uri(d.iconPath) };
-    else if (d.fontCharacter) {
+    if (d.iconPath) {
+      defs[id] = { img: uri(d.iconPath) };
+    } else if (d.fontCharacter) {
       const fontId = d.fontId ?? fonts[0]?.id;
       defs[id] = {
         char: d.fontCharacter.replace(/\\([0-9a-fA-F]{1,6})/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16))),
@@ -154,6 +202,7 @@ function dataFor(webview: vscode.Webview): IconThemeData | undefined {
       };
     }
   }
+
   const langs = languageMap();
   return {
     css, defs, mask: doc.usesCurrentColor === true, ...associations(doc),
@@ -167,16 +216,25 @@ export async function initIconTheme(extUri: vscode.Uri, storageUri?: vscode.Uri)
   extensionUri = extUri;
   globalStorageUri = storageUri;
   loaded = await load();
+
   const reload = async () => {
     languages = undefined;
     loaded = await load();
-    for (const refresh of attached) refresh();
+    for (const refresh of attached) {
+      refresh();
+    }
   };
+
   return [
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('workbench.iconTheme')) void reload();
-      // the pages carry the open mode of lists (see webviewHtml)
-      else if (e.affectsConfiguration('workbench.list.openMode')) for (const refresh of attached) refresh();
+      if (e.affectsConfiguration('workbench.iconTheme')) {
+        void reload();
+      } else if (e.affectsConfiguration('workbench.list.openMode')) {
+        // the pages carry the open mode of lists (see webviewHtml)
+        for (const refresh of attached) {
+          refresh();
+        }
+      }
     }),
     vscode.extensions.onDidChange(() => void reload()),
   ];
@@ -186,19 +244,38 @@ export async function initIconTheme(extUri: vscode.Uri, storageUri?: vscode.Uri)
  * Sets up a webview with our page and the current icon theme. The page is reloaded when the
  * icon theme or the open mode of lists changes (the webviews re-request their state on load).
  */
-export function setupWebview(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string, extraOptions: vscode.WebviewOptions = {}): vscode.Disposable {
+export function setupWebview(
+  webview: vscode.Webview,
+  extensionUri: vscode.Uri,
+  script: string,
+  title: string,
+  extraOptions: vscode.WebviewOptions = {},
+): vscode.Disposable {
   let current: string | undefined;
+
   const apply = () => {
     const key = loaded?.dir.toString() ?? '';
-    if (key === current) return;
+    if (key === current) {
+      return;
+    }
+
     current = key;
     const roots = [vscode.Uri.joinPath(extensionUri, 'media')];
-    if (loaded) roots.push(loaded.root);
+    if (loaded) {
+      roots.push(loaded.root);
+    }
+
     webview.options = { ...extraOptions, enableScripts: true, localResourceRoots: roots };
     webview.html = webviewHtml(webview, extensionUri, script, title, dataFor(webview));
   };
+
   apply();
-  const refresh = () => { current = undefined; apply(); };
+
+  const refresh = () => {
+    current = undefined;
+    apply();
+  };
+
   attached.add(refresh);
   return new vscode.Disposable(() => attached.delete(refresh));
 }

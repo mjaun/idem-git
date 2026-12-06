@@ -27,22 +27,37 @@ const tree = new Tree<PathNode>({
   onCheckChange: () => update(),
   // a double click ticks a file (folders open); Enter confirms
   onActivate: node => tree.setChecked(node, tree.checkState(node) !== true),
-  onKey: e => { if (e.key === 'Enter') { accept(); return true; } },
+  onKey: e => {
+    if (e.key === 'Enter') {
+      accept();
+      return true;
+    }
+  },
 });
 
 /** The ticked paths per repository, a folder standing for its files. */
 function ticked(): PathSel[] {
   const out: PathSel[] = [];
+
   const walk = (n: TreeNode<PathNode>, paths: string[]): void => {
     const state = tree.checkState(n);
-    if (state === true) paths.push(n.data.path);
-    else if (state === 'mixed') for (const c of n.children ?? []) walk(c, paths);
+    if (state === true) {
+      paths.push(n.data.path);
+    } else if (state === 'mixed') {
+      for (const c of n.children ?? []) {
+        walk(c, paths);
+      }
+    }
   };
+
   for (const r of roots) {
     const paths: string[] = [];
     walk(r, paths);
-    if (paths.length) out.push({ repo: r.data.repo, paths });
+    if (paths.length) {
+      out.push({ repo: r.data.repo, paths });
+    }
   }
+
   return out;
 }
 
@@ -68,22 +83,41 @@ document.getElementById('root')!.append(h('div.dialog.paths-dialog',
     h('button.button', { onclick: () => post({ type: 'cancel' }) }, 'Cancel'))));
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') post({ type: 'cancel' });
+  if (e.key === 'Escape') {
+    post({ type: 'cancel' });
+  }
 });
 
 window.addEventListener('message', e => {
-  if (e.data.type !== 'state') return;
+  if (e.data.type !== 'state') {
+    return;
+  }
+
   const s = e.data as State;
+
   // a single repository starts opened, several start as a list of repositories;
   // the folders above the current filter's paths are expanded, so the ticks are visible
   open.clear();
-  if (s.repos.length === 1) open.add(idOf(s.repos[0].root, ROOT));
-  for (const sel of s.selected) for (const p of ancestors(sel.paths)) open.add(idOf(sel.repo, p));
+  if (s.repos.length === 1) {
+    open.add(idOf(s.repos[0].root, ROOT));
+  }
+  for (const sel of s.selected) {
+    for (const p of ancestors(sel.paths)) {
+      open.add(idOf(sel.repo, p));
+    }
+  }
+
   roots = s.repos.map(buildFileTree);
   tree.setRoots(roots);
   tree.checked.clear();
+
   const shown = s.selected.flatMap(sel => sel.paths.map(p => tree.node(idOf(sel.repo, p)))).filter((n): n is TreeNode<PathNode> => !!n);
-  for (const n of shown) for (const leaf of tree.leaves(n)) tree.checked.add(leaf.id);
+  for (const n of shown) {
+    for (const leaf of tree.leaves(n)) {
+      tree.checked.add(leaf.id);
+    }
+  }
+
   tree.select([(shown[0] ?? roots[0])?.id].filter((id): id is string => !!id));
   update();
   tree.el.focus();

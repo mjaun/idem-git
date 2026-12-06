@@ -4,8 +4,13 @@ import * as assert from 'node:assert/strict';
 import { withHarness, ui, stub, Fixture, settle } from './harness';
 
 const QUESTION = /built-in Git extension is enabled/;
+
 /** The built-in Git extension is installed; the fixture runs before the extension starts. */
-const builtin = (before?: () => void): Fixture => ({ setup: () => { stub.extensions.all = [{ id: 'vscode.git' }]; before?.(); } });
+const builtin = (before?: () => void): Fixture => ({ setup: () => {
+  stub.extensions.all = [{ id: 'vscode.git' }];
+  before?.();
+} });
+
 const asked = () => ui.log.filter(l => l.kind === 'message' && QUESTION.test(l.title));
 
 test('startup offers to disable the built-in Git extension', () => withHarness(async () => {
@@ -21,6 +26,7 @@ test('Disable switches git.enabled off in the user settings', () => withHarness(
   await settle();
   assert.equal(stub.state.config.get('git.enabled'), false);
   assert.equal(stub.state.configTargets.get('git.enabled'), stub.ConfigurationTarget.Global);
+
   assert.equal(h.context.globalState.get('idemGit.builtinGit.dontAsk'), undefined);
 }, builtin(() => ui.answer('Disable'))));
 
@@ -35,7 +41,14 @@ test("Don't Ask Again is remembered across windows and leaves Git enabled", () =
 }, builtin(() => ui.answer("Don't Ask Again"))));
 
 test('startup does not ask when the built-in Git extension is already off', async () => {
-  await withHarness(async () => { await settle(); assert.equal(asked().length, 0); }, builtin(() => stub.control.setConfig('git.enabled', false)));
+  await withHarness(async () => {
+    await settle();
+    assert.equal(asked().length, 0);
+  }, builtin(() => stub.control.setConfig('git.enabled', false)));
+
   // disabled as an extension: it is not among the extensions
-  await withHarness(async () => { await settle(); assert.equal(asked().length, 0); });
+  await withHarness(async () => {
+    await settle();
+    assert.equal(asked().length, 0);
+  });
 });

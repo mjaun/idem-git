@@ -24,10 +24,19 @@ let rowCount = 0;
 function setFocused(menu: HTMLElement, row: Element | undefined, byKey = false): void {
   menu.querySelectorAll('.menu-item.focused').forEach(e => e.classList.remove('focused'));
   row?.classList.add('focused');
+
   // a menu that scrolls keeps the entry the keyboard is on in sight: Enter must not run one that is not seen
-  if (byKey && row) row.scrollIntoView({ block: 'nearest' });
-  if (row) menu.setAttribute('aria-activedescendant', row.id); else menu.removeAttribute('aria-activedescendant');
+  if (byKey && row) {
+    row.scrollIntoView({ block: 'nearest' });
+  }
+
+  if (row) {
+    menu.setAttribute('aria-activedescendant', row.id);
+  } else {
+    menu.removeAttribute('aria-activedescendant');
+  }
 }
+
 let cleanup: (() => void) | undefined;
 let tip: HTMLElement | undefined;
 
@@ -41,25 +50,38 @@ function showTip(row: HTMLElement, text: string): void {
   hideTip();
   tip = h('div.menu-tip', { role: 'tooltip' }, text);
   document.body.append(tip);
+
   const r = row.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
   const w = tip.offsetWidth;
+
   // to the right of the menu, else to its left, else below the entry
   const menu = row.parentElement!.getBoundingClientRect();
   let left = menu.right + 4;
   let top = r.top;
-  if (left + w > vw) left = menu.left - w - 4;
-  if (left < 0) { left = Math.max(0, Math.min(r.left + 20, vw - w - 2)); top = r.bottom + 2; }
-  if (top + tip.offsetHeight > vh) top = Math.max(0, (left >= menu.right || left + w <= menu.left ? vh : r.top) - tip.offsetHeight - 2);
+  if (left + w > vw) {
+    left = menu.left - w - 4;
+  }
+  if (left < 0) {
+    left = Math.max(0, Math.min(r.left + 20, vw - w - 2));
+    top = r.bottom + 2;
+  }
+  if (top + tip.offsetHeight > vh) {
+    top = Math.max(0, (left >= menu.right || left + w <= menu.left ? vh : r.top) - tip.offsetHeight - 2);
+  }
+
   tip.style.left = left + 'px';
   tip.style.top = top + 'px';
 }
 
 export function closeMenu(): void {
   hideTip();
-  for (const m of openMenus) m.remove();
+  for (const m of openMenus) {
+    m.remove();
+  }
   openMenus = [];
+
   cleanup?.();
   cleanup = undefined;
 }
@@ -68,35 +90,64 @@ function normalize(items: (MenuItem | undefined | false)[]): MenuItem[] {
   // drop falsy entries, leading/trailing/double separators
   const out: MenuItem[] = [];
   for (const it of items) {
-    if (!it) continue;
-    if (it.separator && (out.length === 0 || out[out.length - 1].separator)) continue;
-    if (it.submenu && normalize(it.submenu).length === 0) continue;
+    if (!it) {
+      continue;
+    }
+    if (it.separator && (out.length === 0 || out[out.length - 1].separator)) {
+      continue;
+    }
+    if (it.submenu && normalize(it.submenu).length === 0) {
+      continue;
+    }
+
     out.push(it);
   }
-  while (out.length && out[out.length - 1].separator) out.pop();
+
+  while (out.length && out[out.length - 1].separator) {
+    out.pop();
+  }
+
   return out;
 }
 
 function build(items: MenuItem[], level: number): HTMLElement {
   const menu = h('div.menu', { role: 'menu', tabindex: -1 });
   const hasChecks = items.some(i => i.checked !== undefined || i.icon);
+
   let openSub: { el: HTMLElement; row: HTMLElement } | undefined;
   const closeSub = () => {
-    if (!openSub) return;
+    if (!openSub) {
+      return;
+    }
+
     const idx = openMenus.indexOf(openSub.el);
-    if (idx >= 0) for (const m of openMenus.splice(idx)) m.remove();
+    if (idx >= 0) {
+      for (const m of openMenus.splice(idx)) {
+        m.remove();
+      }
+    }
+
     openSub.row.classList.remove('open');
     openSub = undefined;
   };
+
   for (const item of items) {
-    if (item.separator) { menu.append(h('div.menu-separator')); continue; }
+    if (item.separator) {
+      menu.append(h('div.menu-separator'));
+      continue;
+    }
+
     const enabled = item.enabled !== false;
     const check = hasChecks ? h('span.menu-check') : null;
+
     const updateCheck = () => {
       const on = typeof item.checked === 'function' ? item.checked() : item.checked;
       check?.replaceChildren(...(on ? [icon('check')] : item.icon ? [icon(item.icon)] : []));
-      if (item.checked !== undefined) row.setAttribute('aria-checked', String(!!on));
+      if (item.checked !== undefined) {
+        row.setAttribute('aria-checked', String(!!on));
+      }
     };
+
     const row = h('div.menu-item', {
       id: `menu-item-${++rowCount}`,
       role: item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem', className: enabled ? '' : 'disabled',
@@ -108,70 +159,131 @@ function build(items: MenuItem[], level: number): HTMLElement {
       item.submenu ? icon('chevron-right', 'menu-arrow') : null,
     );
     updateCheck();
+
     const showSub = () => {
-      if (!item.submenu || !enabled || openSub?.row === row) return;
+      if (!item.submenu || !enabled || openSub?.row === row) {
+        return;
+      }
+
       closeSub();
       const sub = build(normalize(item.submenu), level + 1);
       document.body.append(sub);
       openMenus.push(sub);
+
       const r = row.getBoundingClientRect();
       place(sub, r.right - 2, r.top - 4, r.left + 2);
       row.classList.add('open');
       openSub = { el: sub, row };
     };
+
     const reason = enabled ? undefined : item.reason;
-    if (reason) { row.setAttribute('aria-description', reason); row.setAttribute('aria-disabled', 'true'); }
+    if (reason) {
+      row.setAttribute('aria-description', reason);
+      row.setAttribute('aria-disabled', 'true');
+    }
+
     row.addEventListener('mouseleave', hideTip);
     row.addEventListener('mouseenter', () => {
       setFocused(menu, row);
-      if (reason) showTip(row, reason); else hideTip();
-      if (item.submenu) showSub(); else closeSub();
+
+      if (reason) {
+        showTip(row, reason);
+      } else {
+        hideTip();
+      }
+
+      if (item.submenu) {
+        showSub();
+      } else {
+        closeSub();
+      }
     });
+
     row.addEventListener('click', e => {
       e.stopPropagation();
-      if (!enabled) return;
-      if (item.submenu) { showSub(); return; }
-      if (item.toggle) {
-        item.toggle();
-        for (const m of openMenus) for (const r of m.querySelectorAll('.menu-item')) (r as any)._updateCheck();
+
+      if (!enabled) {
         return;
       }
+
+      if (item.submenu) {
+        showSub();
+        return;
+      }
+
+      if (item.toggle) {
+        item.toggle();
+
+        for (const m of openMenus) {
+          for (const r of m.querySelectorAll('.menu-item')) {
+            (r as any)._updateCheck();
+          }
+        }
+        return;
+      }
+
       closeMenu();
       item.run?.();
     });
+
     (row as any)._item = item;
     (row as any)._showSub = showSub;
     (row as any)._updateCheck = updateCheck;
     menu.append(row);
   }
+
   menu.addEventListener('keydown', e => {
     const rows = [...menu.querySelectorAll<HTMLElement>('.menu-item:not(.disabled)')];
     const cur = rows.findIndex(r => r.classList.contains('focused'));
     const focus = (i: number) => setFocused(menu, rows[(i + rows.length) % rows.length], true);
-    if (e.key === 'Home' || e.key === 'PageUp') { focus(0); e.preventDefault(); }
-    else if (e.key === 'End' || e.key === 'PageDown') { focus(rows.length - 1); e.preventDefault(); }
-    else if (e.key === 'ArrowDown') { focus(cur + 1); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { focus(cur < 0 ? rows.length - 1 : cur - 1); e.preventDefault(); }
-    else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
+
+    if (e.key === 'Home' || e.key === 'PageUp') {
+      focus(0);
+      e.preventDefault();
+    } else if (e.key === 'End' || e.key === 'PageDown') {
+      focus(rows.length - 1);
+      e.preventDefault();
+    } else if (e.key === 'ArrowDown') {
+      focus(cur + 1);
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp') {
+      focus(cur < 0 ? rows.length - 1 : cur - 1);
+      e.preventDefault();
+    } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
       const row = rows[cur] as any;
-      if (!row) return;
+      if (!row) {
+        return;
+      }
+
       if (row._item.submenu) {
         row._showSub();
         const sub = openMenus[openMenus.length - 1];
         sub.focus();
         setFocused(sub, sub.querySelector('.menu-item:not(.disabled)') ?? undefined);
-      } else if (e.key !== 'ArrowRight') row.click();
+      } else if (e.key !== 'ArrowRight') {
+        row.click();
+      }
+
       e.preventDefault();
     } else if (e.key === 'ArrowLeft' && level > 0) {
       const parent = openMenus[openMenus.indexOf(menu) - 1];
       const idx = openMenus.indexOf(menu);
-      for (const m of openMenus.splice(idx)) m.remove();
+
+      for (const m of openMenus.splice(idx)) {
+        m.remove();
+      }
+
       parent?.querySelector('.menu-item.open')?.classList.remove('open');
       parent?.focus();
       e.preventDefault();
-    } else if (e.key === 'Escape') { closeMenu(); e.preventDefault(); }
+    } else if (e.key === 'Escape') {
+      closeMenu();
+      e.preventDefault();
+    }
+
     e.stopPropagation();
   });
+
   return menu;
 }
 
@@ -180,46 +292,70 @@ function place(menu: HTMLElement, x: number, y: number, flipX?: number): void {
   const hgt = menu.offsetHeight;
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
+
   let left = x;
-  if (left + w > vw) left = flipX !== undefined ? flipX - w : vw - w - 2;
-  if (left < 0) left = Math.max(0, vw - w - 2);
+  if (left + w > vw) {
+    left = flipX !== undefined ? flipX - w : vw - w - 2;
+  }
+  if (left < 0) {
+    left = Math.max(0, vw - w - 2);
+  }
+
   let top = y;
-  if (top + hgt > vh) top = Math.max(0, vh - hgt - 2);
+  if (top + hgt > vh) {
+    top = Math.max(0, vh - hgt - 2);
+  }
+
   menu.style.left = left + 'px';
   menu.style.top = top + 'px';
-  if (hgt <= vh) return;
+
+  if (hgt <= vh) {
+    return;
+  }
+
   // The menu is higher than the view (the Git Log is a panel of little height, and a menu cannot leave its
   // webview): it takes the height there is and scrolls, with a scrollbar, as the menus of VS Code do.
   menu.style.top = '2px';
   menu.style.maxHeight = vh - 4 + 'px';
   const inner = menu.clientWidth;
   menu.classList.add('scrolls');
+
   // the scrollbar is beside the entries, not over their ends
   const bar = inner - menu.clientWidth;
   if (bar > 0) {
     menu.style.width = w + bar + 'px';
-    if (left + menu.offsetWidth > vw) menu.style.left = Math.max(0, vw - menu.offsetWidth - 2) + 'px';
+    if (left + menu.offsetWidth > vw) {
+      menu.style.left = Math.max(0, vw - menu.offsetWidth - 2) + 'px';
+    }
   }
 }
 
 export function showMenu(items: (MenuItem | undefined | false)[], x: number, y: number): void {
   closeMenu();
   const list = normalize(items);
-  if (!list.length) return;
+  if (!list.length) {
+    return;
+  }
+
   const prevFocus = document.activeElement as HTMLElement | null;
   const menu = build(list, 0);
   document.body.append(menu);
   openMenus.push(menu);
   place(menu, x, y);
   menu.focus();
+
   const onDown = (e: MouseEvent) => {
-    if (!(e.target as HTMLElement).closest?.('.menu')) closeMenu();
+    if (!(e.target as HTMLElement).closest?.('.menu')) {
+      closeMenu();
+    }
   };
   const onBlur = () => closeMenu();
+
   setTimeout(() => {
     document.addEventListener('mousedown', onDown, true);
     window.addEventListener('blur', onBlur);
   });
+
   cleanup = () => {
     document.removeEventListener('mousedown', onDown, true);
     window.removeEventListener('blur', onBlur);

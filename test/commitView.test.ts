@@ -9,18 +9,35 @@ import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
 const A = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 
 const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
+
 /** A context-menu action of the Commit view on the given files. */
 const act = (h: Harness, id: string, paths: string[] = [], extra: Record<string, unknown> = {}) =>
   h.commit.send({ type: 'action', id, files: paths.map(p => ref(h, p)), ...extra });
+
 /** The Commit button with the given files checked. */
 const commit = (h: Harness, message: string, paths: string[], extra: Record<string, unknown> = {}) =>
-  h.commit.send({ type: 'commit', message, files: paths.map(p => ref(h, p)), amend: false, push: false, signOff: false, noVerify: false, author: '', ...extra });
+  h.commit.send({
+    type: 'commit',
+    message,
+    files: paths.map(p => ref(h, p)),
+    amend: false, push: false, signOff: false, noVerify: false, author: '',
+    ...extra,
+  });
+
 const state = (h: Harness) => h.commit.last('state').state;
+
 /** Changes files behind the extension's back and lets it notice. */
 async function edit(h: Harness, files: Record<string, string | null>): Promise<void> {
-  for (const [p, text] of Object.entries(files)) { if (text === null) fs.rmSync(h.abs(p)); else h.write(p, text); }
+  for (const [p, text] of Object.entries(files)) {
+    if (text === null) {
+      fs.rmSync(h.abs(p));
+    } else {
+      h.write(p, text);
+    }
+  }
   await h.refresh();
 }
+
 const diffOptions = () => stub.control.executed('vscode.diff').map(a => a[3]);
 
 /** main and `other` both changed the first line of a.txt; the merge of `other` stopped with a conflict. */
@@ -30,7 +47,9 @@ const conflict: Fixture = {
     write('a.txt', A.replace('a1 changed', 'a1 other'));
     git('commit', '-q', '-am', 'other change');
     git('checkout', '-q', 'main');
-    try { git('merge', 'other'); } catch { /* conflict expected */ }
+    try {
+      git('merge', 'other');
+    } catch { /* conflict expected */ }
   },
 };
 
@@ -45,8 +64,13 @@ test('Commit view shows the local changes', () => withHarness(async h => {
 
 test('The badge counts the changed and the untracked files, not the ignored ones', () => withHarness(async h => {
   assert.equal(h.commitView.badge, undefined);
-  await edit(h, { 'a.txt': 'x\n', 'new.txt': 'n\n', 'other.txt': 'n\n', 'b.txt': null, '.git/info/exclude': 'ignored.txt\n', 'ignored.txt': 'i\n' });
+
+  await edit(h, {
+    'a.txt': 'x\n', 'new.txt': 'n\n', 'other.txt': 'n\n', 'b.txt': null,
+    '.git/info/exclude': 'ignored.txt\n', 'ignored.txt': 'i\n',
+  });
   assert.deepEqual(h.commitView.badge, { value: 4, tooltip: '2 changed files, 2 untracked files' });
+
   await edit(h, { 'a.txt': A.replace(' changed', ''), 'other.txt': null });
   h.git('checkout', '--', 'a.txt', 'b.txt');
   await h.refresh();
@@ -56,14 +80,20 @@ test('The badge counts the changed and the untracked files, not the ignored ones
 test('The badge is there before the view is shown for the first time: another view of the container has it until then', () => withHarness(async h => {
   const stash = stub.state.treeViews.get('idemGit.stash');
   assert.equal(stash.badge, undefined);
-  for (const [p, text] of Object.entries({ 'a.txt': 'x\n', 'new.txt': 'n\n' })) h.write(p, text);
+
+  for (const [p, text] of Object.entries({ 'a.txt': 'x\n', 'new.txt': 'n\n' })) {
+    h.write(p, text);
+  }
+
   await h.refresh();
   await settle(100);
   assert.deepEqual(stash.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
+
   // shown: the view has its badge itself, once
   await h.showViews();
   assert.deepEqual(h.commitView.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
   assert.equal(stash.badge, undefined);
+
   // hidden for good (its webview is gone): the count stays on the icon
   h.commitView.disposeEmitter.fire();
   assert.deepEqual(stash.badge, { value: 2, tooltip: '1 changed file, 1 untracked file' });
@@ -79,6 +109,7 @@ test('Refresh re-reads the changes', () => withHarness(async h => {
 test('Selecting a file previews its diff against HEAD', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n' });
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: true });
+
   const [d] = h.diffs();
   assert.equal(d.title, 'a.txt (HEAD ↔ Local)');
   assert.equal(d.left.scheme, 'idem-git');
@@ -89,12 +120,15 @@ test('Selecting a file previews its diff against HEAD', () => withHarness(async 
 
 test('The pages follow workbench.list.openMode: a click opens, or only a double click', () => withHarness(async h => {
   const mode = (page: { webview: stub.StubWebview }) => /window\.__openMode = "(\w+)"/.exec(page.webview.html)?.[1];
+
   assert.equal(mode(h.commit), 'singleClick'); // VS Code's default
   assert.equal(mode(h.log), 'singleClick');
+
   // the page is loaded again with the new mode when the setting changes
   stub.control.setConfig('workbench.list.openMode', 'doubleClick');
   assert.equal(mode(h.commit), 'doubleClick');
   assert.equal(mode(h.log), 'doubleClick');
+
   stub.control.setConfig('workbench.list.openMode', 'singleClick');
   assert.equal(mode(h.commit), 'singleClick');
 }));
@@ -110,6 +144,7 @@ test('Show Diff of an unversioned and of a deleted file compares with an empty s
   await edit(h, { 'new.txt': 'n\n', 'b.txt': null });
   await h.commit.send({ type: 'diff', file: ref(h, 'new.txt'), preview: false });
   await h.commit.send({ type: 'diff', file: ref(h, 'b.txt'), preview: false });
+
   const [added, deleted] = h.diffs();
   assert.equal(added.title, 'new.txt (added ↔ Local)');
   assert.equal(JSON.parse(added.left.query).rev, 'empty');
@@ -120,8 +155,10 @@ test('Show Diff of an unversioned and of a deleted file compares with an empty s
 test('Show Diff (double click, Enter) of a conflicting file opens the merge of that file; a preview shows nothing', () => withHarness(async h => {
   stub.control.setConfig('idemGit.merge.editor', 'builtin');
   assert.deepEqual(h.changes(), ['conflict a.txt']);
+
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: true });
   assert.equal(stub.control.executed('_open.mergeEditor').length, 0);
+
   await h.commit.send({ type: 'diff', file: ref(h, 'a.txt'), preview: false });
   assert.deepEqual(h.diffs(), []);
   const [[merge]] = stub.control.executed('_open.mergeEditor') as any[][];
@@ -161,6 +198,7 @@ test('Group By > Repository toggles the setting', () => withHarness(async h => {
 test('Commit commits only the checked files', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   await commit(h, 'update a\n\nbody', ['a.txt']);
+
   assert.equal(h.subjects()[0], 'update a');
   assert.equal(h.git('show', '--format=', '--name-only', 'HEAD'), 'a.txt');
   assert.equal(h.status(), ' M b.txt');
@@ -174,9 +212,16 @@ test('A second Commit while one is running is ignored; the page is told that it 
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   const before = h.rev();
   h.commit.clear();
-  const click = (p: string) => h.commit.webview.received.fireAsync({ type: 'commit', message: `update ${p}`, files: [ref(h, p)], amend: false, push: false, signOff: false, noVerify: false, author: '' });
+
+  const click = (p: string) => h.commit.webview.received.fireAsync({
+    type: 'commit',
+    message: `update ${p}`,
+    files: [ref(h, p)],
+    amend: false, push: false, signOff: false, noVerify: false, author: '',
+  });
   await Promise.all([click('a.txt'), click('b.txt')]);
   await settle();
+
   assert.equal(h.rev('HEAD~1'), before);
   assert.deepEqual(h.subjects('HEAD', 1), ['update a.txt']);
   assert.deepEqual(h.changes(), ['modified b.txt']);
@@ -210,30 +255,41 @@ test('Commit remembers the messages, newest first and without duplicates', () =>
     await edit(h, { 'b.txt': `${i}\n` });
     await commit(h, m, ['b.txt']);
   }
+
   assert.deepEqual(h.commit.last('state').history, ['one', 'two']);
 }));
 
 test('Amend: ticking the box loads the message of the last commit', () => withHarness(async h => {
   await h.commit.send({ type: 'amendMessage', repo: h.root });
   // with the commit it belongs to: the view names the commit that Amend rewrites
-  assert.deepEqual(h.commit.last('amendMessage'), { type: 'amendMessage', repo: h.root, hash: h.rev(), subject: 'change a', message: 'change a' });
+  assert.deepEqual(
+    h.commit.last('amendMessage'),
+    { type: 'amendMessage', repo: h.root, hash: h.rev(), subject: 'change a', message: 'change a' },
+  );
   // the repository Amend is about while no file is checked
   assert.equal(state(h).activeRepo, h.root);
 }));
 
 test('The Stash view has its main actions as title buttons', () => {
   const { menus, commands } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
-  const buttons = (view: string) => menus['view/title'].filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))
-    .sort((a: any, b: any) => a.group.localeCompare(b.group)).map((m: any) => m.command);
+
+  const buttons = (view: string) => menus['view/title']
+    .filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))
+    .sort((a: any, b: any) => a.group.localeCompare(b.group))
+    .map((m: any) => m.command);
+
   assert.deepEqual(buttons('idemGit.stash'), ['idemGit.stash', 'idemGit.unstash', 'idemGit.stash.refresh']);
   // a title button needs an icon
-  for (const id of buttons('idemGit.stash')) assert.ok(commands.find((c: any) => c.command === id).icon, id);
+  for (const id of buttons('idemGit.stash')) {
+    assert.ok(commands.find((c: any) => c.command === id).icon, id);
+  }
 });
 
 test('Amend Commit adds the checked files to the last commit', () => withHarness(async h => {
   const before = h.subjects();
   await edit(h, { 'b.txt': 'y\n' });
   await commit(h, 'change a and b', ['b.txt'], { amend: true });
+
   assert.deepEqual(h.subjects(), ['change a and b', ...before.slice(1)]);
   assert.equal(h.git('show', '--format=', '--name-only', 'HEAD'), 'a.txt\nb.txt');
   assert.equal(h.status(), '');
@@ -243,6 +299,7 @@ test('Amend Commit without files only rewords the last commit', () => withHarnes
   const before = h.subjects();
   await edit(h, { 'b.txt': 'y\n' });
   await commit(h, 'reworded', [], { amend: true });
+
   assert.deepEqual(h.subjects(), ['reworded', ...before.slice(1)]);
   assert.equal(h.status(), ' M b.txt');
   assert.deepEqual(ui.messages(), ['Commit amended: reworded']);
@@ -271,8 +328,10 @@ test('Commit with an Author uses that author', () => withHarness(async h => {
 test('Commit runs the Git hooks unless "Run Git hooks" is off', () => withHarness(async h => {
   fs.writeFileSync(path.join(h.root, '.git/hooks/pre-commit'), '#!/bin/sh\necho "hook says no" >&2\nexit 1\n', { mode: 0o755 });
   const head = h.rev();
+
   await edit(h, { 'b.txt': 'y\n', 'new.txt': 'n\n' });
   await commit(h, 'hooked', ['b.txt', 'new.txt']);
+
   assert.equal(h.rev(), head);
   assert.match(ui.messages()[0], /^Commit failed: [\s\S]*hook says no/);
   assert.equal(h.commit.last('committed'), undefined);
@@ -287,9 +346,11 @@ test('Commit runs the Git hooks unless "Run Git hooks" is off', () => withHarnes
 test('Commit and Push… commits and opens the Push dialog with the new commit', () => withHarness(async h => {
   await edit(h, { 'b.txt': 'y\n' });
   await commit(h, 'to be pushed', ['b.txt'], { push: true });
+
   assert.equal(h.subjects()[0], 'to be pushed');
   assert.deepEqual(ui.messages(), []);
   assert.deepEqual(stub.state.statusMessages, ['1 file committed: to be pushed']);
+
   const push = h.panel('idemGit.push');
   await push.send({ type: 'ready' });
   const s = push.last('state');
@@ -320,9 +381,11 @@ test('Discard Changes… reverts the file after confirmation', () => withHarness
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n' });
   ui.answer('Discard');
   await act(h, 'rollback', ['a.txt']);
+
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), ' M b.txt');
   assert.deepEqual(h.changes(), ['modified b.txt']);
+
   const prompt = ui.last('message')!;
   assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Discard Changes', true, ['Discard']]);
   assert.match(prompt.detail!, /^The changes of a\.txt will be discarded/);
@@ -345,18 +408,22 @@ test('Discard Changes… of a deleted file restores it', () => withHarness(async
 }));
 
 test('Discard Changes… of an added file keeps it on disk, or deletes it on request', () => withHarness(async h => {
-  h.write('one.txt', '1\n'); h.write('two.txt', '2\n');
+  h.write('one.txt', '1\n');
+  h.write('two.txt', '2\n');
   h.git('add', 'one.txt', 'two.txt');
   await h.refresh();
   assert.deepEqual(h.changes(), ['added one.txt', 'added two.txt']);
+
   ui.answer('Discard');
   await act(h, 'rollback', ['one.txt']);
   assert.deepEqual(ui.last('message')!.items, ['Discard', 'Discard and Delete Added Files']);
   assert.equal(h.status(), 'A  two.txt\n?? one.txt');
+
   ui.answer('Discard and Delete Added Files');
   await act(h, 'rollback', ['two.txt']);
   assert.equal(h.exists('two.txt'), false);
   assert.equal(h.status(), '?? one.txt');
+
   // not for good: the file went to the trash, and the question said so
   assert.deepEqual(stub.state.trashed, [h.abs('two.txt')]);
   assert.match(ui.last('message')!.detail!, /moves them to the trash/);
@@ -386,11 +453,13 @@ test('Add to .gitignore > .gitignore ignores the file', () => withHarness(async 
 test('Add to .gitignore of a file Git knows: the commit deletes it from the repository and the file stays', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'local\n', 'new.txt': 'n\n', 'b.txt': null });
   ui.answer('Stop Tracking');
+
   // the deleted file has nothing to keep
   await act(h, 'ignore', ['a.txt', 'new.txt', 'b.txt']);
   assert.deepEqual(ui.messages(), ['Stop Tracking "a.txt"?']);
   assert.equal(h.read('.gitignore'), '/new.txt\n/a.txt\n');
   assert.deepEqual(h.changes(), ['deleted a.txt', 'deleted b.txt', 'untracked .gitignore']);
+
   await commit(h, 'stop tracking a.txt', ['a.txt', '.gitignore']);
   assert.equal(h.git('show', '--format=', '--name-status', 'HEAD'), 'A\t.gitignore\nD\ta.txt');
   assert.equal(h.read('a.txt'), 'local\n');
@@ -417,6 +486,7 @@ test('Delete removes the files after confirmation', () => withHarness(async h =>
   assert.equal(h.exists('new.txt'), true, 'cancelled');
   assert.equal(ui.last('message')!.title, 'Delete "new.txt" from Disk?');
   assert.equal(ui.last('message')!.detail, 'new.txt\n\nThe file is moved to the trash.');
+
   ui.answer('Delete');
   await act(h, 'delete', ['new.txt', 'a.txt']);
   assert.equal(ui.last('message')!.title, 'Delete 2 Files from Disk?');
@@ -430,6 +500,7 @@ test('Delete removes a folder in one step when all that is in it is deleted', ()
   await edit(h, Object.fromEntries(gen.map(p => [p, 'x\n'])));
   ui.answer('Delete');
   await act(h, 'delete', gen);
+
   assert.equal(ui.last('message')!.title, 'Delete 30 Files from Disk?');
   assert.deepEqual(stub.state.trashed, [h.abs('gen')]);
   assert.equal(h.exists('gen'), false);
@@ -444,9 +515,14 @@ test('Delete keeps what else is in a folder: files that are not deleted, ignored
     'holder/e.txt': 'x\n',
   });
   fs.mkdirSync(h.abs('holder/empty'));
+
   ui.answer('Delete');
   await act(h, 'delete', ['part/a.txt', 'part/full/c.txt', 'part/full/d.txt', 'build/out.txt', 'holder/e.txt']);
-  assert.deepEqual([...stub.state.trashed].sort(), ['build/out.txt', 'holder/e.txt', 'part/a.txt', 'part/full'].map(p => h.abs(p)));
+
+  assert.deepEqual(
+    [...stub.state.trashed].sort(),
+    ['build/out.txt', 'holder/e.txt', 'part/a.txt', 'part/full'].map(p => h.abs(p)),
+  );
   assert.equal(h.exists('part/b.txt'), true);
   assert.equal(h.exists('build/trace.log'), true);
   assert.equal(h.exists('holder/empty'), true);
@@ -457,11 +533,13 @@ test('Create Patch from Local Changes… copies the patch of the selected files 
   await edit(h, { 'a.txt': A + 'a9\n', 'b.txt': 'y\n', 'new.txt': 'n\n' });
   ui.answer('Copy as Patch to Clipboard');
   await act(h, 'createPatch', ['a.txt', 'new.txt']);
+
   assert.deepEqual(ui.last('quickPick')!.items, ['Save Patch to File…', 'Copy as Patch to Clipboard']);
   const patch = stub.state.clipboard;
   assert.match(patch, /diff --git a\/a\.txt b\/a\.txt[\s\S]*\n\+a9\n/);
   assert.match(patch, /diff --git a\/new\.txt b\/new\.txt[\s\S]*\n\+n\n/);
   assert.doesNotMatch(patch, /b\.txt/);
+
   assert.equal(h.status(), ' M a.txt\n M b.txt\n?? new.txt', 'the untracked file stays unversioned');
   assert.deepEqual(stub.state.statusMessages, ['Patch copied to clipboard']);
 }));
@@ -471,6 +549,7 @@ test('Create Patch from Local Changes… saves the patch to a file', () => withH
   const target = path.join(h.base, 'my.patch');
   ui.answer('Save Patch to File…', target);
   await act(h, 'createPatch', ['b.txt']);
+
   assert.equal(ui.last('saveDialog')!.value, h.abs('local_changes.patch'));
   assert.match(fs.readFileSync(target, 'utf8'), /\n-b1\n\+y\n/);
   assert.deepEqual(ui.messages(), ['Patch created: my.patch']);
@@ -496,7 +575,6 @@ test('Reveal in Explorer reveals the file', () => withHarness(async h => {
   assert.deepEqual(stub.control.executed('revealInExplorer').map(a => a[0].fsPath), [h.abs('src/c.ts')]);
 }));
 
-
 // ------------------------------------------------------------------ stash the checked files
 
 const stashList = (h: Harness) => h.git('stash', 'list', '--format=%gd %gs').split('\n').filter(Boolean);
@@ -505,16 +583,23 @@ test('Stash (toolbar) stashes the checked files only, untracked ones included', 
   await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'new.txt': 'n\n', 'other.txt': 'o\n' });
   ui.answer('half of it');
   await act(h, 'stash', ['a.txt', 'new.txt']);
+
   const prompt = ui.last('input')!;
   assert.deepEqual([prompt.title, prompt.prompt], ['Stash Changes', 'Stash message (2 files)']);
+
   assert.deepEqual(stashList(h), ['stash@{0} On main: half of it']);
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.exists('new.txt'), false);
   assert.equal(h.status(), ' M b.txt\n?? other.txt');
   assert.deepEqual(h.changes(), ['modified b.txt', 'untracked other.txt']);
   assert.deepEqual(stub.state.statusMessages, ['2 files stashed']);
+
   // the stash has both files and nothing else
-  assert.equal(h.git('stash', 'show', '--include-untracked', '--name-only', 'stash@{0}').split('\n').filter(Boolean).sort().join(' '), 'a.txt new.txt');
+  assert.equal(
+    h.git('stash', 'show', '--include-untracked', '--name-only', 'stash@{0}').split('\n').filter(Boolean).sort().join(' '),
+    'a.txt new.txt',
+  );
+
   h.git('stash', 'pop', '-q');
   assert.equal(h.status(), ' M a.txt\n M b.txt\n?? new.txt\n?? other.txt');
 }));
@@ -532,13 +617,16 @@ test('Stash (toolbar) takes a staged change, a deletion and both paths of a rena
   fs.rmSync(h.abs('b.txt'));
   await h.refresh();
   assert.deepEqual(h.changes(), ['deleted b.txt', 'renamed renamed.txt']);
+
   ui.answer('moved');
   await act(h, 'stash', ['b.txt', 'renamed.txt']);
+
   assert.equal(h.status(), '');
   assert.equal(h.exists('a.txt'), true);
   assert.equal(h.exists('b.txt'), true);
   assert.equal(h.exists('renamed.txt'), false);
   assert.equal(stashList(h).length, 1);
+
   h.git('stash', 'pop', '-q');
   assert.equal(h.status(), ' D a.txt\n D b.txt\nA  renamed.txt');
 }));
@@ -590,6 +678,7 @@ test('Continue is refused while there are conflicts', () => withHarness(async h 
 test('Continue concludes the merge once the conflicts are resolved', () => withHarness(async h => {
   await act(h, 'acceptTheirs', ['a.txt']);
   await act(h, 'continue', [], { repo: h.root });
+
   assert.match(h.subjects()[0], /^Merge branch 'other'/);
   assert.equal(h.git('rev-parse', 'HEAD^2'), h.rev('other'));
   assert.equal(h.status(), '');
@@ -602,8 +691,10 @@ test('Abort aborts the merge after confirmation', () => withHarness(async h => {
   assert.equal(h.exists('.git/MERGE_HEAD'), true, 'cancelled');
   const prompt = ui.last('message')!;
   assert.deepEqual([prompt.title, prompt.modal, prompt.items], ['Abort Merge', true, ['Abort']]);
+
   ui.answer('Abort');
   await act(h, 'abort', [], { repo: h.root });
+
   assert.equal(h.exists('.git/MERGE_HEAD'), false);
   assert.equal(h.read('a.txt'), A);
   assert.equal(h.status(), '');
@@ -618,6 +709,7 @@ async function resolvedMerge(h: Harness): Promise<void> {
   await act(h, 'acceptTheirs', ['a.txt']);
   assert.deepEqual(h.changes(), ['added o.txt', 'modified a.txt']);
 }
+
 const mergeWithMore: Fixture = {
   setup: ({ git, write }) => {
     git('checkout', '-q', '-b', 'other', 'v1');
@@ -626,7 +718,9 @@ const mergeWithMore: Fixture = {
     git('add', '.');
     git('commit', '-q', '-m', 'other change');
     git('checkout', '-q', 'main');
-    try { git('merge', 'other'); } catch { /* conflict expected */ }
+    try {
+      git('merge', 'other');
+    } catch { /* conflict expected */ }
   },
 };
 
@@ -642,6 +736,7 @@ test('Commit during a merge leaves the unchecked files out, after asking', () =>
   await resolvedMerge(h);
   const head = h.rev();
   await commit(h, 'merge other', ['a.txt']);
+
   const ask = ui.last('message')!;
   assert.deepEqual([ask.title, ask.modal, ask.items], ['Changes Excluded from Merge Commit', true, ['Commit Anyway']]);
   assert.match(ask.detail!, /Exclude these changed files from the merge commit\?\n\no\.txt$/);
@@ -649,6 +744,7 @@ test('Commit during a merge leaves the unchecked files out, after asking', () =>
 
   ui.answer('Commit Anyway');
   await commit(h, 'merge other', ['a.txt']);
+
   assert.equal(h.git('rev-parse', 'HEAD^2'), h.rev('other'));
   assert.equal(h.git('show', '--format=', '--name-only', '-m', '--first-parent', 'HEAD'), 'a.txt');
   assert.equal(h.status(), 'A  o.txt', 'what was left out is still there, staged');
@@ -661,6 +757,7 @@ test('Commit on a detached HEAD warns that the commit will be on no branch', () 
   await edit(h, { 'a.txt': 'x\n' });
   const head = h.rev();
   await commit(h, 'detached work', ['a.txt']);
+
   const ask = ui.last('message')!;
   assert.deepEqual([ask.title, ask.modal, ask.items], ['Commit on a Detached HEAD', true, ['Commit Anyway']]);
   assert.equal(ask.detail, 'The HEAD is detached: the commit will be on no branch, and is left behind when a branch is checked out. To keep it, create a branch from it.');
@@ -669,6 +766,7 @@ test('Commit on a detached HEAD warns that the commit will be on no branch', () 
 
   ui.answer('Commit Anyway');
   await commit(h, 'detached work', ['a.txt']);
+
   assert.equal(h.git('log', '-1', '--format=%s'), 'detached work');
   assert.equal(h.git('rev-parse', 'HEAD^'), head);
   assert.equal(h.rev('main'), head, 'the branch stays');
@@ -686,4 +784,3 @@ test('Commit on a branch, and while a rebase is stopped, does not warn', () => w
   await commit(h, 'while rebasing', ['b.txt']);
   assert.deepEqual(ui.messages().slice(1), ['1 file committed: while rebasing']);
 }));
-

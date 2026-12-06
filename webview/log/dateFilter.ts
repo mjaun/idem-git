@@ -29,7 +29,10 @@ export const DATE_PRESETS: DatePreset[] = [
 /** A day as a date input holds it (`YYYY-MM-DD`), in local time; undefined for anything else. */
 function parseDay(value: string): Date | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!m) return undefined;
+  if (!m) {
+    return undefined;
+  }
+
   const d = new Date(+m[1], +m[2] - 1, +m[3]);
   // "2024-02-31" is no day
   return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : undefined;
@@ -42,7 +45,10 @@ function parseDay(value: string): Date | undefined {
 export function rangeOfDays(from: string, to: string): DateRange {
   let a = parseDay(from);
   let b = parseDay(to);
-  if (a && b && a > b) [a, b] = [b, a];
+  if (a && b && a > b) {
+    [a, b] = [b, a];
+  }
+
   return { after: a && seconds(a), before: b && seconds(dayStart(b, 1)) - 1 };
 }
 
@@ -50,8 +56,15 @@ export function rangeOfDays(from: string, to: string): DateRange {
 export function rangeLabel(r: DateRange, locale?: string): string | undefined {
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const day = (s: number) => new Date(s * 1000);
-  if (r.after !== undefined && r.before !== undefined) return fmt.formatRange(day(r.after), day(r.before));
-  if (r.after !== undefined) return `Since ${fmt.format(day(r.after))}`;
-  if (r.before !== undefined) return `Until ${fmt.format(day(r.before))}`;
+
+  if (r.after !== undefined && r.before !== undefined) {
+    return fmt.formatRange(day(r.after), day(r.before));
+  }
+  if (r.after !== undefined) {
+    return `Since ${fmt.format(day(r.after))}`;
+  }
+  if (r.before !== undefined) {
+    return `Until ${fmt.format(day(r.before))}`;
+  }
   return undefined;
 }

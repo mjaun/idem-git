@@ -14,8 +14,10 @@ export const idOf = (repo: string, path: string) => `${repo}\n${path}`;
 export function buildFileTree(repo: PathRepo): TreeNode<PathNode> {
   const node = (path: string, name: string, dir: boolean): TreeNode<PathNode> =>
     ({ id: idOf(repo.root, path), data: { name, repo: repo.root, path, dir }, children: dir ? [] : undefined, checkable: !dir });
+
   const root = node(ROOT, repo.name, true);
   const dirs = new Map<string, TreeNode<PathNode>>([['', root]]);
+
   const dirOf = (path: string): TreeNode<PathNode> => {
     let d = dirs.get(path);
     if (!d) {
@@ -24,15 +26,19 @@ export function buildFileTree(repo: PathRepo): TreeNode<PathNode> {
       dirs.set(path, d);
       dirOf(cut < 0 ? '' : path.slice(0, cut)).children!.push(d);
     }
+
     return d;
   };
+
   for (const f of repo.files) {
     const cut = f.lastIndexOf('/');
     dirOf(cut < 0 ? '' : f.slice(0, cut)).children!.push(node(f, f.slice(cut + 1), false));
   }
+
   for (const d of dirs.values()) {
     d.children!.sort((a, b) => Number(b.data.dir) - Number(a.data.dir) || a.data.name.localeCompare(b.data.name));
   }
+
   return root;
 }
 
@@ -40,7 +46,10 @@ export function buildFileTree(repo: PathRepo): TreeNode<PathNode> {
 export function ancestors(paths: string[]): string[] {
   const out = new Set<string>([ROOT]);
   for (const p of paths) {
-    for (let i = p.indexOf('/'); i >= 0; i = p.indexOf('/', i + 1)) out.add(p.slice(0, i));
+    for (let i = p.indexOf('/'); i >= 0; i = p.indexOf('/', i + 1)) {
+      out.add(p.slice(0, i));
+    }
   }
+
   return [...out];
 }

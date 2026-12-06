@@ -21,9 +21,14 @@ const MAX_SHOWN = 20000;
 export function isUnversioned(repos: readonly Repository[], file: string): boolean {
   let best: Repository | undefined, rel: string | undefined;
   for (const r of repos) {
-    if (r.rel(file) !== undefined && (!best || r.root.length > best.root.length)) { best = r; rel = r.rel(file); }
-    else if (isInside(r.root, file)) return false;
+    if (r.rel(file) !== undefined && (!best || r.root.length > best.root.length)) {
+      best = r;
+      rel = r.rel(file);
+    } else if (isInside(r.root, file)) {
+      return false;
+    }
   }
+
   return !best || best.isIgnored(rel!);
 }
 
@@ -45,7 +50,10 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
   const sent = new Map<string, string>();
   const set = (key: string, value: unknown) => {
     const json = JSON.stringify(value);
-    if (sent.get(key) === json) return;
+    if (sent.get(key) === json) {
+      return;
+    }
+
     sent.set(key, json);
     void vscode.commands.executeCommand('setContext', `idemGit.${key}`, value);
   };
@@ -53,6 +61,7 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
   const update = () => {
     const repos = ctx.repos.repositories;
     const idle = repos.filter(r => r.head.operation === 'none');
+
     set('hasChanges', repos.some(r => r.changes.length > 0));
     set('hasTrackedChanges', repos.some(r => r.changes.some(c => c.status !== 'untracked')));
     set('hasConflicts', repos.some(r => conflictCount(r) > 0));
@@ -63,6 +72,7 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
     set('canRebase', idle.some(r => !!r.head.branch));
     set('canUpdate', idle.some(r => !!r.head.branch && r.remotes.length > 0));
     set('operationInProgress', idle.length < repos.length);
+
     // each operation has its own Continue and Abort in the palette, named after it
     set('rebaseInProgress', repos.some(r => r.head.operation === 'rebase'));
     set('mergeInProgress', repos.some(r => r.head.operation === 'merge'));
@@ -71,18 +81,30 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
 
     // files with changes, and the folders they are in (up to the file system root: a folder above a repository counts too)
     const changed = new Set<string>(), rollback = new Set<string>(), addable = new Set<string>(), untracked: string[] = [];
+
     const withFolders = (into: Set<string>, file: string) => {
-      for (let p = file; !into.has(p); p = path.dirname(p)) into.add(p);
+      for (let p = file; !into.has(p); p = path.dirname(p)) {
+        into.add(p);
+      }
     };
+
     for (const r of repos) {
       for (const c of r.changes) {
         const file = r.abs(c.path);
         withFolders(changed, file);
-        if (isAddable(c)) withFolders(addable, file);
-        if (c.status === 'untracked') untracked.push(file);
-        else withFolders(rollback, file);
+
+        if (isAddable(c)) {
+          withFolders(addable, file);
+        }
+
+        if (c.status === 'untracked') {
+          untracked.push(file);
+        } else {
+          withFolders(rollback, file);
+        }
       }
     }
+
     const unknown = changed.size > MAX_PATHS;
     set('pathsUnknown', unknown);
     set('changedPaths', unknown ? [] : [...changed]);
@@ -98,15 +120,30 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
   const shown = new Set<string>();
   const updateUnversioned = () => {
     const paths: string[] = [];
-    for (const p of shown) if (isUnversioned(ctx.repos.repositories, p)) paths.push(p);
+    for (const p of shown) {
+      if (isUnversioned(ctx.repos.repositories, p)) {
+        paths.push(p);
+      }
+    }
+
     // the paths shown last are the ones a menu is opened on
     set('unversionedPaths', paths.slice(-MAX_PATHS));
   };
+
   const unversionedLater = debounce(updateUnversioned, 30);
   const show = (uri: vscode.Uri | undefined) => {
-    if (uri?.scheme !== 'file' || shown.has(uri.fsPath)) return;
+    if (uri?.scheme !== 'file' || shown.has(uri.fsPath)) {
+      return;
+    }
+
     shown.add(uri.fsPath);
-    if (shown.size > MAX_SHOWN) for (const old of shown) { shown.delete(old); break; }
+    if (shown.size > MAX_SHOWN) {
+      for (const old of shown) {
+        shown.delete(old);
+        break;
+      }
+    }
+
     unversionedLater();
   };
 
@@ -117,16 +154,25 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
   };
 
   const later = debounce(update, 100);
+
   const subs = [
-    ctx.repos.onDidChange(() => { later(); unversionedLater(); }),
-    vscode.window.registerFileDecorationProvider({ provideFileDecoration: uri => { show(uri); return undefined; } }),
+    ctx.repos.onDidChange(() => {
+      later();
+      unversionedLater();
+    }),
+    vscode.window.registerFileDecorationProvider({ provideFileDecoration: uri => {
+      show(uri);
+      return undefined;
+    } }),
     vscode.workspace.onDidOpenTextDocument(d => show(d.uri)),
     vscode.window.onDidChangeActiveTextEditor(updateSelection),
     vscode.window.onDidChangeTextEditorSelection(updateSelection),
   ];
+
   update();
   vscode.workspace.textDocuments.forEach(d => show(d.uri));
   updateUnversioned();
   updateSelection();
+
   return vscode.Disposable.from(...subs);
 }

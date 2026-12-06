@@ -21,8 +21,12 @@ export class VirtualList {
   ) {
     this.spacer = h('div.vlist-spacer');
     this.el = h('div.vlist', { tabindex: 0, className }, this.spacer);
+
     this.el.addEventListener('scroll', () => this.schedule());
-    new ResizeObserver(() => { this.observed = this.el.clientHeight; this.schedule(); }).observe(this.el);
+    new ResizeObserver(() => {
+      this.observed = this.el.clientHeight;
+      this.schedule();
+    }).observe(this.el);
   }
 
   setCount(n: number): void {
@@ -33,18 +37,29 @@ export class VirtualList {
 
   /** Re-renders all visible rows. */
   invalidate(): void {
-    for (const r of this.rows.values()) r.remove();
+    for (const r of this.rows.values()) {
+      r.remove();
+    }
+
     this.rows.clear();
     this.update();
   }
 
   private schedule(): void {
-    if (this.raf) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.update(); });
+    if (this.raf) {
+      return;
+    }
+
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.update();
+    });
   }
 
   eachRow(cb: (index: number, el: HTMLElement) => void): void {
-    for (const [i, el] of this.rows) cb(i, el);
+    for (const [i, el] of this.rows) {
+      cb(i, el);
+    }
   }
 
   private viewHeight(): number {
@@ -62,29 +77,44 @@ export class VirtualList {
 
   private update(): void {
     const [first, last] = this.visibleRange();
+
     for (const [i, r] of this.rows) {
-      if (i < first || i > last) { r.remove(); this.rows.delete(i); }
+      if (i < first || i > last) {
+        r.remove();
+        this.rows.delete(i);
+      }
     }
+
     for (let i = first; i <= last; i++) {
-      if (this.rows.has(i)) continue;
+      if (this.rows.has(i)) {
+        continue;
+      }
+
       const row = this.renderRow(i);
       row.style.position = 'absolute';
       row.style.top = i * this.rowHeight + 'px';
       row.style.height = this.rowHeight + 'px';
       row.style.left = '0';
       row.style.right = '0';
+
       this.rows.set(i, row);
       this.spacer.append(row);
     }
+
     this.onRangeChange?.(first, last);
   }
 
   scrollToIndex(i: number, center = false): void {
     const top = i * this.rowHeight;
     const view = this.viewHeight();
-    if (center) this.el.scrollTop = Math.max(0, top - view / 2 + this.rowHeight / 2);
-    else if (top < this.el.scrollTop) this.el.scrollTop = top;
-    else if (top + this.rowHeight > this.el.scrollTop + view) this.el.scrollTop = top + this.rowHeight - view;
+    if (center) {
+      this.el.scrollTop = Math.max(0, top - view / 2 + this.rowHeight / 2);
+    } else if (top < this.el.scrollTop) {
+      this.el.scrollTop = top;
+    } else if (top + this.rowHeight > this.el.scrollTop + view) {
+      this.el.scrollTop = top + this.rowHeight - view;
+    }
+
     this.update();
   }
 

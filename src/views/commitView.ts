@@ -46,32 +46,61 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
 
   constructor(private readonly ctx: Ctx, private readonly partial: PartialCommit) {
     partial.onDidChange(() => this.post());
+
     partial.setFilesChecked = (files, value) => {
-      if (this.loaded && !this.pendingChecks.length) void this.view?.webview.postMessage({ type: 'check', files, value });
-      else this.pendingChecks.push({ files, value });
+      if (this.loaded && !this.pendingChecks.length) {
+        void this.view?.webview.postMessage({ type: 'check', files, value });
+      } else {
+        this.pendingChecks.push({ files, value });
+      }
     };
+
     ctx.repos.onDidChange(() => this.post());
+
     // the grouping of the tree is a setting: it applies when it is changed, not at the next change of a file
-    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('idemGit.commit')) this.post(); }));
+    ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('idemGit.commit')) {
+        this.post();
+      }
+    }));
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'commit', 'Commit');
     view.webview.onDidReceiveMessage(m => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
-    view.onDidChangeVisibility(() => { if (view.visible) { this.ctx.repos.refreshAll({ status: true, refs: false }); this.post(); } });
-    view.onDidDispose(() => { setup.dispose(); this.view = undefined; this.loaded = false; this.updateBadge(); });
+
+    view.onDidChangeVisibility(() => {
+      if (view.visible) {
+        this.ctx.repos.refreshAll({ status: true, refs: false });
+        this.post();
+      }
+    });
+
+    view.onDidDispose(() => {
+      setup.dispose();
+      this.view = undefined;
+      this.loaded = false;
+      this.updateBadge();
+    });
+
     this.updateBadge();
   }
 
   setMessage(message: string, amend?: boolean, keepDraft = false, replaces?: string): void {
-    if (this.view) void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft, replaces });
-    else this.pendingMessage = { message, amend, keepDraft };
+    if (this.view) {
+      void this.view.webview.postMessage({ type: 'setMessage', message, amend, keepDraft, replaces });
+    } else {
+      this.pendingMessage = { message, amend, keepDraft };
+    }
   }
 
   /** Takes a message that was offered out of the message box again, unless it was edited since. */
   private withdrawMessage(message: string): void {
-    if (this.pendingMessage?.message === message) this.pendingMessage = undefined;
+    if (this.pendingMessage?.message === message) {
+      this.pendingMessage = undefined;
+    }
+
     void this.view?.webview.postMessage({ type: 'withdrawMessage', message });
   }
 
@@ -81,7 +110,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   }
 
   private async remember(message: string): Promise<void> {
-    if (!message.trim()) return;
+    if (!message.trim()) {
+      return;
+    }
+
     const history = this.ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []).filter(x => x !== message);
     history.unshift(message);
     await this.ctx.context.workspaceState.update(HISTORY_KEY, history.slice(0, 25));
@@ -98,18 +130,32 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
    * since: they are not checked just because the files changed.
    */
   focus(only?: FileRef[], includeNew = false): void {
-    if (only?.length) this.pendingOnly = only;
-    else if (includeNew) this.pendingInclude = true;
+    if (only?.length) {
+      this.pendingOnly = only;
+    } else if (includeNew) {
+      this.pendingInclude = true;
+    }
+
     void vscode.commands.executeCommand('idemGit.commit.focus').then(() => {
       // a view that is shown for the first time takes the files and the focus once it has loaded
-      if (!this.loaded) { this.pendingFocus = true; return; }
-      if (this.pendingOnly || this.pendingInclude) this.sendState();
+      if (!this.loaded) {
+        this.pendingFocus = true;
+        return;
+      }
+
+      if (this.pendingOnly || this.pendingInclude) {
+        this.sendState();
+      }
+
       this.sendFocus();
     });
   }
 
   private sendFocus(): void {
-    if (this.pendingOnly) void this.view?.webview.postMessage({ type: 'checkOnly', files: this.pendingOnly });
+    if (this.pendingOnly) {
+      void this.view?.webview.postMessage({ type: 'checkOnly', files: this.pendingOnly });
+    }
+
     void this.view?.webview.postMessage({ type: 'focusMessage' });
     this.pendingOnly = undefined;
     this.pendingFocus = false;
@@ -119,7 +165,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private changesOf(r: Repository): Change[] {
     // a nested repository shows up as an untracked folder of the outer one; it has its own entry
     const nested = this.ctx.repos.repositories.map(o => (o === r ? undefined : r.rel(o.root))).filter((p): p is string => !!p);
-    return r.changes.filter(c => { const p = c.path.replace(/\/$/, ''); return !nested.some(n => p === n || p.startsWith(n + '/')); });
+    return r.changes.filter(c => {
+      const p = c.path.replace(/\/$/, '');
+      return !nested.some(n => p === n || p.startsWith(n + '/'));
+    });
   }
 
   /** The number of changes on the icon of the view container: it is there whether the view has been shown or not. */
@@ -128,20 +177,44 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const all = this.ctx.repos.repositories.flatMap(r => this.changesOf(r));
     const unversioned = all.filter(c => c.status === 'untracked').length;
     const tooltip = [[all.length - unversioned, 'changed file'], [unversioned, 'untracked file']] as const;
-    const badge = all.length ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') } : undefined;
-    if (this.view) this.view.badge = badge;
+    const badge = all.length
+      ? { value: all.length, tooltip: tooltip.filter(([n]) => n).map(([n, s]) => plural(n, s)).join(', ') }
+      : undefined;
+
+    if (this.view) {
+      this.view.badge = badge;
+    }
+
     // the badges of the views of a container add up: only one of them has the count
-    if (this.badgeFallback) this.badgeFallback.badge = this.view ? undefined : badge;
+    if (this.badgeFallback) {
+      this.badgeFallback.badge = this.view ? undefined : badge;
+    }
   }
 
   private buildState(): CommitViewState {
-    const repos: RepoState[] = this.ctx.repos.repositories.map(r => (
-      { root: r.root, name: r.name, head: r.head, changes: this.changesOf(r), savedChanges: r.head.operation === 'none' ? undefined : r.savedChanges?.restore }
-    ));
+    const repos: RepoState[] = this.ctx.repos.repositories.map(r => ({
+      root: r.root,
+      name: r.name,
+      head: r.head,
+      changes: this.changesOf(r),
+      savedChanges: r.head.operation === 'none' ? undefined : r.savedChanges?.restore,
+    }));
+
     // the repository of a pending fixup may have been closed
-    if (this.fixup && !this.ctx.repos.repositories.includes(this.fixup.repo)) this.fixup = undefined;
+    if (this.fixup && !this.ctx.repos.repositories.includes(this.fixup.repo)) {
+      this.fixup = undefined;
+    }
+
     const fixup = this.fixup && { repo: this.fixup.repo.root, hash: this.fixup.commit.hash, subject: this.fixup.commit.subject };
-    return { repos, activeRepo: this.ctx.repos.active?.root, setup: setupState(this.ctx), groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'), groupByRepository: cfg('commit.groupByRepository', true), partial: this.partial.summary(), fixup };
+    return {
+      repos,
+      activeRepo: this.ctx.repos.active?.root,
+      setup: setupState(this.ctx),
+      groupBy: cfg<'directory' | 'none'>('commit.groupBy', 'directory'),
+      groupByRepository: cfg('commit.groupByRepository', true),
+      partial: this.partial.summary(),
+      fixup,
+    };
   }
 
   /** The message git prepared (root → text) that was offered already. */
@@ -157,38 +230,61 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
       let text = '';
       for (const name of repo.head.operation === 'merge' ? ['MERGE_MSG'] : repo.head.operation === 'none' ? ['SQUASH_MSG'] : []) {
         try {
-          text = (await fs.promises.readFile(path.join(repo.gitDir, name), 'utf8')).split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
+          text = (await fs.promises.readFile(path.join(repo.gitDir, name), 'utf8'))
+            .split('\n')
+            .filter(l => !l.startsWith('#'))
+            .join('\n')
+            .trim();
         } catch { /* nothing prepared */ }
       }
+
       const offered = this.prepared.get(repo.root);
       if (!text) {
         // the merge was committed or aborted: its message is not the one of the next commit
-        if (offered !== undefined) { this.prepared.delete(repo.root); this.withdrawMessage(offered); }
+        if (offered !== undefined) {
+          this.prepared.delete(repo.root);
+          this.withdrawMessage(offered);
+        }
         continue;
       }
-      if (offered === text) continue;
+
+      if (offered === text) {
+        continue;
+      }
+
       this.prepared.set(repo.root, text);
       this.offerMessage(text, offered);
     }
+
     // a repository that is gone took its merge with it
     for (const [root, offered] of [...this.prepared]) {
-      if (!this.ctx.repos.byRoot(root)) { this.prepared.delete(root); this.withdrawMessage(offered); }
+      if (!this.ctx.repos.byRoot(root)) {
+        this.prepared.delete(root);
+        this.withdrawMessage(offered);
+      }
     }
   }
 
   private sendState(): void {
     void this.offerPreparedMessages();
     this.updateBadge();
-    if (!this.view) return;
+
+    if (!this.view) {
+      return;
+    }
+
     void this.view.webview.postMessage({
       type: 'state', state: this.buildState(),
       history: this.ctx.context.workspaceState.get<string[]>(HISTORY_KEY, []),
       includeNew: this.pendingInclude || undefined,
     });
     this.pendingInclude = false;
+
     // the webview restores what was checked with its first list of changes: what changed since comes after it
     if (this.loaded && this.pendingChecks.length && this.ctx.repos.repositories.length) {
-      for (const c of this.pendingChecks.splice(0)) void this.view.webview.postMessage({ type: 'check', ...c });
+      for (const c of this.pendingChecks.splice(0)) {
+        void this.view.webview.postMessage({ type: 'check', ...c });
+      }
     }
   }
 
@@ -197,22 +293,35 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     for (const f of refs) {
       const repo = this.ctx.repos.byRoot(f.repo);
       const change = repo?.changes.find(c => c.path === f.path);
-      if (!repo || !change) continue;
+      if (!repo || !change) {
+        continue;
+      }
+
       const list = out.get(repo) ?? [];
       list.push(change);
       out.set(repo, list);
     }
+
     return out;
   }
 
   private async onMessage(m: any): Promise<void> {
     const ctx = this.ctx;
+
     switch (m.type) {
       case 'ready':
         this.loaded = true;
         this.sendState();
-        if (this.pendingFocus) this.sendFocus();
-        if (this.pendingMessage) { const p = this.pendingMessage; this.pendingMessage = undefined; this.setMessage(p.message, p.amend, p.keepDraft); }
+
+        if (this.pendingFocus) {
+          this.sendFocus();
+        }
+
+        if (this.pendingMessage) {
+          const p = this.pendingMessage;
+          this.pendingMessage = undefined;
+          this.setMessage(p.message, p.amend, p.keepDraft);
+        }
         break;
       case 'setup':
         await runSetupAction(ctx, m.id);
@@ -223,17 +332,29 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'diff': {
         const entry = [...this.resolve([m.file])][0];
-        if (!entry) break;
+        if (!entry) {
+          break;
+        }
+
         const repo = entry[0];
         const change = entry[1][0];
+
         // a conflict has no diff: double click and Enter open its merge; a preview shows nothing
-        if (change.status === 'conflict') { if (m.preview === false) await ctx.mergeConflict(repo, change.path); break; }
+        if (change.status === 'conflict') {
+          if (m.preview === false) {
+            await ctx.mergeConflict(repo, change.path);
+          }
+          break;
+        }
+
         await openChangeDiff(repo, change, 'HEAD', undefined, { preview: m.preview !== false, preserveFocus: m.preview !== false });
         break;
       }
       case 'open': {
         const repo = ctx.repos.byRoot(m.file.repo);
-        if (repo) await vscode.window.showTextDocument(vscode.Uri.file(repo.abs(m.file.path)), { preview: false });
+        if (repo) {
+          await vscode.window.showTextDocument(vscode.Uri.file(repo.abs(m.file.path)), { preview: false });
+        }
         break;
       }
       case 'amendMessage': {
@@ -241,7 +362,13 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         if (repo?.head.hash) {
           const hash = repo.head.hash;
           const message = await repo.commitMessage(hash);
-          void this.view?.webview.postMessage({ type: 'amendMessage', repo: repo.root, hash, subject: message.split('\n')[0], message });
+          void this.view?.webview.postMessage({
+            type: 'amendMessage',
+            repo: repo.root,
+            hash,
+            subject: message.split('\n')[0],
+            message,
+          });
         }
         break;
       }
@@ -260,10 +387,18 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         this.partial.clear(m.files ?? []);
         break;
       case 'commit':
-        await this.exclusive(async () => { if (await this.saveEditors()) await this.commit(m); });
+        await this.exclusive(async () => {
+          if (await this.saveEditors()) {
+            await this.commit(m);
+          }
+        });
         break;
       case 'fixup':
-        await this.exclusive(async () => { if (await this.saveEditors()) await this.fixupCommit(m); });
+        await this.exclusive(async () => {
+          if (await this.saveEditors()) {
+            await this.fixupCommit(m);
+          }
+        });
         break;
       case 'cancelFixup':
         this.fixup = undefined;
@@ -282,14 +417,21 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private async saveEditors(): Promise<boolean> {
     const repos = this.ctx.repos.repositories;
     const dirty = vscode.workspace.textDocuments.filter(d => d.isDirty && !d.isUntitled && d.uri.scheme === 'file'
-      && repos.some(r => { const rel = path.relative(r.root, d.uri.fsPath); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); }));
-    if (!dirty.length) return true;
+      && repos.some(r => {
+        const rel = path.relative(r.root, d.uri.fsPath);
+        return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+      }));
+    if (!dirty.length) {
+      return true;
+    }
+
     for (const d of dirty) {
       if (!(await d.save())) {
         void vscode.window.showErrorMessage(`Nothing was committed: ${path.basename(d.uri.fsPath)} could not be saved`);
         return false;
       }
     }
+
     // the blocks that are left out of the commit are those of the saved files
     await Promise.all(repos.map(r => r.refresh({ status: true })));
     await this.partial.sync();
@@ -303,7 +445,10 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
    * and a second one (another click, Ctrl+Enter) is not started.
    */
   private async exclusive(fn: () => Promise<void>): Promise<void> {
-    if (this.committing) return;
+    if (this.committing) {
+      return;
+    }
+
     this.committing = true;
     void this.view?.webview.postMessage({ type: 'busy', busy: true });
     try {
@@ -314,19 +459,36 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async commit(m: { message: string; files: FileRef[]; amend: boolean; amendRepo?: string; push: boolean; signOff?: boolean; noVerify?: boolean; author?: string }): Promise<void> {
+  private async commit(m: {
+    message: string;
+    files: FileRef[];
+    amend: boolean;
+    amendRepo?: string;
+    push: boolean;
+    signOff?: boolean;
+    noVerify?: boolean;
+    author?: string
+  }): Promise<void> {
     const ctx = this.ctx;
     const byRepo = this.resolve(m.files);
+
     if (m.amend && byRepo.size === 0) {
       // the repository whose commit the view names and whose message it loaded
       const repo = (m.amendRepo ? ctx.repos.byRoot(m.amendRepo) : undefined) ?? ctx.repos.active;
-      if (repo) byRepo.set(repo, []);
+      if (repo) {
+        byRepo.set(repo, []);
+      }
     }
+
     if (m.amend && byRepo.size > 1) {
       void vscode.window.showWarningMessage('Amend changes one commit: check the files of one repository only');
       return;
     }
-    if (byRepo.size === 0) return;
+
+    if (byRepo.size === 0) {
+      return;
+    }
+
     for (const repo of byRepo.keys()) {
       if (conflictCount(repo)) {
         ctx.showConflicts(repo);
@@ -334,6 +496,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         return;
       }
     }
+
     // A commit on a detached HEAD is on no branch: checking out a branch leaves it behind. A stopped rebase
     // is detached too, but its commits end up on the branch.
     const detached = [...byRepo.keys()].filter(r => !r.head.branch && r.head.operation !== 'rebase');
@@ -343,33 +506,60 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         modal: true,
         detail: `The HEAD is detached${where}: the commit will be on no branch, and is left behind when a branch is checked out. To keep it, create a branch from it.`,
       }, 'Commit Anyway');
-      if (!ok) return;
+      if (!ok) {
+        return;
+      }
     }
+
     // The commit that concludes a merge is meant to hold the whole result: leaving changes out is asked about.
     const left: string[] = [];
     for (const [repo, changes] of byRepo) {
-      if (repo.head.operation !== 'merge') continue;
+      if (repo.head.operation !== 'merge') {
+        continue;
+      }
+
       const chosen = new Set(changes.map(c => c.path));
       for (const c of repo.changes) {
-        if (c.status === 'untracked') continue;
-        if (!chosen.has(c.path)) left.push(c.path);
-        else if (c.status === 'modified' && this.partial.excludedFor(repo, c.path).length) left.push(`${c.path} (some changes)`);
+        if (c.status === 'untracked') {
+          continue;
+        }
+
+        if (!chosen.has(c.path)) {
+          left.push(c.path);
+        } else if (c.status === 'modified' && this.partial.excludedFor(repo, c.path).length) {
+          left.push(`${c.path} (some changes)`);
+        }
       }
     }
+
     if (left.length) {
       const ok = await vscode.window.showWarningMessage('Changes Excluded from Merge Commit', {
         modal: true,
         detail: `Exclude these changed files from the merge commit?\n\n${left.slice(0, 15).join('\n')}${left.length > 15 ? `\n… and ${left.length - 15} more` : ''}`,
       }, 'Commit Anyway');
-      if (!ok) return;
+      if (!ok) {
+        return;
+      }
     }
+
     let committed = 0;
     const done: Repository[] = [];
     try {
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Committing…' }, async () => {
         for (const [repo, changes] of byRepo) {
-          const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
-          await repo.commit({ message: m.message, changes, amend: m.amend, signOff: m.signOff, noVerify: m.noVerify, author: m.author || undefined, excludedHunks });
+          const excludedHunks = new Map(
+            changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length),
+          );
+          await repo.commit({
+            message: m.message,
+            changes,
+            amend: m.amend,
+            signOff: m.signOff,
+            noVerify: m.noVerify,
+            author: m.author || undefined,
+            excludedHunks,
+          });
+
           committed += changes.length;
           done.push(repo);
           this.partial.committed(repo, [...excludedHunks.keys()]);
@@ -377,19 +567,28 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         }
       });
     } catch (e) {
-      for (const repo of byRepo.keys()) await repo.refresh();
+      for (const repo of byRepo.keys()) {
+        await repo.refresh();
+      }
+
       void showError(ctx, 'Commit failed', e);
-      if (!done.length) return;
+      if (!done.length) {
+        return;
+      }
     }
+
     // remember the message
     await this.remember(m.message);
     void this.view?.webview.postMessage({ type: 'committed' });
     this.sendState();
+
     const subject = m.message.split('\n')[0];
     const title = m.amend && committed === 0 ? 'Commit amended' : `${plural(committed, 'file')} committed`;
     if (m.push) {
       status(`${title}: ${subject}`);
-      for (const repo of done) ctx.showPushDialog(repo);
+      for (const repo of done) {
+        ctx.showPushDialog(repo);
+      }
     } else {
       void vscode.window.showInformationMessage(`${title}: ${subject}`);
     }
@@ -399,20 +598,28 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
   private async fixupCommit(m: { files: FileRef[]; noVerify?: boolean }): Promise<void> {
     const ctx = this.ctx;
     const fixup = this.fixup;
-    if (!fixup) return;
+    if (!fixup) {
+      return;
+    }
+
     const { repo, commit } = fixup;
     const changes = this.resolve(m.files).get(repo) ?? [];
-    if (!changes.length) return;
+    if (!changes.length) {
+      return;
+    }
+
     if (conflictCount(repo)) {
       ctx.showConflicts(repo);
       void vscode.window.showErrorMessage('Cannot commit: resolve the conflicts first');
       return;
     }
+
     const excludedHunks = new Map(changes.map(c => [c.path, this.partial.excludedFor(repo, c.path)] as const).filter(([, x]) => x.length));
     if (await fixupCommit(ctx, repo, commit, changes, { excludedHunks, noVerify: m.noVerify })) {
       this.fixup = undefined;
       this.partial.committed(repo, [...excludedHunks.keys()]);
     }
+
     this.sendState();
   }
 
@@ -420,38 +627,55 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     const ctx = this.ctx;
     const byRepo = this.resolve(refs);
     const first = [...byRepo][0];
+
     switch (id) {
       case 'rollback':
         await files.rollback(ctx, byRepo);
         break;
       case 'addToVcs':
-        for (const [repo, changes] of byRepo) await files.addToVcs(ctx, repo, changes.map(c => c.path));
+        for (const [repo, changes] of byRepo) {
+          await files.addToVcs(ctx, repo, changes.map(c => c.path));
+        }
         break;
       case 'ignore':
       case 'exclude':
         for (const [repo, changes] of byRepo) {
           const untracked = changes.filter(c => c.status === 'untracked').map(c => c.path);
           // a file Git knows is taken out of the repository as well: it stays on disk
-          const tracked = changes.filter(c => c.status !== 'untracked' && c.status !== 'conflict' && c.status !== 'deleted').map(c => c.path);
-          if (untracked.length) await files.addToGitignore(ctx, repo, untracked, id === 'exclude');
+          const tracked = changes
+            .filter(c => c.status !== 'untracked' && c.status !== 'conflict' && c.status !== 'deleted')
+            .map(c => c.path);
+
+          if (untracked.length) {
+            await files.addToGitignore(ctx, repo, untracked, id === 'exclude');
+          }
           await files.untrackAndIgnore(ctx, repo, tracked, undefined, id === 'exclude');
         }
         break;
       case 'delete':
-        await files.deleteFiles(ctx, [...byRepo].map(([repo, changes]): [Repository, string[]] => [repo, changes.map(c => c.path)]));
+        await files.deleteFiles(
+          ctx,
+          [...byRepo].map(([repo, changes]): [Repository, string[]] => [repo, changes.map(c => c.path)]),
+        );
         break;
       case 'createPatch':
-        if (first) await files.createPatchFromChanges(ctx, first[0], first[1]);
+        if (first) {
+          await files.createPatchFromChanges(ctx, first[0], first[1]);
+        }
         break;
       case 'history':
-        if (first) await files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
+        if (first) {
+          await files.showHistory(ctx, { repo: first[0], path: first[1][0].path });
+        }
         break;
       case 'stash':
         await stashFiles(ctx, byRepo);
         break;
       case 'resolve': {
         const repo = (repoRoot && ctx.repos.byRoot(repoRoot)) || first?.[0] || ctx.repos.repositories.find(r => conflictCount(r));
-        if (repo) ctx.showConflicts(repo);
+        if (repo) {
+          ctx.showConflicts(repo);
+        }
         break;
       }
       case 'acceptYours':
@@ -465,21 +689,30 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'continue': {
         const repo = ctx.repos.byRoot(repoRoot ?? '');
-        if (repo) await continueOperation(ctx, repo);
+        if (repo) {
+          await continueOperation(ctx, repo);
+        }
         break;
       }
       case 'abort': {
         const repo = ctx.repos.byRoot(repoRoot ?? '');
-        if (repo) await abortOperation(ctx, repo);
+        if (repo) {
+          await abortOperation(ctx, repo);
+        }
         break;
       }
       case 'copyPath':
-        if (first) await vscode.env.clipboard.writeText(first[1].map(c => first[0].abs(c.path)).join('\n'));
+        if (first) {
+          await vscode.env.clipboard.writeText(first[1].map(c => first[0].abs(c.path)).join('\n'));
+        }
         break;
       case 'reveal':
-        if (first) await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(first[0].abs(first[1][0].path)));
+        if (first) {
+          await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(first[0].abs(first[1][0].path)));
+        }
         break;
     }
+
     this.post();
   }
 }

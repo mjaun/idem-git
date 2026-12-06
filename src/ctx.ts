@@ -60,14 +60,33 @@ export async function showError(ctx: Ctx, title: string, e: unknown, ...actions:
   return reportError(ctx, undefined, title, e, actions);
 }
 
-export async function reportError(ctx: Ctx, repo: Repository | undefined, title: string, e: unknown, actions: string[] = []): Promise<string | undefined> {
+export async function reportError(
+  ctx: Ctx,
+  repo: Repository | undefined,
+  title: string,
+  e: unknown,
+  actions: string[] = [],
+): Promise<string | undefined> {
   const known = e instanceof GitError ? explainFailure(`${e.stderr}\n${e.stdout}`) : undefined;
   const msg = known?.text ?? brief(e instanceof Error ? e.message : String(e));
-  const action = known?.action && { ...known.action, label: known.action.command === 'idemGit.updateProject' ? pullLabel() : known.action.label };
+  const action = known?.action && {
+    ...known.action,
+    label: known.action.command === 'idemGit.updateProject' ? pullLabel() : known.action.label,
+  };
   const fix = action && !actions.includes(action.label) ? action : undefined;
-  const choice = await vscode.window.showErrorMessage(`${title}${msg ? ': ' + msg : ''}`, ...actions, ...(fix ? [fix.label] : []), 'Show Console');
-  if (choice === 'Show Console') ctx.output.show(true);
-  else if (fix && choice === fix.label) void vscode.commands.executeCommand(fix.command, repo?.root);
+
+  const choice = await vscode.window.showErrorMessage(
+    `${title}${msg ? ': ' + msg : ''}`,
+    ...actions,
+    ...(fix ? [fix.label] : []),
+    'Show Console',
+  );
+  if (choice === 'Show Console') {
+    ctx.output.show(true);
+  } else if (fix && choice === fix.label) {
+    void vscode.commands.executeCommand(fix.command, repo?.root);
+  }
+
   return choice;
 }
 
@@ -98,8 +117,14 @@ const CONFLICT_OUTPUT = /^CONFLICT \(|Automatic merge failed|Merge conflict in |
  */
 function stoppedOnConflicts(e: unknown, before: { operation: string; conflicts: number }, repo: Repository): boolean {
   const now = conflictCount(repo);
-  if (!now) return false;
-  if (now > before.conflicts || (before.operation === 'none' && repo.head.operation !== 'none')) return true;
+  if (!now) {
+    return false;
+  }
+
+  if (now > before.conflicts || (before.operation === 'none' && repo.head.operation !== 'none')) {
+    return true;
+  }
+
   return e instanceof GitError && CONFLICT_OUTPUT.test(`${e.stdout}\n${e.stderr}`);
 }
 
@@ -115,9 +140,11 @@ export async function run<T>(
   const before = { operation: repo.head.operation, conflicts: conflictCount(repo) };
   const abort = new AbortController();
   const started = Date.now();
+
   const outer = typeof opts.cancellable === 'object' ? opts.cancellable : undefined;
   const onOuter = () => abort.abort();
   outer?.addEventListener('abort', onOuter);
+
   try {
     const value = await vscode.window.withProgress(
       // a window that stops the operation with its own Cancel button (the Push window) shows the progress in the
@@ -126,36 +153,55 @@ export async function run<T>(
         ? { location: vscode.ProgressLocation.Notification, title: progressTitle, cancellable: true }
         : { location: vscode.ProgressLocation.Window, title: progressTitle },
       (progress, token) => {
-        if (!opts.cancellable) return fn({});
-        if (outer?.aborted) abort.abort();
+        if (!opts.cancellable) {
+          return fn({});
+        }
+
+        if (outer?.aborted) {
+          abort.abort();
+        }
+
         token.onCancellationRequested(() => abort.abort());
         return fn({ signal: abort.signal, onProgress: line => progress.report({ message: line }) });
       },
     );
+
     await repo.refresh();
     return { ok: true, value };
   } catch (e) {
     await repo.refresh();
+
     if (abort.signal.aborted && isCancelled(e)) {
       status(`${name} cancelled`);
+
       // a pull that was stopped half way may have left a merge or rebase with conflicts behind
       const conflicts = stoppedOnConflicts(e, before, repo);
-      if (conflicts) void conflictNotification(ctx, repo, opts.operation ?? name);
+      if (conflicts) {
+        void conflictNotification(ctx, repo, opts.operation ?? name);
+      }
+
       return { ok: false, error: e, conflicts, cancelled: true };
     }
+
     const conflicts = stoppedOnConflicts(e, before, repo);
     if (!conflicts && e instanceof GitError && credentialPromptDismissedSince(started)) {
       // the login prompt was dismissed: git fails for lack of credentials, which is what was asked for
       status(`${name} cancelled`);
       return { ok: false, error: e, conflicts: false, cancelled: true };
     }
+
     if (conflicts) {
       void conflictNotification(ctx, repo, opts.operation ?? name, opts.conflictCause);
     } else if (!opts.quietError) {
       // the real reason, also when conflicts of an earlier stop are still there
       const unresolved = conflictCount(repo) > 0;
-      void reportError(ctx, repo, opts.failTitle ?? `${name} failed`, e, unresolved ? ['Resolve…'] : []).then(c => { if (c === 'Resolve…') ctx.showConflicts(repo); });
+      void reportError(ctx, repo, opts.failTitle ?? `${name} failed`, e, unresolved ? ['Resolve…'] : []).then(c => {
+        if (c === 'Resolve…') {
+          ctx.showConflicts(repo);
+        }
+      });
     }
+
     return { ok: false, error: e, conflicts };
   } finally {
     outer?.removeEventListener('abort', onOuter);
@@ -168,19 +214,31 @@ export async function run<T>(
  */
 async function conflictNotification(ctx: Ctx, repo: Repository, operation: string, cause?: ConflictCause): Promise<void> {
   ctx.showConflicts(repo, cause);
+
   const op = repo.head.operation;
-  if (op === 'none') { status(`${operation}: there are conflicts to resolve`); return; }
+  if (op === 'none') {
+    status(`${operation}: there are conflicts to resolve`);
+    return;
+  }
+
   const title = op === 'rebase' ? 'Rebase stopped due to conflicts'
     : op === 'merge' ? 'Merge stopped due to conflicts'
     : op === 'cherry-pick' ? 'Cherry-pick stopped due to conflicts'
     : 'Revert stopped due to conflicts';
+
   // local changes that were stashed for the operation come back when it is over
   const saved = repo.savedChanges;
-  const stashed = !saved ? '' : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.' : '. Local changes are stashed.';
+  const stashed = !saved ? ''
+    : saved.restore === 'auto' ? '. Local changes are stashed and will be restored afterwards.'
+    : '. Local changes are stashed.';
+
   const still = sameOperation(repo);
   const choice = await vscode.window.showWarningMessage(title + stashed, 'Abort', ...(saved ? ['View Stash'] : []));
-  if (choice === 'View Stash') await vscode.commands.executeCommand('idemGit.stash.focus');
-  else if (choice === 'Abort' && still()) await vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
+  if (choice === 'View Stash') {
+    await vscode.commands.executeCommand('idemGit.stash.focus');
+  } else if (choice === 'Abort' && still()) {
+    await vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
+  }
 }
 
 /**
@@ -192,8 +250,12 @@ async function conflictNotification(ctx: Ctx, repo: Repository, operation: strin
 export function sameOperation(repo: Repository): () => boolean {
   const shownFor = repo.operationId();
   const name = shownFor?.split(' ')[0] ?? 'operation';
+
   return () => {
-    if (shownFor !== undefined && repo.operationId() === shownFor) return true;
+    if (shownFor !== undefined && repo.operationId() === shownFor) {
+      return true;
+    }
+
     status(`The ${name} this was about is over already`);
     return false;
   };

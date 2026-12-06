@@ -12,16 +12,24 @@ function shortDate(d: Date): string {
 export function prettyDate(seconds: number, now = Date.now()): string {
   const d = new Date(seconds * 1000);
   const diff = now - d.getTime();
-  if (diff >= 0 && diff < 60_000) return 'Moments ago';
+  if (diff >= 0 && diff < 60_000) {
+    return 'Moments ago';
+  }
   if (diff >= 0 && diff < 3600_000) {
     const m = Math.floor(diff / 60_000);
     return m === 1 ? 'A minute ago' : `${m} minutes ago`;
   }
+
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const t = d.getTime();
-  if (t >= today.getTime() && t < today.getTime() + 86400_000) return `Today ${time(d)}`;
-  if (t >= today.getTime() - 86400_000 && t < today.getTime()) return `Yesterday ${time(d)}`;
+  if (t >= today.getTime() && t < today.getTime() + 86400_000) {
+    return `Today ${time(d)}`;
+  }
+  if (t >= today.getTime() - 86400_000 && t < today.getTime()) {
+    return `Yesterday ${time(d)}`;
+  }
+
   return `${shortDate(d)}, ${time(d)}`;
 }
 
@@ -58,7 +66,10 @@ const MAC_ORDER = ['Alt', 'Shift', 'Ctrl'];
  * (the key handlers accept either).
  */
 export function kb(shortcut: string, mac = isMac): string {
-  if (!mac) return shortcut;
+  if (!mac) {
+    return shortcut;
+  }
+
   const parts = shortcut.split('+');
   const key = parts.pop()!;
   const mods = parts.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b));

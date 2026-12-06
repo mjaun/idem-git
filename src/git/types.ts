@@ -37,7 +37,9 @@ export const STATUS_BADGES: Record<FileStatus, { badge?: string; tooltip: string
  * (Y of the porcelain XY). A conflict is not added: that would mark it as resolved.
  */
 export function isAddable(c: Change): boolean {
-  if (c.status === 'untracked') return true;
+  if (c.status === 'untracked') {
+    return true;
+  }
   return c.status !== 'conflict' && !!c.xy && c.xy[1] !== '.';
 }
 

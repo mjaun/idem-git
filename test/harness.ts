@@ -16,39 +16,61 @@ export const ui = stub.ui;
 // Keep the user's and the machine's Git configuration out of the tests.
 Object.assign(process.env, {
   GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true',
-  GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.com', GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.com',
+  GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: 'tester@example.com',
+  GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: 'tester@example.com',
 });
 
 const leftovers: string[] = [];
-process.on('exit', () => { for (const d of leftovers) fs.rmSync(d, { recursive: true, force: true }); });
+process.on('exit', () => {
+  for (const d of leftovers) {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
 
 // The timers of the extension that are about to fire (its debounced updates of the views and the menus), so
 // that `settle` does not have to wait a fixed time for them: it runs them early once nothing else is going on.
 // The timers of the harness itself are not among them: it keeps the original `setTimeout`.
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
+
 // up to the 250 ms after which the changed blocks of an editor are read again; the refresh after a change in the
 // working tree (400 ms), the blame after an edit (600 ms) and the scan for repositories (1 s) are left alone
 const SHORT = 300;
 const shortTimers = new Map<NodeJS.Timeout, { run: () => void; due: number }>();
+
 globalThis.setTimeout = Object.assign(function (fn: (...args: any[]) => void, ms?: number, ...args: any[]): NodeJS.Timeout {
-  if (typeof fn !== 'function' || (ms ?? 0) > SHORT) return realSetTimeout(fn, ms, ...args);
-  const run = () => { shortTimers.delete(t); fn(...args); };
+  if (typeof fn !== 'function' || (ms ?? 0) > SHORT) {
+    return realSetTimeout(fn, ms, ...args);
+  }
+
+  const run = () => {
+    shortTimers.delete(t);
+    fn(...args);
+  };
+
   const t: NodeJS.Timeout = realSetTimeout(run, ms);
   shortTimers.set(t, { run, due: Date.now() + (ms ?? 0) });
   return t;
 }, realSetTimeout) as typeof setTimeout;
-globalThis.clearTimeout = ((t: any) => { shortTimers.delete(t); realClearTimeout(t); }) as typeof clearTimeout;
+
+globalThis.clearTimeout = ((t: any) => {
+  shortTimers.delete(t);
+  realClearTimeout(t);
+}) as typeof clearTimeout;
 
 const sleep = (ms: number) => new Promise<void>(r => realSetTimeout(r, ms));
 
 function childProcesses(): number {
-  return ((process as any)._getActiveHandles() as { constructor: { name: string } }[]).filter(h => h.constructor.name === 'ChildProcess').length;
+  return ((process as any)._getActiveHandles() as { constructor: { name: string } }[])
+    .filter(h => h.constructor.name === 'ChildProcess')
+    .length;
 }
+
 /** A git process runs or a file is being read or written. */
 function working(): boolean {
   return process.getActiveResourcesInfo().some(r => r === 'ProcessWrap' || r.startsWith('FSReq'));
 }
+
 /** Runs the pending short timer that is due first now: nothing else would happen until it fires anyway. */
 function runNextTimer(): void {
   const [timer, next] = [...shortTimers].reduce((a, b) => (b[1].due < a[1].due ? b : a));
@@ -66,36 +88,48 @@ function runNextTimer(): void {
  */
 export async function settle(quiet?: number): Promise<void> {
   const until = Date.now() + 30000;
+
   if (quiet === undefined) {
     for (let calm = 0; Date.now() < until;) {
       calm = working() ? 0 : calm + 1;
       if (calm > CALM_TURNS) {
-        if (!shortTimers.size) return;
+        if (!shortTimers.size) {
+          return;
+        }
         runNextTimer();
         calm = 0;
       }
+
       // a turn of the event loop including its timers, so that what a finished process or timer set off has started
       await new Promise<void>(r => setImmediate(r));
-      if (calm % 4 === 0) await sleep(1);
+      if (calm % 4 === 0) {
+        await sleep(1);
+      }
     }
   } else {
     for (let calm = 0; Date.now() < until; await sleep(10)) {
       calm = childProcesses() === 0 ? calm + 10 : 0;
-      if (calm >= quiet) return;
+      if (calm >= quiet) {
+        return;
+      }
     }
   }
+
   throw new Error('The extension did not settle within 30 s');
 }
+
 const CALM_TURNS = 8;
 
 /** A webview of the extension, driven from the test. */
 export class Page {
   constructor(readonly webview: stub.StubWebview) {}
+
   /** Sends what the page sends when the user acts in it, and waits for the extension to finish. */
   async send(message: Record<string, unknown>): Promise<void> {
     await this.webview.received.fireAsync(message);
     await settle();
   }
+
   /** The last message of a type the extension posted to the page. */
   last(type: string): any { return this.webview.last(type); }
   posted(type: string): any[] { return this.webview.posted.filter(m => m?.type === type); }
@@ -114,8 +148,10 @@ export interface Fixture {
 }
 
 let current: Harness | undefined;
+
 /** What the workspace state of the running extension holds under a key. */
 export const stored = (key: string): unknown => current?.context.workspaceState.get(key);
+
 /** No setting was written: the settings files of the workspace are not the extension's to change. */
 export const settingsWritten = (): string[] => [...stub.state.configTargets.keys()];
 
@@ -140,11 +176,13 @@ export class Harness {
     const cwd = typeof args[0] === 'object' ? (args.shift() as { cwd: string }).cwd : this.root;
     return execFileSync('git', args as string[], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\n$/, '');
   };
+
   write = (rel: string, content: string): void => {
     const file = path.join(this.root, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
   };
+
   read = (rel: string): string => fs.readFileSync(path.join(this.root, rel), 'utf8');
   exists = (rel: string): boolean => fs.existsSync(path.join(this.root, rel));
   abs = (rel: string): string => path.join(this.root, rel);
@@ -164,32 +202,47 @@ export class Harness {
   private fixture(f: Fixture): void {
     fs.mkdirSync(this.root, { recursive: true });
     const { git, write } = this;
+
     git('init', '-q', '-b', 'main');
     git('config', 'user.name', 'Tester');
     git('config', 'user.email', 'tester@example.com');
+
     let t = 1700000000;
     const commit = (msg: string) => {
       t += 3600;
-      execFileSync('git', ['commit', '-q', '-m', msg], { cwd: this.root, env: { ...process.env, GIT_AUTHOR_DATE: `${t} +0000`, GIT_COMMITTER_DATE: `${t} +0000` } });
+      execFileSync('git', ['commit', '-q', '-m', msg], {
+        cwd: this.root,
+        env: { ...process.env, GIT_AUTHOR_DATE: `${t} +0000`, GIT_COMMITTER_DATE: `${t} +0000` },
+      });
     };
+
     write('a.txt', 'a1\na2\na3\na4\na5\na6\na7\na8\n');
     write('b.txt', 'b1\n');
-    git('add', '.'); commit('initial');
+    git('add', '.');
+    commit('initial');
+
     write('src/c.ts', 'export const c = 1;\n');
-    git('add', '.'); commit('add c');
+    git('add', '.');
+    commit('add c');
     git('tag', 'v1');
+
     git('checkout', '-q', '-b', 'feature');
     write('f.txt', 'feature\n');
-    git('add', '.'); commit('feature work');
+    git('add', '.');
+    commit('feature work');
+
     git('checkout', '-q', 'main');
     write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n');
-    git('add', '.'); commit('change a');
+    git('add', '.');
+    commit('change a');
+
     if (!f.noRemote) {
       execFileSync('git', ['init', '-q', '--bare', '-b', 'main', this.origin]);
       git('remote', 'add', 'origin', this.origin);
       git('push', '-q', '-u', 'origin', 'main');
       git('push', '-q', 'origin', 'feature');
     }
+
     f.setup?.({ root: this.root, git: this.git as (...a: string[]) => string, write });
   }
 
@@ -199,9 +252,16 @@ export class Harness {
     this.fixture(f);
     stub.control.setFolders([this.root]);
     this.context = stub.createContext(path.resolve(__dirname, '..'), path.join(this.base, 'storage'));
-    for (const [k, v] of Object.entries(f.workspaceState?.(this.root) ?? {})) await this.context.workspaceState.update(k, v);
+
+    for (const [k, v] of Object.entries(f.workspaceState?.(this.root) ?? {})) {
+      await this.context.workspaceState.update(k, v);
+    }
+
     await activate(this.context);
-    if (!f.closedViews) await this.showViews();
+    if (!f.closedViews) {
+      await this.showViews();
+    }
+
     return this;
   }
 
@@ -265,17 +325,27 @@ export class Harness {
   /** The comparison the Changes view lists: its title, the paths of its files and their nodes by path. */
   async compared(): Promise<{ title: string | undefined; files: string[]; node: (rel: string) => any }> {
     const files: any[] = [];
+
     const walk = async (parent?: unknown): Promise<void> => {
       for (const n of await this.tree('idemGit.changes', parent)) {
-        if (n.kind === 'file') files.push(n); else await walk(n);
+        if (n.kind === 'file') {
+          files.push(n);
+        } else {
+          await walk(n);
+        }
       }
     };
+
     await walk();
     return {
       // what is compared: the line above the files
       title: stub.state.treeViews.get('idemGit.changes').message,
       files: files.map(n => n.change.path).sort(),
-      node: rel => { const n = files.find(x => x.change.path === rel); assert.ok(n, `${rel} is not listed`); return n; },
+      node: rel => {
+        const n = files.find(x => x.change.path === rel);
+        assert.ok(n, `${rel} is not listed`);
+        return n;
+      },
     };
   }
 
@@ -286,8 +356,17 @@ export class Harness {
 
   async dispose(): Promise<void> {
     await settle();
-    for (const d of this.context?.subscriptions ?? []) { try { d.dispose(); } catch { /* ignore */ } }
-    for (const p of stub.state.panels) p.dispose();
+
+    for (const d of this.context?.subscriptions ?? []) {
+      try {
+        d.dispose();
+      } catch { /* ignore */ }
+    }
+
+    for (const p of stub.state.panels) {
+      p.dispose();
+    }
+
     // delayed refreshes may still run git in the folder: remove it when the process ends
     leftovers.push(this.base);
   }
@@ -299,6 +378,7 @@ export async function withHarness(fn: (h: Harness) => Promise<void>, f: Fixture 
   try {
     await h.start(f);
     await fn(h);
+
     assert.deepEqual(ui.answers, [], 'answers that no prompt consumed');
     const broken = ui.log.filter(l => l.severity === 'stub-error').map(l => l.title);
     assert.deepEqual(broken, [], 'prompts that could not be answered');

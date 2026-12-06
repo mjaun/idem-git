@@ -16,10 +16,18 @@ export function builtinGitEnabled(): boolean {
  * Closing the notification asks again on the next start.
  */
 export async function offerToDisableBuiltinGit(context: vscode.ExtensionContext): Promise<void> {
-  if (context.globalState.get(DONT_ASK_KEY, false)) return;
-  if (!vscode.extensions.getExtension('vscode.git')) return; // disabled as an extension, or not there at all
+  if (context.globalState.get(DONT_ASK_KEY, false)) {
+    return;
+  }
+  if (!vscode.extensions.getExtension('vscode.git')) {
+    return; // disabled as an extension, or not there at all
+  }
+
   const config = vscode.workspace.getConfiguration('git');
-  if (!config.get('enabled', true)) return;
+  if (!config.get('enabled', true)) {
+    return;
+  }
+
   const answer = await vscode.window.showInformationMessage(
     'VS Code\'s built-in Git extension is enabled and shows the same repositories as Idem Git. Disable it?',
     DISABLE, DONT_ASK,
@@ -28,7 +36,9 @@ export async function offerToDisableBuiltinGit(context: vscode.ExtensionContext)
     // a workspace (folder) value overrides the user setting: clear that too, or Git stays on here
     const set = config.inspect<boolean>('enabled');
     await config.update('enabled', false, vscode.ConfigurationTarget.Global);
-    if (set?.workspaceValue) await config.update('enabled', undefined, vscode.ConfigurationTarget.Workspace);
+    if (set?.workspaceValue) {
+      await config.update('enabled', undefined, vscode.ConfigurationTarget.Workspace);
+    }
   } else if (answer === DONT_ASK) {
     await context.globalState.update(DONT_ASK_KEY, true);
   }

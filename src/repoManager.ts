@@ -75,22 +75,31 @@ export class RepoManager implements vscode.Disposable {
   constructor(private readonly state: vscode.Memento) {
     this.selectedRoot = state.get<string>(SELECTED_KEY);
     const scanLater = debounce(() => void this.scan().catch(() => undefined), 1000);
+
     // a repository was created, cloned or deleted
     const dotGit = vscode.workspace.createFileSystemWatcher('**/.git');
     this.disposables.push(
       dotGit, dotGit.onDidCreate(scanLater), dotGit.onDidDelete(scanLater),
       vscode.workspace.onDidChangeWorkspaceFolders(e => void this.foldersChanged(e.removed.map(f => f.uri.fsPath))),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('idemGit.repositoryScanMaxDepth')) void this.scan();
+        if (e.affectsConfiguration('idemGit.repositoryScanMaxDepth')) {
+          void this.scan();
+        }
         if (e.affectsConfiguration('git.path')) {
           configureGit({ path: gitPathSetting() });
           void this.scan();
         }
       }),
-      vscode.window.onDidChangeWindowState(s => { if (s.focused) this.refreshAll({ status: true, refs: true }); }),
+      vscode.window.onDidChangeWindowState(s => {
+        if (s.focused) {
+          this.refreshAll({ status: true, refs: true });
+        }
+      }),
       vscode.workspace.onDidSaveTextDocument(doc => {
         const repo = this.forUri(doc.uri);
-        if (repo) void repo.refresh({ status: true });
+        if (repo) {
+          void repo.refresh({ status: true });
+        }
       }),
     );
   }
@@ -113,23 +122,34 @@ export class RepoManager implements vscode.Disposable {
     const roots: string[] = [];
     for (const v of Array.isArray(value) ? value : []) {
       const root = this.fromSetting(v, base);
-      if (root && !roots.includes(root)) roots.push(root);
+      if (root && !roots.includes(root)) {
+        roots.push(root);
+      }
     }
+
     return roots;
   }
 
   /** The root a stored path names. */
   private fromSetting(v: unknown, base = this.folders()[0]): string | undefined {
-    if (typeof v !== 'string' || !v.trim()) return undefined;
+    if (typeof v !== 'string' || !v.trim()) {
+      return undefined;
+    }
     return path.isAbsolute(v) ? path.normalize(v) : base ? path.resolve(base, v) : undefined;
   }
 
   /** A root as it is stored: relative to the first workspace folder where it can be. */
   private toSetting(root: string, base = this.folders()[0]): string {
     const rel = base ? path.relative(base, root) : root;
-    if (rel === '') return '.';
+    if (rel === '') {
+      return '.';
+    }
+
     // inside the first workspace folder or around it
-    if (!path.isAbsolute(rel) && (!rel.startsWith('..') || /^(\.\.[\\/]?)+$/.test(rel))) return rel.split(path.sep).join('/');
+    if (!path.isAbsolute(rel) && (!rel.startsWith('..') || /^(\.\.[\\/]?)+$/.test(rel))) {
+      return rel.split(path.sep).join('/');
+    }
+
     return root;
   }
 
@@ -144,14 +164,21 @@ export class RepoManager implements vscode.Disposable {
   private assignedColors(): Map<string, string> {
     const value = this.state.get<unknown>(COLORS);
     const colors = new Map<string, string>();
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return colors;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return colors;
+    }
+
     for (const [key, v] of Object.entries(value)) {
       const root = this.fromSetting(key);
       const color = normalizeColor(v);
-      if (root && color) colors.set(root, color);
+      if (root && color) {
+        colors.set(root, color);
+      }
     }
+
     return colors;
   }
+
   private colorCache: Map<string, string> | undefined;
 
   /**
@@ -161,20 +188,33 @@ export class RepoManager implements vscode.Disposable {
   colorOf(repo: Repository): string {
     this.colorCache ??= this.assignedColors();
     const registered = this.registered.find(r => r.repo === repo)?.root;
-    return this.colorCache.get(registered ?? repo.root) ?? this.colorCache.get(repo.root) ?? defaultRepoColor(this.repositories.indexOf(repo));
+    return this.colorCache.get(registered ?? repo.root)
+      ?? this.colorCache.get(repo.root)
+      ?? defaultRepoColor(this.repositories.indexOf(repo));
   }
 
   /** Assigns a colour to registered roots; undefined gives them back the colour of their position. */
   async setColor(roots: string[], color: string | undefined): Promise<void> {
     const hex = color === undefined ? undefined : normalizeColor(color);
-    if (color !== undefined && !hex) throw new Error(`Not a colour: ${color}`);
+    if (color !== undefined && !hex) {
+      throw new Error(`Not a colour: ${color}`);
+    }
+
     const current = this.state.get<unknown>(COLORS);
     const value: Record<string, unknown> = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
     for (const root of roots) {
       // however the path was written
-      for (const key of Object.keys(value)) if (this.fromSetting(key) === root) delete value[key];
-      if (hex) value[this.toSetting(root)] = hex;
+      for (const key of Object.keys(value)) {
+        if (this.fromSetting(key) === root) {
+          delete value[key];
+        }
+      }
+
+      if (hex) {
+        value[this.toSetting(root)] = hex;
+      }
     }
+
     await this.state.update(COLORS, Object.keys(value).length ? value : undefined);
     this.colorsChanged();
   }
@@ -204,10 +244,14 @@ export class RepoManager implements vscode.Disposable {
 
   private async checkGit(): Promise<void> {
     const missing = !(await gitVersion());
-    if (missing === this.gitMissing) return;
+    if (missing === this.gitMissing) {
+      return;
+    }
+
     this.gitMissing = missing;
     this.gitChanged = true;
   }
+
   private gitChanged = false;
 
   /**
@@ -218,6 +262,7 @@ export class RepoManager implements vscode.Disposable {
   scan(forced = false): Promise<void> {
     return this.enqueue(async () => {
       await this.checkGit();
+
       const auto = this.auto;
       if (auto || forced) {
         const maxDepth = vscode.workspace.getConfiguration('idemGit').get<number>('repositoryScanMaxDepth', -1);
@@ -225,11 +270,17 @@ export class RepoManager implements vscode.Disposable {
         this.detected = await detectRepositories(this.folders(), maxDepth, known);
         this.scanned = new Set(this.detected.filter(d => !d.ignored).map(d => d.root));
         const found = this.detected.filter(d => !d.ignored && !known.includes(d.root)).map(d => d.root);
-        if (auto && found.length) await this.writeRegistered([...known, ...found]);
+        if (auto && found.length) {
+          await this.writeRegistered([...known, ...found]);
+        }
       }
+
       await this.sync();
     }).finally(() => {
-      if (!this.searching) return;
+      if (!this.searching) {
+        return;
+      }
+
       this.searching = false;
       // the views said that they are looking for repositories: now they say what was found
       this.emitter.fire({ change: { status: false, refs: false }, listChanged: true });
@@ -244,9 +295,12 @@ export class RepoManager implements vscode.Disposable {
         const under = (root: string, dirs: string[]) => dirs.some(d => root === d || root.startsWith(d + path.sep));
         const roots = this.registered.map(r => r.root);
         const kept = roots.filter(root => !under(root, removed) || under(root, folders));
-        if (kept.length < roots.length) await this.writeRegistered(kept);
+        if (kept.length < roots.length) {
+          await this.writeRegistered(kept);
+        }
       });
     }
+
     await this.scan();
     // the views tell a window without a folder from one without a repository
     this.emitter.fire({ change: { status: false, refs: false }, listChanged: true });
@@ -256,20 +310,29 @@ export class RepoManager implements vscode.Disposable {
   private async sync(): Promise<void> {
     const registered: { root: string; repo?: Repository }[] = [];
     const found = new Set<Repository>();
+
     // the paths of the setting are relative to the first workspace folder, which may be another now
     this.colorCache = undefined;
+
     for (const root of this.registeredRoots()) {
       let repo: Repository | undefined;
       // without Git a repository cannot be worked with: it is closed until Git is found again
       if (!this.gitMissing && await isGitRoot(root)) {
         repo = this.registered.find(r => r.root === root)?.repo ?? await Repository.open(root);
         // the same repository registered twice (through a link)
-        if (repo && [...found].some(r => r !== repo && r.root === repo!.root)) continue;
+        if (repo && [...found].some(r => r !== repo && r.root === repo!.root)) {
+          continue;
+        }
       }
+
       registered.push({ root, repo });
-      if (repo) found.add(repo);
+      if (repo) {
+        found.add(repo);
+      }
     }
+
     this.registered = registered;
+
     let listChanged = false;
     for (const r of [...this.repositories]) {
       if (!found.has(r)) {
@@ -279,6 +342,7 @@ export class RepoManager implements vscode.Disposable {
         listChanged = true;
       }
     }
+
     for (const r of found) {
       if (!this.repositories.includes(r)) {
         this.repositories.push(r);
@@ -287,15 +351,27 @@ export class RepoManager implements vscode.Disposable {
         await r.refresh();
       }
     }
+
     // in the order they are registered in
     const order = registered.map(r => r.repo);
     const before = [...this.repositories];
     this.repositories.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    if (this.repositories.some((r, i) => r !== before[i])) listChanged = true;
+    if (this.repositories.some((r, i) => r !== before[i])) {
+      listChanged = true;
+    }
+
     void vscode.commands.executeCommand('setContext', 'idemGit.hasRepository', this.repositories.length > 0);
     void vscode.commands.executeCommand('setContext', 'idemGit.gitMissing', this.gitMissing);
-    if (this.gitChanged) { this.gitChanged = false; listChanged = true; }
-    if (listChanged) this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
+
+    if (this.gitChanged) {
+      this.gitChanged = false;
+      listChanged = true;
+    }
+
+    if (listChanged) {
+      this.emitter.fire({ change: { status: true, refs: true }, listChanged: true });
+    }
+
     this.registrationEmitter.fire();
     this.reportInvalid();
   }
@@ -303,11 +379,22 @@ export class RepoManager implements vscode.Disposable {
   /** Tells the user once about a registered root without a repository. */
   private reportInvalid(): void {
     // without Git every root looks like it has no repository
-    if (this.gitMissing) return;
+    if (this.gitMissing) {
+      return;
+    }
+
     const invalid = this.registered.filter(r => !r.repo).map(r => r.root);
-    for (const root of [...this.reportedInvalid]) if (!invalid.includes(root)) this.reportedInvalid.delete(root);
+    for (const root of [...this.reportedInvalid]) {
+      if (!invalid.includes(root)) {
+        this.reportedInvalid.delete(root);
+      }
+    }
+
     const fresh = invalid.filter(root => !this.reportedInvalid.has(root));
-    if (!fresh.length) return;
+    if (!fresh.length) {
+      return;
+    }
+
     fresh.forEach(root => this.reportedInvalid.add(root));
     const text = fresh.length === 1
       ? `The directory ${fresh[0]} is registered as a Git repository, but no Git repository was found there.`
@@ -319,12 +406,22 @@ export class RepoManager implements vscode.Disposable {
   entries(): RepositoryEntry[] {
     const assigned = this.assignedColors();
     const rows: RepositoryEntry[] = this.registered.map(r => ({
-      root: r.root, registered: true, valid: !!r.repo, ignored: false, scanned: this.scanned.has(r.root), branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
-      color: r.repo && this.colorOf(r.repo), customColor: r.repo ? assigned.has(r.root) || assigned.has(r.repo.root) : undefined,
+      root: r.root,
+      registered: true,
+      valid: !!r.repo,
+      ignored: false,
+      scanned: this.scanned.has(r.root),
+      branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
+      color: r.repo && this.colorOf(r.repo),
+      customColor: r.repo ? assigned.has(r.root) || assigned.has(r.repo.root) : undefined,
     }));
+
     for (const d of this.detected) {
-      if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored, scanned: false });
+      if (!this.registered.some(r => r.root === d.root || r.repo?.root === d.root)) {
+        rows.push({ root: d.root, registered: false, valid: true, ignored: d.ignored, scanned: false });
+      }
     }
+
     return rows;
   }
 
@@ -333,7 +430,10 @@ export class RepoManager implements vscode.Disposable {
     return this.enqueue(async () => {
       const known = this.registeredRoots();
       const add = roots.filter(r => !known.includes(r));
-      if (add.length) await this.writeRegistered([...known, ...add]);
+      if (add.length) {
+        await this.writeRegistered([...known, ...add]);
+      }
+
       await this.sync();
     });
   }
@@ -347,7 +447,10 @@ export class RepoManager implements vscode.Disposable {
       const known = this.registeredRoots();
       const order = [...new Set(roots)].filter(r => known.includes(r));
       const next = [...order, ...known.filter(r => !order.includes(r))];
-      if (next.some((r, i) => r !== known[i])) await this.writeRegistered(next);
+      if (next.some((r, i) => r !== known[i])) {
+        await this.writeRegistered(next);
+      }
+
       await this.sync();
     });
   }
@@ -363,10 +466,16 @@ export class RepoManager implements vscode.Disposable {
       const auto = this.auto;
       const remove = roots.filter(root => !auto || !this.scanned.has(root) || this.registered.some(r => r.root === root && !r.repo));
       const known = this.registeredRoots();
-      if (!remove.some(r => known.includes(r))) return;
-      for (const root of remove) {
-        if (!this.detected.some(d => d.root === root) && await isGitRoot(root)) this.detected.push({ root, ignored: false });
+      if (!remove.some(r => known.includes(r))) {
+        return;
       }
+
+      for (const root of remove) {
+        if (!this.detected.some(d => d.root === root) && await isGitRoot(root)) {
+          this.detected.push({ root, ignored: false });
+        }
+      }
+
       await this.writeRegistered(known.filter(r => !remove.includes(r)));
       await this.sync();
     });
@@ -381,7 +490,10 @@ export class RepoManager implements vscode.Disposable {
   /** Registers the repository a directory is in, for one that scanning does not find. Returns its root. */
   async add(dir: string): Promise<string | undefined> {
     const root = (await Repository.open(dir))?.root;
-    if (!root) return undefined;
+    if (!root) {
+      return undefined;
+    }
+
     const target = await isGitRoot(dir) ? dir : root;
     await this.register([target]);
     return target;
@@ -396,7 +508,9 @@ export class RepoManager implements vscode.Disposable {
     const work = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(repo.root), '**'));
     const onWork = (uri: vscode.Uri) => {
       const rel = path.relative(repo.root, uri.fsPath);
-      if (rel === '.git' || rel.startsWith('.git' + path.sep)) return;
+      if (rel === '.git' || rel.startsWith('.git' + path.sep)) {
+        return;
+      }
       refreshStatus();
     };
     d.push(work, work.onDidChange(onWork), work.onDidCreate(onWork), work.onDidDelete(onWork));
@@ -406,10 +520,17 @@ export class RepoManager implements vscode.Disposable {
       try {
         const w = fs.watch(dir, { recursive: true }, (_ev, file) => {
           const f = String(file ?? '').split(path.sep).join('/');
-          if (!f || f.endsWith('.lock') || f.startsWith('objects/') || f.startsWith('idem-git/')) return;
-          if (f === 'index') refreshStatus();
-          else refreshAll();
+          if (!f || f.endsWith('.lock') || f.startsWith('objects/') || f.startsWith('idem-git/')) {
+            return;
+          }
+
+          if (f === 'index') {
+            refreshStatus();
+          } else {
+            refreshAll();
+          }
         });
+
         w.on('error', () => undefined);
         d.push({ dispose: () => w.close() });
       } catch {
@@ -417,11 +538,14 @@ export class RepoManager implements vscode.Disposable {
         d.push(gw, gw.onDidChange(refreshAll), gw.onDidCreate(refreshAll), gw.onDidDelete(refreshAll));
       }
     }
+
     this.repoDisposables.set(repo, d);
   }
 
   refreshAll(what = { status: true, refs: true }): void {
-    for (const r of this.repositories) void r.refresh(what);
+    for (const r of this.repositories) {
+      void r.refresh(what);
+    }
   }
 
   byRoot(root: string): Repository | undefined {
@@ -429,18 +553,31 @@ export class RepoManager implements vscode.Disposable {
   }
 
   forUri(uri: vscode.Uri | undefined): Repository | undefined {
-    if (!uri || uri.scheme !== 'file') return undefined;
+    if (!uri || uri.scheme !== 'file') {
+      return undefined;
+    }
+
     let best: Repository | undefined;
     for (const r of this.repositories) {
-      if (r.rel(uri.fsPath) !== undefined && (!best || r.root.length > best.root.length)) best = r;
+      if (r.rel(uri.fsPath) !== undefined && (!best || r.root.length > best.root.length)) {
+        best = r;
+      }
     }
+
     return best;
   }
 
   /** Like `forUri`, and also knows the repository of a file shown at a revision (the sides of a diff). */
   forResource(uri: vscode.Uri | undefined): Repository | undefined {
-    if (uri?.scheme !== 'idem-git') return this.forUri(uri);
-    try { return this.byRoot((JSON.parse(uri.query) as { repo: string }).repo); } catch { return undefined; }
+    if (uri?.scheme !== 'idem-git') {
+      return this.forUri(uri);
+    }
+
+    try {
+      return this.byRoot((JSON.parse(uri.query) as { repo: string }).repo);
+    } catch {
+      return undefined;
+    }
   }
 
   /** The manually selected repository; undefined while the selection follows the active editor ("auto"). */
@@ -450,7 +587,10 @@ export class RepoManager implements vscode.Disposable {
 
   /** Selects a repository, or with undefined goes back to following the active editor. The choice is kept per workspace. */
   select(repo: Repository | undefined): void {
-    if (repo?.root === this.selectedRoot) return;
+    if (repo?.root === this.selectedRoot) {
+      return;
+    }
+
     this.selectedRoot = repo?.root;
     void this.state.update(SELECTED_KEY, this.selectedRoot);
     this.emitter.fire({ change: { status: false, refs: false }, selectionChanged: true });
@@ -459,16 +599,28 @@ export class RepoManager implements vscode.Disposable {
   /** The selected repository; in auto mode that of the active editor, else the most recently used, else the first. */
   get active(): Repository | undefined {
     const selected = this.selected;
-    if (selected) return selected;
+    if (selected) {
+      return selected;
+    }
+
     const r = this.forUri(vscode.window.activeTextEditor?.document.uri);
-    if (r) this.lastActive = r;
-    if (this.lastActive && this.repositories.includes(this.lastActive)) return this.lastActive;
+    if (r) {
+      this.lastActive = r;
+    }
+
+    if (this.lastActive && this.repositories.includes(this.lastActive)) {
+      return this.lastActive;
+    }
+
     return this.repositories[0];
   }
 
   /** Asks the user to pick a repository when there are several. */
   async pick(placeHolder = 'Select repository'): Promise<Repository | undefined> {
-    if (this.repositories.length <= 1) return this.repositories[0];
+    if (this.repositories.length <= 1) {
+      return this.repositories[0];
+    }
+
     const active = this.active;
     const items = this.repositories.map(r => ({ label: r.name, description: r.head.branch ?? 'detached HEAD', detail: r.root, repo: r }));
     items.sort((a, b) => (a.repo === active ? -1 : b.repo === active ? 1 : 0));
@@ -478,6 +630,8 @@ export class RepoManager implements vscode.Disposable {
 
   dispose(): void {
     this.disposables.forEach(d => d.dispose());
-    for (const d of this.repoDisposables.values()) d.forEach(x => x.dispose());
+    for (const d of this.repoDisposables.values()) {
+      d.forEach(x => x.dispose());
+    }
   }
 }

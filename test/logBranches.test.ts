@@ -8,13 +8,16 @@ import { withHarness, ui, stub, Harness, Fixture } from './harness';
 const local = (name: string) => `refs/heads/${name}`;
 const remote = (name: string) => `refs/remotes/${name}`;
 const tag = (name: string) => `refs/tags/${name}`;
+
 /** A menu item or toolbar button of the branches pane, for the selected ref. */
-const act = (h: Harness, id: string, ref?: string, extra: Record<string, unknown> = {}) => h.log.send({ type: 'action', id, repo: h.root, ref, ...extra });
+const act = (h: Harness, id: string, ref?: string, extra: Record<string, unknown> = {}) =>
+  h.log.send({ type: 'action', id, repo: h.root, ref, ...extra });
 const refs = (h: Harness): any[] => h.log.last('repos').repos[0].refs;
 const refNames = (h: Harness, type?: string): string[] => refs(h).filter(r => !type || r.type === type).map(r => r.name).sort();
 const branches = (h: Harness) => h.git('branch', '--format=%(refname:short)').split('\n').sort();
 const onOrigin = (h: Harness, ...args: string[]) => h.git({ cwd: h.origin }, ...args);
 const originHas = (h: Harness, ref: string) => onOrigin(h, 'for-each-ref', '--format=%(refname)', ref) !== '';
+
 const A1 = 'a1\na2\na3\na4\na5\na6\na7\na8\n';
 const A2 = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 
@@ -22,16 +25,21 @@ const A2 = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 const featureBehind: Fixture = {
   setup: ({ git, write }) => {
     git('checkout', '-q', 'feature');
-    write('f2.txt', 'two\n'); git('add', '.'); git('commit', '-qm', 'feature 2');
+    write('f2.txt', 'two\n');
+    git('add', '.');
+    git('commit', '-qm', 'feature 2');
     git('push', '-q', '-u', 'origin', 'feature');
     git('checkout', '-q', 'main');
     git('branch', '-q', '-f', 'feature', 'feature~1');
   },
 };
+
 /** origin/main is one commit ("remote 1", r1.txt) ahead of the local main. */
 const mainBehind: Fixture = {
   setup: ({ git, write }) => {
-    write('r1.txt', 'r1\n'); git('add', '.'); git('commit', '-qm', 'remote 1');
+    write('r1.txt', 'r1\n');
+    git('add', '.');
+    git('commit', '-qm', 'remote 1');
     git('push', '-q', 'origin', 'main');
     git('reset', '-q', '--hard', 'HEAD~1');
   },
@@ -94,6 +102,7 @@ test('Checkout (tag) detaches HEAD at the tag', () => withHarness(async h => {
 test('Checkout with conflicting local changes › Smart Checkout carries them over', () => withHarness(async h => {
   h.write('a.txt', A2 + 'local\n');
   await h.refresh();
+
   ui.answer('Smart Checkout');
   await act(h, 'checkout', local('feature'));
   assert.equal(ui.last('message')!.title, 'Git Checkout Problem');
@@ -105,9 +114,11 @@ test('Checkout with conflicting local changes › Smart Checkout carries them ov
 test('Checkout with conflicting local changes › Force Checkout discards them; cancelling stays', () => withHarness(async h => {
   h.write('a.txt', A2 + 'local\n');
   await h.refresh();
+
   await act(h, 'checkout', local('feature'));
   assert.equal(h.branch(), 'main');
   assert.equal(h.read('a.txt'), A2 + 'local\n');
+
   ui.answer('Force Checkout');
   await act(h, 'checkout', local('feature'));
   assert.equal(h.branch(), 'feature');
@@ -119,6 +130,7 @@ test('Set as Upstream makes the remote branch the tracked branch of the current 
   await act(h, 'setAsUpstream', remote('origin/feature'));
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'main@{upstream}').trim(), 'origin/feature');
   assert.equal(stub.state.statusMessages.at(-1), 'Branch main now tracks origin/feature');
+
   await act(h, 'unsetUpstream', local('main'));
   assert.equal(h.git('for-each-ref', '--format=%(upstream:short)', 'refs/heads/main'), '');
   assert.equal(stub.state.statusMessages.at(-1), 'Branch main no longer tracks origin/feature');
@@ -154,6 +166,7 @@ test('New Tag on a branch tags its commit', () => withHarness(async h => {
   ui.answer('feature-tag');
   await act(h, 'newTag', local('feature'));
   assert.equal(h.rev('feature-tag'), h.rev('feature'));
+
   ui.answer('head-tag');
   await act(h, 'newTag');
   assert.equal(h.rev('head-tag'), h.rev('main'));
@@ -168,6 +181,7 @@ test('Rename… renames the local branch', () => withHarness(async h => {
   assert.deepEqual(branches(h), ['feature/renamed', 'main']);
   assert.equal(stub.state.statusMessages.at(-1), 'Branch feature was renamed to feature/renamed');
   assert.deepEqual(refNames(h, 'local'), ['feature/renamed', 'main']);
+
   // the current branch can be renamed too
   ui.answer('trunk');
   await act(h, 'rename', local('main'));
@@ -178,9 +192,16 @@ test('Rename… to the same name, an existing name or cancelled changes nothing'
   ui.answer('feature');
   await act(h, 'rename', local('feature'));
   await act(h, 'rename', local('feature'));
+
   // an existing name is refused: the input box stays open with the error
   let error: unknown;
-  ui.answer((box: any) => { box.value = 'main'; box.valueEmitter.fire('main'); box.accept.fire(); error = box.validationMessage; box.hide(); });
+  ui.answer((box: any) => {
+    box.value = 'main';
+    box.valueEmitter.fire('main');
+    box.accept.fire();
+    error = box.validationMessage;
+    box.hide();
+  });
   await act(h, 'rename', local('feature'));
   assert.equal(error, 'Branch name main already exists');
   assert.deepEqual(branches(h), ['feature', 'main']);
@@ -207,6 +228,7 @@ test('Delete (local branch with unmerged commits) deletes it and says so; View C
   h.git('push', '-q', 'origin', '--delete', 'feature'); // so that the commits are nowhere else
   h.git('fetch', '-q', '--prune');
   await h.refresh();
+
   const tip = h.rev('feature');
   ui.answer('Delete Anyway', 'View Commits');
   await act(h, 'delete', local('feature'));
@@ -214,6 +236,7 @@ test('Delete (local branch with unmerged commits) deletes it and says so; View C
   const info = ui.last('message')!;
   assert.equal(info.title, 'Deleted branch feature. Unmerged commits were discarded');
   assert.deepEqual(info.items, ['Restore', 'View Commits']);
+
   const { tab } = h.log.last('openTab');
   assert.equal(tab.title, 'Unmerged: feature');
   assert.equal(tab.kind, 'compare');
@@ -226,7 +249,13 @@ test('Delete (local branch with unmerged commits) › Restore recreates it with 
   await act(h, 'delete', local('feature'));
   assert.equal(h.rev('feature'), tip);
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
-}, { setup: ({ git }) => { git('branch', '-q', '-u', 'origin/feature', 'feature'); git('branch', '-q', '-f', 'feature', 'feature~1'); git('commit', '-q', '--allow-empty', '-m', 'x'); git('branch', '-q', '-f', 'feature', 'HEAD'); git('reset', '-q', '--hard', 'HEAD~1'); } }));
+}, { setup: ({ git }) => {
+  git('branch', '-q', '-u', 'origin/feature', 'feature');
+  git('branch', '-q', '-f', 'feature', 'feature~1');
+  git('commit', '-q', '--allow-empty', '-m', 'x');
+  git('branch', '-q', '-f', 'feature', 'HEAD');
+  git('reset', '-q', '--hard', 'HEAD~1');
+} }));
 
 test('Delete (local branch) › Delete Upstream Branch also deletes the branch on the remote', () => withHarness(async h => {
   ui.answer('Delete Upstream Branch');
@@ -267,8 +296,13 @@ test('Delete (remote branch) › Delete with Local Branch deletes both, asking b
   assert.deepEqual(ui.log[0].items, ['Delete', 'Delete with Local Branch feature']);
   assert.equal(originHas(h, 'refs/heads/feature'), false);
   assert.deepEqual(branches(h), ['main']);
+
   // the local branch goes like any local branch: its commits are on no other branch now
-  assert.deepEqual(ui.messages().slice(1), ['Deleted remote branch origin/feature', 'Delete Branch feature?', 'Deleted branch feature. Unmerged commits were discarded']);
+  assert.deepEqual(ui.messages().slice(1), [
+    'Deleted remote branch origin/feature',
+    'Delete Branch feature?',
+    'Deleted branch feature. Unmerged commits were discarded',
+  ]);
   assert.deepEqual(ui.last('message')!.items, ['Restore', 'View Commits']);
 }, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
 
@@ -277,6 +311,7 @@ test('Delete (tag) deletes the tag; Restore brings it back', () => withHarness(a
   await act(h, 'delete', tag('v1'));
   assert.equal(h.rev('v1'), at, 'not confirmed');
   assert.equal(ui.last('message')!.title, 'Delete Tag v1?');
+
   ui.answer('Delete');
   await act(h, 'delete', tag('v1'));
   assert.equal(h.git('tag'), '');
@@ -315,9 +350,11 @@ test('Compare with \'main\' opens a tab with the commits of the branch that the 
   assert.equal(tab.title, 'feature ↔ main');
   assert.equal(tab.kind, 'compare');
   assert.deepEqual(tab.filter, { range: 'main..feature' });
+
   await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
   assert.deepEqual(h.log.last('commits').commits.map((c: any) => c.subject), ['feature work']);
   assert.equal(h.log.last('commits').tab, tab.id);
+
   // what the tab asks for its changed files
   await h.log.send({ type: 'rangeChanges', repo: h.root, key: tab.id, from: 'main', to: 'feature' });
   assert.deepEqual(h.log.last('rangeChanges').changes, [{ path: 'a.txt', status: 'modified' }, { path: 'f.txt', status: 'added' }]);
@@ -336,22 +373,27 @@ test('Swap Branches turns a comparison into the commits of the other branch, and
     await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
     return h.log.last('commits').commits.map((c: any) => c.subject);
   };
+
   await act(h, 'compare', local('feature'));
   const first = h.log.last('openTab').tab;
   assert.deepEqual(first.swap, { title: 'main ↔ feature', filter: { range: 'feature..main' } });
+
   await h.log.send({ type: 'swapTab', id: first.id });
   let { tab } = h.log.last('openTab');
   assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'main ↔ feature', { range: 'feature..main' }]);
   assert.deepEqual(tab.swap, { title: 'feature ↔ main', filter: { range: 'main..feature' } });
   assert.deepEqual(await subjects(tab), h.git('log', '--format=%s', 'feature..main').split('\n').filter(Boolean));
+
   // a page that loads later gets the tab as it was left
   await h.log.send({ type: 'ready' });
   assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['main ↔ feature']);
+
   // comparing again shows the requested direction in the same tab
   await act(h, 'compare', local('feature'));
   tab = h.log.last('openTab').tab;
   assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'feature ↔ main', { range: 'main..feature' }]);
   assert.deepEqual(await subjects(tab), ['feature work']);
+
   await h.log.send({ type: 'swapTab', id: first.id });
   await h.log.send({ type: 'swapTab', id: first.id });
   assert.equal(h.log.last('openTab').tab.title, 'feature ↔ main');
@@ -369,6 +411,7 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'feature' });
   const shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['main ↔ feature', ['a.txt', 'f.txt']]);
+
   await act(h, 'showFilesDiff', undefined, { a: 'main', b: 'origin/main' });
   assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
@@ -386,9 +429,11 @@ test('Compare with Local shows the files that differ from the branch or tag', ()
   await act(h, 'diffWithWorkingTree', local('feature'));
   let shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['feature ↔ Local', ['a.txt', 'b.txt', 'f.txt']]);
+
   await act(h, 'diffWithWorkingTree', tag('v1'));
   shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['v1 ↔ Local', ['a.txt', 'b.txt']]);
+
   await h.run('idemGit.changes.showDiff', shown.node('b.txt'));
   const [b] = h.diffs();
   assert.equal(JSON.parse(b.left.query).rev, 'v1');
@@ -421,13 +466,19 @@ test('Rebase onto a branch that conflicts stops and opens the conflicts dialog',
   assert.ok(ui.messages().includes('Rebase stopped due to conflicts'));
   assert.equal(h.log.last('repos').repos[0].head.operation, 'rebase');
   assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
-}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
+}, { setup: ({ git, write }) => {
+  git('checkout', '-q', 'feature');
+  write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n');
+  git('commit', '-qam', 'feature a');
+  git('checkout', '-q', 'main');
+} }));
 
 test('Merge \'feature\' into \'main\' merges the branch', () => withHarness(async h => {
   await act(h, 'merge', local('feature'));
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), h.rev('feature')]);
   assert.equal(h.read('f.txt'), 'feature\n');
+
   const done = ui.last('message')!;
   assert.equal(done.title, 'Merged feature into main');
   assert.deepEqual(done.items, ['Delete feature']);
@@ -446,6 +497,7 @@ test('Merge of a remote branch or tag offers no deletion; a merged one is "Alrea
   assert.equal(ui.last('message')!.title, 'Merged origin/feature into main');
   assert.deepEqual(ui.last('message')!.items, []);
   assert.equal(h.exists('f.txt'), true);
+
   const head = h.rev();
   await act(h, 'merge', tag('v1'));
   assert.equal(ui.last('message')!.title, 'Already up to date');
@@ -458,7 +510,12 @@ test('Merge that conflicts stops and opens the conflicts dialog', () => withHarn
   assert.match(h.status(), /^UU a\.txt$/m);
   assert.equal(h.log.last('repos').repos[0].head.operation, 'merge');
   assert.equal(h.panel('idemGit.conflicts').panel.title, 'Conflicts');
-}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n'); git('commit', '-qam', 'feature a'); git('checkout', '-q', 'main'); } }));
+}, { setup: ({ git, write }) => {
+  git('checkout', '-q', 'feature');
+  write('a.txt', 'a1 feature\na2\na3\na4\na5\na6\na7\na8\n');
+  git('commit', '-qam', 'feature a');
+  git('checkout', '-q', 'main');
+} }));
 
 // =================================================================== update, pull, push, fetch
 
@@ -478,6 +535,7 @@ test('Pull (current branch) pulls the tracked branch', () => withHarness(async h
   assert.equal(h.rev(), h.rev('origin/main'));
   assert.equal(h.read('r1.txt'), 'r1\n');
   assert.equal(ui.last('message')!.title, '1 file changed in 1 commit');
+
   await act(h, 'update', local('main'));
   assert.equal(ui.last('message')!.title, 'Already up to date');
 }, mainBehind));
@@ -485,6 +543,7 @@ test('Pull (current branch) pulls the tracked branch', () => withHarness(async h
 test('Pull of a branch without a tracked branch, or one that has diverged, explains why not', () => withHarness(async h => {
   await act(h, 'update', local('plain'));
   assert.deepEqual(ui.messages(), ["Branch 'plain' has no upstream branch"]);
+
   const before = h.rev('feature');
   await act(h, 'update', local('feature'));
   assert.equal(ui.messages().at(-1), "Could not pull feature: it has diverged from origin/feature. Check out the branch and pull.");
@@ -492,8 +551,12 @@ test('Pull of a branch without a tracked branch, or one that has diverged, expla
 }, {
   setup: ({ git, write }) => {
     git('branch', 'plain');
-    git('checkout', '-q', 'feature'); git('branch', '-q', '-u', 'origin/feature');
-    git('reset', '-q', '--hard', 'HEAD~1'); write('other.txt', 'o\n'); git('add', '.'); git('commit', '-qm', 'other feature work');
+    git('checkout', '-q', 'feature');
+    git('branch', '-q', '-u', 'origin/feature');
+    git('reset', '-q', '--hard', 'HEAD~1');
+    write('other.txt', 'o\n');
+    git('add', '.');
+    git('commit', '-qm', 'other feature work');
     git('checkout', '-q', 'main');
   },
 }));
@@ -517,8 +580,13 @@ test('Pull fetches what is new on the remote first', () => withHarness(async h =
   // the remote moves on behind our back
   const other = path.join(h.base, 'other');
   h.git({ cwd: h.base }, 'clone', '-q', h.origin, other);
-  h.git({ cwd: other }, '-c', 'user.name=Other', '-c', 'user.email=other@example.com', 'commit', '-q', '--allow-empty', '-m', 'from elsewhere');
+  h.git(
+    { cwd: other },
+    '-c', 'user.name=Other', '-c', 'user.email=other@example.com',
+    'commit', '-q', '--allow-empty', '-m', 'from elsewhere',
+  );
   h.git({ cwd: other }, 'push', '-q', 'origin', 'main');
+
   await act(h, 'pullMerge', remote('origin/main'));
   assert.deepEqual(h.subjects().slice(0, 2), ['from elsewhere', 'change a']);
   assert.equal(h.rev(), onOrigin(h, 'rev-parse', 'main'));
@@ -528,6 +596,7 @@ test('Push… (branch) opens the push dialog for the branch and pushes it', () =
   await act(h, 'push', local('feature'));
   const dialog = h.panel('idemGit.push');
   assert.equal(dialog.panel.title, 'Push Commits');
+
   await dialog.send({ type: 'ready' });
   const state = dialog.last('state');
   assert.equal(state.source, 'feature');
@@ -535,13 +604,20 @@ test('Push… (branch) opens the push dialog for the branch and pushes it', () =
   assert.equal(state.target, 'feature');
   assert.equal(state.isNew, false);
   assert.deepEqual(state.commits.map((c: any) => c.subject), ['feature 2']);
+
   await dialog.send({ type: 'push', force: false });
   assert.equal(onOrigin(h, 'rev-parse', 'feature'), h.rev('feature'));
   assert.equal(h.branch(), 'main');
   assert.equal(dialog.panel.disposed, true);
   assert.deepEqual(ui.messages(), ['Pushed 1 commit to origin/feature']);
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
-}, { setup: ({ git, write }) => { git('checkout', '-q', 'feature'); write('f2.txt', 'two\n'); git('add', '.'); git('commit', '-qm', 'feature 2'); git('checkout', '-q', 'main'); } }));
+}, { setup: ({ git, write }) => {
+  git('checkout', '-q', 'feature');
+  write('f2.txt', 'two\n');
+  git('add', '.');
+  git('commit', '-qm', 'feature 2');
+  git('checkout', '-q', 'main');
+} }));
 
 test('Push… (new branch) pushes it as a new remote branch; Cancel closes the dialog', () => withHarness(async h => {
   await act(h, 'push', local('fresh'));
@@ -549,6 +625,7 @@ test('Push… (new branch) pushes it as a new remote branch; Cancel closes the d
   await dialog.send({ type: 'ready' });
   assert.equal(dialog.last('state').isNew, true);
   assert.equal(dialog.last('state').target, 'fresh');
+
   await dialog.send({ type: 'cancel' });
   assert.equal(dialog.panel.disposed, true);
   assert.equal(originHas(h, 'refs/heads/fresh'), false);
@@ -564,6 +641,7 @@ test('Push… (new branch) pushes it as a new remote branch; Cancel closes the d
 test('Fetch gets new branches and commits from the remote', () => withHarness(async h => {
   onOrigin(h, 'branch', 'elsewhere', 'feature');
   onOrigin(h, 'branch', '-D', '-q', 'feature');
+
   await act(h, 'fetch');
   assert.equal(h.rev('origin/elsewhere'), h.rev('feature'));
   assert.equal(stub.state.statusMessages.at(-1), 'Fetch successful');
@@ -587,6 +665,7 @@ test('Refresh re-reads branches and tags changed outside the editor', () => with
   h.git('tag', 'v2');
   h.git('checkout', '-q', 'feature');
   h.log.clear();
+
   await act(h, 'refresh');
   assert.deepEqual(refNames(h), ['feature', 'main', 'origin/feature', 'origin/main', 'outside', 'v1', 'v2']);
   assert.equal(h.log.last('repos').repos[0].head.branch, 'feature');
@@ -600,13 +679,17 @@ test('Mark/Unmark as Favorite toggles the star of a branch', () => withHarness(a
   assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master', 'feature']);
   await h.log.send({ type: 'favorite', repo: h.root, name: 'feature' });
   assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master']);
+
   // kept for the next start of the page
   await h.log.send({ type: 'ready' });
   assert.deepEqual(h.log.last('init').repos[0].favorites, ['master', 'origin/main', 'origin/master']);
 }));
 
 test('An action for a branch that no longer exists does nothing', () => withHarness(async h => {
-  for (const id of ['checkout', 'merge', 'delete', 'rename', 'rebaseOnto', 'update', 'compare']) await act(h, id, local('gone'));
+  for (const id of ['checkout', 'merge', 'delete', 'rename', 'rebaseOnto', 'update', 'compare']) {
+    await act(h, id, local('gone'));
+  }
+
   assert.equal(h.branch(), 'main');
   assert.deepEqual(ui.log, []);
   assert.equal(h.log.last('openTab'), undefined);

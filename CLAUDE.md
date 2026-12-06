@@ -33,6 +33,15 @@ like VS Code: theme colours, codicons, Quick Picks.
 
 - If the user writes in German, keep responding in English.
 
+## Code style
+
+- The body of an `if`, `else` or loop is always in braces and on its own lines: no `if (x) return;`, no
+  `if (a) b(); else c();`. One statement per line.
+- Longer functions and tests are grouped into logical blocks with one empty line in between (guards, gathering
+  the inputs, the operation, reporting; arrange, act, assert). No empty line after `{` or before `}`.
+- Code lines stay under about 140 characters: wrap argument lists, object literals, conditions and chains. A
+  line that is long because of a single string or template literal stays.
+
 ## Build and test
 
 Node 22 is installed system-wide. From the repository root or a worktree:

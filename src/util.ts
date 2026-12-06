@@ -49,9 +49,16 @@ ${iconTheme ? `<script nonce="${n}">window.__iconTheme = ${JSON.stringify(iconTh
 
 export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (...args: A) => void {
   let t: NodeJS.Timeout | undefined;
+
   return (...args: A) => {
-    if (t) clearTimeout(t);
-    t = setTimeout(() => { t = undefined; fn(...args); }, ms);
+    if (t) {
+      clearTimeout(t);
+    }
+
+    t = setTimeout(() => {
+      t = undefined;
+      fn(...args);
+    }, ms);
   };
 }
 
@@ -61,10 +68,18 @@ export function sanitizeBranchName(s: string): string {
 }
 
 export function validateRefName(name: string): string | undefined {
-  if (!name) return undefined;
-  if (name === 'HEAD') return 'HEAD is a reserved keyword';
+  if (!name) {
+    return undefined;
+  }
+  if (name === 'HEAD') {
+    return 'HEAD is a reserved keyword';
+  }
+
   // `@` alone is Git's short form of HEAD; no part of the name starts with a dot or ends with ".lock"
-  if (name === '@' || /[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\/\.|\.lock(\/|$)/.test(name)) return `Branch name ${name} is not valid`;
+  if (name === '@' || /[\s~^:?*\[\\]|\.\.|@\{|^[-/.]|[/.]$|\/\/|\/\.|\.lock(\/|$)/.test(name)) {
+    return `Branch name ${name} is not valid`;
+  }
+
   return undefined;
 }
 
@@ -73,8 +88,13 @@ export function validateRefName(name: string): string | undefined {
  * order. The result ends where a log that has more commits runs out: what comes next in it is not known
  * yet, so later commits of the other logs are left for the next page.
  */
-export function mergeLogs<T extends { commitDate: number }>(logs: { commits: T[]; hasMore: boolean }[]): { commits: T[]; hasMore: boolean } {
-  if (logs.length === 1) return logs[0];
+export function mergeLogs<T extends { commitDate: number }>(
+  logs: { commits: T[]; hasMore: boolean }[],
+): { commits: T[]; hasMore: boolean } {
+  if (logs.length === 1) {
+    return logs[0];
+  }
+
   const pos = logs.map(() => 0);
   const out: T[] = [];
   for (;;) {
@@ -82,12 +102,22 @@ export function mergeLogs<T extends { commitDate: number }>(logs: { commits: T[]
     for (let i = 0; i < logs.length; i++) {
       const l = logs[i];
       if (pos[i] >= l.commits.length) {
-        if (l.hasMore) return { commits: out, hasMore: true };
+        if (l.hasMore) {
+          return { commits: out, hasMore: true };
+        }
+
         continue;
       }
-      if (best < 0 || l.commits[pos[i]].commitDate > logs[best].commits[pos[best]].commitDate) best = i;
+
+      if (best < 0 || l.commits[pos[i]].commitDate > logs[best].commits[pos[best]].commitDate) {
+        best = i;
+      }
     }
-    if (best < 0) return { commits: out, hasMore: false };
+
+    if (best < 0) {
+      return { commits: out, hasMore: false };
+    }
+
     out.push(logs[best].commits[pos[best]++]);
   }
 }

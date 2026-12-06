@@ -36,7 +36,9 @@ if (!test) {
 }
 
 if (watch) {
-  for (const c of configs) (await esbuild.context(c)).watch();
+  for (const c of configs) {
+    (await esbuild.context(c)).watch();
+  }
 } else {
   await Promise.all(configs.map(c => esbuild.build(c)));
 }

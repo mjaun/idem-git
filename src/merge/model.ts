@@ -11,14 +11,28 @@ const MAX_EDITS = 4000;
 export function diffLines(a: readonly string[], b: readonly string[]): LineChange[] {
   // intern the lines so that comparisons are integer comparisons
   const ids = new Map<string, number>();
-  const intern = (s: string) => { let i = ids.get(s); if (i === undefined) { i = ids.size; ids.set(s, i); } return i; };
+  const intern = (s: string) => {
+    let i = ids.get(s);
+    if (i === undefined) {
+      i = ids.size;
+      ids.set(s, i);
+    }
+    return i;
+  };
+
   const x = a.map(intern);
   const y = b.map(intern);
 
   let pre = 0;
-  while (pre < x.length && pre < y.length && x[pre] === y[pre]) pre++;
+  while (pre < x.length && pre < y.length && x[pre] === y[pre]) {
+    pre++;
+  }
+
   let suf = 0;
-  while (suf < x.length - pre && suf < y.length - pre && x[x.length - 1 - suf] === y[y.length - 1 - suf]) suf++;
+  while (suf < x.length - pre && suf < y.length - pre && x[x.length - 1 - suf] === y[y.length - 1 - suf]) {
+    suf++;
+  }
+
   const n = x.length - pre - suf;
   const m = y.length - pre - suf;
 
@@ -36,11 +50,19 @@ export function diffLines(a: readonly string[], b: readonly string[]): LineChang
       for (let k = -d; k <= d; k += 2) {
         let i = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1;
         let j = i - k;
-        while (i < n && j < m && x[pre + i] === y[pre + j]) { i++; j++; }
+        while (i < n && j < m && x[pre + i] === y[pre + j]) {
+          i++;
+          j++;
+        }
+
         v[off + k] = i;
-        if (i >= n && j >= m) { found = true; break; }
+        if (i >= n && j >= m) {
+          found = true;
+          break;
+        }
       }
     }
+
     // too different to be worth aligning: the whole middle part is one change
     if (found) {
       let i = n, j = m;
@@ -51,8 +73,15 @@ export function diffLines(a: readonly string[], b: readonly string[]): LineChang
         const pk = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1;
         const pi = at(pk);
         const pj = pi - pk;
-        while (i > pi && j > pj) { i--; j--; matchA[i] = j; }
-        i = pi; j = pj;
+
+        while (i > pi && j > pj) {
+          i--;
+          j--;
+          matchA[i] = j;
+        }
+
+        i = pi;
+        j = pj;
       }
     }
   }
@@ -60,12 +89,21 @@ export function diffLines(a: readonly string[], b: readonly string[]): LineChang
   const out: LineChange[] = [];
   let i = 0, j = 0;
   while (i < n || j < m) {
-    if (i < n && matchA[i] === j) { i++; j++; continue; }
+    if (i < n && matchA[i] === j) {
+      i++;
+      j++;
+      continue;
+    }
+
     const si = i, sj = j;
-    while (i < n && matchA[i] === -1) i++;
+    while (i < n && matchA[i] === -1) {
+      i++;
+    }
+
     j = i < n ? matchA[i] : m;
     out.push({ a: { start: pre + si, end: pre + i }, b: { start: pre + sj, end: pre + j } });
   }
+
   return out;
 }
 
@@ -81,7 +119,9 @@ function words(lines: readonly string[]): Word[] {
   const out: Word[] = [];
   lines.forEach((text, line) => {
     // a word, or a single character that is neither part of a word nor white space
-    for (const m of text.matchAll(/[\p{L}\p{N}_]+|[^\s]/gu)) out.push({ text: m[0], line, start: m.index });
+    for (const m of text.matchAll(/[\p{L}\p{N}_]+|[^\s]/gu)) {
+      out.push({ text: m[0], line, start: m.index });
+    }
   });
   return out;
 }
@@ -93,20 +133,34 @@ function words(lines: readonly string[]): Word[] {
 export function diffWords(a: readonly string[], b: readonly string[]): { a: InnerRange[]; b: InnerRange[] } {
   const wa = words(a), wb = words(b);
   const out = { a: [] as InnerRange[], b: [] as InnerRange[] };
-  if (!wa.length || !wb.length || wa.length + wb.length > MAX_WORDS) return out;
+  if (!wa.length || !wb.length || wa.length + wb.length > MAX_WORDS) {
+    return out;
+  }
+
   const changes = diffLines(wa.map(w => w.text), wb.map(w => w.text));
   const same = (list: Word[], side: 'a' | 'b') => list.length - changes.reduce((n, c) => n + len(c[side]), 0);
-  if (!same(wa, 'a') && !same(wb, 'b')) return out;
+  if (!same(wa, 'a') && !same(wb, 'b')) {
+    return out;
+  }
+
   const add = (to: InnerRange[], list: Word[], r: LineRange) => {
     for (let i = r.start; i < r.end; i++) {
       const w = list[i];
       const last = to[to.length - 1];
       // changed words that follow each other in a line are one range
-      if (last && i > r.start && last.line === w.line) last.end = w.start + w.text.length;
-      else to.push({ line: w.line, start: w.start, end: w.start + w.text.length });
+      if (last && i > r.start && last.line === w.line) {
+        last.end = w.start + w.text.length;
+      } else {
+        to.push({ line: w.line, start: w.start, end: w.start + w.text.length });
+      }
     }
   };
-  for (const c of changes) { add(out.a, wa, c.a); add(out.b, wb, c.b); }
+
+  for (const c of changes) {
+    add(out.a, wa, c.a);
+    add(out.b, wb, c.b);
+  }
+
   return out;
 }
 
@@ -151,23 +205,38 @@ export class MergeModel {
     const dr = diffLines(base, right);
     let il = 0, ir = 0;
     let offL = 0, offR = 0; // line offset of the side against the base before the current chunk
+
     while (il < dl.length || ir < dr.length) {
       const first = ir >= dr.length || (il < dl.length && dl[il].a.start <= dr[ir].a.start) ? dl[il] : dr[ir];
       const range = { ...first.a };
       let hasL = false, hasR = false;
       let dL = 0, dR = 0;
+
       // take every change of either side that overlaps what the chunk covers so far
       for (;;) {
         const fromLeft = il < dl.length && (dl[il] === first || touches(dl[il].a, range));
-        if (!fromLeft && !(ir < dr.length && (dr[ir] === first || touches(dr[ir].a, range)))) break;
+        if (!fromLeft && !(ir < dr.length && (dr[ir] === first || touches(dr[ir].a, range)))) {
+          break;
+        }
+
         const c = fromLeft ? dl[il++] : dr[ir++];
         range.start = Math.min(range.start, c.a.start);
         range.end = Math.max(range.end, c.a.end);
-        if (fromLeft) { dL += len(c.b) - len(c.a); hasL = true; } else { dR += len(c.b) - len(c.a); hasR = true; }
+
+        if (fromLeft) {
+          dL += len(c.b) - len(c.a);
+          hasL = true;
+        } else {
+          dR += len(c.b) - len(c.a);
+          hasR = true;
+        }
       }
+
       const l = { start: range.start + offL, end: range.end + offL + dL };
       const r = { start: range.start + offR, end: range.end + offR + dR };
-      offL += dL; offR += dR;
+      offL += dL;
+      offR += dR;
+
       const same = hasL && hasR && len(l) === len(r) && left.slice(l.start, l.end).every((s, k) => s === right[r.start + k]);
       this.chunks.push({
         index: this.chunks.length, base: range, left: l, right: r, result: { ...range },
@@ -192,23 +261,39 @@ export class MergeModel {
     let r = this.innerCache.get(key);
     if (!r) {
       // lines that were only added or only removed have no counterpart to compare with
-      const d = c.changed[side] && len(c.base) && len(c[side]) ? diffWords(this.base.slice(c.base.start, c.base.end), this.lines(c, side)) : { a: [], b: [] };
+      const d = c.changed[side] && len(c.base) && len(c[side])
+        ? diffWords(this.base.slice(c.base.start, c.base.end), this.lines(c, side))
+        : { a: [], b: [] };
       this.innerCache.set(key, r = { base: d.a, side: d.b });
     }
+
     return r;
   }
 
   /** The result still has the lines of the common ancestor for the chunk. */
   untouched(c: Chunk, resultLine: (line: number) => string | undefined): boolean {
-    if (c.applied || len(c.result) !== len(c.base)) return false;
-    for (let i = 0; i < len(c.base); i++) if (resultLine(c.result.start + i) !== this.base[c.base.start + i]) return false;
+    if (c.applied || len(c.result) !== len(c.base)) {
+      return false;
+    }
+
+    for (let i = 0; i < len(c.base); i++) {
+      if (resultLine(c.result.start + i) !== this.base[c.base.start + i]) {
+        return false;
+      }
+    }
+
     return true;
   }
 
   /** How a pane shows the chunk; undefined when the pane's side did not change it. */
   kind(c: Chunk, pane: Pane): ChunkKind | undefined {
-    if (pane !== 'result' && !c.changed[pane]) return undefined;
-    if (c.conflict) return 'conflict';
+    if (pane !== 'result' && !c.changed[pane]) {
+      return undefined;
+    }
+    if (c.conflict) {
+      return 'conflict';
+    }
+
     const side = pane === 'result' ? (c.changed.left ? 'left' : 'right') : pane;
     return len(c.base) === 0 ? 'inserted' : len(c[side]) === 0 ? 'deleted' : 'modified';
   }
@@ -235,7 +320,10 @@ export class MergeModel {
   }
 
   private shift(after: Chunk, delta: number): void {
-    if (!delta) return;
+    if (!delta) {
+      return;
+    }
+
     for (let i = after.index + 1; i < this.chunks.length; i++) {
       this.chunks[i].result.start += delta;
       this.chunks[i].result.end += delta;
@@ -247,37 +335,57 @@ export class MergeModel {
    * (already reflected in the chunk ranges), or undefined when the side is not pending.
    */
   accept(c: Chunk, side: Side): ResultEdit | undefined {
-    if (!c.pending[side]) return undefined;
+    if (!c.pending[side]) {
+      return undefined;
+    }
+
     const lines = this.lines(c, side);
     // the first accepted side replaces the base lines, a second one (conflicts) goes below it
     const edit: ResultEdit = c.applied
       ? { start: c.result.end, end: c.result.end, lines }
       : { start: c.result.start, end: c.result.end, lines };
+
     const delta = lines.length - (edit.end - edit.start);
     c.result.end += delta;
     c.applied = true;
     c.pending[side] = false;
-    if (!c.conflict) c.pending = { left: false, right: false };
+    if (!c.conflict) {
+      c.pending = { left: false, right: false };
+    }
+
     this.shift(c, delta);
     return edit;
   }
 
   /** Leaves the result as it is for a side. */
   ignore(c: Chunk, side: Side): boolean {
-    if (!c.pending[side]) return false;
+    if (!c.pending[side]) {
+      return false;
+    }
+
     c.pending[side] = false;
-    if (!c.conflict) c.pending = { left: false, right: false };
+    if (!c.conflict) {
+      c.pending = { left: false, right: false };
+    }
+
     return true;
   }
 
   /** Chunks "apply non-conflicting changes" would take: all, or only those of one side. */
   nonConflicting(side?: Side): { chunk: Chunk; side: Side }[] {
     const out: { chunk: Chunk; side: Side }[] = [];
+
     for (const c of this.chunks) {
-      if (c.conflict || this.resolved(c)) continue;
+      if (c.conflict || this.resolved(c)) {
+        continue;
+      }
+
       const s: Side = side ?? (c.changed.left ? 'left' : 'right');
-      if (c.changed[s]) out.push({ chunk: c, side: s });
+      if (c.changed[s]) {
+        out.push({ chunk: c, side: s });
+      }
     }
+
     return out;
   }
 
@@ -286,16 +394,24 @@ export class MergeModel {
     const breaks = text.split('\n');
     const newlines = breaks.length - 1;
     const delta = newlines - (end.line - start.line);
+
     // first line that is completely behind the new text
     const endColumn = newlines ? breaks[newlines].length : start.character + text.length;
     const behind = start.line + newlines + (endColumn === 0 ? 0 : 1);
+
     // a chunk boundary sits at column 0 of `line`
     const map = (line: number, isEnd: boolean): number => {
-      if (line <= start.line) return line;
-      if (line > end.line || (line === end.line && end.character === 0)) return line + delta;
+      if (line <= start.line) {
+        return line;
+      }
+      if (line > end.line || (line === end.line && end.character === 0)) {
+        return line + delta;
+      }
+
       // the boundary was inside the replaced text
       return isEnd ? behind : start.line;
     };
+
     let floor = 0;
     for (const c of this.chunks) {
       const s = Math.max(floor, map(c.result.start, false));
@@ -310,10 +426,17 @@ export class MergeModel {
     let pf = 0, pt = 0; // ends of the previous chunk
     for (const c of this.chunks) {
       const f = c[from], t = c[to];
-      if (line < f.start) return Math.min(pt + (line - pf), t.start);
-      if (line < f.end) return t.start + Math.min(len(t), Math.round((line - f.start) * len(t) / len(f)));
-      pf = f.end; pt = t.end;
+      if (line < f.start) {
+        return Math.min(pt + (line - pf), t.start);
+      }
+      if (line < f.end) {
+        return t.start + Math.min(len(t), Math.round((line - f.start) * len(t) / len(f)));
+      }
+
+      pf = f.end;
+      pt = t.end;
     }
+
     return pt + (line - pf);
   }
 }
@@ -333,13 +456,19 @@ export interface TextReplace {
 export function toTextReplace(edit: ResultEdit, lineCount: number, lineLength: (line: number) => number, eol: string): TextReplace {
   const last = lineCount - 1;
   if (edit.end < lineCount) {
-    return { start: { line: edit.start, character: 0 }, end: { line: edit.end, character: 0 }, text: edit.lines.map(l => l + eol).join('') };
+    return {
+      start: { line: edit.start, character: 0 },
+      end: { line: edit.end, character: 0 },
+      text: edit.lines.map(l => l + eol).join(''),
+    };
   }
+
   const docEnd = { line: last, character: lineLength(last) };
   if (edit.start > 0) {
     // up to the end of the document: the line break before the first replaced line goes with it
     const from = Math.min(edit.start, lineCount) - 1;
     return { start: { line: from, character: lineLength(from) }, end: docEnd, text: edit.lines.map(l => eol + l).join('') };
   }
+
   return { start: { line: 0, character: 0 }, end: docEnd, text: edit.lines.join(eol) };
 }

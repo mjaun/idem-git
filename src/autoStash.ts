@@ -35,37 +35,66 @@ async function remember(repo: Repository, saved: SavedChanges | undefined): Prom
 export async function restoreSavedChanges(ctx: Ctx, repo: Repository, saved: SavedChanges): Promise<boolean> {
   let problem: string | undefined;
   try {
-    if (!(await repo.popStash(saved.hash))) problem = 'the stash that was made no longer exists';
+    if (!(await repo.popStash(saved.hash))) {
+      problem = 'the stash that was made no longer exists';
+    }
   } catch {
     problem = '';
   }
+
   await repo.refresh();
-  if (problem === undefined) return true;
+  if (problem === undefined) {
+    return true;
+  }
+
   const conflicts = conflictCount(repo) > 0;
   const text = problem ? `Local changes were not restored after ${saved.what}: ${problem}.`
     : conflicts ? `Local changes were not restored after ${saved.what}: unstashing them left conflicts. They are still in the stash. Resolve the conflicts and drop the stash.`
     : `Local changes were not restored after ${saved.what}. They are in the stash "Uncommitted changes before ${saved.what}".`;
   const actions = problem ? [] : conflicts ? ['Resolve…', 'View Stash'] : ['View Stash'];
+
   // conflicts open the Conflicts window, whatever caused them: the notification is gone after a while, the conflicts are not
-  if (!problem && conflicts) ctx.showConflicts(repo, { description: `Conflicts while bringing back the local changes that were stashed before ${saved.what}:`, theirs: 'Stashed changes' });
+  if (!problem && conflicts) {
+    ctx.showConflicts(repo, {
+      description: `Conflicts while bringing back the local changes that were stashed before ${saved.what}:`,
+      theirs: 'Stashed changes',
+    });
+  }
+
   void vscode.window.showWarningMessage(text, ...actions).then(c => {
-    if (c === 'Resolve…') ctx.showConflicts(repo);
-    if (c === 'View Stash') void vscode.commands.executeCommand('idemGit.stash.focus');
+    if (c === 'Resolve…') {
+      ctx.showConflicts(repo);
+    }
+    if (c === 'View Stash') {
+      void vscode.commands.executeCommand('idemGit.stash.focus');
+    }
   });
+
   return false;
 }
 
 /** Tells that the changes saved before `what` are in the stash, with a button to get them back. */
 function offerRestore(ctx: Ctx, repo: Repository, saved: SavedChanges): void {
-  void vscode.window.showInformationMessage(`Local changes were saved to the stash before ${saved.what}.`, 'Restore', 'View Stash').then(async c => {
-    if (c === 'View Stash') void vscode.commands.executeCommand('idemGit.stash.focus');
-    if (c !== 'Restore') return;
-    if (repo.detectOperation() !== 'none') {
-      void vscode.window.showWarningMessage(`Cannot restore the local changes during ${repo.detectOperation()}. They are in the stash.`);
-      return;
-    }
-    if (await restoreSavedChanges(ctx, repo, saved)) status('Local changes restored');
-  });
+  void vscode.window
+    .showInformationMessage(`Local changes were saved to the stash before ${saved.what}.`, 'Restore', 'View Stash')
+    .then(async c => {
+      if (c === 'View Stash') {
+        void vscode.commands.executeCommand('idemGit.stash.focus');
+      }
+
+      if (c !== 'Restore') {
+        return;
+      }
+
+      if (repo.detectOperation() !== 'none') {
+        void vscode.window.showWarningMessage(`Cannot restore the local changes during ${repo.detectOperation()}. They are in the stash.`);
+        return;
+      }
+
+      if (await restoreSavedChanges(ctx, repo, saved)) {
+        status('Local changes restored');
+      }
+    });
 }
 
 /**
@@ -80,20 +109,33 @@ export async function withSavedChanges<T>(
   ctx: Ctx, repo: Repository, what: string, restore: SavedChanges['restore'], fn: () => Promise<T>,
 ): Promise<{ value: T; restored: boolean | 'later' }> {
   const hash = await repo.autoStash(`Uncommitted changes before ${what}`);
-  if (!hash) return { value: await fn(), restored: true };
+  if (!hash) {
+    return { value: await fn(), restored: true };
+  }
+
   const saved: SavedChanges = { hash, what, restore };
   let restored: boolean | 'later';
   let value: T;
   try {
     value = await fn();
   } catch (e) {
-    if (repo.detectOperation() !== 'none') await pend(repo, saved);
-    else if (restore === 'offer') offerRestore(ctx, repo, saved);
-    else await restoreSavedChanges(ctx, repo, saved);
+    if (repo.detectOperation() !== 'none') {
+      await pend(repo, saved);
+    } else if (restore === 'offer') {
+      offerRestore(ctx, repo, saved);
+    } else {
+      await restoreSavedChanges(ctx, repo, saved);
+    }
     throw e;
   }
-  if (repo.detectOperation() !== 'none') { await pend(repo, saved); restored = 'later'; }
-  else restored = await restoreSavedChanges(ctx, repo, saved);
+
+  if (repo.detectOperation() !== 'none') {
+    await pend(repo, saved);
+    restored = 'later';
+  } else {
+    restored = await restoreSavedChanges(ctx, repo, saved);
+  }
+
   return { value, restored };
 }
 
@@ -112,16 +154,25 @@ export function savedChangesSettled(repo: Repository): Promise<void> {
 async function check(ctx: Ctx, repo: Repository): Promise<void> {
   if (!loaded.has(repo)) {
     loaded.add(repo);
-    try { repo.savedChanges ??= JSON.parse(await fs.promises.readFile(recordFile(repo), 'utf8')) as SavedChanges; } catch { /* nothing saved */ }
+    try {
+      repo.savedChanges ??= JSON.parse(await fs.promises.readFile(recordFile(repo), 'utf8')) as SavedChanges;
+    } catch { /* nothing saved */ }
   }
+
   const saved = repo.savedChanges;
   // the files of the repository tell whether the operation is over: the last refresh may be older than the stash
-  if (!saved || busy.has(repo) || repo.detectOperation() !== 'none') return;
+  if (!saved || busy.has(repo) || repo.detectOperation() !== 'none') {
+    return;
+  }
+
   busy.add(repo);
   try {
     await remember(repo, undefined);
-    if (saved.restore === 'auto') await restoreSavedChanges(ctx, repo, saved);
-    else offerRestore(ctx, repo, saved);
+    if (saved.restore === 'auto') {
+      await restoreSavedChanges(ctx, repo, saved);
+    } else {
+      offerRestore(ctx, repo, saved);
+    }
   } finally {
     busy.delete(repo);
     settled.get(repo)?.resolve();
@@ -131,7 +182,12 @@ async function check(ctx: Ctx, repo: Repository): Promise<void> {
 
 /** Brings saved changes back when the operation they were saved for is continued or aborted. */
 export function watchSavedChanges(ctx: Ctx): vscode.Disposable {
-  const all = () => { for (const repo of ctx.repos.repositories) void check(ctx, repo); };
+  const all = () => {
+    for (const repo of ctx.repos.repositories) {
+      void check(ctx, repo);
+    }
+  };
+
   all();
   return ctx.repos.onDidChange(all);
 }
