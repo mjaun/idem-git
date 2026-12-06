@@ -3,10 +3,11 @@ import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { parseNameStatus } from '../git/parse';
 import { Change, StashEntry } from '../git/types';
-import { Ctx, run, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { run } from '../run';
 import { openChangeDiff, revUri } from '../content';
 import { changeItemUri } from '../views/changesView';
-import { plural } from '../util';
+import { plural, status } from '../util';
 import { BACK, StepPos, inputStep, pickManyStep, runSteps } from '../steps';
 
 // ------------------------------------------------------------------ stash

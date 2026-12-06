@@ -2,9 +2,10 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Ctx, cfg, conflictCount, sameOperation, showError } from '../ctx';
+import { Ctx } from '../ctx';
+import { conflictCount, sameOperation, showError } from '../run';
 import { Repository } from '../git/repository';
-import { shortHash } from '../util';
+import { shortHash, cfg } from '../util';
 import { ConflictSide } from '../protocol';
 import { revUri } from '../content';
 import { continueOperation } from '../actions/remote';

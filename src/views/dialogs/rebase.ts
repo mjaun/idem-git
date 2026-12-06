@@ -1,6 +1,7 @@
 // The interactive rebase dialog.
 import * as vscode from 'vscode';
-import { Ctx, RunResult, isGitError, run, sameOperation, showError } from '../../ctx';
+import { Ctx } from '../../ctx';
+import { RunResult, isGitError, run, sameOperation, showError } from '../../run';
 import { Repository } from '../../git/repository';
 import { Commit, RebaseTodoEntry } from '../../git/types';
 import { Channel, channel } from '../../util';

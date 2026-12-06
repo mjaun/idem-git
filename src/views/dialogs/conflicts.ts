@@ -1,8 +1,9 @@
 // The Conflicts dialog.
 import * as vscode from 'vscode';
-import { ConflictCause, Ctx, conflictCount, showError, status } from '../../ctx';
+import { ConflictCause, Ctx } from '../../ctx';
+import { conflictCount, showError } from '../../run';
 import { Repository } from '../../git/repository';
-import { channel, plural } from '../../util';
+import { channel, plural, status } from '../../util';
 import { ConflictsToHost, ConflictsToWebview } from '../../protocol';
 import { afterResolved, describeMerge, onDidResolveAll, openMergeEditor, sideStatus } from '../../merge/resolve';
 import { createPanel } from './panel';

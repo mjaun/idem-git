@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ref } from '../git/types';
-import { Ctx, cfg, isGitError, pullLabel, run, showError, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { isGitError, pullLabel, run, showError } from '../run';
 import { withSavedChanges } from '../autoStash';
 import { GIT_MISSING, noRepository } from './setup';
 import { updateProject } from './remote';
-import { plural, q, sanitizeBranchName, shortHash, validateRefName } from '../util';
+import { plural, q, sanitizeBranchName, shortHash, validateRefName, cfg, status } from '../util';
 
 // ------------------------------------------------------------------ checkout
 

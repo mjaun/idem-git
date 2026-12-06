@@ -1,6 +1,7 @@
 // "Select in Tree…" of the Paths filter of the Git Log.
 import * as vscode from 'vscode';
-import { Ctx, showError } from '../../ctx';
+import { Ctx } from '../../ctx';
+import { showError } from '../../run';
 import { Repository } from '../../git/repository';
 import { channel } from '../../util';
 import { PathSel, PathsToHost, PathsToWebview } from '../../protocol';

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { Ctx, conflictCount } from './ctx';
+import { Ctx } from './ctx';
+import { conflictCount } from './run';
 import { debounce } from './util';
 import type { Repository } from './git/repository';
 import { isAddable } from './git/types';

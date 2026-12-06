@@ -1,6 +1,7 @@
 // The Push dialog.
 import * as vscode from 'vscode';
-import { Ctx, PushRequest, isGitError, run, showError } from '../../ctx';
+import { Ctx, PushRequest } from '../../ctx';
+import { isGitError, run, showError } from '../../run';
 import { Repository } from '../../git/repository';
 import { Commit, Ref } from '../../git/types';
 import { Channel, channel, plural, shortHash, validateRefName } from '../../util';

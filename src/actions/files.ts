@@ -3,9 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { Change, Commit } from '../git/types';
-import { Ctx, isGitError, run, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { isGitError, run } from '../run';
 import { SCHEME, openChangeDiff, revUri } from '../content';
-import { plural, shortHash } from '../util';
+import { plural, shortHash, status } from '../util';
 import { savePatch } from './history';
 
 export interface FileTarget { repo: Repository; path: string; }

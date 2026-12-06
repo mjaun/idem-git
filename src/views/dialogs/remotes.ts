@@ -1,8 +1,9 @@
 // The Git Remotes dialog.
 import * as vscode from 'vscode';
-import { Ctx, run, showError, status } from '../../ctx';
+import { Ctx } from '../../ctx';
+import { run, showError } from '../../run';
 import { Repository } from '../../git/repository';
-import { channel } from '../../util';
+import { channel, status } from '../../util';
 import { RemotesToHost, RemotesToWebview } from '../../protocol';
 import { createPanel } from './panel';
 

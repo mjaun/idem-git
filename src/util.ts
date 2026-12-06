@@ -134,3 +134,13 @@ export function channel<ToWebview, ToHost>(webview: vscode.Webview): Channel<ToW
     onMessage: handle => webview.onDidReceiveMessage(handle),
   };
 }
+
+/** A message in the status bar that goes away by itself. */
+export function status(text: string): void {
+  vscode.window.setStatusBarMessage(text, 6000);
+}
+
+/** A setting of the extension. */
+export function cfg<T>(key: string, def: T): T {
+  return vscode.workspace.getConfiguration('idemGit').get<T>(key, def);
+}

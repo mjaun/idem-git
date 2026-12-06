@@ -3,9 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository, ResetMode } from '../git/repository';
 import { Change, Commit, RebaseTodoEntry } from '../git/types';
-import { Ctx, cfg, isGitError, run, showError, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { isGitError, run, showError } from '../run';
 import { savedChangesSettled, withSavedChanges } from '../autoStash';
-import { plural, shortHash } from '../util';
+import { plural, shortHash, cfg, status } from '../util';
 import { BACK, Back, StepPos, inputStep, pickStep, runSteps } from '../steps';
 
 /** Everything from this line on is not part of a message that is edited in an editor tab (as `git commit --cleanup=scissors`). */

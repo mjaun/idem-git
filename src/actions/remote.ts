@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
-import { Ctx, cfg, conflictCount, run, showError, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { conflictCount, run, showError } from '../run';
 import { merge, pull, rebaseInteractivelyOnto, rebaseOnto } from './branches';
-import { q } from '../util';
+import { q, cfg, status } from '../util';
 import { BACK, Back, StepPos, inputStep, pickManyStep, pickStep, runSteps } from '../steps';
 
 /** Tells that there is no remote to fetch, pull or push with, and offers to define one. */

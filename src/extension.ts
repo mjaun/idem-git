@@ -35,9 +35,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const repos = new RepoManager(context.workspaceState);
   // what the changelists of earlier versions stored
   void context.workspaceState.update('idemGit.changelists', undefined);
-  const ctx = { context, repos, output } as Ctx;
 
-  const { partial, commitView, logView } = createViews(ctx);
+  // The views take `ctx`, and `ctx` has the ways into the views: these only look the views up when they are
+  // called, which is after all of them exist.
+  const ctx: Ctx = {
+    context,
+    repos,
+    output,
+    openLogTab: (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind),
+    compareInLog: (repo, ref, base) => logView.openComparison(repo, ref, base),
+    revealInLog: (repo, hash) => logView.reveal(repo, hash),
+    showChanges: (repo, title, from, to) => changesView.show(repo, title, from, to),
+    showCommitChanges: (repo, title, files) => changesView.showCommitChanges(repo, title, files),
+    showConflicts: (repo, cause) => void showConflictsDialog(ctx, repo, cause),
+    mergeConflict: (repo, path) => mergeConflict(ctx, repo, path),
+    openMerge: req => mergeEditor.open(req),
+    showPushDialog: (repo, req) => showPushDialog(ctx, repo, req),
+    showRebaseDialog: (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto),
+    setCommitMessage: (m, amend) => commitView.setMessage(m, amend),
+    focusCommit: () => commitView.focus(),
+    startFixup: (repo, commit) => commitView.startFixup(repo, commit),
+  };
+
+  const partial = new PartialCommit(repos, context.workspaceState);
+  context.subscriptions.push(partial);
+  const commitView = new CommitViewProvider(ctx, partial);
+  const logView = new LogViewProvider(ctx);
+  const changesView = new ChangesViewProvider(ctx);
+  context.subscriptions.push(changesView);
+
   registerProviders(ctx, commitView, logView);
   const mergeEditor = createMergeEditor(ctx);
 
@@ -62,35 +88,6 @@ async function setUpGit(context: vscode.ExtensionContext, output: vscode.OutputC
     logger: line => output.appendLine(line),
     env,
   });
-}
-
-/** Creates the Commit view, the Log and the Changes view, and gives `ctx` what opens them and the dialogs. */
-function createViews(ctx: Ctx): { partial: PartialCommit; commitView: CommitViewProvider; logView: LogViewProvider } {
-  const { context, repos } = ctx;
-
-  const partial = new PartialCommit(repos, context.workspaceState);
-  context.subscriptions.push(partial);
-  const commitView = new CommitViewProvider(ctx, partial);
-
-  const logView = new LogViewProvider(ctx);
-  ctx.openLogTab = (repo, title, filter, kind) => logView.openTab(repo, title, filter, kind);
-  ctx.compareInLog = (repo, ref, base) => logView.openComparison(repo, ref, base);
-  ctx.revealInLog = (repo, hash) => logView.reveal(repo, hash);
-
-  const changesView = new ChangesViewProvider(ctx);
-  context.subscriptions.push(changesView);
-  ctx.showChanges = (repo, title, from, to) => changesView.show(repo, title, from, to);
-  ctx.showCommitChanges = (repo, title, files) => changesView.showCommitChanges(repo, title, files);
-
-  ctx.showConflicts = (repo, cause) => void showConflictsDialog(ctx, repo, cause);
-  ctx.mergeConflict = (repo, path) => mergeConflict(ctx, repo, path);
-  ctx.showPushDialog = (repo, req) => showPushDialog(ctx, repo, req);
-  ctx.showRebaseDialog = (repo, base, onto) => void showRebaseDialog(ctx, repo, base, onto);
-  ctx.setCommitMessage = (m, amend) => commitView.setMessage(m, amend);
-  ctx.focusCommit = () => commitView.focus();
-  ctx.startFixup = (repo, commit) => commitView.startFixup(repo, commit);
-
-  return { partial, commitView, logView };
 }
 
 /**
@@ -120,13 +117,12 @@ function registerProviders(ctx: Ctx, commitView: CommitViewProvider, logView: Lo
   );
 }
 
-/** Creates the three-pane merge editor, which `ctx.openMerge` opens. */
+/** Creates the three-pane merge editor. */
 function createMergeEditor(ctx: Ctx): MergeEditor {
   const { context, repos } = ctx;
 
   const mergeEditor = new MergeEditor(context.workspaceState);
   context.subscriptions.push(mergeEditor);
-  ctx.openMerge = req => mergeEditor.open(req);
 
   // a merge of a file ends when its conflict is gone behind its back (e.g. `git merge --abort`)
   context.subscriptions.push(repos.onDidChange(() => {

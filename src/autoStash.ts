@@ -8,7 +8,9 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Repository, SavedChanges } from './git/repository';
-import { Ctx, conflictCount, status } from './ctx';
+import { Ctx } from './ctx';
+import { conflictCount } from './run';
+import { status } from './util';
 
 const settled = new Map<Repository, { promise: Promise<void>; resolve: () => void }>();
 const loaded = new WeakSet<Repository>();

@@ -2,7 +2,8 @@
 import * as vscode from 'vscode';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Ctx, showError } from '../../ctx';
+import { Ctx } from '../../ctx';
+import { showError } from '../../run';
 import { channel } from '../../util';
 import { RepositoriesToHost, RepositoriesToWebview } from '../../protocol';
 import { runSetupAction as runSetupLink } from '../../actions/setup';

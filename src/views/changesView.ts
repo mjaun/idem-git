@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { Ctx, run, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { run } from '../run';
 import { Repository } from '../git/repository';
 import { Change, FileStatus } from '../git/types';
 import { openChangeDiff } from '../content';
-import { plural } from '../util';
+import { plural, status } from '../util';
 import { confirmRestore, trashFile } from '../actions/files';
 
 /**

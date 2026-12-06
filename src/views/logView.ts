@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
-import { Ctx, cfg, showError, status } from '../ctx';
+import { Ctx } from '../ctx';
+import { showError } from '../run';
 import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
 import { Change, Commit, LogFilter, Ref } from '../git/types';
 import {
   LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost, LogToWebview,
 } from '../protocol';
-import { debounce, mergeLogs } from '../util';
+import { debounce, mergeLogs, cfg, status } from '../util';
 import { setupWebview } from '../iconTheme';
 import { openChangeDiff, revTabUri, revUri } from '../content';
 import * as br from '../actions/branches';
