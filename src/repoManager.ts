@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Emitter, Repository, RepositoryChange } from './git/repository';
+import { Repository, RepositoryChange } from './git/repository';
+import { Emitter } from './git/emitter';
 import { configureGit, gitVersion } from './git/exec';
 import { debounce } from './util';
 import { DetectedRoot, detectRepositories, isGitRoot } from './repoScan';
