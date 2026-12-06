@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **Interactive rebase dialog**: after a commit was moved (*Move Up* / *Move Down*) past the commit that a
   Shift selection starts from, Shift+click and Shift+arrow selected the wrong range, and the action buttons
