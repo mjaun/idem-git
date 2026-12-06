@@ -799,6 +799,38 @@ test('Revert Commit adds a commit that undoes it', () => withHarness(async h => 
   assert.deepEqual(ui.messages(), [`Revert successful: ${short(c.hash)} change a`]);
 }));
 
+// The palette has the three entries of the commit menu that make sense for a commit that is named
+test('Palette › Cherry-Pick Commit…, Revert Commit… and Interactively Rebase from Commit… ask for the commit', () => withHarness(async h => {
+  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  for (const [id, title] of [['cherryPickCommit', 'Cherry-Pick Commit…'], ['revertCommit', 'Revert Commit…'], ['interactiveRebaseFrom', 'Interactively Rebase from Commit…']]) {
+    const { command: _c, ...rest } = commands.find((c: any) => c.command === `idemGit.${id}`);
+    // not while an operation is in progress
+    assert.deepEqual(rest, { title, category: 'Idem Git', enablement: 'idemGit.canMerge' });
+    assert.equal(menus.commandPalette.find((m: any) => m.command === `idemGit.${id}`).when, 'idemGit.hasRepository');
+  }
+  ui.answer('feature');
+  await h.run('idemGit.cherryPickCommit', h.root);
+  assert.equal(ui.log[0].prompt, 'Commit to cherry-pick: a branch, tag, hash or an expression like HEAD~1');
+  assert.deepEqual(h.subjects().slice(0, 2), ['feature work', 'change a']);
+  assert.deepEqual(ui.messages(), [`Cherry-pick successful: ${short(h.rev('feature'))} feature work`]);
+  ui.answer('HEAD~1');
+  await h.run('idemGit.revertCommit', h.root);
+  assert.deepEqual(h.subjects().slice(0, 2), ['Revert "change a"', 'feature work']);
+  assert.equal(h.read('a.txt'), A1);
+  // a name that is no commit is not accepted, and nothing happens without one
+  const before = h.rev();
+  ui.answer('no-such-commit');
+  await h.run('idemGit.revertCommit', h.root);
+  await h.run('idemGit.cherryPickCommit', h.root);
+  assert.equal(h.rev(), before);
+  ui.answer('HEAD~1');
+  await h.run('idemGit.interactiveRebaseFrom', h.root);
+  const dialog = h.panel('idemGit.rebase');
+  await dialog.send({ type: 'ready' });
+  assert.deepEqual(dialog.last('state').commits.map((c: any) => c.subject), ['feature work', 'Revert "change a"']);
+  assert.equal(h.rev(), before);
+}));
+
 test('Revert Commit of several commits', () => withHarness(async h => {
   await act(h, 'revert', ['change a', 'add c']);
   assert.deepEqual(h.subjects().slice(0, 2), ['Revert "add c"', 'Revert "change a"']);

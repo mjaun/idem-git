@@ -434,6 +434,37 @@ export async function interactiveRebase(ctx: Ctx, repo: Repository, commit: Comm
   ctx.showRebaseDialog(repo, commit.parents[0]);
 }
 
+/**
+ * Asks for a commit by name, for the commands of the palette that the Log has in the menu of a commit:
+ * a branch, a tag, a hash or an expression, as Reset HEAD… takes it.
+ */
+async function askCommit(repo: Repository, title: string, what: string): Promise<Commit | undefined> {
+  if (!repo.head.hash) { void vscode.window.showWarningMessage('The repository has no commits yet'); return undefined; }
+  const value = await vscode.window.showInputBox({
+    title,
+    prompt: `Commit to ${what}: a branch, tag, hash or an expression like HEAD~1`,
+    validateInput: async v => (!v.trim() || (await repo.resolve(v.trim())) ? undefined : 'There is no such commit'),
+  });
+  const hash = value?.trim() && await repo.resolve(value.trim());
+  if (!hash) return undefined;
+  return (await repo.log({ range: hash }, 0, 1))[0];
+}
+
+export async function cherryPickCommit(ctx: Ctx, repo: Repository): Promise<void> {
+  const c = await askCommit(repo, 'Cherry-Pick Commit', 'cherry-pick');
+  if (c) await cherryPick(ctx, repo, [c]);
+}
+
+export async function revertCommit(ctx: Ctx, repo: Repository): Promise<void> {
+  const c = await askCommit(repo, 'Revert Commit', 'revert');
+  if (c) await revertCommits(ctx, repo, [c]);
+}
+
+export async function interactiveRebaseFrom(ctx: Ctx, repo: Repository): Promise<void> {
+  const c = await askCommit(repo, 'Interactively Rebase from Commit', 'rebase from, with the commits after it');
+  if (c) await interactiveRebase(ctx, repo, c);
+}
+
 export async function createPatch(_ctx: Ctx, repo: Repository, commits: Commit[]): Promise<void> {
   const ordered = commits.slice().reverse();
   const patch = await repo.formatPatch(ordered.map(c => c.hash));

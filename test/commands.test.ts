@@ -920,6 +920,56 @@ test('Continue, Abort and Skip Commit do nothing when no operation is in progres
   assert.equal(h.rev(), before);
 }));
 
+// The palette cannot rename a command: each operation has a Continue and an Abort of its own, enabled (and so
+// listed) while that operation is in progress.
+const PALETTE_OPS = {
+  merge: ['mergeInProgress', 'commitMerge', 'Commit Merge (Continue)', 'abortMerge', 'Abort Merge'],
+  rebase: ['rebaseInProgress', 'continueRebase', 'Continue Rebase', 'abortRebase', 'Abort Rebase'],
+  'cherry-pick': ['cherryPickInProgress', 'continueCherryPick', 'Continue Cherry-Pick', 'abortCherryPick', 'Abort Cherry-Pick'],
+  revert: ['revertInProgress', 'continueRevert', 'Continue Revert', 'abortRevert', 'Abort Revert'],
+} as const;
+const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
+
+test('Palette › Continue and Abort are listed under the name of the operation in progress', () => {
+  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const when = (id: string) => menus.commandPalette.find((m: any) => m.command === id).when;
+  for (const [key, cont, contTitle, abort, abortTitle] of Object.values(PALETTE_OPS)) {
+    for (const [id, title] of [[cont, contTitle], [abort, abortTitle]]) {
+      const { command: _c, ...rest } = commands.find((c: any) => c.command === `idemGit.${id}`);
+      assert.deepEqual(rest, { title, category: 'Idem Git', enablement: `idemGit.${key}` });
+      assert.equal(when(`idemGit.${id}`), 'idemGit.hasRepository');
+    }
+  }
+  // the commands for whatever is in progress (the Branches popup, the notifications) have a title that fits none
+  for (const id of ['idemGit.continueOperation', 'idemGit.abortOperation']) assert.equal(when(id), 'false');
+});
+
+for (const op of ['merge', 'rebase', 'cherry-pick', 'revert'] as const) {
+  const [key, cont, , abort] = PALETTE_OPS[op];
+  const keys = () => Object.values(PALETTE_OPS).filter(o => context(`idemGit.${o[0]}`)).map(o => o[0]);
+  test(`Palette › ${PALETTE_OPS[op][4]} and ${PALETTE_OPS[op][2]} are for a ${op} only`, () => withHarness(async h => {
+    assert.deepEqual(keys(), []);
+    await pause(h, op);
+    await settle();
+    assert.deepEqual(keys(), [key]);
+    // those of the other operations leave it alone, and say why
+    const others = (['merge', 'rebase', 'cherry-pick', 'revert'] as const).filter(o => o !== op);
+    for (const o of others) for (const id of [PALETTE_OPS[o][1], PALETTE_OPS[o][3]]) await h.run(`idemGit.${id}`);
+    assert.match(h.status(), /^UU a\.txt$/m);
+    assert.deepEqual(ui.messages(), others.flatMap(o => Array(2).fill(`No ${o} is in progress in work`)));
+    // unresolved: Continue shows the conflicts
+    await h.run(`idemGit.${cont}`);
+    assert.equal(ui.messages().at(-1), `Cannot continue the ${op}: resolve the conflicts first`);
+    const head = h.rev('main');
+    ui.answer('Abort');
+    await h.run(`idemGit.${abort}`);
+    assert.equal(h.status(), '');
+    assert.equal(h.rev(), head);
+    await settle();
+    assert.deepEqual(keys(), []);
+  }, conflicting));
+}
+
 // ------------------------------------------------------------------ annotate
 
 /** The annotation gutter of an editor, one text per line. */

@@ -57,6 +57,31 @@ test('Discard Changes (idemGit.rollback) on the active editor reverts its file',
   assert.equal(h.status(), ' M a.txt');
 }));
 
+test('Palette › Discard Changes of File… is about the file of the editor, Discard All Changes… about all of them whatever the editor shows', () => withHarness(async h => {
+  await edit(h, { 'a.txt': 'x\n', 'b.txt': 'y\n', 'src/c.ts': 'z\n' });
+  await h.open('b.txt');
+  ui.answer('Discard');
+  await h.run('idemGit.discardFileChanges');
+  assert.match(ui.last('message')!.detail!, /^The changes of b\.txt will be discarded/);
+  assert.equal(h.status(), ' M a.txt\n M src/c.ts');
+  // b.txt has no changes any more: all the others
+  ui.answer('Discard');
+  await h.run('idemGit.discardAllChanges');
+  assert.match(ui.last('message')!.detail!, /^The changes of 2 files will be discarded[^]*\n\na\.txt\nsrc\/c\.ts$/);
+  assert.equal(h.status(), '');
+}));
+
+test('Palette › Add File to .gitignore and Add File to .git/info/exclude ignore the file of the editor', () => withHarness(async h => {
+  await edit(h, { 'new.txt': 'n\n', 'other.txt': 'o\n' });
+  await h.open('new.txt');
+  await h.run('idemGit.addFileToGitignore');
+  assert.equal(h.read('.gitignore'), '/new.txt\n');
+  await h.open('other.txt');
+  await h.run('idemGit.addFileToExclude');
+  assert.match(h.read('.git/info/exclude'), /^\/other\.txt$/m);
+  assert.deepEqual(h.changes(), ['untracked .gitignore']);
+}));
+
 test('Discard Changes (idemGit.rollback) on a folder reverts the changes below it', () => withHarness(async h => {
   await edit(h, { 'a.txt': 'x\n', 'src/c.ts': 'changed\n', 'src/new.ts': 'new\n' });
   ui.answer('Discard');

@@ -120,6 +120,24 @@
         "category": "Idem Git"
       },
       {
+        "command": "idemGit.cherryPickCommit",
+        "title": "Cherry-Pick Commit…",
+        "category": "Idem Git",
+        "enablement": "idemGit.canMerge"
+      },
+      {
+        "command": "idemGit.revertCommit",
+        "title": "Revert Commit…",
+        "category": "Idem Git",
+        "enablement": "idemGit.canMerge"
+      },
+      {
+        "command": "idemGit.interactiveRebaseFrom",
+        "title": "Interactively Rebase from Commit…",
+        "category": "Idem Git",
+        "enablement": "idemGit.canMerge"
+      },
+      {
         "command": "idemGit.showLog",
         "title": "Show Git Log",
         "category": "Idem Git",
@@ -187,6 +205,18 @@
         "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.rollbackPaths || !resourcePath && idemGit.hasTrackedChanges"
       },
       {
+        "command": "idemGit.discardFileChanges",
+        "title": "Discard Changes of File…",
+        "category": "Idem Git",
+        "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.rollbackPaths"
+      },
+      {
+        "command": "idemGit.discardAllChanges",
+        "title": "Discard All Changes…",
+        "category": "Idem Git",
+        "enablement": "idemGit.hasTrackedChanges"
+      },
+      {
         "command": "idemGit.createPatch",
         "title": "Create Patch from Local Changes…",
         "category": "Idem Git"
@@ -220,6 +250,54 @@
         "enablement": "idemGit.operationInProgress"
       },
       {
+        "command": "idemGit.continueRebase",
+        "title": "Continue Rebase",
+        "category": "Idem Git",
+        "enablement": "idemGit.rebaseInProgress"
+      },
+      {
+        "command": "idemGit.commitMerge",
+        "title": "Commit Merge (Continue)",
+        "category": "Idem Git",
+        "enablement": "idemGit.mergeInProgress"
+      },
+      {
+        "command": "idemGit.continueCherryPick",
+        "title": "Continue Cherry-Pick",
+        "category": "Idem Git",
+        "enablement": "idemGit.cherryPickInProgress"
+      },
+      {
+        "command": "idemGit.continueRevert",
+        "title": "Continue Revert",
+        "category": "Idem Git",
+        "enablement": "idemGit.revertInProgress"
+      },
+      {
+        "command": "idemGit.abortRebase",
+        "title": "Abort Rebase",
+        "category": "Idem Git",
+        "enablement": "idemGit.rebaseInProgress"
+      },
+      {
+        "command": "idemGit.abortMerge",
+        "title": "Abort Merge",
+        "category": "Idem Git",
+        "enablement": "idemGit.mergeInProgress"
+      },
+      {
+        "command": "idemGit.abortCherryPick",
+        "title": "Abort Cherry-Pick",
+        "category": "Idem Git",
+        "enablement": "idemGit.cherryPickInProgress"
+      },
+      {
+        "command": "idemGit.abortRevert",
+        "title": "Abort Revert",
+        "category": "Idem Git",
+        "enablement": "idemGit.revertInProgress"
+      },
+      {
         "command": "idemGit.skipCommit",
         "title": "Skip Commit (Rebase)",
         "category": "Idem Git",
@@ -238,6 +316,12 @@
         "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.addablePaths"
       },
       {
+        "command": "idemGit.addFile",
+        "title": "Add File",
+        "category": "Idem Git",
+        "enablement": "idemGit.pathsUnknown || resourcePath in idemGit.addablePaths"
+      },
+      {
         "command": "idemGit.addToGitignore",
         "title": ".gitignore",
         "category": "Idem Git"
@@ -248,8 +332,26 @@
         "category": "Idem Git"
       },
       {
+        "command": "idemGit.addFileToGitignore",
+        "title": "Add File to .gitignore",
+        "category": "Idem Git",
+        "enablement": "resourcePath && !(resourcePath in idemGit.unversionedPaths)"
+      },
+      {
+        "command": "idemGit.addFileToExclude",
+        "title": "Add File to .git/info/exclude",
+        "category": "Idem Git",
+        "enablement": "resourcePath && !(resourcePath in idemGit.unversionedPaths)"
+      },
+      {
         "command": "idemGit.annotate",
         "title": "Blame",
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
+      },
+      {
+        "command": "idemGit.blameFile",
+        "title": "Blame File",
         "category": "Idem Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
@@ -265,8 +367,20 @@
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder)"
       },
       {
+        "command": "idemGit.showFileDiff",
+        "title": "Show File Diff",
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder)"
+      },
+      {
         "command": "idemGit.compareWithRevision",
         "title": "Compare with Commit…",
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
+      },
+      {
+        "command": "idemGit.compareFileWithRevision",
+        "title": "Compare File with Commit…",
         "category": "Idem Git",
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
@@ -277,10 +391,22 @@
         "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
       },
       {
+        "command": "idemGit.compareFileWithBranch",
+        "title": "Compare File with Branch or Tag…",
+        "category": "Idem Git",
+        "enablement": "(!filesExplorerFocus || !explorerResourceIsFolder) && resourcePath not in idemGit.untrackedFiles"
+      },
+      {
         "command": "idemGit.showHistory",
         "title": "Show History",
         "category": "Idem Git",
         "icon": "$(history)",
+        "enablement": "resourcePath not in idemGit.untrackedFiles"
+      },
+      {
+        "command": "idemGit.showFileHistory",
+        "title": "Show File History",
+        "category": "Idem Git",
         "enablement": "resourcePath not in idemGit.untrackedFiles"
       },
       {
@@ -587,6 +713,14 @@
           "when": "false"
         },
         {
+          "command": "idemGit.addFileToGitignore",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.addFileToExclude",
+          "when": "idemGit.hasRepository"
+        },
+        {
           "command": "idemGit.annotate.showDiff",
           "when": "false"
         },
@@ -751,6 +885,18 @@
           "when": "idemGit.hasRepository"
         },
         {
+          "command": "idemGit.cherryPickCommit",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.revertCommit",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.interactiveRebaseFrom",
+          "when": "idemGit.hasRepository"
+        },
+        {
           "command": "idemGit.refresh",
           "when": "idemGit.hasRepository"
         },
@@ -764,6 +910,14 @@
         },
         {
           "command": "idemGit.rollback",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.discardFileChanges",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.discardAllChanges",
           "when": "idemGit.hasRepository"
         },
         {
@@ -784,10 +938,42 @@
         },
         {
           "command": "idemGit.continueOperation",
-          "when": "idemGit.hasRepository"
+          "when": "false"
         },
         {
           "command": "idemGit.abortOperation",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.continueRebase",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.commitMerge",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.continueCherryPick",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.continueRevert",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.abortRebase",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.abortMerge",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.abortCherryPick",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.abortRevert",
           "when": "idemGit.hasRepository"
         },
         {
@@ -800,26 +986,50 @@
         },
         {
           "command": "idemGit.add",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.addFile",
           "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.annotate",
-          "when": "idemGit.hasRepository"
+          "when": "false"
+        },
+        {
+          "command": "idemGit.blameFile",
+          "when": "idemGit.hasRepository && !idemGit.annotated"
         },
         {
           "command": "idemGit.compareWithSame",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.showFileDiff",
           "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.compareWithRevision",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.compareFileWithRevision",
           "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.compareWithBranch",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.compareFileWithBranch",
           "when": "idemGit.hasRepository"
         },
         {
           "command": "idemGit.showHistory",
+          "when": "false"
+        },
+        {
+          "command": "idemGit.showFileHistory",
           "when": "idemGit.hasRepository"
         },
         {

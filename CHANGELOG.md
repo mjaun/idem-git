@@ -4,6 +4,26 @@
 
 - **Idem Git: Show Third-Party Notices** in the Command Palette opens the attributions and licences of what
   the extension includes (its `NOTICE` file).
+- The **Command Palette names the operation in progress**: during a merge it lists *Abort Merge* and *Commit
+  Merge (Continue)*, during a rebase *Continue Rebase* and *Abort Rebase*, and likewise *Continue* / *Abort
+  Cherry-Pick* and *Continue* / *Abort Revert*, in place of *Continue Rebase / Commit Merge / Continue
+  Cherry-Pick* and *Abort Rebase / Merge / Cherry-Pick / Revert*. The two old commands
+  (`idemGit.continueOperation`, `idemGit.abortOperation`) are no longer listed, but a key that is bound to one
+  still works.
+- The commands for the file of the editor say so in the Command Palette: **Add File**, **Blame File**, **Show
+  File Diff**, **Show File History**, **Compare File with Commit…** and **Compare File with Branch or Tag…**,
+  where it had *Add*, *Blame*, *Show Diff*, *Show History*, *Compare with Commit…* and *Compare with Branch or
+  Tag…*. The *Git* submenu keeps the short names. A key that is bound to one of the commands still works.
+  *Blame File* is not listed while the blame of the file is open: *Close Blame* is.
+- **Add File to .gitignore** and **Add File to .git/info/exclude** are in the Command Palette, for the file of
+  the editor. They were in the *Git* submenu only.
+- *Discard Changes…* is two commands in the Command Palette: **Discard Changes of File…** for the file of the
+  editor, and **Discard All Changes…** for all changes of the repository. The one command was about the file
+  when an editor was open and about everything when none was, and was not listed at all while the file of the
+  editor had no changes.
+- **Cherry-Pick Commit…**, **Revert Commit…** and **Interactively Rebase from Commit…** in the Command Palette
+  ask for the commit (a branch, a tag, a hash or an expression like `HEAD~1`, as *Reset HEAD…* does) and do
+  what the entries in the menu of a commit in the Log do.
 
 ## 0.4.0
 

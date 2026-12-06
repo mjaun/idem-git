@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { configureGit } from './git/exec';
 import * as setup from './actions/setup';
 import { Repository } from './git/repository';
+import type { OperationState } from './git/types';
 import { RepoManager, gitPathSetting } from './repoManager';
 import { Ctx, conflictCount, run, showError, status } from './ctx';
 import { RevisionContentProvider, SCHEME } from './content';
@@ -143,12 +144,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('idemGit.merge', withRepo(r => remote.mergeDialog(ctx, r)));
   reg('idemGit.rebase', withRepo(r => remote.rebaseDialog(ctx, r)));
   reg('idemGit.resetHead', withRepo(r => hist.resetHead(ctx, r)));
+  // what the Log has in the menu of a commit, for a commit that is named
+  reg('idemGit.cherryPickCommit', withRepo(r => hist.cherryPickCommit(ctx, r)));
+  reg('idemGit.revertCommit', withRepo(r => hist.revertCommit(ctx, r)));
+  reg('idemGit.interactiveRebaseFrom', withRepo(r => hist.interactiveRebaseFrom(ctx, r)));
   reg('idemGit.stash', withRepo(r => stashDialog(ctx, r)));
   reg('idemGit.unstash', withRepo(r => unstashDialog(ctx, r)));
   reg('idemGit.manageRemotes', withRepo(r => showRemotesDialog(ctx, r)));
   reg('idemGit.continueOperation', withRepo(r => remote.continueOperation(ctx, r)));
   reg('idemGit.abortOperation', withRepo(r => remote.abortOperation(ctx, r)));
   reg('idemGit.skipCommit', withRepo(r => remote.skipCommit(ctx, r)));
+  // The palette names the operation that is in progress: a command of its own for each. It is about the
+  // repository that is in that operation, and does nothing to one that is in another.
+  const forOperation = (op: OperationState, fn: (repo: Repository) => unknown) => async (arg?: unknown) => {
+    const inOp = repos.repositories.filter(r => r.head.operation === op);
+    const repo = givenRepo(arg) ?? (inOp.length === 1 ? inOp[0] : await repoOf());
+    if (!repo) return;
+    if (repo.head.operation !== op) { void vscode.window.showInformationMessage(`No ${op} is in progress in ${repo.name}`); return; }
+    await fn(repo);
+  };
+  for (const [id, op] of [['continueRebase', 'rebase'], ['commitMerge', 'merge'], ['continueCherryPick', 'cherry-pick'], ['continueRevert', 'revert']] as const) {
+    reg(`idemGit.${id}`, forOperation(op, r => remote.continueOperation(ctx, r)));
+  }
+  for (const [id, op] of [['abortRebase', 'rebase'], ['abortMerge', 'merge'], ['abortCherryPick', 'cherry-pick'], ['abortRevert', 'revert']] as const) {
+    reg(`idemGit.${id}`, forOperation(op, r => remote.abortOperation(ctx, r)));
+  }
   reg('idemGit.resolveConflicts', async (arg?: unknown) => {
     // the repository the command was invoked on when it has conflicts, else the one that has
     const given = givenRepo(arg);
@@ -169,6 +189,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (r) await files.rollback(ctx, [[r, r.changes]]);
     }
   });
+  // Discard Changes… without a file is about all changes of the repository; the palette has that under its own name,
+  // whatever the editor shows
+  reg('idemGit.discardAllChanges', withRepo(r => files.rollback(ctx, [[r, r.changes]])));
   reg('idemGit.createPatch', withRepo(r => files.createPatchFromChanges(ctx, r, r.changes)));
   reg('idemGit.applyPatch', withRepo(async r => {
     const [uri] = (await vscode.window.showOpenDialog({ title: 'Apply Patch', filters: { Patch: ['patch', 'diff'] }, defaultUri: vscode.Uri.file(r.root) })) ?? [];
@@ -196,6 +219,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg('idemGit.compareWithRevision', withFile(t => files.compareWithRevision(ctx, t)));
   reg('idemGit.compareWithBranch', withFile(t => files.compareWithBranch(ctx, t)));
   reg('idemGit.add', withFile(t => files.addToVcs(ctx, t.repo, [t.path || '.'])));
+  // The entries of the Git submenu are named for it (Add, Blame): the palette lists these under titles that say
+  // they are about the file. They take the file of the editor.
+  for (const [twin, id] of [['addFile', 'add'], ['blameFile', 'annotate'], ['showFileDiff', 'compareWithSame'], ['showFileHistory', 'showHistory'],
+    ['compareFileWithRevision', 'compareWithRevision'], ['compareFileWithBranch', 'compareWithBranch'],
+    ['addFileToGitignore', 'addToGitignore'], ['addFileToExclude', 'addToExclude'], ['discardFileChanges', 'rollback']]) {
+    reg(`idemGit.${twin}`, () => vscode.commands.executeCommand(`idemGit.${id}`));
+  }
   reg('idemGit.addToGitignore', withFile(t => files.ignoreTarget(ctx, t)));
   reg('idemGit.addToExclude', withFile(t => files.ignoreTarget(ctx, t, true)));
   reg('idemGit.toggleHunk', (a?: unknown, b?: unknown, c?: unknown, d?: unknown) => partial.toggle('toggle', a, b, undefined, d));

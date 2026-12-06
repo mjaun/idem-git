@@ -296,6 +296,47 @@ test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two 
   }
 });
 
+test('Menus › Add, Blame, Show Diff and Show History of the Git submenu are in the palette under titles that name the file', () => withHarness(async h => {
+  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const command = (id: string) => commands.find((c: any) => c.command === id);
+  const when = (id: string) => menus.commandPalette.find((m: any) => m.command === id).when;
+  const twins = {
+    add: ['addFile', 'Add File'], annotate: ['blameFile', 'Blame File'], compareWithSame: ['showFileDiff', 'Show File Diff'],
+    compareWithRevision: ['compareFileWithRevision', 'Compare File with Commit…'], compareWithBranch: ['compareFileWithBranch', 'Compare File with Branch or Tag…'],
+    showHistory: ['showFileHistory', 'Show File History'],
+  };
+  for (const [id, [twin, title]] of Object.entries(twins)) {
+    // the submenu keeps the short title, which says too little in the palette
+    assert.ok(menus['idemGit.menu'].some((e: any) => e.command === `idemGit.${id}`), id);
+    assert.equal(when(`idemGit.${id}`), 'false');
+    // Blame File would close the blame that is open: Close Blame is listed for that
+    assert.equal(when(`idemGit.${twin}`), twin === 'blameFile' ? 'idemGit.hasRepository && !idemGit.annotated' : 'idemGit.hasRepository');
+    assert.deepEqual([command(`idemGit.${twin}`).title, command(`idemGit.${twin}`).enablement], [title, command(`idemGit.${id}`).enablement]);
+    for (const menu of Object.values(menus).filter(m => m !== menus.commandPalette)) assert.ok(!(menu as any[]).some(e => e.command === `idemGit.${twin}`), twin);
+  }
+  // the two of the Add to .gitignore submenu, not for what is ignored already; Discard Changes… as one for the file and one for all
+  const others = {
+    addToGitignore: [['addFileToGitignore', 'Add File to .gitignore', 'resourcePath && !(resourcePath in idemGit.unversionedPaths)']],
+    addToExclude: [['addFileToExclude', 'Add File to .git/info/exclude', 'resourcePath && !(resourcePath in idemGit.unversionedPaths)']],
+    rollback: [['discardFileChanges', 'Discard Changes of File…', 'idemGit.pathsUnknown || resourcePath in idemGit.rollbackPaths'], ['discardAllChanges', 'Discard All Changes…', 'idemGit.hasTrackedChanges']],
+  };
+  for (const [id, list] of Object.entries(others)) {
+    assert.equal(when(`idemGit.${id}`), 'false');
+    for (const [twin, title, enablement] of list) {
+      assert.deepEqual([command(`idemGit.${twin}`).title, command(`idemGit.${twin}`).enablement, when(`idemGit.${twin}`)], [title, enablement, 'idemGit.hasRepository']);
+    }
+  }
+  // they are about the file of the editor
+  h.write('new.txt', 'n\n');
+  await h.refresh();
+  await h.open('new.txt');
+  await h.run('idemGit.addFile');
+  assert.equal(h.status(), 'A  new.txt');
+  await h.open('a.txt');
+  await h.run('idemGit.blameFile');
+  assert.deepEqual(context('idemGit.annotated'), true);
+}));
+
 test('Menus › Unstash and Clear need a stash', () => withHarness(async h => {
   h.write('a.txt', 'stash me\n');
   h.git('stash', '-q');

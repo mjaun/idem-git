@@ -63,7 +63,11 @@ export function trackMenuContext(ctx: Ctx): vscode.Disposable {
     set('canRebase', idle.some(r => !!r.head.branch));
     set('canUpdate', idle.some(r => !!r.head.branch && r.remotes.length > 0));
     set('operationInProgress', idle.length < repos.length);
+    // each operation has its own Continue and Abort in the palette, named after it
     set('rebaseInProgress', repos.some(r => r.head.operation === 'rebase'));
+    set('mergeInProgress', repos.some(r => r.head.operation === 'merge'));
+    set('cherryPickInProgress', repos.some(r => r.head.operation === 'cherry-pick'));
+    set('revertInProgress', repos.some(r => r.head.operation === 'revert'));
 
     // files with changes, and the folders they are in (up to the file system root: a folder above a repository counts too)
     const changed = new Set<string>(), rollback = new Set<string>(), addable = new Set<string>(), untracked: string[] = [];
