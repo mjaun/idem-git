@@ -4,39 +4,14 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { withHarness, ui, stub, Harness, Fixture, settle, packageJson, commitMessage } from './harness';
+import { fileRef as ref, commitState as state, commitFiles as commit, editFiles as edit } from './harness';
 
 const A = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
-
-const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
 
 /** A context-menu action of the Commit view on the given files. */
 const act = (h: Harness, id: string, paths: string[] = [], extra: Record<string, unknown> = {}) =>
   h.commit.send({ type: 'action', id, files: paths.map(p => ref(h, p)), ...extra });
-
-/** The Commit button with the given files checked. */
-const commit = (h: Harness, message: string, paths: string[], extra: Record<string, unknown> = {}) =>
-  h.commit.send({
-    type: 'commit',
-    message,
-    files: paths.map(p => ref(h, p)),
-    amend: false, push: false, signOff: false, noVerify: false, author: '',
-    ...extra,
-  });
-
-const state = (h: Harness) => h.commit.last('state').state;
-
-/** Changes files behind the extension's back and lets it notice. */
-async function edit(h: Harness, files: Record<string, string | null>): Promise<void> {
-  for (const [p, text] of Object.entries(files)) {
-    if (text === null) {
-      fs.rmSync(h.abs(p));
-    } else {
-      h.write(p, text);
-    }
-  }
-  await h.refresh();
-}
 
 const diffOptions = () => stub.control.executed('vscode.diff').map(a => a[3]);
 
@@ -213,12 +188,7 @@ test('A second Commit while one is running is ignored; the page is told that it 
   const before = h.rev();
   h.commit.clear();
 
-  const click = (p: string) => h.commit.webview.received.fireAsync({
-    type: 'commit',
-    message: `update ${p}`,
-    files: [ref(h, p)],
-    amend: false, push: false, signOff: false, noVerify: false, author: '',
-  });
+  const click = (p: string) => h.commit.webview.received.fireAsync(commitMessage(h, `update ${p}`, [p]));
   await Promise.all([click('a.txt'), click('b.txt')]);
   await settle();
 
@@ -271,7 +241,7 @@ test('Amend: ticking the box loads the message of the last commit', () => withHa
 }));
 
 test('The Stash view has its main actions as title buttons', () => {
-  const { menus, commands } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { menus, commands } = packageJson().contributes;
 
   const buttons = (view: string) => menus['view/title']
     .filter((m: any) => String(m.when).includes(`view == ${view}`) && /^navigation/.test(m.group))

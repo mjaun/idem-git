@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { withHarness, settle, ui, stub, Harness, Fixture } from './harness';
+import { withHarness, settle, ui, stub, Harness, Fixture, commitFiles, logCommit } from './harness';
 import { A, conflicting, localCommit, pause } from './commands.util';
 import { failureText, GitError } from '../src/git/exec';
 import { carryOver } from '../src/partial';
@@ -13,27 +13,9 @@ import { revUri } from '../src/content';
 import { commitMenuWhy } from '../webview/log/menuState';
 import type { Hunk } from '../src/git/types';
 
-let req = 0;
-
-async function logCommit(h: Harness, subject: string): Promise<any> {
-  const id = ++req;
-  await h.log.send({
-    type: 'load',
-    tab: 'main',
-    req: id,
-    append: false,
-    parts: [{ repo: h.root, filter: {}, skip: 0, count: 100 }],
-  });
-
-  const c = h.log.posted('commits').find(m => m.req === id).commits.find((x: any) => x.subject === subject);
-  assert.ok(c, `no commit "${subject}" in the log`);
-  return c;
-}
-
 const logAct = async (h: Harness, id: string, subject: string) =>
   h.log.send({ type: 'action', id, repo: h.root, commits: [await logCommit(h, subject)] });
 const messageOf = (h: Harness, rev = 'HEAD') => h.git('log', '-1', '--format=%B', rev).trim();
-const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
 
 // ------------------------------------------------------------------ continue
 
@@ -179,12 +161,7 @@ test('Commit saves the unsaved editors of the repository first', () => withHarne
   h.write('a.txt', 'changed on disk\n' + A);
   await h.refresh();
 
-  await h.commit.send({
-    type: 'commit',
-    message: 'both',
-    files: [ref(h, 'a.txt')],
-    amend: false, push: false, signOff: false, noVerify: false, author: '',
-  });
+  await commitFiles(h, 'both', ['a.txt']);
   await settle();
 
   assert.equal(ed.document.isDirty, false);

@@ -372,6 +372,74 @@ export class Harness {
   }
 }
 
+/** The manifest of the extension (package.json), for the tests of what it contributes. */
+export function packageJson(): any {
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+}
+
+/** A file of the repository as the pages of the Commit view name it. */
+export const fileRef = (h: Harness, p: string) => ({ repo: h.root, path: p });
+
+/** What the Commit view shows: the state the extension posted to it last. */
+export const commitState = (h: Harness): any => h.commit.last('state').state;
+
+/** The message the Commit view sends for the Commit button with the given files checked. */
+export const commitMessage = (h: Harness, message: string, paths: string[], extra: Record<string, unknown> = {}) => ({
+  type: 'commit',
+  message,
+  files: paths.map(p => fileRef(h, p)),
+  amend: false, push: false, signOff: false, noVerify: false, author: '',
+  ...extra,
+});
+
+/** The Commit button with the given files checked. */
+export const commitFiles = (h: Harness, message: string, paths: string[], extra: Record<string, unknown> = {}) =>
+  h.commit.send(commitMessage(h, message, paths, extra));
+
+/** Changes files behind the extension's back (`null` deletes one) and lets it notice. */
+export async function editFiles(h: Harness, files: Record<string, string | null>): Promise<void> {
+  for (const [p, text] of Object.entries(files)) {
+    if (text === null) {
+      fs.rmSync(h.abs(p));
+    } else {
+      h.write(p, text);
+    }
+  }
+  await h.refresh();
+}
+
+let req = 0;
+
+/**
+ * Sends a `load` of the Log page (for the tab `main` unless the message names another) under a request number
+ * of its own and returns the answer of the extension to it.
+ */
+export async function loadLog(h: Harness, message: Record<string, unknown>): Promise<any> {
+  const id = ++req;
+  await h.log.send({ type: 'load', tab: 'main', req: id, ...message });
+  return h.log.posted('commits').find(m => m.req === id);
+}
+
+/** Loads commits like the Log page does for a tab and returns the answer of the extension. */
+export function loadPage(
+  h: Harness,
+  filter: Record<string, unknown> = {},
+  o: { skip?: number; count?: number; tab?: string } = {},
+): Promise<any> {
+  return loadLog(h, {
+    tab: o.tab ?? 'main',
+    append: !!o.skip,
+    parts: [{ repo: h.root, filter, skip: o.skip ?? 0, count: o.count ?? 100 }],
+  });
+}
+
+/** The commit object the Log page holds for the row with the subject. */
+export async function logCommit(h: Harness, subject: string): Promise<any> {
+  const c = (await loadPage(h)).commits.find((x: any) => x.subject === subject);
+  assert.ok(c, `no commit "${subject}" in the log`);
+  return c;
+}
+
 /** Starts the extension on a fresh repository, runs the test body and cleans up. */
 export async function withHarness(fn: (h: Harness) => Promise<void>, f: Fixture = {}): Promise<void> {
   const h = new Harness();

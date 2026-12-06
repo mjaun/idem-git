@@ -1,4 +1,5 @@
 import { clear, h, icon, linkButton, vscode } from '../shared/dom';
+import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
 import { REPO_PALETTE } from '../../src/repoColor';
 
 const api = vscode();
@@ -224,19 +225,7 @@ function render(): void {
         return;
       }
 
-      if (ev.shiftKey) {
-        selected = new Set(list.slice(Math.min(anchor, i), Math.max(anchor, i) + 1).map(x => x.root));
-      } else if (ev.ctrlKey || ev.metaKey) {
-        if (selected.has(e.root)) {
-          selected.delete(e.root);
-        } else {
-          selected.add(e.root);
-        }
-        anchor = i;
-      } else {
-        selected = new Set([e.root]);
-        anchor = i;
-      }
+      ({ selected, anchor } = selectionAfterClick({ selected, anchor }, i, ev, k => list[k]?.root));
 
       for (const row of tbody.querySelectorAll<HTMLElement>('tr[data-root]')) {
         row.classList.toggle('selected', selected.has(row.dataset.root!));
@@ -328,10 +317,9 @@ box.addEventListener('keydown', e => {
   const idx = list.findIndex(x => selected.has(x.root));
 
   const sel = (i: number) => {
-    i = Math.max(0, Math.min(list.length - 1, i));
-    if (list[i]) {
-      selected = new Set([list[i].root]);
-      anchor = i;
+    const next = selectionAfterMove({ selected, anchor }, i, list.length, false, k => list[k]?.root);
+    if (next) {
+      ({ selected, anchor } = next);
       render();
     }
   };

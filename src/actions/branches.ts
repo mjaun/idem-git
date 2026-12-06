@@ -830,7 +830,6 @@ function localChangesInTheWay(e: unknown): boolean {
   return /would be overwritten by merge|commit your changes or stash them/i.test(text) && !/untracked working tree files/i.test(text);
 }
 
-/** `signal`: aborting it stops the pull, as its own Cancel button does. Answers once the pull is over; its summary does not hold it up. */
 /**
  * Rebase onto `onto` with --interactive: the rebase dialog plans the rebase of the current branch onto it;
  * nothing is rebased before Start Rebasing.
@@ -852,6 +851,7 @@ export async function rebaseInteractivelyOnto(ctx: Ctx, repo: Repository, onto: 
   await rebaseOnto(ctx, repo, onto, options);
 }
 
+/** `signal`: aborting it stops the pull, as its own Cancel button does. Answers once the pull is over; its summary does not hold it up. */
 export async function pull(
   ctx: Ctx,
   repo: Repository,

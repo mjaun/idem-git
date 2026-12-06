@@ -2171,6 +2171,22 @@ function renderDetails(): void {
   }
 
   const shown = commits.slice(0, 50);
+  requestMissingDetails(shown);
+  renderChangedFiles(shown);
+
+  // ---- commit info
+  if (commits.length > shown.length) {
+    info.append(h('div.muted', `(showing ${shown.length} of ${commits.length} selected commits)`));
+  }
+
+  const showRepo = multiRepo(t);
+  for (const c of shown) {
+    info.append(commitBlock(c, showRepo));
+  }
+}
+
+/** Asks the extension for the details of the commits that are not in the cache; their branches come along. */
+function requestMissingDetails(shown: LogCommit[]): void {
   const missing = new Map<string, string[]>();
   for (const c of shown) {
     if (!detailsCache.has(idOf(c))) {
@@ -2182,9 +2198,13 @@ function renderDetails(): void {
   for (const [repo, hashes] of missing) {
     post({ type: 'details', repo, hashes });
   }
+}
 
-  // ---- files: the changes of all selected commits. A file that several of them changed is listed once,
-  // with what they did to it together.
+/**
+ * The files tree: the changes of all selected commits. A file that several of them changed is listed once,
+ * with what they did to it together.
+ */
+function renderChangedFiles(shown: LogCommit[]): void {
   const touched = new Map<string, { change: Change; commit: LogCommit }[]>();
   let loaded = true;
   for (const c of shown) { // newest first
@@ -2243,80 +2263,80 @@ function renderDetails(): void {
   updateFilesToolbar();
   filesEmpty.classList.toggle('hidden', items.length > 0);
   filesEmpty.textContent = loaded ? 'No changes' : 'Loading…';
+}
 
-  // ---- commit info
-  if (commits.length > shown.length) {
-    info.append(h('div.muted', `(showing ${shown.length} of ${commits.length} selected commits)`));
+/** What the details pane says about one commit: message, author, refs and the branches it is in. */
+function commitBlock(c: LogCommit, showRepo: boolean): HTMLElement {
+  const rinfo = repoInfo(c.repo);
+  const d = detailsCache.get(idOf(c));
+  const block = h('div.commit-block');
+  block.append(h('div.subject', c.subject));
+
+  const body = d ? d.body.slice(d.body.indexOf('\n') + 1).trim() : '';
+  if (d && d.body.includes('\n') && body) {
+    block.append(h('div.body', body));
   }
 
-  const showRepo = multiRepo(t);
-  for (const c of shown) {
-    const rinfo = repoInfo(c.repo);
-    const d = detailsCache.get(idOf(c));
-    const block = h('div.commit-block');
-    block.append(h('div.subject', c.subject));
+  const dt = new Date(c.authorDate * 1000);
+  const dateStr = `${dt.toLocaleDateString(undefined, { year: '2-digit', month: 'numeric', day: 'numeric' })} at ${dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  block.append(h('div.meta', h('span.hash', shortHash(c.hash)), ' ', h('b', c.author), ` <${c.email}> on ${dateStr}`));
 
-    const body = d ? d.body.slice(d.body.indexOf('\n') + 1).trim() : '';
-    if (d && d.body.includes('\n') && body) {
-      block.append(h('div.body', body));
-    }
-
-    const dt = new Date(c.authorDate * 1000);
-    const dateStr = `${dt.toLocaleDateString(undefined, { year: '2-digit', month: 'numeric', day: 'numeric' })} at ${dt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-    block.append(h('div.meta', h('span.hash', shortHash(c.hash)), ' ', h('b', c.author), ` <${c.email}> on ${dateStr}`));
-
-    if (c.committer !== c.author) {
-      block.append(h('div.meta', `committed by ${c.committer}${c.commitDate !== c.authorDate ? ` on ${fullDate(c.commitDate)}` : ''}`));
-    } else if (Math.abs(c.commitDate - c.authorDate) > 60) {
-      block.append(h('div.meta', `committed on ${fullDate(c.commitDate)}`));
-    }
-
-    if (showRepo && rinfo) {
-      block.append(h('div.meta', h('span.repo-mark', { style: `background:${repoColor(c.repo)}` }), `in ${rinfo.name}`));
-    }
-
-    const refs = refMap.get(idOf(c)) ?? [];
-    if (refs.length || rinfo?.head.hash === c.hash) {
-      const chips = h('div.ref-chips');
-      if (rinfo?.head.hash === c.hash) {
-        chips.append(refChip({ name: 'HEAD', type: 'head' }));
-      }
-      for (const r of refs) {
-        chips.append(refChip({ name: r.name, type: r.type }));
-      }
-
-      block.append(chips);
-    }
-
-    const contained = h('div.contained');
-    if (d && !d.containedIn && containedFailed.has(idOf(c))) {
-      contained.textContent = 'In branches: could not be determined';
-    } else if (!d?.containedIn) {
-      contained.textContent = 'In branches: loading…';
-      // the branches are asked for again after the refs changed (the details are still there)
-      if (d && !containedAsked.has(idOf(c))) {
-        containedAsked.add(idOf(c));
-        post({ type: 'contained', repo: c.repo, hash: c.hash });
-      }
-    } else if (!d.containedIn.length) {
-      contained.textContent = 'Not in any branch';
-    } else {
-      const all = d.containedIn;
-      const renderList = (expanded: boolean) => {
-        clear(contained);
-        const list = expanded ? all : all.slice(0, 6);
-        contained.append(`In ${plural(all.length, 'branch', 'branches')}: ${list.join(', ')}`);
-        if (all.length > 6) {
-          contained.append(expanded ? ' ' : '… ', linkButton(expanded ? 'Hide' : 'Show all', () => renderList(!expanded)));
-        }
-      };
-
-      renderList(false);
-    }
-
-    block.append(contained);
-    info.append(block);
+  if (c.committer !== c.author) {
+    block.append(h('div.meta', `committed by ${c.committer}${c.commitDate !== c.authorDate ? ` on ${fullDate(c.commitDate)}` : ''}`));
+  } else if (Math.abs(c.commitDate - c.authorDate) > 60) {
+    block.append(h('div.meta', `committed on ${fullDate(c.commitDate)}`));
   }
+
+  if (showRepo && rinfo) {
+    block.append(h('div.meta', h('span.repo-mark', { style: `background:${repoColor(c.repo)}` }), `in ${rinfo.name}`));
+  }
+
+  const refs = refMap.get(idOf(c)) ?? [];
+  if (refs.length || rinfo?.head.hash === c.hash) {
+    const chips = h('div.ref-chips');
+    if (rinfo?.head.hash === c.hash) {
+      chips.append(refChip({ name: 'HEAD', type: 'head' }));
+    }
+    for (const r of refs) {
+      chips.append(refChip({ name: r.name, type: r.type }));
+    }
+
+    block.append(chips);
+  }
+
+  block.append(containedLine(c, d));
+  return block;
+}
+
+/** The "In branches" line of a commit; the branches are asked for when the details lack them. */
+function containedLine(c: LogCommit, d: CommitDetails | undefined): HTMLElement {
+  const contained = h('div.contained');
+  if (d && !d.containedIn && containedFailed.has(idOf(c))) {
+    contained.textContent = 'In branches: could not be determined';
+  } else if (!d?.containedIn) {
+    contained.textContent = 'In branches: loading…';
+    // the branches are asked for again after the refs changed (the details are still there)
+    if (d && !containedAsked.has(idOf(c))) {
+      containedAsked.add(idOf(c));
+      post({ type: 'contained', repo: c.repo, hash: c.hash });
+    }
+  } else if (!d.containedIn.length) {
+    contained.textContent = 'Not in any branch';
+  } else {
+    const all = d.containedIn;
+    const renderList = (expanded: boolean) => {
+      clear(contained);
+      const list = expanded ? all : all.slice(0, 6);
+      contained.append(`In ${plural(all.length, 'branch', 'branches')}: ${list.join(', ')}`);
+      if (all.length > 6) {
+        contained.append(expanded ? ' ' : '… ', linkButton(expanded ? 'Hide' : 'Show all', () => renderList(!expanded)));
+      }
+    };
+
+    renderList(false);
+  }
+
+  return contained;
 }
 
 // =================================================================== reveal
@@ -2368,269 +2388,344 @@ function refsSignature(t: TabState): string {
   return JSON.stringify(shownRepos(t).map(r => [r.root, r.head.hash, r.head.branch, r.refs.map(x => [x.fullName, x.hash])]));
 }
 
-window.addEventListener('message', e => {
+/** What the extension sends to the Log. */
+type HostMessage =
+  | { type: 'config'; config: { pageSize: number } }
+  | { type: 'init'; repos: LogRepoInfo[]; setup: typeof setup; tabs: LogTab[]; config: { pageSize: number } }
+  | { type: 'repos'; repos: LogRepoInfo[]; setup: typeof setup }
+  | {
+    type: 'commits'; tab: string; req: number; append: boolean; commits: LogCommit[]; hasMore: boolean;
+    revealMissing?: boolean; error?: string;
+  }
+  | { type: 'details'; repo: string; details: CommitDetails }
+  | { type: 'contained'; repo: string; hash: string; containedIn?: string[]; failed?: boolean }
+  | { type: 'rangeChanges'; key: string; changes: Change[] }
+  | { type: 'localFiles'; req: number; existing: string[] }
+  | { type: 'openTab'; tab: LogTab; background?: boolean }
+  | { type: 'reveal'; tab?: string; repo: string; hash: string; label?: string; resetFilters?: boolean }
+  | { type: 'filterValue'; tab: string; key: 'paths'; value: PathSel[] }
+  | { type: 'filterValue'; tab: string; key: 'users' | 'branches'; value: string[] };
+type Message<T extends HostMessage['type']> = Extract<HostMessage, { type: T }>;
+
+/** A setting changed. */
+function onConfig(m: Message<'config'>): void {
+  // the next page that is loaded has the new size
+  pageSize = m.config.pageSize;
+}
+
+/** The first message: the repositories and the tabs, which all load their commits. */
+function onInit(m: Message<'init'>): void {
+  repos = m.repos;
+  setup = m.setup;
+  initialized = true;
+  pageSize = m.config.pageSize;
+  refMap = refsByCommit();
+  tabs = [
+    makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }),
+    ...m.tabs.map(makeTab),
+  ];
+
+  // filters of repositories that are gone
+  for (const t of tabs) {
+    t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
+    t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
+  }
+
+  for (const t of tabs) {
+    t.refsSig = refsSignature(t);
+    load(t, true);
+  }
+
+  activate(tabs.find(t => t.tab.id === ui.activeTab) ?? tabs[0]);
+  saveFilters();
+}
+
+/** The repositories changed: the tabs whose heads or refs differ load their commits anew. */
+function onRepos(m: Message<'repos'>): void {
+  repos = m.repos;
+  setup = m.setup;
+  refMap = refsByCommit();
+
+  for (const t of tabs) {
+    // repositories that are gone leave the filter
+    t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
+    t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
+
+    const sig = refsSignature(t);
+    if (sig === t.refsSig) {
+      continue;
+    }
+
+    t.refsSig = sig;
+    for (const d of detailsCache.values()) {
+      d.containedIn = undefined;
+    }
+    containedAsked.clear();
+    containedFailed.clear();
+
+    if (shownRepos(t).length) {
+      load(t, true);
+    } else {
+      t.commits = [];
+      t.hasMore = false;
+      t.selected.clear();
+      rebuild(t);
+    }
+  }
+
+  if (active) {
+    renderBranches();
+    renderToolbar();
+    table.setCount(rowCount(active));
+    table.invalidate();
+    renderEmpty();
+  } else if (tabs.length) {
+    activate(tabs[0]);
+  }
+}
+
+/** A page of commits of a tab, or the error that kept it from loading. */
+function onCommits(m: Message<'commits'>): void {
+  const t = tabs.find(x => x.tab.id === m.tab);
+  if (!t || m.req !== t.req) {
+    return;
+  }
+
+  t.loading = false;
+  if (m.append && m.error) {
+    // more commits could not be loaded: what is shown stays, with the error in place of "Loading more commits…"
+    t.moreError = m.error;
+    t.pendingReveal = undefined;
+    if (t === active) {
+      table.setCount(rowCount(t));
+      table.invalidate();
+      renderLoading();
+    }
+    return;
+  }
+
+  // the rows the selection and the keyboard were on, for the commits that a rewrite gave new hashes
+  const before: RowsBefore = { sameFilter: !m.append && !t.stale, rowOf: new Map(t.rowOf), inHead: new Set(t.inHead) };
+
+  t.stale = false;
+  t.error = m.error;
+  t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
+  t.hasMore = m.hasMore;
+  if (m.revealMissing && t.pendingReveal) {
+    t.pendingReveal.missing = true;
+  }
+
+  rebuild(t);
+  keepSelection(t, before);
+
+  if (t === active) {
+    table.setCount(rowCount(t));
+    applyColumnWidths();
+    renderEmpty();
+    renderLoading();
+
+    if (t.pendingReveal) {
+      reveal(t.pendingReveal.repo, t.pendingReveal.hash);
+    } else if (!t.selected.size && t.commits.length && t.tab.kind !== 'log') {
+      selectRow(t, 0);
+    }
+
+    scheduleDetails();
+  }
+}
+
+/** The rows of a tab before new commits arrived; `sameFilter` is false when these are a further page or of another filter. */
+interface RowsBefore {
+  sameFilter: boolean;
+  rowOf: Map<string, number>;
+  inHead: Set<string>;
+}
+
+/**
+ * A commit of the current branch that is gone was rewritten (Edit Commit Message, Fixup, Squash, Drop):
+ * what is at its row now takes its place, as long as that is a commit of the current branch as well.
+ */
+function successor(t: TabState, before: RowsBefore, id: string | undefined): string | undefined {
+  if (id === undefined || t.rowOf.has(id) || !before.sameFilter || !before.inHead.has(id)) {
+    return undefined;
+  }
+
+  const repoOfId = id.slice(0, id.indexOf('\n'));
+  const row = before.rowOf.get(id);
+  const at = row === undefined ? undefined : t.commits[Math.min(row, t.commits.length - 1)];
+  return at && at.repo === repoOfId && t.inHead.has(idOf(at)) ? idOf(at) : undefined;
+}
+
+/** The selection, the focus and the anchor leave the commits that are gone, for their successors where they have one. */
+function keepSelection(t: TabState, before: RowsBefore): void {
+  for (const hsh of [...t.selected]) {
+    if (t.rowOf.has(hsh)) {
+      continue;
+    }
+
+    t.selected.delete(hsh);
+    const next = successor(t, before, hsh);
+    if (next) {
+      t.selected.add(next);
+    }
+  }
+
+  if (t.focus !== undefined && !t.rowOf.has(t.focus)) {
+    t.focus = successor(t, before, t.focus) ?? [...t.selected][0];
+  }
+  if (t.anchor !== undefined && !t.rowOf.has(t.anchor)) {
+    t.anchor = successor(t, before, t.anchor) ?? t.focus;
+  }
+}
+
+/** The details of a commit; the branches it is in arrive on their own and are kept. */
+function onDetails(m: Message<'details'>): void {
+  const d = m.details;
+  const prev = detailsCache.get(key(m.repo, d.hash));
+  detailsCache.set(key(m.repo, d.hash), { ...d, containedIn: prev?.containedIn });
+  if (active?.selected.has(key(m.repo, d.hash))) {
+    scheduleDetails();
+  }
+}
+
+/** The branches a commit is in, or that they could not be determined. */
+function onContained(m: Message<'contained'>): void {
+  const d = detailsCache.get(key(m.repo, m.hash));
+  if (m.failed) {
+    containedFailed.add(key(m.repo, m.hash));
+  }
+  if (d) {
+    d.containedIn = m.failed ? undefined : m.containedIn;
+    if (active?.selected.has(key(m.repo, m.hash))) {
+      scheduleDetails();
+    }
+  }
+}
+
+/** The changes between two commits that were asked for. */
+function onRangeChanges(m: Message<'rangeChanges'>): void {
+  rangeCache.set(m.key, m.changes);
+}
+
+/** Which of the files exist in the working tree: the file menu that waited for it opens. */
+function onLocalFiles(m: Message<'localFiles'>): void {
+  if (localRequest && localRequest.req === m.req) {
+    const pending = localRequest;
+    localRequest = undefined;
+    pending.show(m.existing);
+  }
+}
+
+/** A tab is opened, shown anew with other commits, or renamed. */
+function onOpenTab(m: Message<'openTab'>): void {
+  const tab = m.tab;
+  let t = tabs.find(x => x.tab.id === tab.id);
+
+  // only the title of a tab changed (it is told apart from one of the same name)
+  if (m.background) {
+    if (t) {
+      t.tab = tab;
+      renderTabs();
+    }
+    return;
+  }
+
+  if (!t) {
+    t = makeTab(tab);
+    tabs.push(t);
+  } else {
+    t.tab = tab;
+    t.commits = [];
+    t.selected.clear();
+  }
+
+  load(t, true);
+  activate(t);
+}
+
+/** Go to a commit, in the tab that is named or in the Log tab. */
+function onReveal(m: Message<'reveal'>): void {
+  const t = tabs.find(x => x.tab.id === m.tab) ?? tabs[0];
+  if (!t) {
+    return;
+  }
+
+  if (active !== t) {
+    activate(t);
+  }
+
+  if (m.resetFilters && isFiltered(t.filter)) {
+    // View and Reset Filters: the log is loaded anew, down to the commit
+    t.filter = emptyFilter();
+    saveFilters();
+    renderToolbar();
+    renderBranches();
+    t.pendingReveal = { repo: m.repo, hash: m.hash, tries: 0, label: m.label };
+    load(t, true, { repo: m.repo, hash: m.hash }, true);
+    return;
+  }
+
+  t.pendingReveal = undefined;
+  reveal(m.repo, m.hash, m.label);
+}
+
+/** What the user chose in a filter popup of the extension (users, paths, branches). */
+function onFilterValue(m: Message<'filterValue'>): void {
+  const t = tabs.find(x => x.tab.id === m.tab);
+  // the paths come from an editor tab that stays open while the log is used: they go to the tab that asked
+  if (t && t !== active && m.key === 'paths') {
+    activate(t);
+  }
+
+  if (!t || t !== active) {
+    return;
+  }
+
+  if (m.key === 'paths') {
+    setFilter({ paths: m.value });
+  } else if (m.key === 'users') {
+    setFilter({ users: m.value });
+  } else if (m.key === 'branches') {
+    setFilter({ branches: m.value });
+  }
+}
+
+window.addEventListener('message', (e: MessageEvent<HostMessage>) => {
   const m = e.data;
   switch (m.type) {
     case 'config':
-      // the next page that is loaded has the new size
-      pageSize = m.config.pageSize;
+      onConfig(m);
       break;
-    case 'init': {
-      repos = m.repos;
-      setup = m.setup;
-      initialized = true;
-      pageSize = m.config.pageSize;
-      refMap = refsByCommit();
-      tabs = [
-        makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }),
-        ...(m.tabs as LogTab[]).map(makeTab),
-      ];
-
-      // filters of repositories that are gone
-      for (const t of tabs) {
-        t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
-        t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
-      }
-
-      for (const t of tabs) {
-        t.refsSig = refsSignature(t);
-        load(t, true);
-      }
-
-      activate(tabs.find(t => t.tab.id === ui.activeTab) ?? tabs[0]);
-      saveFilters();
+    case 'init':
+      onInit(m);
       break;
-    }
-    case 'repos': {
-      repos = m.repos;
-      setup = m.setup;
-      refMap = refsByCommit();
-
-      for (const t of tabs) {
-        // repositories that are gone leave the filter
-        t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
-        t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
-
-        const sig = refsSignature(t);
-        if (sig === t.refsSig) {
-          continue;
-        }
-
-        t.refsSig = sig;
-        for (const d of detailsCache.values()) {
-          d.containedIn = undefined;
-        }
-        containedAsked.clear();
-        containedFailed.clear();
-
-        if (shownRepos(t).length) {
-          load(t, true);
-        } else {
-          t.commits = [];
-          t.hasMore = false;
-          t.selected.clear();
-          rebuild(t);
-        }
-      }
-
-      if (active) {
-        renderBranches();
-        renderToolbar();
-        table.setCount(rowCount(active));
-        table.invalidate();
-        renderEmpty();
-      } else if (tabs.length) {
-        activate(tabs[0]);
-      }
+    case 'repos':
+      onRepos(m);
       break;
-    }
-    case 'commits': {
-      const t = tabs.find(x => x.tab.id === m.tab);
-      if (!t || m.req !== t.req) {
-        break;
-      }
-
-      t.loading = false;
-      if (m.append && m.error) {
-        // more commits could not be loaded: what is shown stays, with the error in place of "Loading more commits…"
-        t.moreError = m.error;
-        t.pendingReveal = undefined;
-        if (t === active) {
-          table.setCount(rowCount(t));
-          table.invalidate();
-          renderLoading();
-        }
-        break;
-      }
-
-      // the rows the selection and the keyboard were on, for the commits that a rewrite gave new hashes
-      const sameFilter = !m.append && !t.stale;
-      const oldRow = new Map(t.rowOf);
-      const wasInHead = new Set(t.inHead);
-      const repoOfId = (id: string) => id.slice(0, id.indexOf('\n'));
-
-      t.stale = false;
-      t.error = m.error;
-      t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
-      t.hasMore = m.hasMore;
-      if (m.revealMissing && t.pendingReveal) {
-        t.pendingReveal.missing = true;
-      }
-
-      rebuild(t);
-
-      /**
-       * A commit of the current branch that is gone was rewritten (Edit Commit Message, Fixup, Squash, Drop):
-       * what is at its row now takes its place, as long as that is a commit of the current branch as well.
-       */
-      const successor = (id: string | undefined): string | undefined => {
-        if (id === undefined || t.rowOf.has(id) || !sameFilter || !wasInHead.has(id)) {
-          return undefined;
-        }
-
-        const row = oldRow.get(id);
-        const at = row === undefined ? undefined : t.commits[Math.min(row, t.commits.length - 1)];
-        return at && at.repo === repoOfId(id) && t.inHead.has(idOf(at)) ? idOf(at) : undefined;
-      };
-
-      for (const hsh of [...t.selected]) {
-        if (t.rowOf.has(hsh)) {
-          continue;
-        }
-
-        t.selected.delete(hsh);
-        const next = successor(hsh);
-        if (next) {
-          t.selected.add(next);
-        }
-      }
-
-      if (t.focus !== undefined && !t.rowOf.has(t.focus)) {
-        t.focus = successor(t.focus) ?? [...t.selected][0];
-      }
-      if (t.anchor !== undefined && !t.rowOf.has(t.anchor)) {
-        t.anchor = successor(t.anchor) ?? t.focus;
-      }
-
-      if (t === active) {
-        table.setCount(rowCount(t));
-        applyColumnWidths();
-        renderEmpty();
-        renderLoading();
-
-        if (t.pendingReveal) {
-          reveal(t.pendingReveal.repo, t.pendingReveal.hash);
-        } else if (!t.selected.size && t.commits.length && t.tab.kind !== 'log') {
-          selectRow(t, 0);
-        }
-
-        scheduleDetails();
-      }
+    case 'commits':
+      onCommits(m);
       break;
-    }
-    case 'details': {
-      const d = m.details as CommitDetails;
-      const prev = detailsCache.get(key(m.repo, d.hash));
-      detailsCache.set(key(m.repo, d.hash), { ...d, containedIn: prev?.containedIn });
-      if (active?.selected.has(key(m.repo, d.hash))) {
-        scheduleDetails();
-      }
+    case 'details':
+      onDetails(m);
       break;
-    }
-    case 'contained': {
-      const d = detailsCache.get(key(m.repo, m.hash));
-      if (m.failed) {
-        containedFailed.add(key(m.repo, m.hash));
-      }
-      if (d) {
-        d.containedIn = m.failed ? undefined : m.containedIn;
-        if (active?.selected.has(key(m.repo, m.hash))) {
-          scheduleDetails();
-        }
-      }
+    case 'contained':
+      onContained(m);
       break;
-    }
     case 'rangeChanges':
-      rangeCache.set(m.key, m.changes);
+      onRangeChanges(m);
       break;
     case 'localFiles':
-      if (localRequest && localRequest.req === m.req) {
-        const pending = localRequest;
-        localRequest = undefined;
-        pending.show(m.existing);
-      }
+      onLocalFiles(m);
       break;
-    case 'openTab': {
-      const tab = m.tab as LogTab;
-      let t = tabs.find(x => x.tab.id === tab.id);
-
-      // only the title of a tab changed (it is told apart from one of the same name)
-      if (m.background) {
-        if (t) {
-          t.tab = tab;
-          renderTabs();
-        }
-        break;
-      }
-
-      if (!t) {
-        t = makeTab(tab);
-        tabs.push(t);
-      } else {
-        t.tab = tab;
-        t.commits = [];
-        t.selected.clear();
-      }
-
-      load(t, true);
-      activate(t);
+    case 'openTab':
+      onOpenTab(m);
       break;
-    }
-    case 'reveal': {
-      const t = tabs.find(x => x.tab.id === m.tab) ?? tabs[0];
-      if (!t) {
-        break;
-      }
-
-      if (active !== t) {
-        activate(t);
-      }
-
-      if (m.resetFilters && isFiltered(t.filter)) {
-        // View and Reset Filters: the log is loaded anew, down to the commit
-        t.filter = emptyFilter();
-        saveFilters();
-        renderToolbar();
-        renderBranches();
-        t.pendingReveal = { repo: m.repo, hash: m.hash, tries: 0, label: m.label };
-        load(t, true, { repo: m.repo, hash: m.hash }, true);
-        break;
-      }
-
-      t.pendingReveal = undefined;
-      reveal(m.repo, m.hash, m.label);
+    case 'reveal':
+      onReveal(m);
       break;
-    }
-    case 'filterValue': {
-      const t = tabs.find(x => x.tab.id === m.tab);
-      // the paths come from an editor tab that stays open while the log is used: they go to the tab that asked
-      if (t && t !== active && m.key === 'paths') {
-        activate(t);
-      }
-
-      if (!t || t !== active) {
-        break;
-      }
-
-      if (m.key === 'paths') {
-        setFilter({ paths: m.value });
-      } else if (m.key === 'users') {
-        setFilter({ users: m.value });
-      } else if (m.key === 'branches') {
-        setFilter({ branches: m.value });
-      }
+    case 'filterValue':
+      onFilterValue(m);
       break;
-    }
   }
 });
 

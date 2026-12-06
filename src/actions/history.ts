@@ -19,8 +19,10 @@ export function editedMessage(text: string): string {
   return (cut < 0 ? lines : lines.slice(0, cut)).join('\n').trim();
 }
 
-/** The single-line input box: the message, `EDITOR` for its "Open in Editor" button, undefined when cancelled. */
+/** What `inputMessage` answers when its "Open in Editor" button is pressed. */
 const EDITOR = Symbol('editor');
+
+/** The single-line input box: the message, `EDITOR` for its "Open in Editor" button, undefined when cancelled. */
 function inputMessage(title: string, prompt: string, initial: string): Promise<string | typeof EDITOR | undefined> {
   const input = vscode.window.createInputBox();
   input.title = title;

@@ -2,9 +2,11 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ConflictCause, Ctx, PushRequest, cfg, conflictCount, isGitError, run, sameOperation, showError, status } from '../ctx';
+import {
+  ConflictCause, Ctx, PushRequest, RunResult, cfg, conflictCount, isGitError, run, sameOperation, showError, status,
+} from '../ctx';
 import { RebaseTodoEntry, Repository } from '../git/repository';
-import { Change, Commit } from '../git/types';
+import { Change, Commit, Ref } from '../git/types';
 import { plural, shortHash, validateRefName } from '../util';
 import { setupWebview } from '../iconTheme';
 import { runSetupAction as runSetupLink } from '../actions/setup';
@@ -423,6 +425,50 @@ export function showRemotesDialog(ctx: Ctx, repo: Repository): void {
 
 // ================================================================== Push
 
+/** What an open Push dialog works with: what it was opened for, and what changes while it is open. */
+interface PushDialog {
+  readonly ctx: Ctx;
+  readonly repo: Repository;
+  readonly req: PushRequest;
+  readonly panel: vscode.WebviewPanel;
+  readonly openDiff: ReturnType<typeof dialogDiffs>;
+
+  /** The local branch that is pushed, and its ref as it was when the dialog opened. */
+  readonly branch: string;
+  readonly local: Ref | undefined;
+
+  /** What is pushed (the branch, or the commit of "Push All up to Here…"), and how the dialog names it. */
+  readonly source: string;
+  readonly sourceLabel: string;
+
+  /** Where it is pushed to: the user can change both. */
+  remote: string;
+  target: string;
+
+  /** The commits that are listed. */
+  commits: Commit[];
+  disposed: boolean;
+
+  /** What the listed commits were computed from: the dialog is stale when these move. */
+  shown: string;
+
+  /**
+   * Pushing and fetching take a while: until one is done the page shows it and disables its buttons, and
+   * another one (a second click, Ctrl+Enter) is not started.
+   */
+  busy: boolean;
+
+  /** Stops the push or fetch that is running: what Cancel does meanwhile. */
+  abort: AbortController;
+}
+
+/** The options of a push as the page sends them. */
+interface PushOptions {
+  force: boolean;
+  tags?: 'all' | 'follow';
+  noVerify?: boolean;
+}
+
 export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}): void {
   const branch = req.branch ?? repo.head.branch;
   // a commit is pushed as (part of) a branch: without one there is no target that is meant, also for "Push All up to Here…"
@@ -439,10 +485,10 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
   const source = req.upTo ?? branch!;
   const sourceLabel = branch ?? shortHash(source);
 
-  let remote = local?.upstream && !local.upstreamGone ? local.upstream.slice(0, local.upstream.indexOf('/'))
+  const remote = local?.upstream && !local.upstreamGone ? local.upstream.slice(0, local.upstream.indexOf('/'))
     : repo.remotes.includes('origin') ? 'origin'
     : repo.remotes[0];
-  let target = local?.upstream && !local.upstreamGone
+  const target = local?.upstream && !local.upstreamGone
     ? local.upstream.slice(remote.length + 1)
     : branch ?? 'main';
 
@@ -452,312 +498,380 @@ export function showPushDialog(ctx: Ctx, repo: Repository, req: PushRequest = {}
     ctx.repos.repositories.length > 1 ? `Push Commits to ${repo.name}` : 'Push Commits',
     'push',
   );
-  const openDiff = dialogDiffs(panel);
-  let commits: Commit[] = [];
-  let disposed = false;
-
-  /** What the listed commits were computed from: the dialog is stale when these move. */
-  let shown = '';
-  const tips = () => `${branch ? repo.findRef(branch)?.hash : source} ${repo.findRef(`${remote}/${target}`)?.hash}`;
-
-  const sendState = async (refresh = true) => {
-    shown = ''; // no second listing for the changes this one sees
-    if (refresh) {
-      await repo.refresh({ refs: true });
-    }
-
-    const targetRef = repo.findRef(`${remote}/${target}`);
-    const at = tips();
-    const list = await repo.outgoing(source, targetRef?.name);
-
-    let behind = 0;
-    if (targetRef) {
-      const r = await repo.run(['rev-list', '--count', `${source}..${targetRef.name}`], { silent: true, okCodes: [128] });
-      behind = Number(r.stdout.trim()) || 0;
-    }
-
-    // "Push All up to Here…" of a commit the target has already: nothing is rejected, there is nothing to push
-    const contained = !!req.upTo && !!targetRef && behind > 0 && list.length === 0 && await repo.isAncestor(source, targetRef.name);
-    if (contained) {
-      behind = 0;
-    }
-
-    if (disposed) {
-      return;
-    }
-
-    commits = list;
-    shown = at;
-
-    void panel.webview.postMessage({
-      type: 'state', repo: repo.name, root: repo.root, source: sourceLabel, remote, target, remotes: repo.remotes,
-      remoteBranches: repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1)),
-      isNew: !targetRef, setUpstream: !!branch && !(local?.upstream && !local.upstreamGone), commits, behind,
-    });
+  const d: PushDialog = {
+    ctx, repo, req, panel, openDiff: dialogDiffs(panel),
+    branch, local, source, sourceLabel,
+    remote, target,
+    commits: [], disposed: false, shown: '', busy: false, abort: new AbortController(),
   };
 
   // the branch or its target moved while the dialog is open (a commit, a fetch, …): list the commits again
   const sub = repo.onDidChange(() => {
-    if (shown && tips() !== shown) {
-      void sendState(false).catch(() => undefined);
+    if (d.shown && pushTips(d) !== d.shown) {
+      void sendPushState(d, false).catch(() => undefined);
     }
   });
 
   panel.onDidDispose(() => {
-    disposed = true;
+    d.disposed = true;
     sub.dispose();
   });
 
-  /**
-   * Pushing and fetching take a while: until one is done the page shows it and disables its buttons, and
-   * another one (a second click, Ctrl+Enter) is not started.
-   */
-  let busy = false;
-
-  /** Stops the push or fetch that is running: what Cancel does meanwhile. */
-  let abort = new AbortController();
-
-  const exclusive = async (label: string, fn: () => Promise<void>) => {
-    if (busy) {
-      return;
-    }
-
-    busy = true;
-    abort = new AbortController();
-    void panel.webview.postMessage({ type: 'busy', label });
-
-    try {
-      await fn();
-    } finally {
-      busy = false;
-      if (!disposed) {
-        void panel.webview.postMessage({ type: 'busy' });
-      }
-    }
-  };
-
-  const doPush = async (o: { force: boolean; tags?: 'all' | 'follow'; noVerify?: boolean }) => {
-    if (o.force) {
-      const ok = await vscode.window.showWarningMessage('Force Push', {
-        modal: true, detail: `Force push to ${remote}/${target}? This may overwrite commits on the remote.`,
-      }, 'Force Push');
-      if (!ok) {
-        return;
-      }
-    }
-
-    const isNew = !repo.findRef(`${remote}/${target}`);
-    if (req.upTo && !o.force && !isNew && await repo.isAncestor(source, `${remote}/${target}`)) {
-      void vscode.window.showInformationMessage(`Nothing to push: ${remote}/${target} has commit ${shortHash(source)} already.`);
-      return;
-    }
-
-    // a branch that has an upstream keeps it, also when it is pushed to another name this once
-    const setUpstream = !!branch && !req.upTo && !(local?.upstream && !local.upstreamGone);
-    const n = commits.length;
-    const r = await run(
-      ctx,
-      repo,
-      'Pushing…',
-      io => repo.push({ remote, branch: source, target, force: o.force, setUpstream, tags: o.tags, noVerify: o.noVerify }, io),
-      { quietError: true, cancellable: abort.signal },
-    );
-    if (r.ok) {
-      panel.dispose();
-
-      const where = `${remote}/${target}`;
-      const msg = o.force ? `Force pushed ${sourceLabel} to ${where}`
-        : isNew ? `Pushed ${sourceLabel} to new branch ${where}`
-        : n === 0 ? 'Everything is up to date'
-        : `Pushed ${plural(n, 'commit')} to ${where}`;
-      void vscode.window.showInformationMessage(msg);
-      return;
-    }
-
-    if (r.cancelled) {
-      return;
-    }
-
-    const err = isGitError(r.error) ? r.error.stdout + r.error.stderr : String(r.error);
-    if (o.force && /stale info/.test(err)) {
-      // --force-with-lease: the remote branch is not where the last fetch saw it, so it is not overwritten blindly
-      const choice = await vscode.window.showWarningMessage('Force Push Rejected', {
-        modal: true,
-        detail: `${remote}/${target} has changed since the last fetch, so the force push did not overwrite it.\nFetch to see the commits a force push would replace, then push again.`,
-      }, 'Fetch');
-
-      if (choice) {
-        await run(ctx, repo, 'Fetching…', io => repo.fetch(remote, {}, io), { failTitle: 'Fetch failed', cancellable: abort.signal });
-        if (!disposed) {
-          await sendState();
-        }
-      }
-
-      return;
-    }
-
-    if (o.force && /\[remote rejected\]|non-fast-forward|denying/.test(err)) {
-      // the server itself refuses to have commits replaced (receive.denyNonFastForwards, a protected branch):
-      // merging, rebasing or forcing again does not change that
-      void vscode.window.showErrorMessage('Force Push Refused', {
-        modal: true,
-        detail: `${remote} does not allow replacing the commits of ${target}: it refuses force pushes to this branch.\nPull to keep the remote commits and push again, or have the protection of the branch lifted.`,
-      });
-      return;
-    }
-
-    if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
-      const choice = await vscode.window.showWarningMessage('Push Rejected', {
-        modal: true,
-        detail: `Push of ${sourceLabel} was rejected: the remote branch has commits that the local branch lacks.\nMerge or rebase to keep them, then push again.`,
-      }, 'Merge', 'Rebase', 'Force Push');
-
-      if (choice === 'Force Push') {
-        return doPush({ ...o, force: true });
-      }
-
-      if (choice === 'Merge' || choice === 'Rebase') {
-        if (branch !== repo.head.branch) {
-          void vscode.window.showWarningMessage(`Check out ${branch} to pull into it before pushing.`);
-          return;
-        }
-
-        const ok = await pull(ctx, repo, remote, target, choice === 'Merge' ? 'merge' : 'rebase', [], abort.signal);
-        if (ok) {
-          await sendState();
-          return doPush({ ...o, force: false });
-        }
-
-        panel.dispose();
-      }
-
-      return;
-    }
-
-    void showError(ctx, 'Push failed', r.error);
-  };
-
   panel.webview.onDidReceiveMessage(async (m: any) => {
     try {
-      switch (m.type) {
-        case 'ready':
-          await sendState();
-          break;
-        case 'setTarget': {
-          if (busy) {
-            break;
-          }
-
-          if (m.remote) {
-            remote = m.remote;
-          }
-          if (m.target) {
-            target = m.target;
-          }
-
-          await sendState();
-          break;
-        }
-        case 'editTarget': {
-          if (busy) {
-            break;
-          }
-
-          const branches = repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1));
-
-          const qp = vscode.window.createQuickPick();
-          qp.title = `Push ${sourceLabel} → ${remote}`;
-          qp.placeholder = 'Remote branch name (type a new name to create a branch)';
-          qp.value = target;
-
-          // a new name is a branch name: what New Branch… would not take is not offered here either
-          const invalid = (v: string) => (/\s/.test(v) ? `Branch name ${v} is not valid` : validateRefName(v));
-
-          const update = () => {
-            const v = qp.value.trim();
-            const bad = v && !branches.includes(v) ? invalid(v) : undefined;
-            const items: (vscode.QuickPickItem & { invalid?: boolean })[] = [
-              ...(bad
-                ? [{ label: `$(error) ${bad}`, alwaysShow: true, invalid: true }]
-                : v && !branches.includes(v) ? [{ label: v, description: 'New' }] : []),
-              ...branches.map(b => ({ label: b })),
-            ];
-
-            qp.items = items;
-          };
-
-          update();
-          qp.onDidChangeValue(update);
-
-          qp.onDidAccept(async () => {
-            const item = qp.selectedItems[0] as (vscode.QuickPickItem & { invalid?: boolean }) | undefined;
-            const v = item?.invalid ? '' : item?.label ?? qp.value.trim();
-            if (!v || (!branches.includes(v) && invalid(v))) {
-              return; // stays open until the name is one that can be pushed to
-            }
-
-            qp.hide();
-            if (!busy) {
-              target = v;
-              await sendState();
-            }
-          });
-
-          qp.onDidHide(() => qp.dispose());
-          qp.show();
-          break;
-        }
-        case 'editRemote': {
-          if (busy) {
-            break;
-          }
-
-          const sel = await vscode.window.showQuickPick(repo.remotes, { title: 'Select Remote' });
-          if (sel && !busy) {
-            remote = sel;
-            await sendState();
-          }
-          break;
-        }
-        case 'details': {
-          const d = await repo.commitDetails(m.hash);
-          void panel.webview.postMessage({ type: 'details', details: d });
-          break;
-        }
-        case 'diff': {
-          const c = commits.find(x => x.hash === m.hash);
-          if (c) {
-            await openDiff(repo, m.change as Change, c.parents[0], c.hash);
-          }
-          break;
-        }
-        case 'fetch':
-          await exclusive('Fetching…', async () => {
-            await run(ctx, repo, 'Fetching…', io => repo.fetch(remote, {}, io), { failTitle: 'Fetch failed', cancellable: abort.signal });
-            await sendState();
-          });
-          break;
-        case 'push':
-          await exclusive('Pushing…', () => doPush(m));
-          break;
-        case 'cancel':
-          if (busy) {
-            abort.abort();
-          } else {
-            panel.dispose();
-          }
-          break;
-      }
+      await handlePushMessage(d, m);
     } catch (e) {
       void showError(ctx, 'Push failed', e);
     }
   });
 }
 
+/** Where the pushed branch and its target are: see `PushDialog.shown`. */
+function pushTips(d: PushDialog): string {
+  const { repo, branch, source, remote, target } = d;
+  return `${branch ? repo.findRef(branch)?.hash : source} ${repo.findRef(`${remote}/${target}`)?.hash}`;
+}
+
+/** The names of the branches of the remote the dialog pushes to, without the name of the remote. */
+function pushTargetBranches(d: PushDialog): string[] {
+  const { repo, remote } = d;
+  return repo.remoteBranches.filter(b => b.remote === remote).map(b => b.name.slice(remote.length + 1));
+}
+
+/** Lists the commits that a push to the target would send, and shows them with the target in the page. */
+async function sendPushState(d: PushDialog, refresh = true): Promise<void> {
+  const { repo, req, local, branch, source } = d;
+
+  d.shown = ''; // no second listing for the changes this one sees
+  if (refresh) {
+    await repo.refresh({ refs: true });
+  }
+
+  const { remote, target } = d;
+  const targetRef = repo.findRef(`${remote}/${target}`);
+  const at = pushTips(d);
+  const list = await repo.outgoing(source, targetRef?.name);
+
+  let behind = 0;
+  if (targetRef) {
+    const r = await repo.run(['rev-list', '--count', `${source}..${targetRef.name}`], { silent: true, okCodes: [128] });
+    behind = Number(r.stdout.trim()) || 0;
+  }
+
+  // "Push All up to Here…" of a commit the target has already: nothing is rejected, there is nothing to push
+  const contained = !!req.upTo && !!targetRef && behind > 0 && list.length === 0 && await repo.isAncestor(source, targetRef.name);
+  if (contained) {
+    behind = 0;
+  }
+
+  if (d.disposed) {
+    return;
+  }
+
+  d.commits = list;
+  d.shown = at;
+
+  void d.panel.webview.postMessage({
+    type: 'state', repo: repo.name, root: repo.root, source: d.sourceLabel, remote: d.remote, target: d.target, remotes: repo.remotes,
+    remoteBranches: pushTargetBranches(d),
+    isNew: !targetRef, setUpstream: !!branch && !(local?.upstream && !local.upstreamGone), commits: d.commits, behind,
+  });
+}
+
+/** Runs a push or fetch as the one thing the dialog is busy with: see `PushDialog.busy`. */
+async function exclusiveInPushDialog(d: PushDialog, label: string, fn: () => Promise<void>): Promise<void> {
+  if (d.busy) {
+    return;
+  }
+
+  d.busy = true;
+  d.abort = new AbortController();
+  void d.panel.webview.postMessage({ type: 'busy', label });
+
+  try {
+    await fn();
+  } finally {
+    d.busy = false;
+    if (!d.disposed) {
+      void d.panel.webview.postMessage({ type: 'busy' });
+    }
+  }
+}
+
+/** Fetches the remote of the dialog; Cancel of the dialog stops it. */
+async function fetchForPush(d: PushDialog): Promise<void> {
+  const { ctx, repo } = d;
+  await run(ctx, repo, 'Fetching…', io => repo.fetch(d.remote, {}, io), { failTitle: 'Fetch failed', cancellable: d.abort.signal });
+}
+
+/** Pushes as the dialog says. The dialog closes when that worked; a rejected push offers the ways out. */
+async function doPush(d: PushDialog, o: PushOptions): Promise<void> {
+  const { ctx, repo, req, branch, local, source, sourceLabel, remote, target } = d;
+
+  if (o.force) {
+    const ok = await vscode.window.showWarningMessage('Force Push', {
+      modal: true, detail: `Force push to ${remote}/${target}? This may overwrite commits on the remote.`,
+    }, 'Force Push');
+    if (!ok) {
+      return;
+    }
+  }
+
+  const isNew = !repo.findRef(`${remote}/${target}`);
+  if (req.upTo && !o.force && !isNew && await repo.isAncestor(source, `${remote}/${target}`)) {
+    void vscode.window.showInformationMessage(`Nothing to push: ${remote}/${target} has commit ${shortHash(source)} already.`);
+    return;
+  }
+
+  // a branch that has an upstream keeps it, also when it is pushed to another name this once
+  const setUpstream = !!branch && !req.upTo && !(local?.upstream && !local.upstreamGone);
+  const n = d.commits.length;
+  const r = await run(
+    ctx,
+    repo,
+    'Pushing…',
+    io => repo.push({ remote, branch: source, target, force: o.force, setUpstream, tags: o.tags, noVerify: o.noVerify }, io),
+    { quietError: true, cancellable: d.abort.signal },
+  );
+  if (r.ok) {
+    d.panel.dispose();
+
+    const where = `${remote}/${target}`;
+    const msg = o.force ? `Force pushed ${sourceLabel} to ${where}`
+      : isNew ? `Pushed ${sourceLabel} to new branch ${where}`
+      : n === 0 ? 'Everything is up to date'
+      : `Pushed ${plural(n, 'commit')} to ${where}`;
+    void vscode.window.showInformationMessage(msg);
+    return;
+  }
+
+  if (r.cancelled) {
+    return;
+  }
+
+  await pushFailed(d, o, r.error);
+}
+
+/** A push that Git or the remote refused: tells why, and offers what helps (fetch, merge, rebase, force push). */
+async function pushFailed(d: PushDialog, o: PushOptions, error: unknown): Promise<void> {
+  const err = isGitError(error) ? error.stdout + error.stderr : String(error);
+
+  if (o.force && /stale info/.test(err)) {
+    return forcePushStale(d);
+  }
+
+  if (o.force && /\[remote rejected\]|non-fast-forward|denying/.test(err)) {
+    // the server itself refuses to have commits replaced (receive.denyNonFastForwards, a protected branch):
+    // merging, rebasing or forcing again does not change that
+    void vscode.window.showErrorMessage('Force Push Refused', {
+      modal: true,
+      detail: `${d.remote} does not allow replacing the commits of ${d.target}: it refuses force pushes to this branch.\nPull to keep the remote commits and push again, or have the protection of the branch lifted.`,
+    });
+    return;
+  }
+
+  if (/\[rejected\]|non-fast-forward|fetch first/.test(err)) {
+    return pushRejected(d, o);
+  }
+
+  void showError(d.ctx, 'Push failed', error);
+}
+
+/** A force push that did not overwrite the remote branch, which has moved since the last fetch: offers to fetch. */
+async function forcePushStale(d: PushDialog): Promise<void> {
+  // --force-with-lease: the remote branch is not where the last fetch saw it, so it is not overwritten blindly
+  const choice = await vscode.window.showWarningMessage('Force Push Rejected', {
+    modal: true,
+    detail: `${d.remote}/${d.target} has changed since the last fetch, so the force push did not overwrite it.\nFetch to see the commits a force push would replace, then push again.`,
+  }, 'Fetch');
+
+  if (choice) {
+    await fetchForPush(d);
+    if (!d.disposed) {
+      await sendPushState(d);
+    }
+  }
+}
+
+/** A push the remote rejected for commits the local branch lacks: pulls them in and pushes again, or force pushes. */
+async function pushRejected(d: PushDialog, o: PushOptions): Promise<void> {
+  const { ctx, repo, branch, remote, target } = d;
+
+  const choice = await vscode.window.showWarningMessage('Push Rejected', {
+    modal: true,
+    detail: `Push of ${d.sourceLabel} was rejected: the remote branch has commits that the local branch lacks.\nMerge or rebase to keep them, then push again.`,
+  }, 'Merge', 'Rebase', 'Force Push');
+
+  if (choice === 'Force Push') {
+    return doPush(d, { ...o, force: true });
+  }
+
+  if (choice === 'Merge' || choice === 'Rebase') {
+    if (branch !== repo.head.branch) {
+      void vscode.window.showWarningMessage(`Check out ${branch} to pull into it before pushing.`);
+      return;
+    }
+
+    const ok = await pull(ctx, repo, remote, target, choice === 'Merge' ? 'merge' : 'rebase', [], d.abort.signal);
+    if (ok) {
+      await sendPushState(d);
+      return doPush(d, { ...o, force: false });
+    }
+
+    d.panel.dispose();
+  }
+}
+
+/** Why a new remote branch cannot be named so, if it cannot: what New Branch… would not take is not offered here either. */
+function pushTargetNameError(name: string): string | undefined {
+  return /\s/.test(name) ? `Branch name ${name} is not valid` : validateRefName(name);
+}
+
+/** The Quick Pick of the target: the branches of the remote, and the name that is typed as a new branch. */
+function editPushTarget(d: PushDialog): void {
+  const branches = pushTargetBranches(d);
+
+  const qp = vscode.window.createQuickPick();
+  qp.title = `Push ${d.sourceLabel} → ${d.remote}`;
+  qp.placeholder = 'Remote branch name (type a new name to create a branch)';
+  qp.value = d.target;
+
+  const update = () => {
+    const v = qp.value.trim();
+    const bad = v && !branches.includes(v) ? pushTargetNameError(v) : undefined;
+    const items: (vscode.QuickPickItem & { invalid?: boolean })[] = [
+      ...(bad
+        ? [{ label: `$(error) ${bad}`, alwaysShow: true, invalid: true }]
+        : v && !branches.includes(v) ? [{ label: v, description: 'New' }] : []),
+      ...branches.map(b => ({ label: b })),
+    ];
+
+    qp.items = items;
+  };
+
+  update();
+  qp.onDidChangeValue(update);
+
+  qp.onDidAccept(async () => {
+    const item = qp.selectedItems[0] as (vscode.QuickPickItem & { invalid?: boolean }) | undefined;
+    const v = item?.invalid ? '' : item?.label ?? qp.value.trim();
+    if (!v || (!branches.includes(v) && pushTargetNameError(v))) {
+      return; // stays open until the name is one that can be pushed to
+    }
+
+    qp.hide();
+    if (!d.busy) {
+      d.target = v;
+      await sendPushState(d);
+    }
+  });
+
+  qp.onDidHide(() => qp.dispose());
+  qp.show();
+}
+
+/** What the page of the Push dialog asks for. */
+async function handlePushMessage(d: PushDialog, m: any): Promise<void> {
+  const { repo, panel } = d;
+
+  switch (m.type) {
+    case 'ready':
+      await sendPushState(d);
+      break;
+    case 'setTarget': {
+      if (d.busy) {
+        break;
+      }
+
+      if (m.remote) {
+        d.remote = m.remote;
+      }
+      if (m.target) {
+        d.target = m.target;
+      }
+
+      await sendPushState(d);
+      break;
+    }
+    case 'editTarget':
+      if (!d.busy) {
+        editPushTarget(d);
+      }
+      break;
+    case 'editRemote': {
+      if (d.busy) {
+        break;
+      }
+
+      const sel = await vscode.window.showQuickPick(repo.remotes, { title: 'Select Remote' });
+      if (sel && !d.busy) {
+        d.remote = sel;
+        await sendPushState(d);
+      }
+      break;
+    }
+    case 'details': {
+      const details = await repo.commitDetails(m.hash);
+      void panel.webview.postMessage({ type: 'details', details });
+      break;
+    }
+    case 'diff': {
+      const c = d.commits.find(x => x.hash === m.hash);
+      if (c) {
+        await d.openDiff(repo, m.change as Change, c.parents[0], c.hash);
+      }
+      break;
+    }
+    case 'fetch':
+      await exclusiveInPushDialog(d, 'Fetching…', async () => {
+        await fetchForPush(d);
+        await sendPushState(d);
+      });
+      break;
+    case 'push':
+      await exclusiveInPushDialog(d, 'Pushing…', () => doPush(d, m));
+      break;
+    case 'cancel':
+      if (d.busy) {
+        d.abort.abort();
+      } else {
+        panel.dispose();
+      }
+      break;
+  }
+}
+
 // ================================================================== Interactive rebase
 
 /** The plan of a rebase dialog that was closed with its tab (which cannot ask): offered again for the same commits. */
 const closedPlans = new Map<string, { base: string | undefined; tip: string; entries: unknown[] }>();
+
+/** What an open interactive rebase dialog works with: what it was opened for, and what changes while it is open. */
+interface RebaseDialog {
+  readonly ctx: Ctx;
+  readonly repo: Repository;
+  readonly base: string | undefined;
+  readonly onto: { name: string; options: string[] } | undefined;
+  readonly panel: vscode.WebviewPanel;
+  readonly openDiff: ReturnType<typeof dialogDiffs>;
+
+  /** The commits that are listed, the oldest first, and the full messages of all commits that were listed. */
+  commits: Commit[];
+  readonly messages: Record<string, string>;
+  disposed: boolean;
+
+  /** Git is rebasing by the plan: HEAD moves, and the dialog stays as it is until that is over. */
+  starting: boolean;
+
+  /** Whether the tab was closed by the dialog itself (Cancel, a rebase that started) rather than with its X. */
+  finished: boolean;
+
+  /** The planned actions as the page last told them. */
+  plan: unknown[] | undefined;
+
+  /** The reading of the commits that is under way after HEAD moved. */
+  reloading: Promise<void> | undefined;
+}
 
 /**
  * `onto`: the dialog plans the rebase of the current branch onto that upstream (Rebase… with --interactive);
@@ -769,7 +883,7 @@ export async function showRebaseDialog(
   base: string | undefined,
   onto?: { name: string; options: string[] },
 ): Promise<void> {
-  let commits = await repo.commitsSince(base);
+  const commits = await repo.commitsSince(base);
   if (!commits.length) {
     void vscode.window.showInformationMessage('There are no commits to rebase');
     return;
@@ -785,223 +899,277 @@ export async function showRebaseDialog(
   }
 
   const panel = createPanel(ctx, 'idemGit.rebase', 'Rebasing Commits', 'rebase');
-  const openDiff = dialogDiffs(panel);
-  let disposed = false;
-
-  /** Git is rebasing by the plan: HEAD moves, and the dialog stays as it is until that is over. */
-  let starting = false;
-
-  /** Whether the tab was closed by the dialog itself (Cancel, a rebase that started) rather than with its X. */
-  let finished = false;
-
-  let plan: unknown[] | undefined;
-
-  const sendState = (changed = false, restored?: unknown[]) => void panel.webview.postMessage({
-    type: 'state',
-    branch: repo.head.branch ?? 'HEAD',
-    onto: onto?.name,
-    commits,
-    messages,
-    changed,
-    plan: restored,
-  });
+  const d: RebaseDialog = {
+    ctx, repo, base, onto, panel, openDiff: dialogDiffs(panel),
+    commits, messages,
+    disposed: false, starting: false, finished: false, plan: undefined, reloading: undefined,
+  };
 
   // The dialog lists the commits up to HEAD as it was. When HEAD moves (a commit, a checkout, a reset, …)
   // the list is read again; the page keeps the planned actions if commits were only added on top.
-  const tip = () => commits[commits.length - 1].hash;
-  let reloading: Promise<void> | undefined;
-
-  const reload = async () => {
-    let head: string | undefined;
-    do {
-      head = repo.head.hash;
-
-      let list: Commit[] = [];
-      if (head && repo.head.operation === 'none') {
-        try {
-          list = await repo.commitsSince(base);
-          for (const c of list) {
-            messages[c.hash] ??= await repo.commitMessage(c.hash);
-          }
-        } catch {
-          list = [];
-        } // e.g. the base commit is gone
-      }
-
-      if (disposed) {
-        return;
-      }
-
-      if (!list.length || list.some(c => c.parents.length > 1)) {
-        panel.dispose();
-        void vscode.window.showWarningMessage(`The interactive rebase dialog was closed: ${repo.head.branch ?? 'HEAD'} has changed.`);
-        return;
-      }
-
-      commits = list;
-      sendState(true);
-    } while (!disposed && repo.head.hash !== head); // HEAD moved on while reading
-  };
-
-  const headMoved = () => reloading ??= reload().finally(() => { reloading = undefined; });
-
   const sub = repo.onDidChange(() => {
-    if (!starting && repo.head.hash !== tip()) {
-      void headMoved();
+    if (!d.starting && repo.head.hash !== rebaseTip(d)) {
+      void rebaseHeadMoved(d);
     }
   });
 
   panel.onDidDispose(() => {
-    disposed = true;
+    d.disposed = true;
     sub.dispose();
 
     // closing the tab cannot ask whether to discard the plan: it is kept for the next time the dialog opens
-    if (!finished && plan?.length) {
-      closedPlans.set(repo.root, { base, tip: tip(), entries: plan });
+    if (!d.finished && d.plan?.length) {
+      closedPlans.set(repo.root, { base, tip: rebaseTip(d), entries: d.plan });
     }
   });
 
-  panel.webview.onDidReceiveMessage(async (m: any) => {
-    switch (m.type) {
-      case 'ready': {
-        const closed = closedPlans.get(repo.root);
-        closedPlans.delete(repo.root);
-        sendState(false, closed && closed.base === base && closed.tip === tip() ? closed.entries : undefined);
-        break;
-      }
-      case 'plan':
-        plan = m.entries;
-        break;
-      case 'details': {
-        const d = await repo.commitDetails(m.hash);
-        void panel.webview.postMessage({ type: 'details', details: d });
-        break;
-      }
-      case 'diff': {
-        const c = commits.find(x => x.hash === m.hash);
-        if (c) {
-          await openDiff(repo, m.change as Change, c.parents[0], c.hash);
-        }
-        break;
-      }
-      case 'cancel':
-        if (starting) {
-          break;
-        }
+  panel.webview.onDidReceiveMessage((m: any) => handleRebaseMessage(d, m));
+}
 
-        if (m.dirty) {
-          const choice = await vscode.window.showWarningMessage(
-            'Cancel Rebase',
-            { modal: true, detail: 'Discard changes and cancel rebase?' },
-            'Discard',
-          );
-          if (!choice) {
-            return;
-          }
-        }
+/** The newest of the listed commits: HEAD as the dialog knows it. */
+function rebaseTip(d: RebaseDialog): string {
+  return d.commits[d.commits.length - 1].hash;
+}
 
-        finished = true;
-        panel.dispose();
-        break;
-      case 'start': {
-        if (starting) {
-          break;
-        }
-
-        const entries = m.entries as RebaseTodoEntry[];
-
-        // never rebase by a plan made for another HEAD
-        await repo.refresh({ status: true });
-        if (repo.head.hash !== tip() || entries.some(e => !commits.some(c => c.hash === e.hash))) {
-          await headMoved();
-          if (!disposed) {
-            void vscode.window.showWarningMessage(`The rebase was not started: ${repo.head.branch ?? 'HEAD'} has changed. Check the commits and start again.`);
-          }
-
-          return;
-        }
-
-        if (!base && entries.every(e => e.action === 'drop')) {
-          // down to the first commit of the repository: Git would leave one empty commit without a message
-          void panel.webview.postMessage({
-            type: 'failed',
-            message: 'every commit of the branch is dropped, which would leave nothing of it. Keep at least one commit.',
-          });
-          break;
-        }
-
-        starting = true;
-        void panel.webview.postMessage({ type: 'busy', label: 'Rebasing…' });
-
-        const oldHead = repo.head.hash;
-        const dirty = repo.changes.some(c => c.status !== 'untracked');
-        const extra = onto?.options ?? [];
-        const r = await run(ctx, repo, 'Rebasing…', async () => {
-          if (!dirty) {
-            await repo.rebaseWithTodo(base, entries, extra);
-            return true;
-          }
-
-          return (await withSavedChanges(ctx, repo, 'rebase', 'auto', () => repo.rebaseWithTodo(base, entries, extra))).restored !== false;
-        }, { failTitle: 'Rebase failed', operation: 'Rebase', quietError: true });
-        starting = false;
-
-        if (!r.ok && !r.conflicts && repo.head.operation === 'none') {
-          // nothing was rebased: the plan stays, with what git said
-          if (disposed) {
-            void showError(ctx, 'Rebase failed', r.error);
-            break;
-          }
-
-          const text = isGitError(r.error) ? (r.error.stderr || r.error.stdout || r.error.message) : String(r.error);
-          void panel.webview.postMessage({ type: 'busy' });
-          void panel.webview.postMessage({ type: 'failed', message: text.trim().split('\n').slice(0, 6).join('\n') });
-          ctx.output.appendLine(`Rebase failed: ${text.trim()}`);
-
-          if (repo.head.hash !== tip()) {
-            void headMoved();
-          }
-          break;
-        }
-
-        finished = true;
-        panel.dispose();
-
-        if (!r.ok && !r.conflicts) {
-          void showError(ctx, 'Rebase failed', r.error);
-        }
-
-        if (r.ok && repo.head.operation === 'rebase') {
-          const still = sameOperation(repo);
-          void vscode.window.showInformationMessage(
-            `Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`,
-            'Continue',
-            'Abort',
-          ).then(c => {
-            if (!c || !still()) {
-              return;
-            }
-
-            if (c === 'Continue') {
-              void vscode.commands.executeCommand('idemGit.continueOperation', repo.root);
-            }
-            if (c === 'Abort') {
-              void vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
-            }
-          });
-        } else if (r.ok && r.value) {
-          if (oldHead) {
-            await undoable(ctx, repo, 'Rebase successful', oldHead);
-          } else {
-            void vscode.window.showInformationMessage('Rebase successful');
-          }
-        } else if (r.ok && oldHead) {
-          rewrittenWithoutUndo(repo, 'the rebase', oldHead);
-        }
-        break;
-      }
-    }
+/** Shows the commits in the page. `changed`: they were read again; `restored`: the plan to start with. */
+function sendRebaseState(d: RebaseDialog, changed = false, restored?: unknown[]): void {
+  void d.panel.webview.postMessage({
+    type: 'state',
+    branch: d.repo.head.branch ?? 'HEAD',
+    onto: d.onto?.name,
+    commits: d.commits,
+    messages: d.messages,
+    changed,
+    plan: restored,
   });
+}
+
+/**
+ * Reads the commits again after HEAD moved, until HEAD stays where it was read. The dialog closes when there
+ * is nothing left that it could rebase.
+ */
+async function reloadRebaseCommits(d: RebaseDialog): Promise<void> {
+  const { repo, base, messages } = d;
+
+  let head: string | undefined;
+  do {
+    head = repo.head.hash;
+
+    let list: Commit[] = [];
+    if (head && repo.head.operation === 'none') {
+      try {
+        list = await repo.commitsSince(base);
+        for (const c of list) {
+          messages[c.hash] ??= await repo.commitMessage(c.hash);
+        }
+      } catch {
+        list = [];
+      } // e.g. the base commit is gone
+    }
+
+    if (d.disposed) {
+      return;
+    }
+
+    if (!list.length || list.some(c => c.parents.length > 1)) {
+      d.panel.dispose();
+      void vscode.window.showWarningMessage(`The interactive rebase dialog was closed: ${repo.head.branch ?? 'HEAD'} has changed.`);
+      return;
+    }
+
+    d.commits = list;
+    sendRebaseState(d, true);
+  } while (!d.disposed && repo.head.hash !== head); // HEAD moved on while reading
+}
+
+/** HEAD is not the newest listed commit any more: reads the commits again, once for all who ask meanwhile. */
+function rebaseHeadMoved(d: RebaseDialog): Promise<void> {
+  return d.reloading ??= reloadRebaseCommits(d).finally(() => { d.reloading = undefined; });
+}
+
+/** Cancel: closes the dialog, after asking when there is a plan (`dirty`) that goes with it. */
+async function cancelRebaseDialog(d: RebaseDialog, dirty: boolean): Promise<void> {
+  if (d.starting) {
+    return;
+  }
+
+  if (dirty) {
+    const choice = await vscode.window.showWarningMessage(
+      'Cancel Rebase',
+      { modal: true, detail: 'Discard changes and cancel rebase?' },
+      'Discard',
+    );
+    if (!choice) {
+      return;
+    }
+  }
+
+  d.finished = true;
+  d.panel.dispose();
+}
+
+/**
+ * Start Rebasing: rebases by the plan of the page. The dialog closes unless nothing was rebased, in which
+ * case the plan stays with what went wrong.
+ */
+async function startPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): Promise<void> {
+  const { ctx, repo, base, panel } = d;
+
+  if (d.starting) {
+    return;
+  }
+
+  // never rebase by a plan made for another HEAD
+  await repo.refresh({ status: true });
+  if (repo.head.hash !== rebaseTip(d) || entries.some(e => !d.commits.some(c => c.hash === e.hash))) {
+    await rebaseHeadMoved(d);
+    if (!d.disposed) {
+      void vscode.window.showWarningMessage(`The rebase was not started: ${repo.head.branch ?? 'HEAD'} has changed. Check the commits and start again.`);
+    }
+
+    return;
+  }
+
+  if (!base && entries.every(e => e.action === 'drop')) {
+    // down to the first commit of the repository: Git would leave one empty commit without a message
+    void panel.webview.postMessage({
+      type: 'failed',
+      message: 'every commit of the branch is dropped, which would leave nothing of it. Keep at least one commit.',
+    });
+    return;
+  }
+
+  d.starting = true;
+  void panel.webview.postMessage({ type: 'busy', label: 'Rebasing…' });
+
+  const oldHead = repo.head.hash;
+  const r = await runPlannedRebase(d, entries);
+  d.starting = false;
+
+  if (!r.ok && !r.conflicts && repo.head.operation === 'none') {
+    plannedRebaseNotDone(d, r.error);
+    return;
+  }
+
+  d.finished = true;
+  panel.dispose();
+
+  if (!r.ok && !r.conflicts) {
+    void showError(ctx, 'Rebase failed', r.error);
+  }
+
+  if (r.ok) {
+    await reportPlannedRebase(d, r.value, oldHead);
+  }
+}
+
+/**
+ * Has Git rebase by the plan, with the local changes saved meanwhile. The value is false when these could not
+ * be restored afterwards.
+ */
+function runPlannedRebase(d: RebaseDialog, entries: RebaseTodoEntry[]): Promise<RunResult<boolean>> {
+  const { ctx, repo, base } = d;
+  const dirty = repo.changes.some(c => c.status !== 'untracked');
+  const extra = d.onto?.options ?? [];
+
+  return run(ctx, repo, 'Rebasing…', async () => {
+    if (!dirty) {
+      await repo.rebaseWithTodo(base, entries, extra);
+      return true;
+    }
+
+    return (await withSavedChanges(ctx, repo, 'rebase', 'auto', () => repo.rebaseWithTodo(base, entries, extra))).restored !== false;
+  }, { failTitle: 'Rebase failed', operation: 'Rebase', quietError: true });
+}
+
+/** Nothing was rebased: the plan stays, with what git said. */
+function plannedRebaseNotDone(d: RebaseDialog, error: unknown): void {
+  const { ctx, repo, panel } = d;
+
+  if (d.disposed) {
+    void showError(ctx, 'Rebase failed', error);
+    return;
+  }
+
+  const text = isGitError(error) ? (error.stderr || error.stdout || error.message) : String(error);
+  void panel.webview.postMessage({ type: 'busy' });
+  void panel.webview.postMessage({ type: 'failed', message: text.trim().split('\n').slice(0, 6).join('\n') });
+  ctx.output.appendLine(`Rebase failed: ${text.trim()}`);
+
+  if (repo.head.hash !== rebaseTip(d)) {
+    void rebaseHeadMoved(d);
+  }
+}
+
+/**
+ * Tells how the rebase by the plan went: it stopped at a commit to edit, or it is done, with Undo unless the
+ * local changes could not be restored (`restored` false).
+ */
+async function reportPlannedRebase(d: RebaseDialog, restored: boolean, oldHead: string | undefined): Promise<void> {
+  const { ctx, repo } = d;
+
+  if (repo.head.operation === 'rebase') {
+    const still = sameOperation(repo);
+    void vscode.window.showInformationMessage(
+      `Rebase stopped for editing${repo.savedChanges ? '. Local changes are stashed and will be restored afterwards.' : ''}`,
+      'Continue',
+      'Abort',
+    ).then(c => {
+      if (!c || !still()) {
+        return;
+      }
+
+      if (c === 'Continue') {
+        void vscode.commands.executeCommand('idemGit.continueOperation', repo.root);
+      }
+      if (c === 'Abort') {
+        void vscode.commands.executeCommand('idemGit.abortOperation', repo.root);
+      }
+    });
+  } else if (restored) {
+    if (oldHead) {
+      await undoable(ctx, repo, 'Rebase successful', oldHead);
+    } else {
+      void vscode.window.showInformationMessage('Rebase successful');
+    }
+  } else if (oldHead) {
+    rewrittenWithoutUndo(repo, 'the rebase', oldHead);
+  }
+}
+
+/** What the page of the interactive rebase dialog asks for. */
+async function handleRebaseMessage(d: RebaseDialog, m: any): Promise<void> {
+  const { repo, panel } = d;
+
+  switch (m.type) {
+    case 'ready': {
+      const closed = closedPlans.get(repo.root);
+      closedPlans.delete(repo.root);
+      sendRebaseState(d, false, closed && closed.base === d.base && closed.tip === rebaseTip(d) ? closed.entries : undefined);
+      break;
+    }
+    case 'plan':
+      d.plan = m.entries;
+      break;
+    case 'details': {
+      const details = await repo.commitDetails(m.hash);
+      void panel.webview.postMessage({ type: 'details', details });
+      break;
+    }
+    case 'diff': {
+      const c = d.commits.find(x => x.hash === m.hash);
+      if (c) {
+        await d.openDiff(repo, m.change as Change, c.parents[0], c.hash);
+      }
+      break;
+    }
+    case 'cancel':
+      await cancelRebaseDialog(d, !!m.dirty);
+      break;
+    case 'start':
+      await startPlannedRebase(d, m.entries as RebaseTodoEntry[]);
+      break;
+  }
 }
 
 // ================================================================== Conflicts

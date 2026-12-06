@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { withHarness, ui, stub, Harness, Fixture, settle, commitFiles as commit } from './harness';
 
 const A_TWO = 'a1 top\na2\na3\na4\na5\na6\na7\na8 bottom\n';
 
@@ -11,14 +11,6 @@ const controls = () => stub.state.sourceControls.filter(c => !c.disposed);
 const original = async (h: Harness, rel: string): Promise<stub.Uri | undefined> =>
   await controls()[0].quickDiffProvider!.provideOriginalResource(h.uri(rel)) as stub.Uri | undefined;
 const content = (uri: stub.Uri) => stub.state.contentProviders.get('idem-git')!.provideTextDocumentContent(uri) as Promise<string>;
-
-const commit = (h: Harness, message: string, paths: string[]) =>
-  h.commit.send({
-    type: 'commit',
-    message,
-    files: paths.map(p => ({ repo: h.root, path: p })),
-    amend: false, push: false, signOff: false, noVerify: false, author: '',
-  });
 
 const builtin: Fixture = { setup: () => {
   stub.extensions.all = [{ id: 'vscode.git' }];

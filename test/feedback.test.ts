@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { withHarness, settle, ui, stub, Harness } from './harness';
+import { withHarness, settle, ui, stub, Harness, loadPage } from './harness';
 import { A, buttons, conflicting, pause, remoteCommit } from './commands.util';
 import { configureGit, git, GitError, isCancelled } from '../src/git/exec';
 import { commitMenuState, commitMenuWhy, refMenuState, refMenuWhy } from '../webview/log/menuState';
@@ -245,20 +245,6 @@ test('Pull with rebase that stops on conflicts keeps the local changes in the st
 }));
 
 // ------------------------------------------------------------------ Log: loading
-
-let req = 0;
-
-async function loadPage(h: Harness, filter: Record<string, unknown> = {}, o: { skip?: number } = {}): Promise<any> {
-  const id = ++req;
-  await h.log.send({
-    type: 'load',
-    tab: 'main',
-    req: id,
-    append: !!o.skip,
-    parts: [{ repo: h.root, filter, skip: o.skip ?? 0, count: 100 }],
-  });
-  return h.log.posted('commits').find(m => m.req === id);
-}
 
 const flags = (m: any): Record<string, string> =>
   Object.fromEntries(m.commits.map((c: any) => [c.subject, `${c.inHead ? 'head' : '-'} ${c.rewritable ? 'rewritable' : '-'}`]));

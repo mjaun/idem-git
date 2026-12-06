@@ -3,6 +3,7 @@ import { clear, h, icon, iconButton, linkButton, vscode } from '../shared/dom';
 import { showMenu, MenuItem } from '../shared/menu';
 import { buildPathTree, Tree } from '../shared/tree';
 import { plural, shortHash } from '../shared/format';
+import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
 import type { Change, Commit, CommitDetails } from '../../src/git/types';
 
 const api = vscode();
@@ -17,6 +18,8 @@ let original: string[] = [];
 let messages: Record<string, string> = {};
 let selected = new Set<number>();
 let anchor = 0;
+/** A row is selected by its index, which is its key as well. */
+const keyAt = (i: number) => i;
 const details = new Map<string, CommitDetails>();
 type FNode = { kind: 'dir'; name: string } | { kind: 'file'; change: Change; hash: string };
 
@@ -257,23 +260,7 @@ function render(): void {
         return;
       }
 
-      if (ev.shiftKey) {
-        selected = new Set();
-        for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) {
-          selected.add(k);
-        }
-      } else if (ev.ctrlKey || ev.metaKey) {
-        if (selected.has(i)) {
-          selected.delete(i);
-        } else {
-          selected.add(i);
-        }
-        anchor = i;
-      } else {
-        selected = new Set([i]);
-        anchor = i;
-      }
-
+      ({ selected, anchor } = selectionAfterClick({ selected, anchor }, i, ev, keyAt));
       syncSelection();
     });
 
@@ -399,20 +386,12 @@ tableBox.addEventListener('keydown', e => {
   const cur = [...selected].sort((a, b) => a - b);
 
   const sel = (i: number) => {
-    i = Math.max(0, Math.min(entries.length - 1, i));
-
-    if (e.shiftKey) {
-      selected = new Set();
-      for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) {
-        selected.add(k);
-      }
-    } else {
-      selected = new Set([i]);
-      anchor = i;
-    }
+    // an index is always a key, so there is a selection to move to even in an empty table
+    const next = selectionAfterMove({ selected, anchor }, i, entries.length, e.shiftKey, keyAt)!;
+    ({ selected, anchor } = next);
 
     render();
-    tbody.children[i]?.scrollIntoView({ block: 'nearest' });
+    tbody.children[next.index]?.scrollIntoView({ block: 'nearest' });
   };
 
   const k = e.key.toLowerCase();

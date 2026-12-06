@@ -125,7 +125,7 @@ export function inputStep(
     prompt?: string;
     placeholder?: string;
     value?: string;
-    validate?: (v: string) => string | undefined | Promise<string | undefined>
+    validate?: (v: string) => string | undefined | Promise<string | undefined>;
   },
 ): Promise<string | Back | undefined> {
   const input = vscode.window.createInputBox();

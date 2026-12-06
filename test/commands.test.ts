@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { withHarness, ui, stub, Harness, Fixture, settle, packageJson } from './harness';
 import { Repository } from '../src/git/repository';
 import { A, buttons, conflicting, items, localCommit, pause, remoteCommit } from './commands.util';
 
@@ -1097,7 +1097,7 @@ const PALETTE_OPS = {
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
 
 test('Palette › Continue and Abort are listed under the name of the operation in progress', () => {
-  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, menus } = packageJson().contributes;
   const when = (id: string) => menus.commandPalette.find((m: any) => m.command === id).when;
 
   for (const [key, cont, contTitle, abort, abortTitle] of Object.values(PALETTE_OPS)) {
@@ -1494,6 +1494,27 @@ const nested = (rel: string): Fixture => ({
   },
 });
 
+/**
+ * Stops a merge in the repository of the `nested` fixture on a conflict in its file.txt (branch `side` into
+ * `dev`), behind the extension's back. Returns the folder of the repository.
+ */
+function conflictInNested(h: Harness, rel: string): string {
+  const inner = h.abs(rel);
+  const g = (...a: string[]) => h.git({ cwd: inner }, ...a);
+
+  g('add', '.');
+  g('commit', '-qm', 'file');
+  g('checkout', '-q', '-b', 'side');
+  fs.writeFileSync(path.join(inner, 'file.txt'), 'side\n');
+  g('commit', '-qam', 'side');
+  g('checkout', '-q', 'dev');
+  fs.writeFileSync(path.join(inner, 'file.txt'), 'dev\n');
+  g('commit', '-qam', 'dev');
+  assert.throws(() => g('merge', 'side'));
+
+  return inner;
+}
+
 test('A nested repository within the scan depth is found at startup', () => withHarness(async h => {
   assert.deepEqual(await repositories(h), ['work', 'inner']);
   assert.equal(stub.state.statusBarItems[0].tooltip.value, 'Git Branch: **main**\n\nRepository: work');
@@ -1611,18 +1632,7 @@ test('Commands invoked on a side of a diff use the repository of that revision',
 }, nested('libs/inner')));
 
 test('Resolve Conflicts… invoked on a file prefers its repository when several have conflicts', () => withHarness(async h => {
-  const inner = h.abs('libs/inner');
-  const g = (...a: string[]) => h.git({ cwd: inner }, ...a);
-
-  g('add', '.');
-  g('commit', '-qm', 'file');
-  g('checkout', '-q', '-b', 'side');
-  fs.writeFileSync(path.join(inner, 'file.txt'), 'side\n');
-  g('commit', '-qam', 'side');
-  g('checkout', '-q', 'dev');
-  fs.writeFileSync(path.join(inner, 'file.txt'), 'dev\n');
-  g('commit', '-qam', 'dev');
-  assert.throws(() => g('merge', 'side'));
+  const inner = conflictInNested(h, 'libs/inner');
   await pause(h, 'merge');
 
   const files = async () => {
@@ -1757,18 +1767,7 @@ test('Stash tree → Clear of a repository node clears that repository without a
 }, nested('libs/inner')));
 
 test('Resolve Conflicts… with several repositories opens the one that has conflicts', () => withHarness(async h => {
-  const inner = h.abs('libs/inner');
-  const g = (...a: string[]) => h.git({ cwd: inner }, ...a);
-
-  g('add', '.');
-  g('commit', '-qm', 'file');
-  g('checkout', '-q', '-b', 'side');
-  fs.writeFileSync(path.join(inner, 'file.txt'), 'side\n');
-  g('commit', '-qam', 'side');
-  g('checkout', '-q', 'dev');
-  fs.writeFileSync(path.join(inner, 'file.txt'), 'dev\n');
-  g('commit', '-qam', 'dev');
-  assert.throws(() => g('merge', 'side'));
+  conflictInNested(h, 'libs/inner');
 
   await h.refresh();
   await h.run('idemGit.resolveConflicts');

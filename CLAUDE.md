@@ -4,7 +4,7 @@ A VS Code extension for Git: a Commit view with checkbox inclusion instead of a 
 with a commit graph, Branches popup, Push dialog, interactive rebase, merge editor, blame and stash. It looks
 like VS Code: theme colours, codicons, Quick Picks.
 
-- `src/` — the extension host side (`extension.ts` is the entry; `git/`, `actions/`, `commands/`, `views/`, `merge/`).
+- `src/` — the extension host side (`extension.ts` is the entry, `commands.ts` registers the commands; `git/`, `actions/`, `views/`, `merge/`).
 - `webview/` — the webview UIs, one folder per bundle (`commit`, `log`, `push`, `rebase`, `conflicts`, `paths`,
   `repositories`, `remotes`, plus `shared`); `src/protocol.ts` holds the messages between the two sides.
 - `test/` — `node:test` suites that activate the real extension against a stand-in for the VS Code API

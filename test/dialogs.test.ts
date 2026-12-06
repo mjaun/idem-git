@@ -433,6 +433,16 @@ async function openRebase(h: Harness): Promise<{ page: Panel; hash: Record<strin
   return { page, hash };
 }
 
+/**
+ * Start Rebasing with an action for each commit of the `three` fixture (change a, one, two, three), in their
+ * order; without actions "one" is dropped.
+ */
+const startRebase = (page: Panel, hash: Record<string, string>, actions = ['pick', 'drop', 'pick', 'pick']) =>
+  page.send({
+    type: 'start',
+    entries: ['change a', 'one', 'two', 'three'].map((subject, i) => ({ action: actions[i], hash: hash[subject] })),
+  });
+
 test('Rebase… with --interactive opens the editor with the commits to put on the upstream; nothing is rebased before Start', () => withHarness(async h => {
   const before = h.rev();
   const { page, hash } = await openRebase(h);
@@ -445,12 +455,7 @@ test('Rebase… with --interactive opens the editor with the commits to put on t
   assert.equal(h.rev(), before);
   assert.deepEqual(ui.messages(), []);
 
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
 
   assert.equal(page.panel.disposed, true);
   assert.deepEqual(h.subjects('HEAD', 4), ['three', 'two', 'change a', 'feature work']);
@@ -472,12 +477,7 @@ test('Rebase dialog → a rebase that git refuses keeps the dialog and its plan,
   h.write('.git/hooks/pre-rebase', '#!/bin/sh\necho "not on a Friday" >&2\nexit 1\n');
   fs.chmodSync(path.join(h.root, '.git/hooks/pre-rebase'), 0o755);
 
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
 
   assert.equal(page.panel.disposed, false);
   assert.equal(h.rev(), before);
@@ -486,12 +486,7 @@ test('Rebase dialog → a rebase that git refuses keeps the dialog and its plan,
 
   // it can be started again
   fs.rmSync(path.join(h.root, '.git/hooks/pre-rebase'));
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
   assert.equal(page.panel.disposed, true);
   assert.equal(h.exists('one.txt'), false);
 }, three));
@@ -555,12 +550,7 @@ test('Rebase dialog → Start Rebasing with a plan for another HEAD does not reb
   // HEAD moves and the page answers before the extension noticed
   h.git('reset', '-q', '--hard', 'HEAD~1');
   const head = h.rev();
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
 
   assert.equal(h.rev(), head);
   assert.equal(page.panel.disposed, false);
@@ -603,12 +593,7 @@ test('Rebase dialog → Start Rebasing, then Undo restores the previous commits'
   const { page, hash } = await openRebase(h);
   const before = h.rev();
   ui.answer('Undo');
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
 
   assert.equal(h.rev(), before);
   assert.ok(h.exists('one.txt'));
@@ -619,12 +604,7 @@ test('Rebase dialog → Start Rebasing keeps uncommitted changes', () => withHar
   h.write('b.txt', 'uncommitted\n');
   await h.refresh();
 
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'drop', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash);
 
   assert.deepEqual(h.subjects('HEAD', 3), ['three', 'two', 'change a']);
   assert.equal(h.status(), ' M b.txt');
@@ -634,12 +614,7 @@ test('Rebase dialog → Start Rebasing keeps uncommitted changes', () => withHar
 test('Rebase dialog → Start Rebasing with "edit" stops at the commit; Continue finishes the rebase', () => withHarness(async h => {
   const { page, hash } = await openRebase(h);
   ui.answer('Continue');
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'edit', hash: hash.one },
-    { action: 'pick', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash, ['pick', 'edit', 'pick', 'pick']);
 
   assert.deepEqual(buttons('Rebase stopped for editing'), ['Continue', 'Abort']);
   assert.equal(h.exists('.git/rebase-merge'), false);
@@ -651,12 +626,7 @@ test('Rebase dialog → Start Rebasing with "edit", then Abort restores the bran
   const { page, hash } = await openRebase(h);
   const before = h.rev();
   ui.answer('Abort', 'Abort');
-  await page.send({ type: 'start', entries: [
-    { action: 'pick', hash: hash['change a'] },
-    { action: 'edit', hash: hash.one },
-    { action: 'drop', hash: hash.two },
-    { action: 'pick', hash: hash.three },
-  ] });
+  await startRebase(page, hash, ['pick', 'edit', 'drop', 'pick']);
 
   assert.equal(h.exists('.git/rebase-merge'), false);
   assert.equal(h.rev(), before);

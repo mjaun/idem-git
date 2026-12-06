@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { withHarness, ui, stub, Harness } from './harness';
+import { withHarness, ui, stub, Harness, fileRef } from './harness';
 import { A, buttons, items } from './commands.util';
 
 const EDITED = 'a1 stashed\n' + A;
@@ -359,7 +359,7 @@ test('Stash the Checked Files… leaves files that are staged but not checked ou
 
   const before = h.status();
   ui.answer('only a');
-  await h.commit.send({ type: 'action', id: 'stash', files: [{ repo: h.root, path: 'a.txt' }] });
+  await h.commit.send({ type: 'action', id: 'stash', files: [fileRef(h, 'a.txt')] });
 
   assert.equal(h.git('stash', 'show', '--name-only', '--include-untracked', 'stash@{0}'), 'a.txt');
   assert.equal(h.git('diff', '--name-only', 'stash@{0}^1', 'stash@{0}^2'), '', 'nothing of the index is in the stash');

@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { Harness, Fixture, withHarness, stub, stored, settingsWritten, ui, settle } from './harness';
+import { Harness, Fixture, withHarness, stub, stored, settingsWritten, ui, settle, packageJson } from './harness';
 import { detectRepositories, isGitRoot } from '../src/repoScan';
 import { defaultRepoColor } from '../src/repoColor';
 
@@ -378,7 +378,7 @@ test('Select Repository… offers the Repositories dialog', () => withHarness(as
 }));
 
 test('The Git Log has Repositories… and Show Git Console in its … menu', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+  const pkg = packageJson();
   const more = pkg.contributes.menus['view/title'].filter((m: any) => m.when === 'view == idemGit.log');
   assert.deepEqual(more.map((m: any) => m.command), ['idemGit.repositories', 'idemGit.showConsole']);
   // not in the navigation group: that would make them toolbar buttons

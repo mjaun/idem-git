@@ -5,29 +5,13 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, ui, stub, Harness, Fixture, settle } from './harness';
+import { fileRef as ref, commitState as state, commitFiles as commit, editFiles as edit } from './harness';
 
 const A = 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n';
 /** a.txt with two separate changed blocks: line 1 and line 8. */
 const A_TWO = 'a1 top\na2\na3\na4\na5\na6\na7\na8 bottom\n';
 const TOP_ONLY = 'a1 top\na2\na3\na4\na5\na6\na7\na8\n';
 const BOTTOM_ONLY = 'a1 changed\na2\na3\na4\na5\na6\na7\na8 bottom\n';
-
-const ref = (h: Harness, p: string) => ({ repo: h.root, path: p });
-const state = (h: Harness) => h.commit.last('state').state;
-const commit = (h: Harness, message: string, paths: string[]) =>
-  h.commit.send({
-    type: 'commit',
-    message,
-    files: paths.map(p => ref(h, p)),
-    amend: false, push: false, signOff: false, noVerify: false, author: '',
-  });
-
-async function edit(h: Harness, files: Record<string, string>): Promise<void> {
-  for (const [p, text] of Object.entries(files)) {
-    h.write(p, text);
-  }
-  await h.refresh();
-}
 
 /** The hover shown over a line of a file: its text and the arguments of its Include/Exclude link. */
 function hover(h: Harness, rel: string, line: number): { text: string; args: [string, string] } | undefined {

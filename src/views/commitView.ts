@@ -467,7 +467,7 @@ export class CommitViewProvider implements vscode.WebviewViewProvider {
     push: boolean;
     signOff?: boolean;
     noVerify?: boolean;
-    author?: string
+    author?: string;
   }): Promise<void> {
     const ctx = this.ctx;
     const byRepo = this.resolve(m.files);

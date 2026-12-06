@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { withHarness, stub, ui } from './harness';
+import { withHarness, stub, ui, packageJson } from './harness';
 import { conflicting, pause } from './commands.util';
 import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
+import type { LogRepoInfo } from '../src/protocol';
+import type { Commit, HeadInfo, Ref } from '../src/git/types';
 
 test('Shortcut hints of the pages are written as the platform writes them', () => {
   assert.equal(kb('Ctrl+Alt+Z', false), 'Ctrl+Alt+Z');
@@ -16,9 +18,6 @@ test('Shortcut hints of the pages are written as the platform writes them', () =
     ['⌥⌘Z', '⌘D', '⌘↩', '⌦', 'F4', '⇧⌘K'],
   );
 });
-
-import type { LogRepoInfo } from '../src/protocol';
-import type { Commit, HeadInfo, Ref } from '../src/git/types';
 
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
 /** Names of the entries that are enabled. */
@@ -233,7 +232,7 @@ test('Menus › every context key an enablement refers to is one the extension s
   await h.run('idemGit.annotate');
 
   const set = new Set(stub.control.executed('setContext').map(a => a[0] as string));
-  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+  const pkg = packageJson();
   const used = new Set<string>();
   for (const c of pkg.contributes.commands) {
     for (const key of String(c.enablement ?? '').match(/idemGit\.[\w.]+/g) ?? []) {
@@ -247,8 +246,7 @@ test('Menus › every context key an enablement refers to is one the extension s
 
 // The keys are the user's: the extension binds none, and no command has a twin that exists for a key.
 test('Menus › the extension binds no keys', () => {
-  const { commands, keybindings, configuration } =
-    JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, keybindings, configuration } = packageJson().contributes;
   assert.equal(keybindings, undefined);
   assert.deepEqual(commands.filter((c: any) => /keymap/i.test(`${c.command} ${c.category}`)), []);
   assert.deepEqual(configuration.flatMap((s: any) => Object.keys(s.properties)).filter((k: string) => /keymap/i.test(k)), []);
@@ -350,7 +348,7 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
   ]);
 
   // each place the Git submenu is in, and Blame in the gutter menu, look the file up
-  const menus = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const menus = packageJson().contributes.menus;
   const entries = ['editor/context', 'explorer/context', 'editor/title/context']
     .map(m => menus[m].find((e: any) => e.submenu === 'idemGit.menu'))
     .concat(menus['editor/lineNumber/context'].find((e: any) => e.command === 'idemGit.annotate'));
@@ -360,7 +358,7 @@ test('Menus › no Git entries for what Git ignores and for what is in no reposi
 }));
 
 test('Menus › Include/Exclude Changes in Commit of the line numbers: where the checkboxes are, enabled on the lines of a change', () => {
-  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, menus } = packageJson().contributes;
   const entry = menus['editor/lineNumber/context'].find((e: any) => e.command === 'idemGit.toggleHunk.atLine');
 
   // not on the HEAD side of the diff, which has the line numbers of HEAD: it is the read-only one
@@ -376,7 +374,7 @@ test('Menus › Include/Exclude Changes in Commit of the line numbers: where the
 });
 
 test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two files Git reads', () => {
-  const { commands, menus, submenus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, menus, submenus } = packageJson().contributes;
   const git = menus['idemGit.menu'].map((e: any) => e.command ?? e.submenu);
   assert.equal(git[git.indexOf('idemGit.add') + 1], 'idemGit.ignoreMenu');
   assert.equal(submenus.find((m: any) => m.id === 'idemGit.ignoreMenu').label, 'Add to .gitignore');
@@ -393,7 +391,7 @@ test('Menus › Add to .gitignore is a submenu of the Git submenu, with the two 
 });
 
 test('Menus › Add, Blame, Show Diff and Show History of the Git submenu are in the palette under titles that name the file', () => withHarness(async h => {
-  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, menus } = packageJson().contributes;
   const command = (id: string) => commands.find((c: any) => c.command === id);
   const when = (id: string) => menus.commandPalette.find((m: any) => m.command === id).when;
 
@@ -549,7 +547,7 @@ test('Changes view › Jump to Source is for files that exist in the working tre
 }));
 
 test('Menus › Stash and Unstash are in the title of the Stash view, not in the Git submenu', () => {
-  const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const menus = packageJson().contributes.menus;
   const ids = ['idemGit.stash', 'idemGit.unstash'];
   assert.deepEqual(menus['idemGit.menu'].filter((m: any) => ids.includes(m.command)), []);
   assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
@@ -557,7 +555,7 @@ test('Menus › Stash and Unstash are in the title of the Stash view, not in the
 });
 
 test('Menus › the Git submenu has only what is about the file', () => {
-  const menus = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).contributes.menus;
+  const menus = packageJson().contributes.menus;
   const git: any[] = menus['idemGit.menu'];
 
   assert.deepEqual(git.filter(m => /^idemGit\.(branches|newBranch|newTag|resetHead)$/.test(m.command)), []);

@@ -68,7 +68,6 @@ function first<S, T>(list: S[], pick: (s: S) => T | undefined): T | undefined {
   return undefined;
 }
 
-/** Icon for a file path, resolved like the Explorer: file name, then extensions (longest first), then language. */
 /** The letter of the status of a file, at the right of its row as in the Explorer; in the colour of the row. */
 export function statusBadge(status: FileStatus): HTMLElement | string {
   const b = STATUS_BADGES[status];
@@ -78,6 +77,7 @@ export function statusBadge(status: FileStatus): HTMLElement | string {
   return h('span.badge', { title: b.tooltip }, b.badge);
 }
 
+/** Icon for a file path, resolved like the Explorer: file name, then extensions (longest first), then language. */
 export function fileIcon(path: string): HTMLElement {
   if (!theme) {
     return icon('file');

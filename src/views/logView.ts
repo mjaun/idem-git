@@ -294,153 +294,58 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     const repo = m.repo ? ctx.repos.byRoot(m.repo) : undefined;
 
     switch (m.type) {
-      case 'ready': {
-        this.ready = true;
-        const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
-
-        void this.view?.webview.postMessage({
-          type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
-          config: { pageSize: cfg('log.pageSize', 2000) },
-        });
-
-        for (const q of this.queue.splice(0)) {
-          void this.view?.webview.postMessage(q);
-        }
-
+      case 'ready':
+        await this.sendInit();
         break;
-      }
       case 'setup':
         await runSetupAction(ctx, m.id);
         break;
-      case 'load': {
-        try {
-          // A branch or revision of the filter may exist in some of the repositories only: the others have
-          // no commits to show. When no repository knows it, the error is reported.
-          const missing = m.reveal
-            ? !(await this.extendTo(m.parts as LogLoadPart[], m.reveal.repo, m.reveal.hash))
-            : undefined;
-
-          const results = await Promise.all((m.parts as LogLoadPart[]).map(p => this.loadPart(p).catch((e: unknown) => {
-            if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) {
-              return e as GitError;
-            }
-            throw e;
-          })));
-
-          const logs = results.filter((r): r is { commits: LogCommit[]; hasMore: boolean } => !(r instanceof GitError));
-          if (!logs.length && results.length) {
-            throw results[0];
-          }
-
-          const { commits, hasMore } = mergeLogs(logs);
-          this.postMessage({
-            type: 'commits',
-            tab: m.tab,
-            req: m.req,
-            append: !!m.append,
-            commits,
-            hasMore,
-            revealMissing: missing,
-          });
-        } catch (e) {
-          // the page keeps what it shows when more commits could not be loaded
-          this.postMessage({
-            type: 'commits',
-            tab: m.tab,
-            req: m.req,
-            append: !!m.append,
-            commits: [],
-            hasMore: !!m.append,
-            error: logFailure(e),
-          });
+      case 'load':
+        await this.load(m);
+        break;
+      case 'details':
+        if (repo) {
+          await this.sendDetails(repo, m.hashes);
         }
         break;
-      }
-      case 'details': {
-        if (!repo) {
-          break;
-        }
-
-        for (const hash of (m.hashes as string[]).slice(0, 50)) {
-          const d = await repo.commitDetails(hash);
-          this.postMessage({ type: 'details', repo: repo.root, details: d });
-          this.sendContained(repo, hash);
-        }
-
-        break;
-      }
       case 'contained':
         // asked for again after the refs changed
         if (repo) {
           this.sendContained(repo, m.hash);
         }
         break;
-      case 'rangeChanges': {
+      case 'rangeChanges':
         // combined changes for a multi-commit selection or a compare tab
-        if (!repo) {
-          break;
+        if (repo) {
+          this.postMessage({ type: 'rangeChanges', key: m.key, changes: await repo.diffNameStatus(m.from, m.to) });
         }
-
-        const changes = await repo.diffNameStatus(m.from, m.to);
-        this.postMessage({ type: 'rangeChanges', key: m.key, changes });
         break;
-      }
-      case 'localFiles': {
-        // which of the files exist in the working tree: the files' context menu depends on it
-        const paths: string[] = repo ? m.paths : [];
-        const found = await Promise.all(paths.map(p => fs.promises.access(repo!.abs(p)).then(() => true, () => false)));
-        this.postMessage({ type: 'localFiles', req: m.req, existing: paths.filter((_, i) => found[i]) });
+      case 'localFiles':
+        await this.sendLocalFiles(repo, m);
         break;
-      }
       case 'closeTab':
         this.tabs = this.tabs.filter(t => t.id !== m.id);
         this.saveTabs();
         break;
-      case 'swapTab': {
-        const tab = this.tabs.find(t => t.id === m.id);
-        if (!tab?.swap) {
-          break;
-        }
-
-        const { title, filter } = tab;
-        Object.assign(tab, tab.swap, { swap: { title, filter } });
-        this.saveTabs();
-        this.postMessage({ type: 'openTab', tab });
+      case 'swapTab':
+        this.swapTab(m.id);
         break;
-      }
-      case 'diff': {
-        if (!repo) {
-          break;
+      case 'diff':
+        if (repo) {
+          const inPreview = m.preview !== false;
+          await openChangeDiff(repo, m.change as Change, m.from, m.to, { preview: inPreview, preserveFocus: inPreview });
         }
-
-        const change: Change = m.change;
-        await openChangeDiff(repo, change, m.from, m.to, { preview: m.preview !== false, preserveFocus: m.preview !== false });
         break;
-      }
       case 'revealFailed':
         if (repo) {
           await this.revealFailed(repo, m);
         }
         break;
-      case 'favorite': {
-        if (!repo) {
-          break;
+      case 'favorite':
+        if (repo) {
+          await this.toggleFavorite(repo, m.name);
         }
-
-        const all = ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
-        const cur = new Set(this.favorites(repo));
-
-        if (cur.has(m.name)) {
-          cur.delete(m.name);
-        } else {
-          cur.add(m.name);
-        }
-
-        all[repo.root] = [...cur];
-        await ctx.context.workspaceState.update(FAV_KEY, all);
-        await this.sendRepos();
         break;
-      }
       case 'pick':
         if (repo) {
           await this.pickFilter(repo, m);
@@ -452,6 +357,116 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         }
         break;
     }
+  }
+
+  /** The page is up: it gets the repositories, the tabs and the settings, and then what was posted before it was. */
+  private async sendInit(): Promise<void> {
+    const ctx = this.ctx;
+    this.ready = true;
+    const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
+
+    void this.view?.webview.postMessage({
+      type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
+      config: { pageSize: cfg('log.pageSize', 2000) },
+    });
+
+    for (const q of this.queue.splice(0)) {
+      void this.view?.webview.postMessage(q);
+    }
+  }
+
+  /**
+   * Loads a page of commits of a tab, of all its repositories in one list, and posts it. A failure is
+   * posted as well, for the place of the list.
+   */
+  private async load(m: any): Promise<void> {
+    try {
+      // A branch or revision of the filter may exist in some of the repositories only: the others have
+      // no commits to show. When no repository knows it, the error is reported.
+      const missing = m.reveal
+        ? !(await this.extendTo(m.parts as LogLoadPart[], m.reveal.repo, m.reveal.hash))
+        : undefined;
+
+      const results = await Promise.all((m.parts as LogLoadPart[]).map(p => this.loadPart(p).catch((e: unknown) => {
+        if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) {
+          return e as GitError;
+        }
+        throw e;
+      })));
+
+      const logs = results.filter((r): r is { commits: LogCommit[]; hasMore: boolean } => !(r instanceof GitError));
+      if (!logs.length && results.length) {
+        throw results[0];
+      }
+
+      const { commits, hasMore } = mergeLogs(logs);
+      this.postMessage({
+        type: 'commits',
+        tab: m.tab,
+        req: m.req,
+        append: !!m.append,
+        commits,
+        hasMore,
+        revealMissing: missing,
+      });
+    } catch (e) {
+      // the page keeps what it shows when more commits could not be loaded
+      this.postMessage({
+        type: 'commits',
+        tab: m.tab,
+        req: m.req,
+        append: !!m.append,
+        commits: [],
+        hasMore: !!m.append,
+        error: logFailure(e),
+      });
+    }
+  }
+
+  /** Posts the details of the selected commits, one by one, each followed by the branches that contain it. */
+  private async sendDetails(repo: Repository, hashes: string[]): Promise<void> {
+    for (const hash of hashes.slice(0, 50)) {
+      const d = await repo.commitDetails(hash);
+      this.postMessage({ type: 'details', repo: repo.root, details: d });
+      this.sendContained(repo, hash);
+    }
+  }
+
+  /** Which of the files exist in the working tree: the files' context menu depends on it. */
+  private async sendLocalFiles(repo: Repository | undefined, m: { req: unknown; paths: string[] }): Promise<void> {
+    const paths: string[] = repo ? m.paths : [];
+    const found = await Promise.all(paths.map(p => fs.promises.access(repo!.abs(p)).then(() => true, () => false)));
+    this.postMessage({ type: 'localFiles', req: m.req, existing: paths.filter((_, i) => found[i]) });
+  }
+
+  /** Turns a comparison tab round: it shows its other side, and keeps the one it showed to turn back. */
+  private swapTab(id: string): void {
+    const tab = this.tabs.find(t => t.id === id);
+    if (!tab?.swap) {
+      return;
+    }
+
+    const { title, filter } = tab;
+    Object.assign(tab, tab.swap, { swap: { title, filter } });
+    this.saveTabs();
+    this.postMessage({ type: 'openTab', tab });
+  }
+
+  /** Makes a branch a favourite of its repository, or no favourite any more. */
+  private async toggleFavorite(repo: Repository, name: string): Promise<void> {
+    const ctx = this.ctx;
+    const all = ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
+    const cur = new Set(this.favorites(repo));
+
+    if (cur.has(name)) {
+      cur.delete(name);
+    } else {
+      cur.add(name);
+    }
+
+    all[repo.root] = [...cur];
+    await ctx.context.workspaceState.update(FAV_KEY, all);
+    await this.sendRepos();
   }
 
   /** Filter popups that need host UI (user list, path picker). */
@@ -534,276 +549,256 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  /**
+   * An entry of a context menu, a toolbar button or a key of the page. Most actions are in the tables
+   * below the class, by what they act on; the ones here need the view itself.
+   */
   private async action(repo: Repository, m: any): Promise<void> {
-    const ctx = this.ctx;
     const commits: Commit[] = m.commits ?? [];
-    const c = commits[0];
-    const ref: Ref | undefined = m.ref ? repo.findRef(m.ref) : undefined;
-    const changes: Change[] = m.changes ?? [];
+    const a: LogAction = {
+      ctx: this.ctx,
+      repo,
+      m,
+      commits,
+      c: commits[0],
+      ref: m.ref ? repo.findRef(m.ref) : undefined,
+      changes: m.changes ?? [],
+    };
+
+    const handler = logActions.get(m.id as string);
+    if (handler) {
+      await handler(a);
+      return;
+    }
 
     switch (m.id as string) {
-      // ---- commit context menu
-      case 'copyRevision':
-        await vscode.env.clipboard.writeText(commits.map(x => x.hash).join(' '));
-        status(commits.length === 1 ? `Copied ${c.hash.slice(0, 8)}` : `Copied ${commits.length} commit hashes`);
-        break;
-      case 'createPatch':
-        await hist.createPatch(ctx, repo, commits);
-        break;
-      case 'cherryPick':
-        await hist.cherryPick(ctx, repo, commits);
-        break;
-      case 'checkoutRevision':
-        await br.checkoutRevision(ctx, repo, c.hash);
-        break;
-      case 'compareVersions':
-        await hist.compareVersions(ctx, repo, commits[0], commits[1]);
-        break;
-      case 'compareWithLocal':
-        await hist.compareWithLocal(ctx, repo, c);
-        break;
-
-      // the commits that only the commit, or only what is checked out, has: by the names the menu told them by
-      case 'compareWithHead':
-        ctx.compareInLog(repo, m.name ?? c.hash.slice(0, 8), m.base ?? repo.head.branch ?? 'HEAD');
-        break;
-      case 'reset':
-        await hist.resetTo(ctx, repo, c.hash, c.subject, c.author);
-        break;
-      case 'revert':
-        await hist.revertCommits(ctx, repo, commits);
-        break;
-      case 'reword':
-        await hist.reword(ctx, repo, c);
-        break;
-      case 'fixup':
-        await hist.startFixup(ctx, repo, c);
-        break;
-      case 'drop':
-        await hist.dropCommits(ctx, repo, commits);
-        break;
-      case 'squash':
-        await hist.squashCommits(ctx, repo, commits);
-        break;
-      case 'interactiveRebase':
-        await hist.interactiveRebase(ctx, repo, c);
-        break;
-      case 'pushUpTo': {
-        // a commit the upstream branch has already: pushing "up to" it could only move the remote branch back
-        const head = repo.head.branch ? repo.findRef(repo.head.branch) : undefined;
-        const upstream = head?.upstream && !head.upstreamGone ? head.upstream : undefined;
-        if (upstream && await repo.isAncestor(c.hash, upstream)) {
-          void vscode.window.showInformationMessage(`Nothing to push: ${upstream} has commit ${c.hash.slice(0, 8)} already.`);
-          break;
-        }
-
-        ctx.showPushDialog(repo, { upTo: c.hash });
-        break;
-      }
-
-      // by the name the menu chose for the commit (a branch or tag on it), which Git and the notifications repeat
-      case 'mergeCommit':
-        await br.merge(ctx, repo, ref?.name ?? c.hash);
-        break;
-      case 'rebaseOntoCommit':
-        await br.rebaseOnto(ctx, repo, ref?.name ?? c.hash);
-        break;
-      case 'rebaseInteractivelyOntoCommit':
-        await br.rebaseInteractivelyOnto(ctx, repo, ref?.name ?? c.hash);
-        break;
-      case 'newBranch':
-        await br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name);
-        break;
-      case 'newTag':
-        await br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD');
-        break;
-
-      // ---- branch actions
-      case 'checkout':
-        if (ref) {
-          await br.checkout(ctx, repo, ref);
-        }
-        break;
-      case 'compare':
-        if (ref) {
-          br.compareWithCurrent(ctx, repo, ref.name);
-        }
-        break;
-      case 'compareBranches':
-        ctx.compareInLog(repo, m.b, m.a);
-        break;
-      case 'showFilesDiff':
-        await br.showFilesDiff(ctx, repo, m.a, m.b);
-        break;
-      case 'diffWithWorkingTree':
-        if (ref) {
-          await br.showDiffWithWorkingTree(ctx, repo, ref.name);
-        }
-        break;
-      case 'merge':
-        if (ref) {
-          await br.merge(ctx, repo, ref.name);
-        }
-        break;
-      case 'rebaseOnto':
-        if (ref) {
-          await br.rebaseOnto(ctx, repo, ref.name);
-        }
-        break;
-      case 'rebaseInteractivelyOnto':
-        if (ref) {
-          await br.rebaseInteractivelyOnto(ctx, repo, ref.name);
-        }
-        break;
-      case 'update':
-        if (ref) {
-          await br.updateBranch(ctx, repo, ref);
-        }
-        break;
-      case 'push':
-        ctx.showPushDialog(repo, { branch: ref?.name });
-        break;
-      case 'pullRebase':
-      case 'pullMerge':
-        if (ref) {
-          const i = ref.name.indexOf('/');
-          await br.pull(ctx, repo, ref.name.slice(0, i), ref.name.slice(i + 1), m.id === 'pullRebase' ? 'rebase' : 'merge');
-        }
-        break;
-      case 'setAsUpstream':
-        if (ref) {
-          await br.setAsUpstream(ctx, repo, ref);
-        }
-        break;
-      case 'unsetUpstream':
-        if (ref) {
-          await br.unsetUpstream(ctx, repo, ref);
-        }
-        break;
-      case 'rename':
-        if (ref) {
-          await br.renameBranch(ctx, repo, ref);
-        }
-        break;
-      case 'delete':
-        if (ref) {
-          await br.deleteBranch(ctx, repo, ref);
-        }
-        break;
-      case 'pushTag':
-        if (ref) {
-          await br.pushTag(ctx, repo, ref, m.remote);
-        }
-        break;
-      case 'fetch':
-        await fetch(ctx, repo);
-        break;
-      case 'manageRemotes':
-        showRemotesDialog(ctx, repo);
-        break;
       case 'refresh':
         await repo.refresh();
         await this.sendRepos();
         break;
-
-      // ---- changed files
-      case 'openFile':
-        if (changes[0]) {
-          await vscode.window.showTextDocument(vscode.Uri.file(repo.abs(changes[0].path)), { preview: false });
-        }
+      case 'openCommit':
+        await this.openCommit(a);
         break;
-      case 'openRepositoryVersion':
-        for (const ch of changes) {
-          const rev = ch.status === 'deleted' ? c.parents[0] : c.hash;
-          if (rev) {
-            await vscode.window.showTextDocument(revTabUri(repo, rev, ch.path), { preview: false });
-          }
-        }
-        break;
-      case 'compareFileWithLocal':
-        for (const ch of changes) {
-          await openChangeDiff(repo, { path: ch.path, status: 'modified' }, c.hash, undefined, { preview: false });
-        }
-        break;
-      case 'compareBeforeWithLocal':
-        for (const ch of changes) {
-          if (c.parents[0]) {
-            await openChangeDiff(
-              repo,
-              { path: ch.path, oldPath: ch.oldPath, status: 'modified' },
-              c.parents[0],
-              undefined,
-              { preview: false },
-            );
-          }
-        }
-        break;
-      case 'revertChanges':
-        await files.revertSelectedChanges(ctx, repo, c, changes);
-        break;
-      case 'cherryPickChanges':
-        await files.cherryPickSelectedChanges(ctx, repo, c, changes);
-        break;
-      case 'getFromRevision':
-        await files.getFromRevision(ctx, repo, c.hash, changes);
-        break;
-      case 'fileHistory':
-        if (changes[0]) {
-          ctx.openLogTab(
-            repo,
-            `History: ${changes[0].path.split('/').pop()}`,
-            { paths: [changes[0].path], follow: true, range: c?.hash },
-            'history',
-          );
-        }
-        break;
-      case 'annotate':
-        if (changes[0] && c) {
-          const doc = await vscode.workspace.openTextDocument(revTabUri(repo, c.hash, changes[0].path));
-          await vscode.window.showTextDocument(doc, { preview: false });
-          await vscode.commands.executeCommand('idemGit.annotate');
-        }
-        break;
-      case 'showInChanges': {
-        // the files of the details pane: those of the selected commits
-        const shown: { change: Change; commit: Commit; from?: string }[] = m.files ?? [];
-        const title = commits.length === 1 ? `Commit ${c.hash.slice(0, 8)}` : `${commits.length} Commits`;
-        await ctx.showCommitChanges(
-          repo,
-          title,
-          shown.map(f => ({ change: f.change, from: f.from ?? f.commit.parents[0], to: f.commit.hash })),
-        );
-        break;
-      }
-      case 'openCommit': {
-        // Double click or Enter on a commit of a history tab: the diff of the file, or the changed files of a
-        // folder history. In the other tabs they do nothing: the changed files are in the details pane.
-        const tab = this.tabs.find(t => t.id === m.tab);
-        if (!c || tab?.kind !== 'history') {
-          break;
-        }
-
-        const change = await repo.historyChange(tab.filter, c.hash);
-        if (change) {
-          await openChangeDiff(repo, change, c.parents[0], c.hash, { preview: false });
-        } else {
-          const all = await repo.commitChanges(c.hash, c.parents);
-          await ctx.showCommitChanges(
-            repo,
-            `Commit ${c.hash.slice(0, 8)}`,
-            all.map(change => ({ change, from: c.parents[0], to: c.hash })),
-          );
-        }
-
-        break;
-      }
       case 'showInLog':
-        if (c) {
-          this.reveal(repo, c.hash);
+        if (a.c) {
+          this.reveal(repo, a.c.hash);
         }
         break;
     }
   }
+
+  /**
+   * Double click or Enter on a commit of a history tab: the diff of the file, or the changed files of a
+   * folder history. In the other tabs they do nothing: the changed files are in the details pane.
+   */
+  private async openCommit({ ctx, repo, c, m }: LogAction): Promise<void> {
+    const tab = this.tabs.find(t => t.id === m.tab);
+    if (!c || tab?.kind !== 'history') {
+      return;
+    }
+
+    const change = await repo.historyChange(tab.filter, c.hash);
+    if (change) {
+      await openChangeDiff(repo, change, c.parents[0], c.hash, { preview: false });
+    } else {
+      const all = await repo.commitChanges(c.hash, c.parents);
+      await ctx.showCommitChanges(
+        repo,
+        `Commit ${c.hash.slice(0, 8)}`,
+        all.map(change => ({ change, from: c.parents[0], to: c.hash })),
+      );
+    }
+  }
+}
+
+/** What an action of the Log acts on, taken from its message. */
+interface LogAction {
+  ctx: Ctx;
+  repo: Repository;
+  /** The message itself, for what only single actions use (`name`, `base`, `a`, `b`, `remote`, `files`, `tab`). */
+  m: any;
+  /** The selected commits. */
+  commits: Commit[];
+  /** The first of the commits. An action of a branch or of the toolbar has none, although the type does not say so. */
+  c: Commit;
+  /** The branch or tag of the message, when the repository has it. */
+  ref: Ref | undefined;
+  /** The selected changed files. */
+  changes: Change[];
+}
+
+/** Carries an action out. What it returns is awaited, so that a failure reaches the caller. */
+type LogActionHandler = (a: LogAction) => unknown;
+
+/** The actions of the commits' context menu. */
+const commitActions: Record<string, LogActionHandler> = {
+  copyRevision,
+  createPatch: ({ ctx, repo, commits }) => hist.createPatch(ctx, repo, commits),
+  cherryPick: ({ ctx, repo, commits }) => hist.cherryPick(ctx, repo, commits),
+  checkoutRevision: ({ ctx, repo, c }) => br.checkoutRevision(ctx, repo, c.hash),
+  compareVersions: ({ ctx, repo, commits }) => hist.compareVersions(ctx, repo, commits[0], commits[1]),
+  compareWithLocal: ({ ctx, repo, c }) => hist.compareWithLocal(ctx, repo, c),
+
+  // the commits that only the commit, or only what is checked out, has: by the names the menu told them by
+  compareWithHead: ({ ctx, repo, c, m }) =>
+    ctx.compareInLog(repo, m.name ?? c.hash.slice(0, 8), m.base ?? repo.head.branch ?? 'HEAD'),
+  reset: ({ ctx, repo, c }) => hist.resetTo(ctx, repo, c.hash, c.subject, c.author),
+  revert: ({ ctx, repo, commits }) => hist.revertCommits(ctx, repo, commits),
+  reword: ({ ctx, repo, c }) => hist.reword(ctx, repo, c),
+  fixup: ({ ctx, repo, c }) => hist.startFixup(ctx, repo, c),
+  drop: ({ ctx, repo, commits }) => hist.dropCommits(ctx, repo, commits),
+  squash: ({ ctx, repo, commits }) => hist.squashCommits(ctx, repo, commits),
+  interactiveRebase: ({ ctx, repo, c }) => hist.interactiveRebase(ctx, repo, c),
+  pushUpTo,
+
+  // by the name the menu chose for the commit (a branch or tag on it), which Git and the notifications repeat
+  mergeCommit: ({ ctx, repo, c, ref }) => br.merge(ctx, repo, ref?.name ?? c.hash),
+  rebaseOntoCommit: ({ ctx, repo, c, ref }) => br.rebaseOnto(ctx, repo, ref?.name ?? c.hash),
+  rebaseInteractivelyOntoCommit: ({ ctx, repo, c, ref }) => br.rebaseInteractivelyOnto(ctx, repo, ref?.name ?? c.hash),
+  newBranch: ({ ctx, repo, c, ref }) => br.newBranch(ctx, repo, c ? c.hash : ref?.name, c ? c.hash.slice(0, 8) : ref?.name),
+  newTag: ({ ctx, repo, c, ref }) => br.newTag(ctx, repo, c ? c.hash : ref?.name ?? 'HEAD'),
+};
+
+/** The actions of the branches and tags, and of the repository they are in. */
+const branchActions: Record<string, LogActionHandler> = {
+  checkout: onRef(({ ctx, repo }, ref) => br.checkout(ctx, repo, ref)),
+  compare: onRef(({ ctx, repo }, ref) => br.compareWithCurrent(ctx, repo, ref.name)),
+  compareBranches: ({ ctx, repo, m }) => ctx.compareInLog(repo, m.b, m.a),
+  showFilesDiff: ({ ctx, repo, m }) => br.showFilesDiff(ctx, repo, m.a, m.b),
+  diffWithWorkingTree: onRef(({ ctx, repo }, ref) => br.showDiffWithWorkingTree(ctx, repo, ref.name)),
+  merge: onRef(({ ctx, repo }, ref) => br.merge(ctx, repo, ref.name)),
+  rebaseOnto: onRef(({ ctx, repo }, ref) => br.rebaseOnto(ctx, repo, ref.name)),
+  rebaseInteractivelyOnto: onRef(({ ctx, repo }, ref) => br.rebaseInteractivelyOnto(ctx, repo, ref.name)),
+  update: onRef(({ ctx, repo }, ref) => br.updateBranch(ctx, repo, ref)),
+  push: ({ ctx, repo, ref }) => ctx.showPushDialog(repo, { branch: ref?.name }),
+  pullRebase: onRef((a, ref) => pullRemoteBranch(a, ref, 'rebase')),
+  pullMerge: onRef((a, ref) => pullRemoteBranch(a, ref, 'merge')),
+  setAsUpstream: onRef(({ ctx, repo }, ref) => br.setAsUpstream(ctx, repo, ref)),
+  unsetUpstream: onRef(({ ctx, repo }, ref) => br.unsetUpstream(ctx, repo, ref)),
+  rename: onRef(({ ctx, repo }, ref) => br.renameBranch(ctx, repo, ref)),
+  delete: onRef(({ ctx, repo }, ref) => br.deleteBranch(ctx, repo, ref)),
+  pushTag: onRef(({ ctx, repo, m }, ref) => br.pushTag(ctx, repo, ref, m.remote)),
+  fetch: ({ ctx, repo }) => fetch(ctx, repo),
+  manageRemotes: ({ ctx, repo }) => showRemotesDialog(ctx, repo),
+};
+
+/** The actions of the changed files of a commit. */
+const fileActions: Record<string, LogActionHandler> = {
+  openFile,
+  openRepositoryVersion,
+  compareFileWithLocal,
+  compareBeforeWithLocal,
+  revertChanges: ({ ctx, repo, c, changes }) => files.revertSelectedChanges(ctx, repo, c, changes),
+  cherryPickChanges: ({ ctx, repo, c, changes }) => files.cherryPickSelectedChanges(ctx, repo, c, changes),
+  getFromRevision: ({ ctx, repo, c, changes }) => files.getFromRevision(ctx, repo, c.hash, changes),
+  fileHistory,
+  annotate,
+  showInChanges,
+};
+
+/** All the actions that do not need the view, by the `id` of the message. */
+const logActions = new Map(Object.entries({ ...commitActions, ...branchActions, ...fileActions }));
+
+/** An action of a branch or tag: it does nothing when the message names none that the repository has. */
+function onRef(run: (a: LogAction, ref: Ref) => unknown): LogActionHandler {
+  return a => (a.ref ? run(a, a.ref) : undefined);
+}
+
+/** Copies the hashes of the selected commits. */
+async function copyRevision({ commits, c }: LogAction): Promise<void> {
+  await vscode.env.clipboard.writeText(commits.map(x => x.hash).join(' '));
+  status(commits.length === 1 ? `Copied ${c.hash.slice(0, 8)}` : `Copied ${commits.length} commit hashes`);
+}
+
+/** Opens the Push dialog for the commits up to the selected one. */
+async function pushUpTo({ ctx, repo, c }: LogAction): Promise<void> {
+  // a commit the upstream branch has already: pushing "up to" it could only move the remote branch back
+  const head = repo.head.branch ? repo.findRef(repo.head.branch) : undefined;
+  const upstream = head?.upstream && !head.upstreamGone ? head.upstream : undefined;
+  if (upstream && await repo.isAncestor(c.hash, upstream)) {
+    void vscode.window.showInformationMessage(`Nothing to push: ${upstream} has commit ${c.hash.slice(0, 8)} already.`);
+    return;
+  }
+
+  ctx.showPushDialog(repo, { upTo: c.hash });
+}
+
+/** Pulls a remote branch (`origin/main`) into what is checked out. */
+async function pullRemoteBranch({ ctx, repo }: LogAction, ref: Ref, how: 'rebase' | 'merge'): Promise<void> {
+  const i = ref.name.indexOf('/');
+  await br.pull(ctx, repo, ref.name.slice(0, i), ref.name.slice(i + 1), how);
+}
+
+/** Opens the working tree file of the first selected change. */
+async function openFile({ repo, changes }: LogAction): Promise<void> {
+  if (changes[0]) {
+    await vscode.window.showTextDocument(vscode.Uri.file(repo.abs(changes[0].path)), { preview: false });
+  }
+}
+
+/** Opens the files as the commit has them; a file it deleted as its parent has it. */
+async function openRepositoryVersion({ repo, c, changes }: LogAction): Promise<void> {
+  for (const ch of changes) {
+    const rev = ch.status === 'deleted' ? c.parents[0] : c.hash;
+    if (rev) {
+      await vscode.window.showTextDocument(revTabUri(repo, rev, ch.path), { preview: false });
+    }
+  }
+}
+
+/** Compares the files as the commit has them with the working tree. */
+async function compareFileWithLocal({ repo, c, changes }: LogAction): Promise<void> {
+  for (const ch of changes) {
+    await openChangeDiff(repo, { path: ch.path, status: 'modified' }, c.hash, undefined, { preview: false });
+  }
+}
+
+/** Compares the files as they were before the commit with the working tree. */
+async function compareBeforeWithLocal({ repo, c, changes }: LogAction): Promise<void> {
+  for (const ch of changes) {
+    if (c.parents[0]) {
+      await openChangeDiff(
+        repo,
+        { path: ch.path, oldPath: ch.oldPath, status: 'modified' },
+        c.parents[0],
+        undefined,
+        { preview: false },
+      );
+    }
+  }
+}
+
+/** Opens a history tab for the first selected file, from the commit backwards. */
+function fileHistory({ ctx, repo, c, changes }: LogAction): void {
+  if (changes[0]) {
+    ctx.openLogTab(
+      repo,
+      `History: ${changes[0].path.split('/').pop()}`,
+      { paths: [changes[0].path], follow: true, range: c?.hash },
+      'history',
+    );
+  }
+}
+
+/** Opens the first selected file as the commit has it, with its blame annotations. */
+async function annotate({ repo, c, changes }: LogAction): Promise<void> {
+  if (changes[0] && c) {
+    const doc = await vscode.workspace.openTextDocument(revTabUri(repo, c.hash, changes[0].path));
+    await vscode.window.showTextDocument(doc, { preview: false });
+    await vscode.commands.executeCommand('idemGit.annotate');
+  }
+}
+
+/** Shows the files of the details pane in the Changes view. */
+async function showInChanges({ ctx, repo, commits, c, m }: LogAction): Promise<void> {
+  // the files of the details pane: those of the selected commits
+  const shown: { change: Change; commit: Commit; from?: string }[] = m.files ?? [];
+  const title = commits.length === 1 ? `Commit ${c.hash.slice(0, 8)}` : `${commits.length} Commits`;
+  await ctx.showCommitChanges(
+    repo,
+    title,
+    shown.map(f => ({ change: f.change, from: f.from ?? f.commit.parents[0], to: f.commit.hash })),
+  );
 }
 
 /**

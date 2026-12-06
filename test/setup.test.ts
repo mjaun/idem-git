@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Harness, withHarness, stub, stored, ui, settle } from './harness';
+import { Harness, withHarness, stub, stored, ui, settle, packageJson } from './harness';
 import { GIT_MISSING, cloneDirectoryName } from '../src/actions/setup';
 
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
@@ -191,7 +191,7 @@ test('Without a repository a command offers to create or clone one', () => withH
 
 // ------------------------------------------------------------------ Command Palette
 
-const manifest = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+const manifest = () => packageJson().contributes;
 
 test('Palette › without a repository only the commands that need none are listed', () => {
   const { commands, menus } = manifest();

@@ -8,7 +8,6 @@ import { openChangeDiff } from '../content';
 import { plural } from '../util';
 import { confirmRestore, trashFile } from '../actions/files';
 
-/** Scheme of the tree items' resource URIs: gives them a file icon and the colour of their status. */
 /**
  * Scheme of the resources of files listed as changes of a comparison, a commit or a stash: their status is
  * in the query, and the badge and colour come from that, not from what the file is in the working tree.

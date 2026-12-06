@@ -6,37 +6,12 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { withHarness, settle, ui, stub, Harness, Fixture } from './harness';
+import { withHarness, settle, ui, stub, Harness, Fixture, packageJson } from './harness';
+import { fileRef, loadLog, loadPage, logCommit as commit } from './harness';
 import { mergeLogs } from '../src/util';
 import { DATE_PRESETS, rangeLabel, rangeOfDays } from '../webview/log/dateFilter';
 
-let req = 0;
-/** Loads commits like the page does for a tab and returns the answer of the extension. */
-async function loadPage(
-  h: Harness,
-  filter: Record<string, unknown> = {},
-  o: { skip?: number; count?: number; tab?: string } = {},
-): Promise<any> {
-  const id = ++req;
-  await h.log.send({
-    type: 'load',
-    tab: o.tab ?? 'main',
-    req: id,
-    append: !!o.skip,
-    parts: [{ repo: h.root, filter, skip: o.skip ?? 0, count: o.count ?? 100 }],
-  });
-
-  return h.log.posted('commits').find(m => m.req === id);
-}
-
 const subjectsOf = (m: any): string[] => m.commits.map((c: any) => c.subject);
-
-/** The commit object the page holds for a row of the log. */
-async function commit(h: Harness, subject: string): Promise<any> {
-  const c = (await loadPage(h)).commits.find((x: any) => x.subject === subject);
-  assert.ok(c, `no commit "${subject}" in the log`);
-  return c;
-}
 
 /** A commit context-menu item (or toolbar button) of the log. */
 async function act(h: Harness, id: string, subjects: string[], extra: Record<string, unknown> = {}): Promise<any[]> {
@@ -116,11 +91,8 @@ test('The log lists the commits of all branches, newest first, and loads further
 }));
 
 test('Navigating to a commit below the loaded pages loads all the commits up to it in one request', () => withHarness(async h => {
-  const load = async (reveal: unknown, filter = {}, skip = 0) => {
-    const id = ++req;
-    await h.log.send({ type: 'load', tab: 'main', req: id, append: skip > 0, reveal, parts: [{ repo: h.root, filter, skip, count: 1 }] });
-    return h.log.posted('commits').find(m => m.req === id);
-  };
+  const load = (reveal: unknown, filter = {}, skip = 0) =>
+    loadLog(h, { append: skip > 0, reveal, parts: [{ repo: h.root, filter, skip, count: 1 }] });
 
   // a page of one commit, extended by the rows down to "add c"
   const down = await load({ repo: h.root, hash: h.rev('HEAD~1') });
@@ -140,13 +112,11 @@ test('Navigating to a commit below the loaded pages loads all the commits up to 
 }));
 
 test('Navigating to a commit loads the other repositories down to the time of the commit', () => withHarness(async h => {
-  const id = ++req;
-  await h.log.send({ type: 'load', tab: 'main', req: id, reveal: { repo: h.root, hash: h.rev('HEAD~2') }, parts: [
+  const m = await loadLog(h, { reveal: { repo: h.root, hash: h.rev('HEAD~2') }, parts: [
     { repo: h.root, filter: {}, skip: 0, count: 1 },
     { repo: libOf(h), filter: {}, skip: 0, count: 1 },
   ] });
 
-  const m = h.log.posted('commits').find(x => x.req === id);
   assert.ok(subjectsOf(m).includes('initial'), subjectsOf(m).join());
 }, twoRepos));
 
@@ -957,7 +927,7 @@ test('Revert Commit adds a commit that undoes it', () => withHarness(async h => 
 
 // The palette has the three entries of the commit menu that make sense for a commit that is named
 test('Palette › Cherry-Pick Commit…, Revert Commit… and Interactively Rebase from Commit… ask for the commit', () => withHarness(async h => {
-  const { commands, menus } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).contributes;
+  const { commands, menus } = packageJson().contributes;
   for (const [id, title] of [
     ['cherryPickCommit', 'Cherry-Pick Commit…'],
     ['revertCommit', 'Revert Commit…'],
@@ -1175,7 +1145,7 @@ test('Edit Commit Message… is refused for a commit outside the current branch'
 /** The fixup the Commit view is in, and its "Fixup Commit" button with the given files checked. */
 const fixupState = (h: Harness) => h.commit.last('state').state.fixup;
 const fixupCommit = (h: Harness, paths: string[]) =>
-  h.commit.send({ type: 'fixup', files: paths.map(p => ({ repo: h.root, path: p })), noVerify: false });
+  h.commit.send({ type: 'fixup', files: paths.map(p => fileRef(h, p)), noVerify: false });
 
 test('Fixup… turns the Commit view into a fixup of the commit; Cancel Fixup turns it back', () => withHarness(async h => {
   h.write('a.txt', A2 + 'fix\n');
@@ -1904,15 +1874,12 @@ async function loadBoth(
   filter: Record<string, unknown> = {},
   o: { skip?: [number, number]; count?: number } = {},
 ): Promise<any> {
-  const id = ++req;
   const [a, b] = o.skip ?? [0, 0];
 
-  await h.log.send({ type: 'load', tab: 'main', req: id, append: a + b > 0, parts: [
+  return loadLog(h, { append: a + b > 0, parts: [
     { repo: h.root, filter, skip: a, count: o.count ?? 100 },
     { repo: libOf(h), filter, skip: b, count: o.count ?? 100 },
   ] });
-
-  return h.log.posted('commits').find(m => m.req === id);
 }
 
 test('With several repositories the log lists the commits of all of them together, newest first', () => withHarness(async h => {
@@ -1926,9 +1893,8 @@ test('With several repositories the log lists the commits of all of them togethe
   assert.deepEqual(all.commits.map((c: any) => path.basename(c.repo)), ['work', 'lib', 'work', 'work', 'lib', 'work']);
 
   // one repository alone, as the Repository filter asks for it
-  const id = ++req;
-  await h.log.send({ type: 'load', tab: 'main', req: id, parts: [{ repo: libOf(h), filter: {}, skip: 0, count: 100 }] });
-  assert.deepEqual(subjectsOf(h.log.posted('commits').find(m => m.req === id)), ['lib two', 'lib one']);
+  const lib = await loadLog(h, { parts: [{ repo: libOf(h), filter: {}, skip: 0, count: 100 }] });
+  assert.deepEqual(subjectsOf(lib), ['lib two', 'lib one']);
 
   // filters apply to every repository
   assert.deepEqual(subjectsOf(await loadBoth(h, { users: ['Olga'] })), ['lib two', 'lib one']);

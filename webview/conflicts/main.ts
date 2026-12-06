@@ -1,5 +1,6 @@
 import { fileIcon, folderIcon } from '../shared/fileIcon';
 import { clear, h, icon, vscode } from '../shared/dom';
+import { selectionAfterClick, selectionAfterMove } from '../shared/selection';
 
 const api = vscode();
 const post = (m: unknown) => api.postMessage(m);
@@ -9,6 +10,8 @@ interface FileRow { path: string; yours: string; theirs: string; }
 let files: FileRow[] = [];
 let selected = new Set<string>();
 let anchor = 0;
+/** A file is selected by its path. */
+const keyAt = (i: number) => files[i]?.path;
 
 const desc = h('div.desc');
 const thYours = h('th', { style: 'width:22%' }, 'Yours');
@@ -57,19 +60,7 @@ function render(): void {
       h('td', f.yours), h('td', f.theirs));
 
     tr.addEventListener('mousedown', e => {
-      if (e.shiftKey) {
-        selected = new Set(files.slice(Math.min(anchor, i), Math.max(anchor, i) + 1).map(x => x.path));
-      } else if (e.ctrlKey || e.metaKey) {
-        if (selected.has(f.path)) {
-          selected.delete(f.path);
-        } else {
-          selected.add(f.path);
-        }
-        anchor = i;
-      } else {
-        selected = new Set([f.path]);
-        anchor = i;
-      }
+      ({ selected, anchor } = selectionAfterClick({ selected, anchor }, i, e, keyAt));
 
       [...tbody.children].forEach((row, k) => row.classList.toggle('selected', selected.has(files[k].path)));
       updateButtons();
@@ -95,10 +86,9 @@ box.addEventListener('keydown', e => {
   const idx = files.findIndex(f => selected.has(f.path));
 
   const sel = (i: number) => {
-    i = Math.max(0, Math.min(files.length - 1, i));
-    if (files[i]) {
-      selected = new Set([files[i].path]);
-      anchor = i;
+    const next = selectionAfterMove({ selected, anchor }, i, files.length, false, keyAt);
+    if (next) {
+      ({ selected, anchor } = next);
       render();
     }
   };
