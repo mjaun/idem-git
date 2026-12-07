@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The tab of a **branch comparison in the Git Log** tells which direction it shows: its title is "feature → main"
+  for the commits of `feature` that `main` lacks, where it was "feature ↔ main" for either direction. *Swap
+  Branches* turns the arrow round with the commits.
 - ***New Branch…* asks whether to check out the new branch in a second step**, where a toggle button in the
   corner of the name box decided it, which was easy to miss. After the name, *Create and Checkout* and *Create
   Only* are offered, and they say which branch is switched to and which one is stayed on. Enter takes

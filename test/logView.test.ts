@@ -1758,13 +1758,13 @@ test("Compare with 'branch' opens a tab with the commits that only the commit or
   const c = await commit(h, 'change a');
   await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c], name: 'main', base: 'feature' });
   const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'main ↔ feature');
+  assert.equal(tab.title, 'main → feature');
   assert.equal(tab.kind, 'compare');
   assert.deepEqual(tab.filter, { range: 'feature..main' });
 
   // a commit without a branch or tag is told by its hash
   await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c] });
-  assert.equal(h.log.last('openTab').tab.title, `${c.hash.slice(0, 8)} ↔ feature`);
+  assert.equal(h.log.last('openTab').tab.title, `${c.hash.slice(0, 8)} → feature`);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
 // =================================================================== changed files of a commit

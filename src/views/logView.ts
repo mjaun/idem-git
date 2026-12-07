@@ -45,6 +45,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.tabs = saved.filter(t => t && typeof t.id === 'string' && typeof t.repo === 'string' && !!t.filter);
     }
 
+    // comparisons that were saved before their titles told the direction
+    for (const t of this.tabs) {
+      if (t.kind === 'compare' && t.swap) {
+        t.title = t.title.replace(' ↔ ', ' → ');
+        t.swap.title = t.swap.title.replace(' ↔ ', ' → ');
+      }
+    }
+
     const changed = debounce(() => this.sendRepos(), 100);
     ctx.repos.onDidChange(e => {
       if (e.change.refs || e.listChanged || e.change.status) {
@@ -270,9 +278,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     void this.ctx.context.workspaceState.update(TABS_KEY, this.tabs.length ? this.tabs : undefined);
   }
 
-  /** A tab with the commits of `ref` that `base` lacks; Swap Branches turns it into the opposite. */
+  /**
+   * A tab with the commits of `ref` that `base` lacks: its title points from the branch that has the commits to
+   * the one that lacks them. Swap Branches turns it into the opposite.
+   */
   openComparison(repo: Repository, ref: string, base: string): void {
-    const side = (a: string, b: string) => ({ title: `${a} ↔ ${b}`, filter: { range: `${b}..${a}` } });
+    const side = (a: string, b: string) => ({ title: `${a} → ${b}`, filter: { range: `${b}..${a}` } });
     const shown = side(ref, base);
     this.openTab(repo, shown.title, shown.filter, 'compare', side(base, ref));
   }

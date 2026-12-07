@@ -295,7 +295,7 @@ test("Local branch → New Branch…", () => withHarness(async h => {
 test("Local branch → Compare with 'main' opens a Log tab with the commits missing in main", () => withHarness(async h => {
   await popup(h, 'feature', "Compare with 'main'");
   const t = tab(h);
-  assert.deepEqual([t.title, t.kind, t.filter], ['feature ↔ main', 'compare', { range: 'main..feature' }]);
+  assert.deepEqual([t.title, t.kind, t.filter], ['feature → main', 'compare', { range: 'main..feature' }]);
   assert.equal(stub.control.executed('idemGit.log.focus').length, 1);
 }));
 
@@ -617,7 +617,7 @@ test('Local branch → Unset Upstream removes the tracked branch and is not offe
 
 test("Remote branch → Compare with 'main'", () => withHarness(async h => {
   await popup(h, 'origin/feature', "Compare with 'main'");
-  assert.deepEqual([tab(h).title, tab(h).filter], ['origin/feature ↔ main', { range: 'main..origin/feature' }]);
+  assert.deepEqual([tab(h).title, tab(h).filter], ['origin/feature → main', { range: 'main..origin/feature' }]);
 }));
 
 test('Remote branch → Compare with Local', () => withHarness(async h => {
@@ -710,7 +710,7 @@ test('Tag → Checkout detaches HEAD at the tag', () => withHarness(async h => {
 
 test("Tag → Compare with 'main' opens a Log tab with the commits missing in main", () => withHarness(async h => {
   await popup(h, 'v2', "Compare with 'main'");
-  assert.deepEqual([tab(h).title, tab(h).kind, tab(h).filter], ['v2 ↔ main', 'compare', { range: 'main..v2' }]);
+  assert.deepEqual([tab(h).title, tab(h).kind, tab(h).filter], ['v2 → main', 'compare', { range: 'main..v2' }]);
 }, tagV2));
 
 test('Tag → Compare with Local', () => withHarness(async h => {
