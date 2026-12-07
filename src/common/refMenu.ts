@@ -32,14 +32,20 @@ export function refMenuWhy(info: RefMenuRepo, ref: Ref) {
     checkout: current ?? (ref.type === 'tag' && !cur && ref.hash === info.head.hash ? 'HEAD is already at this tag' : undefined),
     rebaseOnto: current ?? (cur ? undefined : DETACHED_REBASE) ?? during('rebase'),
     merge: current ?? during('merge'),
-    /** Another branch is updated by a fetch; the current one is pulled into. */
+    /**
+     * Another branch is updated by a fetch; the current one is pulled into. The fetch can only fast-forward:
+     * Git rejects it for a branch with commits of its own, which has to be checked out to merge or rebase them.
+     */
     update: noRemotes
       ?? (tracked
         ? undefined
         : ref.type === 'local' && ref.upstream
           ? `The upstream branch ${ref.upstream} no longer exists`
           : 'The branch has no upstream branch')
-      ?? (isCurrent ? during('pull') : undefined),
+      ?? (isCurrent ? during('pull') : undefined)
+      ?? (!isCurrent && ref.ahead
+        ? `The branch ${ref.behind ? 'has diverged from' : 'is ahead of'} ${ref.upstream}: check out the branch to pull`
+        : undefined),
     pull: (cur ? undefined : 'Pull is not possible in the detached HEAD state') ?? during('pull'),
     /** A remote branch that the current branch does not track yet. */
     setAsUpstream: ref.type !== 'remote' ? 'Only a remote branch can be an upstream'

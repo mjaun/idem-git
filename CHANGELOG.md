@@ -22,6 +22,9 @@
 - **Git Log, Branches pane**: *Pull* of the current branch is named *Pull…* in the context menu and on the toolbar
   button while it asks whether to merge or to rebase, as in the Branches popup, whose menu of the current branch
   now does the same. Once the method is stored, and for any other branch, it stays *Pull*.
+- **Git Log, Branches pane**: *Pull* of a branch that is not checked out and has commits of its own is disabled
+  and says why (it has diverged from its upstream branch, or is ahead of it), instead of failing when it is
+  chosen: such a branch has to be checked out to pull. The Branches popup leaves the entry out.
 
 ## 0.5.0
 

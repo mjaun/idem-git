@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, stub, ui, packageJson } from './harness';
 import { conflicting, pause } from './scenarios';
-import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState, refPullLabel } from '../webview/log/menuState';
+import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState, refMenuWhy, refPullLabel } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
 import type { LogRepoInfo } from '../src/common/protocol';
 import type { Commit, HeadInfo, Ref } from '../src/common/types';
@@ -153,6 +153,15 @@ test('Log menu › a branch: what needs a tracked branch, a current branch or an
     const state = refMenuState(info({}), ref);
     assert.deepEqual([state.update, state.merge], [false, true]);
   }
+
+  // commits of its own: the fetch that updates another branch could not fast-forward it
+  const diverged = local('feature', { upstream: 'origin/feature', ahead: 1, behind: 2 });
+  assert.equal(refMenuWhy(info({}), diverged).update, 'The branch has diverged from origin/feature: check out the branch to pull');
+  const ahead = local('feature', { upstream: 'origin/feature', ahead: 1, behind: 0 });
+  assert.equal(refMenuWhy(info({}), ahead).update, 'The branch is ahead of origin/feature: check out the branch to pull');
+  assert.equal(refMenuState(info({}), local('feature', { upstream: 'origin/feature', ahead: 0, behind: 2 })).update, true);
+  // the current branch is pulled into, which merges or rebases
+  assert.equal(refMenuState(info({}), local('main', { upstream: 'origin/main', ahead: 1, behind: 2 })).update, true);
 
   // detached HEAD
   const detached = refMenuState(info({ branch: undefined }), tracked);

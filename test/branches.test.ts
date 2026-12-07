@@ -372,12 +372,9 @@ test('Local branch: Pull is not offered for a branch without tracked branch', ()
   assert.equal(items("Branch 'feature'").includes('Pull'), false);
 }));
 
-test('Local branch → Pull of a diverged branch asks to check it out', () => withHarness(async h => {
-  remoteCommit(h, 'feature');
-  const before = h.rev('feature');
-  await popup(h, 'feature', 'Pull');
-  assert.equal(h.rev('feature'), before);
-  assert.deepEqual(ui.messages(), ["Could not pull feature: it has diverged from origin/feature. Check out the branch and pull."]);
+test('Local branch: Pull is not offered for a branch with commits of its own, which a fetch cannot fast-forward', () => withHarness(async h => {
+  await popup(h, 'feature', undefined);
+  assert.equal(items("Branch 'feature'").includes('Pull'), false);
 }, { setup: f => {
   tracking.setup!(f);
   f.git('checkout', '-q', 'feature');
