@@ -1211,9 +1211,14 @@
           "group": "1_git@1"
         },
         {
+          "command": "idemGit.manageRemotes",
+          "when": "view == idemGit.log && idemGit.hasRepository",
+          "group": "1_git@2"
+        },
+        {
           "command": "idemGit.showConsole",
           "when": "view == idemGit.log",
-          "group": "1_git@2"
+          "group": "1_git@3"
         },
         {
           "command": "idemGit.stash.refresh",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- ***Manage Remotes…* is within reach with a single repository**, where it was only in the menu of the
+  *Remote* group of the Git Log's Branches pane, in the Branches popup and in the Command Palette:
+  - The **…** menu in the title of the Git Log has it, between *Repositories…* and *Show Git Console*.
+  - A **right-click on the empty area of the Branches pane** offers *Fetch* and *Manage Remotes…* when the pane
+    shows one repository (with several, each has them on its node).
 - The **User filter of the Git Log** lists, below *me*, the five users who committed to the current branch most
   recently, so that one of them is chosen without *Select…*.
 - **Git Log**: the range of days of the *Date* filter is picked in a calendar that has the colours of the

@@ -32,7 +32,8 @@ const branchTree = new Tree<BranchNode>({
     }
   },
   onSelectionChange: () => updateBranchToolbar(),
-  onContextMenu: (nodes, x, y) => showMenu(branchMenu(nodes), x, y),
+  // no nodes: the right-click was on the empty area below the branches
+  onContextMenu: (nodes, x, y) => showMenu(nodes.length ? branchMenu(nodes) : paneMenu(), x, y),
   onKey: (e, nodes) => {
     const refs = nodes.map(n => n.data).filter((d): d is Extract<BranchNode, { kind: 'ref' }> => d.kind === 'ref');
     if (e.key === 'Delete' && refs.length === 1) {
@@ -79,6 +80,20 @@ function panelRepos(): string[] {
   return sel.length ? sel : active ? shownRoots(active) : [];
 }
 
+const manageRemotes = (repo: string): void => post({ type: 'action', id: 'manageRemotes', repo });
+
+/** What a repository as a whole offers: the menu of its node, of its *Remote* group and of the empty area of the pane. */
+const repoMenu = (repo: string): MenuItem[] => [
+  { label: 'Fetch', enabled: !!repoInfo(repo)?.remotes.length, run: () => post({ type: 'action', id: 'fetch', repo }) },
+  { label: 'Manage Remotes…', run: () => manageRemotes(repo) },
+];
+
+/** The menu of the empty area: that of the repository when one is shown. With several, each has it on its node. */
+function paneMenu(): MenuItem[] {
+  const roots = active ? shownRoots(active) : [];
+  return roots.length === 1 ? repoMenu(roots[0]) : [];
+}
+
 const filterBySelected = (refs: RepoRef[]): MenuItem =>
   ({ label: 'Update Branch Filter in Log', run: () => setFilter({ branches: [...new Set(refs.map(x => x.ref.name))] }) });
 
@@ -120,10 +135,7 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
 
   const d = nodes.length === 1 ? nodes[0].data : undefined;
   if (d && (d.kind === 'repo' || (d.kind === 'group' && d.type === 'remote'))) {
-    return [
-      { label: 'Fetch', enabled: !!repoInfo(d.repo)?.remotes.length, run: () => post({ type: 'action', id: 'fetch', repo: d.repo }) },
-      { label: 'Manage Remotes…', run: () => post({ type: 'action', id: 'manageRemotes', repo: d.repo }) },
-    ];
+    return repoMenu(d.repo);
   }
 
   return [];

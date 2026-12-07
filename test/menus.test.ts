@@ -555,6 +555,17 @@ test('Menus › Stash and Unstash are in the title of the Stash view, not in the
     ['view == idemGit.stash && idemGit.hasRepository', 'view == idemGit.stash && idemGit.hasRepository']);
 });
 
+test('Menus › the … menu of the Git Log has Repositories…, Manage Remotes… and Show Git Console', () => {
+  const ofLog: any[] = packageJson().contributes.menus['view/title'].filter((m: any) => m.group.startsWith('1_git'));
+  ofLog.sort((a, b) => a.group.localeCompare(b.group));
+
+  assert.deepEqual(ofLog.map(m => [m.command, m.when]), [
+    ['idemGit.repositories', 'view == idemGit.log'],
+    ['idemGit.manageRemotes', 'view == idemGit.log && idemGit.hasRepository'],
+    ['idemGit.showConsole', 'view == idemGit.log'],
+  ]);
+});
+
 test('Menus › the Git submenu has only what is about the file', () => {
   const menus = packageJson().contributes.menus;
   const git: any[] = menus['idemGit.menu'];
