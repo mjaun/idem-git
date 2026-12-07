@@ -152,7 +152,7 @@ test('Branches popup: Pull is unavailable during a merge', () => withHarness(asy
 }, conflicting));
 
 test('Branches popup → New Branch…', () => withHarness(async h => {
-  await popup(h, 'New Branch…', 'topic');
+  await popup(h, 'New Branch…', 'topic', 'Create and Checkout');
   assert.equal(h.branch(), 'topic');
   assert.equal(h.rev('topic'), h.rev('main'));
 }));
@@ -286,7 +286,7 @@ test('Local branch → Checkout with conflicting local changes: cancelling stays
 }));
 
 test("Local branch → New Branch…", () => withHarness(async h => {
-  await popup(h, 'feature', "New Branch…", 'topic');
+  await popup(h, 'feature', "New Branch…", 'topic', 'Create and Checkout');
   assert.equal(ui.last('input')?.title, 'Create Branch from feature');
   assert.equal(h.branch(), 'topic');
   assert.equal(h.rev('topic'), h.rev('feature'));
@@ -478,8 +478,8 @@ test('Current branch: the list of actions', () => withHarness(async h => {
   assert.equal(items("Branch 'main'")[2], 'Pull');
 }));
 
-test("Current branch → New Branch… with the checkout toggle off", () => withHarness(async h => {
-  await popup(h, 'main', "New Branch…", { value: 'topic', buttons: [0] });
+test("Current branch → New Branch… with Create Only", () => withHarness(async h => {
+  await popup(h, 'main', "New Branch…", 'topic', 'Create Only');
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('topic'), h.rev('main'));
 }));
@@ -593,7 +593,7 @@ test('Remote branch → Checkout when the local branch has commits of its own: t
 } }));
 
 test("Remote branch → New Branch… proposes the branch name", () => withHarness(async h => {
-  await popup(h, 'origin/feature', "New Branch…", {});
+  await popup(h, 'origin/feature', "New Branch…", {}, 'Create and Checkout');
   assert.equal(ui.last('input')?.value, 'feature');
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev(), h.rev('origin/feature'));

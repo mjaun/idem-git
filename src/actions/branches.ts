@@ -5,6 +5,7 @@ import { Ref } from '../common/types';
 import { Ctx } from '../ctx';
 import { isGitError, pullLabel, run, showError } from '../run';
 import { withSavedChanges } from '../features/autoStash';
+import { BACK, StepPos, pickStep, runSteps } from '../steps';
 import { GIT_MISSING, noRepository } from './setup';
 import { updateProject } from './remote';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName, cfg, status } from '../util';
@@ -170,31 +171,20 @@ export async function checkoutTagOrRevision(ctx: Ctx, repo: Repository): Promise
 
 // ------------------------------------------------------------------ create / rename / delete
 
-/** Input box with a "Checkout branch" toggle button. */
-function branchNameInput(repo: Repository, title: string, initial: string, okLabel: string, withCheckout: boolean, oldName?: string):
-  Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
+/** Input box for the name of a branch: of a new one, which may overwrite an existing branch, or of `oldName` renamed. */
+function branchNameInput(repo: Repository, title: string, initial: string, prompt: string, oldName?: string, pos?: StepPos):
+  Promise<{ name: string; overwrite: boolean } | undefined> {
   return new Promise(resolve => {
     const input = vscode.window.createInputBox();
-    let doCheckout = cfg('newBranch.checkout', true);
-
-    const button = (): vscode.QuickInputButton => ({
-      iconPath: new vscode.ThemeIcon(doCheckout ? 'pass-filled' : 'circle-large-outline'),
-      tooltip: `Checkout branch: ${doCheckout ? 'on' : 'off'} (click to toggle)`,
-    });
-
-    const refreshPrompt = () => {
-      input.prompt = withCheckout
-        ? `Press Enter to ${okLabel.toLowerCase()}${doCheckout ? ' and check out' : ''} the branch`
-        : `Press Enter to ${okLabel.toLowerCase()}`;
-      if (withCheckout) {
-        input.buttons = [button()];
-      }
-    };
+    if (pos) {
+      input.step = pos.step;
+      input.totalSteps = pos.totalSteps;
+    }
 
     input.title = title;
     input.placeholder = 'Branch name';
     input.value = initial;
-    refreshPrompt();
+    input.prompt = prompt;
 
     let exists = false;
     const validate = () => {
@@ -245,11 +235,6 @@ function branchNameInput(repo: Repository, title: string, initial: string, okLab
 
     input.onDidChangeValue(validate);
 
-    input.onDidTriggerButton(() => {
-      doCheckout = !doCheckout;
-      refreshPrompt();
-    });
-
     let done = false;
     input.onDidAccept(() => {
       const name = sanitizeBranchName(input.value);
@@ -263,7 +248,7 @@ function branchNameInput(repo: Repository, title: string, initial: string, okLab
 
       done = true;
       input.hide();
-      resolve({ name, checkout: doCheckout, overwrite: exists });
+      resolve({ name, overwrite: exists });
     });
 
     input.onDidHide(() => {
@@ -285,12 +270,36 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
     initial = startLabel.includes('/') && repo.findRef(startLabel)?.type === 'remote' ? startLabel.slice(startLabel.indexOf('/') + 1) : '';
   }
 
-  const res = await branchNameInput(repo, title, initial, 'Create', true);
-  if (!res) {
-    return;
-  }
-  if (res.overwrite && res.name === repo.head.branch && !res.checkout) {
-    void vscode.window.showErrorMessage(`Cannot overwrite the current branch ${res.name}`);
+  // overwriting the current branch moves it, which only a checkout does: there is nothing to ask then
+  const res = { name: initial, overwrite: false, checkout: true };
+  const asksCheckout = () => !(res.overwrite && res.name === repo.head.branch);
+  const done = await runSteps(() => [
+    async pos => {
+      const r = await branchNameInput(repo, title, res.name, 'Name of the new branch', undefined, pos);
+      if (r) {
+        Object.assign(res, r, { checkout: true });
+      }
+
+      return !!r;
+    },
+    ...(asksCheckout() ? [async (pos: StepPos) => {
+      const yes = { label: 'Create and Checkout', description: `switch to ${res.name}` };
+      const no = { label: 'Create Only', description: `stay on ${repo.head.branch ?? 'the current commit'}` };
+      const r = await pickStep(pos, {
+        title,
+        placeholder: `Check out the new branch ${res.name}?`,
+        items: [yes, no],
+        active: yes,
+      });
+      if (r === BACK || !r) {
+        return r;
+      }
+
+      res.checkout = r === yes;
+      return true;
+    }] : []),
+  ]);
+  if (!done) {
     return;
   }
 
@@ -330,7 +339,7 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
 }
 
 export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
-  const res = await branchNameInput(repo, `Rename Branch ${branch.name}`, branch.name, 'Rename', false, branch.name);
+  const res = await branchNameInput(repo, `Rename Branch ${branch.name}`, branch.name, 'Press Enter to rename', branch.name);
   if (!res || res.name === branch.name) {
     return;
   }

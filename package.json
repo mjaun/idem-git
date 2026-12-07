@@ -1418,12 +1418,6 @@
             "description": "Fetch from all remotes when the workspace is opened.",
             "order": 5
           },
-          "idemGit.newBranch.checkout": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether New Branch… starts with \"Checkout branch\" switched on.",
-            "order": 6
-          },
           "idemGit.cherryPick.addSuffix": {
             "type": "boolean",
             "default": false,

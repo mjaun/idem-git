@@ -522,37 +522,46 @@ test('Rebase… is refused while rebasing and in detached HEAD', () => withHarne
 // ------------------------------------------------------------------ branches, tags, checkout, reset
 
 test('New Branch… creates and checks out the branch', () => withHarness(async h => {
-  ui.answer('my new topic');
+  ui.answer('my new topic', 'Create and Checkout');
   await h.run('idemGit.newBranch', h.root);
 
-  assert.equal(ui.log[0].title, 'Create New Branch');
+  assert.deepEqual(ui.log.map(l => [l.kind, l.title, l.step]), [['input', 'Create New Branch', '1/2'], ['quickPick', 'Create New Branch', '2/2']]);
+  assert.deepEqual(ui.log[1].items, ['Create and Checkout', 'Create Only']);
   assert.equal(h.branch(), 'my-new-topic');        // spaces become dashes
   assert.equal(h.rev(), h.rev('main'));
   assert.deepEqual(stub.state.statusMessages, ['Branch my-new-topic was created and checked out']);
 }));
 
-test('New Branch… with "Checkout branch" switched off only creates the branch', () => withHarness(async h => {
-  ui.answer({ value: 'topic', buttons: [0] });
+test('New Branch… with "Create Only" only creates the branch', () => withHarness(async h => {
+  ui.answer('topic', 'Create Only');
   await h.run('idemGit.newBranch', h.root);
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('topic'), h.rev('main'));
   assert.deepEqual(stub.state.statusMessages, ['Branch topic was created']);
 }));
 
-test('New Branch… follows the "checkout new branch" setting', () => withHarness(async h => {
-  stub.control.setConfig('idemGit.newBranch.checkout', false);
-  let prompt = '';
-  ui.answer((input: any) => {
-    prompt = input.prompt;
-    input.value = 'topic';
-    input.valueEmitter.fire('topic');
-    input.accept.fire();
+test('New Branch… proposes to check out the branch: Enter alone does', () => withHarness(async h => {
+  let active = '';
+  ui.answer('topic', (pick: any) => {
+    active = pick.activeItems[0].label;
+    pick.selectedItems = pick.activeItems;
+    pick.accept.fire();
   });
   await h.run('idemGit.newBranch', h.root);
 
-  assert.equal(prompt, 'Press Enter to create the branch');
-  assert.equal(h.branch(), 'main');
-  assert.ok(h.rev('topic'));
+  assert.equal(active, 'Create and Checkout');
+  assert.equal(h.branch(), 'topic');
+}));
+
+test('New Branch… goes back from the question to the name, which is kept', () => withHarness(async h => {
+  ui.answer('topic', { buttons: [0] }, { value: 'topic-2' }, 'Create and Checkout');
+  await h.run('idemGit.newBranch', h.root);
+
+  assert.deepEqual(ui.log.map(l => [l.kind, l.step, l.value]), [
+    ['input', '1/2', ''], ['quickPick', '2/2', undefined], ['input', '1/2', 'topic'], ['quickPick', '2/2', undefined],
+  ]);
+  assert.equal(h.branch(), 'topic-2');
+  assert.equal(h.git('branch', '--list', 'topic'), '');
 }));
 
 test('New Branch… with the name of an existing branch warns and overwrites it', () => withHarness(async h => {
@@ -562,7 +571,7 @@ test('New Branch… with the name of an existing branch warns and overwrites it'
     input.valueEmitter.fire('feature');
     warning = input.validationMessage;
     input.accept.fire();
-  });
+  }, 'Create Only');
   await h.run('idemGit.newBranch', h.root);
 
   assert.equal(warning.message, 'Branch name feature already exists. Press Enter to overwrite the existing branch.');
@@ -572,16 +581,21 @@ test('New Branch… with the name of an existing branch warns and overwrites it'
   assert.equal(ui.last('message')!.detail, `Branch feature already exists (at ${old.slice(0, 8)}). It will be moved to the current commit; commits that are only in feature will no longer be in any branch.`);
   assert.deepEqual([h.branch(), h.rev('feature')], ['main', old]);
 
-  ui.answer({ value: 'feature' }, 'Overwrite');
+  ui.answer({ value: 'feature' }, 'Create and Checkout', 'Overwrite');
   await h.run('idemGit.newBranch', h.root);
   assert.equal(h.branch(), 'feature');
   assert.equal(h.rev('feature'), h.rev('main'));
 }));
 
-test('New Branch… cannot overwrite the current branch without checking it out', () => withHarness(async h => {
-  ui.answer({ value: 'main', buttons: [0] });
+test('New Branch… with the name of the current branch does not ask whether to check it out', () => withHarness(async h => {
+  h.git('checkout', '-q', '-b', 'topic', 'feature');
+  await h.refresh();
+  const old = h.rev();
+
+  ui.answer('topic', 'Overwrite');
   await h.run('idemGit.newBranch', h.root);
-  assert.deepEqual(ui.messages(), ['Cannot overwrite the current branch main']);
+  assert.deepEqual(ui.log.map(l => l.kind), ['input', 'message']);
+  assert.deepEqual([h.branch(), h.rev()], ['topic', old]);
 }));
 
 test('New Branch… rejects an invalid name', () => withHarness(async h => {
@@ -1565,7 +1579,7 @@ test('A repository outside the workspace is not registered by opening one of its
   await page.send({ type: 'add' });
   assert.deepEqual(await repositories(h), ['work', 'elsewhere']);
 
-  ui.answer('topic');
+  ui.answer('topic', 'Create and Checkout');
   await h.run('idemGit.newBranch', stub.Uri.file(path.join(other, 'file.txt')));   // commands invoked on a file use its repository
   assert.equal(h.git({ cwd: other }, 'rev-parse', '--abbrev-ref', 'HEAD'), 'topic');
   assert.equal(h.branch(), 'main');
@@ -1577,7 +1591,7 @@ test('Several workspace folders: commands ask for the repository', () => withHar
   await settle();
   assert.deepEqual(await repositories(h), ['work', 'second']);
 
-  ui.answer('second', 'topic');
+  ui.answer('second', 'topic', 'Create and Checkout');
   await h.run('idemGit.newBranch');
 
   assert.equal(ui.log[0].title, 'Select repository');
@@ -1640,7 +1654,7 @@ test('Commands invoked on a side of a diff use the repository of that revision',
     query: JSON.stringify({ repo: inner, rev: 'HEAD', path: 'file.txt' }),
   });
 
-  ui.answer('topic');
+  ui.answer('topic', 'Create and Checkout');
   await h.run('idemGit.newBranch', uri);
 
   assert.equal(ui.log.some(l => l.title === 'Select repository'), false);

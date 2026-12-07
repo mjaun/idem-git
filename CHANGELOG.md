@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- ***New Branch…* asks whether to check out the new branch in a second step**, where a toggle button in the
+  corner of the name box decided it, which was easy to miss. After the name, *Create and Checkout* and *Create
+  Only* are offered, and they say which branch is switched to and which one is stayed on. Enter takes
+  *Create and Checkout*, and the Back button returns to the name. The name of the current branch, which can
+  only be overwritten by checking it out, skips the question. The setting *New Branch: Checkout*
+  (`idemGit.newBranch.checkout`), which set the toggle, is removed.
 - The settings *Show Recent* and *Show Tags* of the **Branches popup** (`idemGit.branches.showRecent`,
   `idemGit.branches.showTags`) are gone: the popup always has its *Recent* and *Tags* sections. The group of the
   remaining setting is named *Git Log*.

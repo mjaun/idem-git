@@ -875,7 +875,7 @@ test('Checkout › branch (commit menu) checks out the branch at the commit', ()
 }));
 
 test('New Branch… (commit menu) creates a branch at the commit and checks it out', () => withHarness(async h => {
-  ui.answer('topic');
+  ui.answer('topic', 'Create and Checkout');
   const [c] = await act(h, 'newBranch', ['add c']);
   assert.equal(ui.last('input')!.title, `Create Branch from ${short(c.hash)}`);
   assert.equal(ui.last('input')!.value, '');
@@ -884,8 +884,8 @@ test('New Branch… (commit menu) creates a branch at the commit and checks it o
   assert.equal(stub.state.statusMessages.at(-1), 'Branch topic was created and checked out');
 }));
 
-test('New Branch… with "Checkout branch" switched off only creates the branch', () => withHarness(async h => {
-  ui.answer({ value: 'topic', buttons: [0] });
+test('New Branch… (commit menu) with "Create Only" only creates the branch', () => withHarness(async h => {
+  ui.answer('topic', 'Create Only');
   const [c] = await act(h, 'newBranch', ['initial']);
   assert.equal(h.branch(), 'main');
   assert.equal(h.rev('topic'), c.hash);
@@ -898,7 +898,7 @@ test('New Branch… with "Checkout branch" switched off only creates the branch'
 
 test('New Branch… with the name of an existing branch overwrites it', () => withHarness(async h => {
   const old = h.rev('feature');
-  ui.answer('feature', 'Overwrite');
+  ui.answer('feature', 'Create and Checkout', 'Overwrite');
   const [c] = await act(h, 'newBranch', ['initial']);
   assert.equal(ui.last('message')!.detail, `Branch feature already exists (at ${old.slice(0, 8)}). It will be moved to ${c.hash.slice(0, 8)}; commits that are only in feature will no longer be in any branch.`);
   assert.equal(h.branch(), 'feature');

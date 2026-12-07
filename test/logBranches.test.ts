@@ -139,7 +139,7 @@ test('Set as Upstream makes the remote branch the tracked branch of the current 
 // =================================================================== new branch / tag, rename, delete
 
 test('New Branch from \'feature\'… creates a branch at the selected branch', () => withHarness(async h => {
-  ui.answer('topic');
+  ui.answer('topic', 'Create and Checkout');
   await act(h, 'newBranch', local('feature'));
   assert.equal(ui.last('input')!.title, 'Create Branch from feature');
   assert.equal(h.branch(), 'topic');
@@ -147,7 +147,7 @@ test('New Branch from \'feature\'… creates a branch at the selected branch', (
 }));
 
 test('New Branch from a remote branch proposes its name without the remote', () => withHarness(async h => {
-  ui.answer({ value: 'feature-copy' });
+  ui.answer({ value: 'feature-copy' }, 'Create and Checkout');
   await act(h, 'newBranch', remote('origin/feature'));
   assert.equal(ui.last('input')!.value, 'feature');
   assert.equal(h.branch(), 'feature-copy');
@@ -155,7 +155,7 @@ test('New Branch from a remote branch proposes its name without the remote', () 
 }));
 
 test('New Branch (toolbar, nothing selected) creates a branch at HEAD', () => withHarness(async h => {
-  ui.answer('from head');
+  ui.answer('from head', 'Create and Checkout');
   await act(h, 'newBranch');
   assert.equal(ui.last('input')!.title, 'Create New Branch');
   assert.equal(h.branch(), 'from-head'); // spaces are replaced

@@ -228,7 +228,7 @@ test('Push dialog → Force Push asks for confirmation and overwrites the remote
 }));
 
 test('Push of a new branch creates it on the remote and tracks it', () => withHarness(async h => {
-  ui.answer('topic');
+  ui.answer('topic', 'Create and Checkout');
   await h.run('idemGit.newBranch', h.root);
   await localCommit(h);
 
