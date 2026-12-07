@@ -26,8 +26,8 @@ export const DATE_PRESETS: DatePreset[] = [
   { label: 'This year', range: now => ({ after: seconds(new Date(now.getFullYear(), 0, 1)) }) },
 ];
 
-/** A day as a date input holds it (`YYYY-MM-DD`), in local time; undefined for anything else. */
-function parseDay(value: string): Date | undefined {
+/** A day as the fields of the range hold it (`YYYY-MM-DD`), in local time; undefined for anything else. */
+export function parseDay(value: string): Date | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!m) {
     return undefined;
@@ -50,6 +50,16 @@ export function rangeOfDays(from: string, to: string): DateRange {
   }
 
   return { after: a && seconds(a), before: b && seconds(dayStart(b, 1)) - 1 };
+}
+
+/**
+ * The six weeks a calendar shows for a month (`month` from 0), as midnights in local time: the month and the
+ * days around it that fill its first and last week. `firstDay` is the day a week starts with (0 for Sunday).
+ */
+export function monthWeeks(year: number, month: number, firstDay: number): Date[] {
+  const lead = (new Date(year, month, 1).getDay() - firstDay + 7) % 7;
+
+  return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - lead + i));
 }
 
 /** What the filter button shows for a range of days: "Jan 2 – 31, 2024", "Since Jan 2, 2024", "Until Jan 31, 2024". */

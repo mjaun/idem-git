@@ -4,6 +4,11 @@
 
 - The **User filter of the Git Log** lists, below *me*, the five users who committed to the current branch most
   recently, so that one of them is chosen without *Select…*.
+- **Git Log**: the range of days of the *Date* filter is picked in a calendar that has the colours of the
+  theme, in place of the date picker of the browser. A click on a day sets *From*, the next one *To*, and the
+  days in between are highlighted; the arrow keys move through the days, Page Up and Page Down through the
+  months. The two fields take a typed day as `YYYY-MM-DD`, and a day that does not exist is marked rather than
+  ignored.
 
 ## 0.5.0
 

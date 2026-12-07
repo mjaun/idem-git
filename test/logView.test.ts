@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { withHarness, settle, ui, stub, Harness, Fixture, packageJson } from './harness';
 import { fileRef, loadLog, loadPage, logCommit as commit } from './harness';
 import { mergeLogs } from '../src/util';
-import { DATE_PRESETS, rangeLabel, rangeOfDays } from '../webview/log/dateFilter';
+import { DATE_PRESETS, monthWeeks, rangeLabel, rangeOfDays } from '../webview/log/dateFilter';
 
 const subjectsOf = (m: any): string[] => m.commits.map((c: any) => c.subject);
 
@@ -201,6 +201,27 @@ test('Date filter › a range of days runs from the start of the first to the en
   assert.equal(label('2024-01-02', ''), 'Since Jan 2, 2024');
   assert.equal(label('', '2024-01-31'), 'Until Jan 31, 2024');
   assert.equal(label('', ''), undefined);
+});
+
+test('Date filter › the calendar of a month has six weeks that start with the first day of the week', () => {
+  const days = (year: number, month: number, firstDay: number) => monthWeeks(year, month - 1, firstDay)
+    .map(d => `${d.getMonth() + 1}/${d.getDate()}`);
+
+  // February 2024 starts on a Thursday and has 29 days
+  const monday = days(2024, 2, 1);
+  assert.equal(monday.length, 42);
+  assert.deepEqual(monday.slice(0, 4), ['1/29', '1/30', '1/31', '2/1']);
+  assert.deepEqual(monday.slice(31), ['2/29', '3/1', '3/2', '3/3', '3/4', '3/5', '3/6', '3/7', '3/8', '3/9', '3/10']);
+
+  const sunday = days(2024, 2, 0);
+  assert.deepEqual(sunday.slice(0, 5), ['1/28', '1/29', '1/30', '1/31', '2/1']);
+
+  // a month that starts with the first day of the week has no days of the month before
+  assert.equal(days(2024, 9, 0)[0], '9/1');
+  assert.equal(days(2024, 9, 1)[0], '8/26');
+
+  // the weeks of January begin in the year before
+  assert.equal(monthWeeks(2025, 0, 1)[0].getFullYear(), 2024);
 });
 
 test('Path filter shows the commits that touch the chosen files or folders', () => withHarness(async h => {
