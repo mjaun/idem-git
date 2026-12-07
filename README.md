@@ -1,14 +1,14 @@
 # Idem Git
 
-A complete Git workflow for VS Code: commit with checkboxes instead of a staging area, browse history in a
-log with a commit graph, and manage branches from the status bar. It looks like VS Code (theme colours,
-codicons, your file icon theme, Quick Picks) and will feel familiar if you come from a JetBrains IDE.
+A complete Git workflow for VS Code: commit from a view of your changes, browse history in a log with a
+commit graph, and manage branches from the status bar. It looks like VS Code (theme colours, codicons, your
+file icon theme, Quick Picks) and will feel familiar if you come from a JetBrains IDE.
 
 ## Features
 
 **Commit view**
 
-- Tick the files to commit. There is no staging area, and untracked files are added when ticked.
+- Tick the files to commit. Untracked files are added when ticked.
 - Partial commits: include or exclude single changes, or single lines, in the diff of a file.
 - Amend, author, sign-off, *Commit and Push…*, and a history of commit messages.
 - Stash view, including a stash of just the selected files.

@@ -1,8 +1,7 @@
 # Idem Git for VS Code
 
-A VS Code extension for Git: a Commit view with checkbox inclusion instead of a staging area, a Git Log
-with a commit graph, Branches popup, Push dialog, interactive rebase, merge editor, blame and stash. It looks
-like VS Code: theme colours, codicons, Quick Picks.
+A VS Code extension for Git: a Commit view, a Git Log with a commit graph, Branches popup, Push dialog, interactive
+rebase, merge editor, blame and stash. It looks like VS Code: theme colours, codicons, Quick Picks.
 
 - `src/` — the extension host side. `extension.ts` is the entry and builds `Ctx` (`ctx.ts`: what the commands and
   the views share), `commands.ts` registers the commands, `run.ts` runs a Git operation with progress and reports

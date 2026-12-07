@@ -1,7 +1,7 @@
 {
   "name": "idem-git",
   "displayName": "Idem Git",
-  "description": "JetBrains IDEA-style Git integration",
+  "description": "A complete Git workflow for VS Code: commit view, log with a commit graph, branches, interactive rebase and a merge editor",
   "version": "0.5.0",
   "publisher": "idem-git",
   "icon": "media/icon.png",
