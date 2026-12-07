@@ -10,7 +10,7 @@ import { detailsPane } from './layout';
 import { fileMenuState } from './menuState';
 import { refChip } from './refs';
 import {
-  active, containedAsked, containedFailed, detailsCache, idOf, key, multiRepo, post,
+  active, containedAsked, containedFailed, detailsCache, idOf, key, multiRepo, panes, post,
   refMap, repoColor, repoInfo, saveUi, selectedCommits, ui,
 } from './state';
 
@@ -227,6 +227,11 @@ export function renderDetails(): void {
       h('span.spacer'),
       iconButton('expand-all', 'Expand All', () => filesTree.expandAll()),
       iconButton('collapse-all', 'Collapse All', () => filesTree.collapseAll()),
+      iconButton('chevron-right', 'Hide Details', () => {
+        ui.showDetails = false;
+        saveUi();
+        panes.activate(active);
+      }),
     );
   }
 

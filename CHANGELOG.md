@@ -11,6 +11,9 @@
   ignored.
 - **Git Log**: the *Cherry-Pick* button is gone from the toolbar. *Cherry-Pick* stays in the menu of a commit and
   as **Cherry-Pick Commit…** in the Command Palette.
+- **Git Log**: the details pane is hidden with a button of its own toolbar (*Hide Details*, at the right end) and
+  shown again with *Show Details* at the right end of the Log's toolbar, the way the branches pane is. *Show
+  Details* is no longer in the *View Options* menu.
 
 ## 0.5.0
 

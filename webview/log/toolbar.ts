@@ -296,11 +296,6 @@ export function renderToolbar(): void {
         saveUi();
         table.invalidate();
       } },
-      { label: 'Show Details', checked: ui.showDetails, run: () => {
-        ui.showDetails = !ui.showDetails;
-        saveUi();
-        panes.activate(t);
-      } },
       { separator: true },
       { label: 'Columns', enabled: false },
       ...(['author', 'date', 'hash'] as const).map(c => ({
@@ -314,6 +309,14 @@ export function renderToolbar(): void {
     ])),
     iconButton('search', `Go to Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
   );
+
+  if (!ui.showDetails) {
+    toolbar.append(iconButton('layout-sidebar-right', 'Show Details', () => {
+      ui.showDetails = true;
+      saveUi();
+      panes.activate(t);
+    }));
+  }
 }
 
 document.addEventListener('keydown', e => {
