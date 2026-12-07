@@ -305,8 +305,8 @@ test('Local branch → Compare with Local', () => withHarness(async h => {
   assert.deepEqual([shown.title, shown.files], ['feature ↔ Local', ['a.txt', 'f.txt']]);
   assert.deepEqual(shown.files.map(f => shown.node(f).change.status), ['modified', 'deleted']);
 
-  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
-  await h.run('idemGit.changes.showDiff', shown.node('f.txt'));
+  await shown.diff('a.txt');
+  await shown.diff('f.txt');
 
   const [a, f] = h.diffs();
   assert.equal(JSON.parse(a.left.query).rev, 'feature');

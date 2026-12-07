@@ -2,11 +2,10 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';
 import { parseNameStatus } from '../git/parse';
-import { Change, StashEntry } from '../common/types';
+import { Change, FileStatus, StashEntry } from '../common/types';
 import { Ctx } from '../ctx';
 import { run } from '../run';
 import { openChangeDiff, revUri } from '../content';
-import { changeItemUri } from '../views/changesView';
 import { plural, status } from '../util';
 import { BACK, StepPos, inputStep, pickManyStep, runSteps } from '../steps';
 
@@ -289,6 +288,33 @@ export async function unstashDialog(ctx: Ctx, repo: Repository): Promise<void> {
 
 // ------------------------------------------------------------------ tree view (Stash)
 
+/**
+ * Scheme of the resources of the files of a stash: their status is in the query, and the badge and colour
+ * come from that, not from what the file is in the working tree.
+ */
+export const ITEM_SCHEME = 'idem-git-change';
+const changeItemUri = (change: { path: string; status: string }) =>
+  vscode.Uri.from({ scheme: ITEM_SCHEME, path: '/' + change.path, query: change.status });
+
+const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; tooltip: string }>> = {
+  modified: { badge: 'M', color: 'idemGit.modifiedFileForeground', tooltip: 'Modified' },
+  added: { badge: 'A', color: 'idemGit.addedFileForeground', tooltip: 'Added' },
+  deleted: { badge: 'D', color: 'gitDecoration.deletedResourceForeground', tooltip: 'Deleted' },
+  renamed: { badge: 'R', color: 'idemGit.renamedFileForeground', tooltip: 'Renamed' },
+  copied: { badge: 'C', color: 'idemGit.addedFileForeground', tooltip: 'Copied' },
+};
+
+const stashDecorations: vscode.FileDecorationProvider = {
+  provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
+    if (uri.scheme !== ITEM_SCHEME) {
+      return undefined;
+    }
+
+    const d = DECORATIONS[uri.query as FileStatus];
+    return d && { badge: d.badge, tooltip: d.tooltip, color: new vscode.ThemeColor(d.color) };
+  },
+};
+
 type StashNode =
   | { kind: 'repo'; repo: Repository }
   | { kind: 'stash'; repo: Repository; entry: StashEntry }
@@ -373,6 +399,7 @@ export function registerStashViews(ctx: Ctx, stashView?: (view: vscode.TreeView<
 
   return [
     stashTree,
+    vscode.window.registerFileDecorationProvider(stashDecorations),
     reg('idemGit.stash.refresh', () => stashProvider.refresh()),
     reg('idemGit.stash.apply', (n: any) => applyStash(ctx, n.repo, n.entry, false)),
     reg('idemGit.stash.pop', (n: any) => applyStash(ctx, n.repo, n.entry, true)),

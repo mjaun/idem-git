@@ -2,35 +2,21 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { Ctx } from '../ctx';
-import { run } from '../run';
+import { run, showError } from '../run';
 import { Repository } from '../git/repository';
-import { Change, FileStatus } from '../common/types';
+import { Change } from '../common/types';
+import { ChangesToHost, ChangesToWebview } from '../common/protocol';
 import { openChangeDiff } from '../content';
 import { plural, status } from '../util';
 import { confirmRestore, trashFile } from '../actions/files';
+import { setupWebview } from './iconTheme';
 
-/**
- * Scheme of the resources of files listed as changes of a comparison, a commit or a stash: their status is
- * in the query, and the badge and colour come from that, not from what the file is in the working tree.
- */
-export const ITEM_SCHEME = 'idem-git-change';
-export const changeItemUri = (change: { path: string; status: string }) =>
-  vscode.Uri.from({ scheme: ITEM_SCHEME, path: '/' + change.path, query: change.status });
 const GROUPING_KEY = 'idemGit.changes.groupByDirectory';
-
-export interface FileNode { kind: 'file'; change: Change; }
-export interface DirNode {
-  kind: 'dir';
-  /** Path from the repository root. */
-  path: string;
-  /** Path from the parent node. */
-  label: string;
-  children: ChangesNode[];
-  files: number;
-}
-export type ChangesNode = FileNode | DirNode;
+/** How many comparisons are kept: one more closes the one that was shown longest ago. */
+export const MAX_COMPARISONS = 10;
 
 interface Comparison {
+  id: string;
   repo: Repository;
   title: string;
   from: string;
@@ -42,6 +28,8 @@ interface Comparison {
    * file is compared between, by path. Such a list never changes.
    */
   revs?: Map<string, Revs>;
+  /** The files changed while another comparison was listed: `changes` is read anew when this one is. */
+  stale?: boolean;
 }
 
 /** The two sides of a file's diff. `from` undefined: the file has no earlier side, `to` undefined: the working tree. */
@@ -52,116 +40,150 @@ export interface CommitChange { change: Change; from: string | undefined; to: st
 
 const revsOf = (c: Comparison, change: Change): Revs => c.revs?.get(change.path) ?? c;
 
-const DECORATIONS: Partial<Record<FileStatus, { badge: string; color: string; tooltip: string }>> = {
-  modified: { badge: 'M', color: 'idemGit.modifiedFileForeground', tooltip: 'Modified' },
-  added: { badge: 'A', color: 'idemGit.addedFileForeground', tooltip: 'Added' },
-  deleted: { badge: 'D', color: 'gitDecoration.deletedResourceForeground', tooltip: 'Deleted' },
-  renamed: { badge: 'R', color: 'idemGit.renamedFileForeground', tooltip: 'Renamed' },
-  copied: { badge: 'C', color: 'idemGit.addedFileForeground', tooltip: 'Copied' },
-};
-
-/** Directory tree of the changes; chains of directories with a single child are shown as one node. */
-export function buildTree(changes: Change[]): ChangesNode[] {
-  const root: DirNode = { kind: 'dir', path: '', label: '', children: [], files: 0 };
-  const dirs = new Map<string, DirNode>([['', root]]);
-
-  const dirOf = (p: string): DirNode => {
-    let d = dirs.get(p);
-    if (!d) {
-      const parent = dirOf(path.posix.dirname(p) === '.' ? '' : path.posix.dirname(p));
-      d = { kind: 'dir', path: p, label: path.posix.basename(p), children: [], files: 0 };
-      dirs.set(p, d);
-      parent.children.push(d);
-    }
-    return d;
-  };
-
-  for (const change of changes) {
-    const dir = path.posix.dirname(change.path);
-    dirOf(dir === '.' ? '' : dir).children.push({ kind: 'file', change });
-  }
-
-  const finish = (d: DirNode): DirNode => {
-    let only = d.children[0];
-    while (d !== root && d.children.length === 1 && only.kind === 'dir') {
-      d = { ...only, label: `${d.label}/${only.label}` };
-      only = d.children[0];
-    }
-    d.children = d.children.map(c => c.kind === 'dir' ? finish(c) : c).sort((a, b) =>
-      a.kind !== b.kind ? (a.kind === 'dir' ? -1 : 1) : nameOf(a).localeCompare(nameOf(b)));
-    d.files = d.children.reduce((n, c) => n + (c.kind === 'dir' ? c.files : 1), 0);
-    return d;
-  };
-
-  return finish(root).children;
-}
-
-function filesOf(n: ChangesNode): FileNode[] {
-  return n.kind === 'file' ? [n] : n.children.flatMap(filesOf);
-}
-
-function nameOf(n: ChangesNode): string {
-  return n.kind === 'dir' ? n.label : path.posix.basename(n.change.path);
-}
-
 /**
- * The "Changes" view: the files that differ between two revisions, or between a revision and the working
- * tree. Clicking a file opens its diff.
+ * The "Changes" view: the files that differ between two revisions or between a revision and the working tree,
+ * and the files that commits changed. It keeps every comparison that was shown until it is closed; the selector
+ * above the files chooses the one that is listed.
  */
-export class ChangesViewProvider
-  implements vscode.TreeDataProvider<ChangesNode>, vscode.FileDecorationProvider, vscode.Disposable {
+export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'idemGit.changes';
 
-  private readonly treeEmitter = new vscode.EventEmitter<void>();
-  readonly onDidChangeTreeData = this.treeEmitter.event;
-  private readonly decorationEmitter = new vscode.EventEmitter<undefined>();
-  readonly onDidChangeFileDecorations = this.decorationEmitter.event;
-
-  private readonly view: vscode.TreeView<ChangesNode>;
+  private view: vscode.WebviewView | undefined;
+  /** The page has loaded and takes messages. */
+  private loaded = false;
+  /** The state as the page has it. */
+  private sent = '';
   private readonly disposables: vscode.Disposable[] = [];
-  private comparison: Comparison | undefined;
+
+  /** The comparisons, the one shown last first. */
+  private list: Comparison[] = [];
+  private lastId = 0;
+  /** The id of the comparison that is listed. */
+  private active: string | undefined;
   private grouped: boolean;
+  /** The view is there: it is hidden while there is nothing to compare. */
+  private shown = false;
 
   constructor(private readonly ctx: Ctx) {
     this.grouped = ctx.context.workspaceState.get(GROUPING_KEY, true);
-    this.view = vscode.window.createTreeView(ChangesViewProvider.viewId, {
-      treeDataProvider: this,
-      showCollapseAll: true,
-      canSelectMany: true,
-    });
-
-    const reg = (id: string, fn: (...a: any[]) => unknown) => vscode.commands.registerCommand(id, fn);
     this.disposables.push(
-      this.view, this.treeEmitter, this.decorationEmitter,
-      vscode.window.registerFileDecorationProvider(this),
-      // a comparison with the working tree follows the local changes
       ctx.repos.onDidChange(e => {
-        const c = this.comparison;
-        if (!c || e.repo !== c.repo) {
-          return;
+        // the comparisons of a repository that is closed go with it
+        const open = this.list.filter(c => ctx.repos.repositories.includes(c.repo));
+        if (open.length !== this.list.length) {
+          this.list = open;
         }
 
-        if (c.to === undefined && !c.revs) {
-          void this.refresh();
-        } else {
-          this.treeEmitter.fire(); // which of the files exist in the working tree may have changed
+        // A comparison with the working tree follows the local changes: the one that is listed now, the others
+        // when they are chosen. `update` also tells which of the files exist in the working tree.
+        for (const c of this.list) {
+          if (c.repo === e.repo && c.to === undefined && !c.revs) {
+            c.stale = true;
+          }
         }
+
+        void this.update();
       }),
-      reg('idemGit.changes.showDiff', (n?: ChangesNode) => this.showDiff(n)),
-      reg('idemGit.changes.jumpToSource', (n?: ChangesNode) => this.jumpToSource(n)),
-      reg('idemGit.changes.getFromRevision', (n?: ChangesNode, all?: ChangesNode[]) => this.getFromRevision(n, all)),
-      reg('idemGit.changes.groupByDirectory', () => this.setGrouped(true)),
-      reg('idemGit.changes.viewAsList', () => this.setGrouped(false)),
-      reg('idemGit.changes.refresh', () => this.refresh()),
-      reg('idemGit.changes.close', () => this.close()),
     );
-
-    void vscode.commands.executeCommand('setContext', 'idemGit.changes.grouped', this.grouped);
   }
 
   dispose(): void {
     for (const d of this.disposables) {
       d.dispose();
+    }
+  }
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    const setup = setupWebview(view.webview, this.ctx.context.extensionUri, 'changes', 'Changes');
+    view.webview.onDidReceiveMessage((m: ChangesToHost) => void this.onMessage(m).catch(e => showError(this.ctx, 'Operation failed', e)));
+
+    view.onDidDispose(() => {
+      setup.dispose();
+      this.view = undefined;
+      this.loaded = false;
+    });
+  }
+
+  private async onMessage(m: ChangesToHost): Promise<void> {
+    switch (m.type) {
+      case 'ready':
+        this.loaded = true;
+        this.sent = '';
+        await this.update();
+        break;
+      case 'select':
+        this.active = m.id;
+        await this.update();
+        break;
+      case 'close':
+        await this.close(m.id);
+        break;
+      case 'refresh':
+        await this.refresh(m.id);
+        break;
+      case 'diff':
+        await this.showDiff(m.id, m.path, m.preview !== false);
+        break;
+      case 'action':
+        if (m.action === 'open') {
+          await this.jumpToSource(m.id, m.paths ?? []);
+        } else {
+          await this.restore(m.id, m.paths ?? []);
+        }
+        break;
+      case 'setGrouped':
+        this.grouped = !!m.value;
+        await this.ctx.context.workspaceState.update(GROUPING_KEY, this.grouped);
+        await this.update();
+        break;
+    }
+  }
+
+  private state(): ChangesToWebview {
+    const multi = this.ctx.repos.repositories.length > 1;
+    const listed = this.list.find(c => c.id === this.active);
+    return {
+      type: 'state',
+      comparisons: this.list.map(c => ({
+        id: c.id,
+        title: c.title,
+        kind: c.revs ? 'commits' : 'compare',
+        repo: multi ? c.repo.name : undefined,
+        count: c.stale ? undefined : c.changes.length,
+      })),
+      active: this.active,
+      changes: listed?.changes ?? [],
+      missing: (listed?.changes ?? []).map(ch => ch.path).filter(p => !fs.existsSync(listed!.repo.abs(p))),
+      grouped: this.grouped,
+    };
+  }
+
+  /** Shows or hides the view with the comparisons, and tells the page what is not as it has it. */
+  private async update(): Promise<void> {
+    if (!this.list.some(c => c.id === this.active)) {
+      this.active = this.list[0]?.id;
+    }
+
+    const listed = this.list.find(c => c.id === this.active);
+    if (listed?.stale) {
+      await this.load(listed);
+    }
+
+    if (this.shown !== this.list.length > 0) {
+      this.shown = this.list.length > 0;
+      await vscode.commands.executeCommand('setContext', 'idemGit.changes.active', this.shown);
+    }
+
+    if (!this.loaded) {
+      return; // `ready` asks for it
+    }
+
+    const m = this.state();
+    const sig = JSON.stringify(m);
+    if (sig !== this.sent) {
+      this.sent = sig;
+      void this.view?.webview.postMessage(m);
     }
   }
 
@@ -173,10 +195,7 @@ export class ChangesViewProvider
       return;
     }
 
-    this.comparison = { repo, title, from, to, changes };
-    this.update();
-    await vscode.commands.executeCommand('setContext', 'idemGit.changes.active', true);
-    await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
+    await this.open({ repo, title, from, to, changes });
   }
 
   /** Lists the files commits changed, each compared between its own commit and that commit's parent. */
@@ -185,87 +204,87 @@ export class ChangesViewProvider
       return;
     }
 
-    this.comparison = {
+    await this.open({
       repo, title, from: files[0].from ?? files[0].to, to: files[0].to,
       changes: files.map(f => f.change),
       revs: new Map(files.map(f => [f.change.path, { from: f.from, to: f.to }])),
-    };
+    });
+  }
 
-    this.update();
-    await vscode.commands.executeCommand('setContext', 'idemGit.changes.active', true);
+  /**
+   * Adds the comparison and brings it up. What is shown a second time is the same entry, first in the list
+   * again: the title names what is compared.
+   */
+  private async open(c: Omit<Comparison, 'id'>): Promise<void> {
+    const i = this.list.findIndex(o => o.repo === c.repo && o.title === c.title && !o.revs === !c.revs);
+    const id = i < 0 ? `c${++this.lastId}` : this.list[i].id;
+    if (i >= 0) {
+      this.list.splice(i, 1);
+    }
+
+    this.list.unshift({ ...c, id });
+    this.list.length = Math.min(this.list.length, MAX_COMPARISONS);
+
+    this.active = id;
+    await this.update();
     await vscode.commands.executeCommand(`${ChangesViewProvider.viewId}.focus`);
   }
 
-  private update(): void {
-    const c = this.comparison;
-
-    // What is compared is a line above the files, not the title of the view: VS Code capitalises the words of
-    // a title, which turns a hash or the name of a branch into another one ("F0120200", "Main ↔ Feature").
-    this.view.title = 'Changes';
-    this.view.message = !c ? undefined : c.changes.length === 0 ? `${c.title}: there are no differences` : c.title;
-    this.treeEmitter.fire();
-    this.decorationEmitter.fire(undefined);
-  }
-
-  private async refresh(): Promise<void> {
-    const c = this.comparison;
-    if (!c || c.revs) {
-      return;
-    }
-
-    let changes: Change[];
-    try {
-      changes = await c.repo.diffNameStatus(c.from, c.to);
-    } catch {
-      return;
-    } // e.g. the revision is gone
-
-    if (this.comparison !== c) {
-      return;
-    }
-
-    c.changes = changes;
-    this.update();
-  }
-
-  private close(): void {
-    this.comparison = undefined;
-    this.update();
-    void vscode.commands.executeCommand('setContext', 'idemGit.changes.active', false);
-  }
-
-  private setGrouped(grouped: boolean): void {
-    this.grouped = grouped;
-    void this.ctx.context.workspaceState.update(GROUPING_KEY, grouped);
-    void vscode.commands.executeCommand('setContext', 'idemGit.changes.grouped', grouped);
-    this.treeEmitter.fire();
-  }
-
-  private fileNode(n?: ChangesNode): FileNode | undefined {
-    const node = n ?? this.view.selection[0];
-    return node?.kind === 'file' ? node : undefined;
-  }
-
-  private async showDiff(n?: ChangesNode): Promise<void> {
-    const c = this.comparison, file = this.fileNode(n);
-    if (!c || !file) {
-      return;
-    }
-
-    const { from, to } = revsOf(c, file.change);
-    await openChangeDiff(c.repo, file.change, from, to, { preserveFocus: true });
-  }
-
-  private async jumpToSource(n?: ChangesNode): Promise<void> {
-    const c = this.comparison, file = this.fileNode(n);
-    if (!c || !file) {
+  /** Reads the files of a comparison anew. */
+  private async load(c: Comparison): Promise<void> {
+    c.stale = false;
+    if (c.revs) {
       return;
     }
 
     try {
-      await vscode.window.showTextDocument(vscode.Uri.file(c.repo.abs(file.change.path)), { preview: false });
-    } catch {
-      void vscode.window.showWarningMessage(`${path.posix.basename(file.change.path)} does not exist in the working tree`);
+      c.changes = await c.repo.diffNameStatus(c.from, c.to);
+    } catch { /* e.g. the revision is gone: the list stays */ }
+  }
+
+  private async refresh(id: string): Promise<void> {
+    const c = this.list.find(x => x.id === id);
+    if (c) {
+      await this.load(c);
+      await this.update();
+    }
+  }
+
+  /** Closes a comparison, or all of them: the one that was next to the closed one is listed then. */
+  private async close(id?: string): Promise<void> {
+    const i = this.list.findIndex(c => c.id === id);
+    this.list = id === undefined ? [] : this.list.filter(c => c.id !== id);
+    if (this.active === id) {
+      this.active = (this.list[i] ?? this.list[i - 1])?.id;
+    }
+
+    await this.update();
+  }
+
+  private find(id: string, paths: string[]): { c: Comparison; changes: Change[] } | undefined {
+    const c = this.list.find(x => x.id === id);
+    return c && { c, changes: paths.map(p => c.changes.find(ch => ch.path === p)).filter((ch): ch is Change => !!ch) };
+  }
+
+  /** `preview`: opened by a click, in a preview tab that leaves the focus in the list. */
+  private async showDiff(id: string, filePath: string, preview: boolean): Promise<void> {
+    const found = this.find(id, [filePath]);
+    if (!found?.changes.length) {
+      return;
+    }
+
+    const { from, to } = revsOf(found.c, found.changes[0]);
+    await openChangeDiff(found.c.repo, found.changes[0], from, to, { preview, preserveFocus: preview });
+  }
+
+  private async jumpToSource(id: string, paths: string[]): Promise<void> {
+    const found = this.find(id, paths);
+    for (const change of found?.changes ?? []) {
+      try {
+        await vscode.window.showTextDocument(vscode.Uri.file(found!.c.repo.abs(change.path)), { preview: false });
+      } catch {
+        void vscode.window.showWarningMessage(`${path.posix.basename(change.path)} does not exist in the working tree`);
+      }
     }
   }
 
@@ -273,17 +292,13 @@ export class ChangesViewProvider
    * "Restore from Commit": makes the working tree files what they are in the revision the working tree is
    * compared with, or in the newer one of two compared revisions.
    */
-  private async getFromRevision(n?: ChangesNode, all?: ChangesNode[]): Promise<void> {
-    const c = this.comparison;
-    if (!c) {
+  private async restore(id: string, paths: string[]): Promise<void> {
+    const found = this.find(id, paths);
+    if (!found?.changes.length) {
       return;
     }
 
-    const nodes = all?.length ? all : n ? [n] : [...this.view.selection];
-    const changes = [...new Set(nodes.flatMap(filesOf))].map(f => f.change);
-    if (!changes.length) {
-      return;
-    }
+    const { c, changes } = found;
 
     // paths to take from a revision and paths that do not exist in it
     const take: { path: string; rev: string }[] = [], remove: string[] = [];
@@ -338,63 +353,5 @@ export class ChangesViewProvider
     if (r.ok) {
       status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? label(revs[0]) : plural(revs.length, 'commit')}`);
     }
-  }
-
-  // ---------------------------------------------------------------- tree
-
-  getChildren(node?: ChangesNode): ChangesNode[] {
-    if (node) {
-      return node.kind === 'dir' ? node.children : [];
-    }
-
-    const changes = this.comparison?.changes ?? [];
-    if (this.grouped) {
-      return buildTree(changes);
-    }
-
-    return changes
-      .map(change => ({ kind: 'file' as const, change }))
-      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.change.path.localeCompare(b.change.path));
-  }
-
-  getTreeItem(node: ChangesNode): vscode.TreeItem {
-    const repo = this.comparison!.repo;
-
-    if (node.kind === 'dir') {
-      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
-      item.id = `dir:${node.path}`;
-      item.resourceUri = vscode.Uri.file(repo.abs(node.path));
-      item.iconPath = vscode.ThemeIcon.Folder;
-      item.description = plural(node.files, 'file');
-      item.contextValue = 'directory';
-      return item;
-    }
-
-    const { change } = node;
-    const item = new vscode.TreeItem(path.posix.basename(change.path));
-    item.id = `file:${change.path}`;
-    item.resourceUri = vscode.Uri.from({ scheme: ITEM_SCHEME, path: '/' + change.path, query: change.status });
-
-    const dir = path.posix.dirname(change.path);
-    const details = [
-      this.grouped || dir === '.' ? '' : dir,
-      change.oldPath ? `← ${change.oldPath}` : '',
-    ].filter(Boolean);
-    item.description = details.join('  ') || undefined;
-    item.tooltip = `${change.path}${change.oldPath ? ` ← ${change.oldPath}` : ''}`;
-
-    // Jump to Source needs the file in the working tree
-    item.contextValue = fs.existsSync(repo.abs(change.path)) ? 'change' : 'changeMissing';
-    item.command = { command: 'idemGit.changes.showDiff', title: 'Show Diff', arguments: [node] };
-    return item;
-  }
-
-  provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
-    if (uri.scheme !== ITEM_SCHEME) {
-      return undefined;
-    }
-
-    const d = DECORATIONS[uri.query as FileStatus];
-    return d && { badge: d.badge, tooltip: d.tooltip, color: new vscode.ThemeColor(d.color) };
   }
 }

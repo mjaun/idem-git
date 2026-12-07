@@ -434,7 +434,7 @@ test('Compare with Local shows the files that differ from the branch or tag', ()
   shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['v1 ↔ Local', ['a.txt', 'b.txt']]);
 
-  await h.run('idemGit.changes.showDiff', shown.node('b.txt'));
+  await shown.diff('b.txt');
   const [b] = h.diffs();
   assert.equal(JSON.parse(b.left.query).rev, 'v1');
   assert.equal(b.right.fsPath, h.abs('b.txt'));

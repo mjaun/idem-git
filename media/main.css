@@ -203,6 +203,19 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .commit-author { color: var(--muted); font-size: .92em; }
 .fixup-target { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 
+/* ================= Changes view ================= */
+.changes-selector { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 6px 2px 8px; }
+.select-box {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; cursor: pointer;
+  font: inherit; text-align: left; border-radius: 2px;
+  color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+}
+.select-box:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.select-box .select-icon { display: flex; flex: none; }
+.select-box .select-title { flex: 1 1 auto; min-width: 0; }
+.select-box .count { flex: none; color: var(--vscode-descriptionForeground); }
+
 /* ================= Log view ================= */
 .log-root { display: flex; flex-direction: column; height: 100vh; }
 .tabs { display: flex; flex: none; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }

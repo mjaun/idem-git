@@ -64,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const changesView = new ChangesViewProvider(ctx);
   context.subscriptions.push(changesView);
 
-  registerProviders(ctx, commitView, logView);
+  registerProviders(ctx, commitView, logView, changesView);
   const mergeEditor = createMergeEditor(ctx);
 
   registerCommands(ctx, commitView, partial);
@@ -94,7 +94,9 @@ async function setUpGit(context: vscode.ExtensionContext, output: vscode.OutputC
  * Registers what VS Code asks for content, decorations and views: blame, the content of revisions, the change
  * markers, the Explorer decorations, the webview views, the stash views and the status bar.
  */
-function registerProviders(ctx: Ctx, commitView: CommitViewProvider, logView: LogViewProvider): void {
+function registerProviders(
+  ctx: Ctx, commitView: CommitViewProvider, logView: LogViewProvider, changesView: ChangesViewProvider,
+): void {
   const { context, repos } = ctx;
 
   const annotator = new Annotator(ctx);
@@ -110,6 +112,7 @@ function registerProviders(ctx: Ctx, commitView: CommitViewProvider, logView: Lo
     new ExplorerDecorations(repos),
     vscode.window.registerWebviewViewProvider(CommitViewProvider.viewId, commitView, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.window.registerWebviewViewProvider(LogViewProvider.viewId, logView, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.window.registerWebviewViewProvider(ChangesViewProvider.viewId, changesView, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerStashViews(ctx, view => commitView.setBadgeFallback(view)),
     br.createBranchStatusBar(ctx),
     br.createRepositoryStatusBar(ctx),

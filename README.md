@@ -12,6 +12,8 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 - Partial commits: include or exclude single changes, or single lines, in the diff of a file.
 - Amend, author, sign-off, *Commit and Push…*, and a history of commit messages.
 - Stash view, including a stash of just the selected files.
+- A *Changes* view for comparisons (a commit, a branch or a tag with the working tree, two commits, the files
+  of commits): it keeps them until they are closed, with a selector for the one that is listed.
 
 **Git Log**
 

@@ -1,113 +1,177 @@
-// The Changes view: the file list of a comparison (Compare with Local of a commit, a branch or a tag, Compare Versions).
+// The Changes view: the file lists of comparisons (Compare with Local of a commit, a branch or a tag, Compare
+// Versions) and of the files that commits changed, with a selector for the one that is shown.
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { withHarness, stub, ui, Harness } from './harness';
-import { buildTree, ChangesNode } from '../src/views/changesView';
+import { withHarness, stub, ui, Harness, packageJson } from './harness';
 
 const VIEW = 'idemGit.changes';
 const context = (key: string) => stub.control.executed('setContext').filter(a => a[0] === key).map(a => a[1]).pop();
-const item = (node: unknown) => stub.state.treeProviders.get(VIEW).getTreeItem(node);
+const hashOf = (h: Harness, subject: string) => h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${subject}`).split('\n')[0];
+const focused = () => stub.control.executed(`${VIEW}.focus`).length;
 
 /** Compares the commit with the subject with the working tree, as the Log's context menu does. */
 async function compareWithLocal(h: Harness, subject: string): Promise<string> {
-  const hash = h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${subject}`).split('\n')[0];
+  const hash = hashOf(h, subject);
   await h.log.send({ type: 'action', id: 'compareWithLocal', repo: h.root, commits: [{ hash, parents: [], subject }] });
   return hash;
 }
 
-/** The tree as indented labels. */
-function outline(nodes: ChangesNode[], indent = ''): string[] {
-  return nodes.flatMap(n => n.kind === 'dir'
-    ? [`${indent}${n.label}/ (${n.files})`, ...outline(n.children, indent + '  ')]
-    : [`${indent}${n.change.path.split('/').pop()}`]);
-}
-
-test('Changes view › the files are grouped by directory, single-child directories are merged', () => {
-  const paths = [
-    'z.txt',
-    'src/main/java/app/A.java',
-    'src/main/java/app/util/B.java',
-    'src/main/resources/x.xml',
-    'docs/guide/intro.md',
-    'a.txt',
-  ];
-  assert.deepEqual(outline(buildTree(paths.map(path => ({ path, status: 'modified' })))), [
-    'docs/guide/ (1)',
-    '  intro.md',
-    'src/main/ (3)',
-    '  java/app/ (2)',
-    '    util/ (1)',
-    '      B.java',
-    '    A.java',
-    '  resources/ (1)',
-    '    x.xml',
-    'a.txt',
-    'z.txt',
-  ]);
-});
-
-test('Changes view › appears with the comparison and goes away with Close', () => withHarness(async h => {
+test('Changes view › appears with the comparison and goes away when it is closed', () => withHarness(async h => {
   assert.equal(context('idemGit.changes.active'), undefined);
 
   const hash = await compareWithLocal(h, 'initial');
   assert.equal(context('idemGit.changes.active'), true);
-  assert.equal(stub.control.executed(`${VIEW}.focus`).length, 1);
+  assert.equal(focused(), 1);
 
-  // the comparison is a line above the files: VS Code capitalises the words of a title, hashes and branch names too
-  assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
-  assert.equal(stub.state.treeViews.get(VIEW).message, `${hash.slice(0, 8)} ↔ Local`);
+  const m = (await h.changesView()).last('state');
+  assert.equal(m.active, m.comparisons[0].id);
+  assert.deepEqual(m.comparisons.map((c: any) => [c.title, c.kind, c.repo, c.count]), [[`${hash.slice(0, 8)} ↔ Local`, 'compare', undefined, 2]]);
+  assert.deepEqual(m.changes.map((c: any) => `${c.status} ${c.path}`).sort(), ['added src/c.ts', 'modified a.txt']);
 
-  const top = await h.tree(VIEW);
-  assert.deepEqual(outline(top), ['src/ (1)', '  c.ts', 'a.txt']);
-  const dir = item(top[0]);
-  assert.deepEqual([dir.label, dir.description, dir.collapsibleState], ['src', '1 file', stub.TreeItemCollapsibleState.Expanded]);
-
-  await h.run('idemGit.changes.close');
+  await (await h.compared()).close();
   assert.equal(context('idemGit.changes.active'), false);
-  assert.deepEqual(await h.tree(VIEW), []);
-  assert.equal(stub.state.treeViews.get(VIEW).title, 'Changes');
-  assert.equal(stub.state.treeViews.get(VIEW).message, undefined);
+  assert.deepEqual((await h.compared()).all, []);
 }));
 
-test('Changes view › a file shows its status and opens its diff when clicked', () => withHarness(async h => {
+test('Changes view › is a webview view of the Changes activity, with no commands of its own', () => {
+  const c = packageJson().contributes;
+  assert.deepEqual(c.viewsContainers.activitybar.map((v: any) => v.id), ['idemGitCommit', 'idemGitChanges']);
+  assert.deepEqual(c.views.idemGitChanges, [{
+    id: VIEW, name: 'Changes', contextualTitle: 'Changes', when: 'idemGit.changes.active', type: 'webview',
+  }]);
+  assert.deepEqual(c.commands.filter((x: any) => x.command.startsWith('idemGit.changes.')), []);
+});
+
+test('Changes view › keeps every comparison, newest first; the same one shown again is the same entry', () => withHarness(async h => {
+  const initial = await compareWithLocal(h, 'initial');
+  const first = (await h.compared()).id;
+  const added = await compareWithLocal(h, 'add c');
+
+  let shown = await h.compared();
+  assert.deepEqual(shown.all, [`${added.slice(0, 8)} ↔ Local`, `${initial.slice(0, 8)} ↔ Local`]);
+  assert.deepEqual([shown.title, shown.files], [`${added.slice(0, 8)} ↔ Local`, ['a.txt']]);
+
+  // the first one again: no third entry; it is the one that is listed, and first in the selector
+  await compareWithLocal(h, 'initial');
+  shown = await h.compared();
+  assert.deepEqual(shown.all, [`${initial.slice(0, 8)} ↔ Local`, `${added.slice(0, 8)} ↔ Local`]);
+  assert.deepEqual([shown.id, shown.files], [first, ['a.txt', 'src/c.ts']]);
+  assert.equal(focused(), 3);
+
+  // closing it lists the other one, and the view stays
+  await shown.close();
+  shown = await h.compared();
+  assert.deepEqual([shown.all, shown.title], [[`${added.slice(0, 8)} ↔ Local`], `${added.slice(0, 8)} ↔ Local`]);
+  assert.equal(context('idemGit.changes.active'), true);
+}));
+
+test('Changes view › the selector chooses the comparison that is listed, and Close All empties the view', () => withHarness(async h => {
+  await compareWithLocal(h, 'initial');
+  const first = (await h.compared()).id;
+  await compareWithLocal(h, 'add c');
+  const page = await h.changesView();
+
+  // what the page is told afterwards names the chosen one
+  await page.send({ type: 'select', id: first });
+  h.write('b.txt', 'edited\n');
+  await h.refresh();
+  const shown = await h.compared();
+  assert.deepEqual([shown.id, shown.files], [first, ['a.txt', 'b.txt', 'src/c.ts']]);
+  assert.equal(focused(), 2); // choosing does not bring the view up again
+
+  await page.send({ type: 'close' });
+  assert.deepEqual((await h.compared()).all, []);
+  assert.equal(context('idemGit.changes.active'), false);
+}));
+
+test('Changes view › only the listed comparison follows the local changes; another one catches up when it is chosen', () => withHarness(async h => {
+  await compareWithLocal(h, 'initial');
+  const first = (await h.compared()).id;
+  await compareWithLocal(h, 'add c');
+  const page = await h.changesView();
+  const counts = () => page.last('state').comparisons.map((c: any) => c.count);
+  assert.deepEqual(counts(), [1, 2]);
+
+  // a file changes: the listed comparison has it, the other one is not read (its number of files is not known)
+  h.write('b.txt', 'edited\n');
+  await h.refresh();
+  assert.deepEqual((await h.compared()).files, ['a.txt', 'b.txt']);
+  assert.deepEqual(counts(), [2, undefined]);
+
+  await page.send({ type: 'select', id: first });
+  assert.deepEqual((await h.compared()).files, ['a.txt', 'b.txt', 'src/c.ts']);
+  assert.deepEqual(counts(), [2, 3]);
+}));
+
+test('Changes view › keeps ten comparisons: one more closes the one that was shown longest ago', () => withHarness(async h => {
+  for (let i = 0; i < 11; i++) {
+    h.write(`n${i}.txt`, 'x\n');
+    h.git('add', '.');
+    h.git('commit', '-q', '-m', `extra ${i};`);
+  }
+  await h.refresh();
+
+  const hashes: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    hashes.push(await compareWithLocal(h, `extra ${i};`));
+  }
+  assert.equal((await h.compared()).all.length, 10);
+
+  // the first one is shown again: the second is the oldest then
+  await compareWithLocal(h, 'extra 0;');
+  await compareWithLocal(h, 'initial');
+  const shown = await h.compared();
+  assert.equal(shown.all.length, 10);
+  assert.equal(shown.all.includes(`${hashes[0].slice(0, 8)} ↔ Local`), true);
+  assert.equal(shown.all.includes(`${hashes[1].slice(0, 8)} ↔ Local`), false);
+}));
+
+test('Changes view › a page that is loaded anew gets the comparisons again', () => withHarness(async h => {
+  await compareWithLocal(h, 'initial');
+  const page = await h.changesView();
+  const before = page.last('state');
+
+  page.clear();
+  await page.send({ type: 'ready' });
+  assert.deepEqual(page.last('state'), before);
+}));
+
+test('Changes view › View as List and Group by Directory are remembered', () => withHarness(async h => {
+  await compareWithLocal(h, 'initial');
+  const page = await h.changesView();
+  assert.equal((await h.compared()).grouped, true);
+
+  await page.send({ type: 'setGrouped', value: false });
+  assert.equal((await h.compared()).grouped, false);
+  assert.equal(h.context.workspaceState.get('idemGit.changes.groupByDirectory'), false);
+
+  await page.send({ type: 'setGrouped', value: true });
+  assert.equal((await h.compared()).grouped, true);
+}));
+
+test('Changes view › a file has its status and opens its diff when clicked', () => withHarness(async h => {
   h.git('mv', 'b.txt', 'renamed.txt');
   h.git('rm', '-q', 'src/c.ts');
   const hash = await compareWithLocal(h, 'add c');
 
   const shown = await h.compared();
   assert.deepEqual(shown.files, ['a.txt', 'renamed.txt', 'src/c.ts']);
+  assert.deepEqual(
+    shown.files.map(f => [shown.node(f).change.status, shown.node(f).change.oldPath]),
+    [['modified', undefined], ['renamed', 'b.txt'], ['deleted', undefined]],
+  );
 
-  const decoration = (rel: string) => {
-    const d = stub.state.decorationProviders[0].provideFileDecoration(item(shown.node(rel)).resourceUri) as any;
-    return [d.badge, d.color.id];
-  };
-
-  assert.deepEqual(decoration('a.txt'), ['M', 'idemGit.modifiedFileForeground']);
-  assert.deepEqual(decoration('renamed.txt'), ['R', 'idemGit.renamedFileForeground']);
-  assert.deepEqual(decoration('src/c.ts'), ['D', 'gitDecoration.deletedResourceForeground']);
-
-  const renamed = item(shown.node('renamed.txt'));
-  assert.deepEqual([renamed.label, renamed.description, renamed.contextValue], ['renamed.txt', '← b.txt', 'change']);
-
-  // clicking runs the item's command
-  await h.run(renamed.command.command, ...renamed.command.arguments);
+  // a click: a preview that leaves the focus in the list
+  await shown.diff('renamed.txt');
   const [d] = h.diffs();
   assert.equal(d.title, `renamed.txt (${hash.slice(0, 8)} ↔ Local)`);
   assert.deepEqual(JSON.parse(d.left.query), { repo: h.root, rev: hash, path: 'b.txt' });
   assert.equal(d.right.fsPath, h.abs('renamed.txt'));
-}));
+  assert.deepEqual(stub.control.executed('vscode.diff')[0][3], { preview: true, preserveFocus: true });
 
-test('Changes view › View as List shows the files without directories, Group by Directory brings them back', () => withHarness(async h => {
-  await compareWithLocal(h, 'initial');
-  assert.equal(context('idemGit.changes.grouped'), true);
-
-  await h.run('idemGit.changes.viewAsList');
-  assert.equal(context('idemGit.changes.grouped'), false);
-  const flat = await h.tree(VIEW);
-  assert.deepEqual(flat.map(n => [item(n).label, item(n).description]), [['a.txt', undefined], ['c.ts', 'src']]);
-
-  await h.run('idemGit.changes.groupByDirectory');
-  assert.deepEqual(outline(await h.tree(VIEW)), ['src/ (1)', '  c.ts', 'a.txt']);
+  // a double click opens it for good
+  await shown.diff('a.txt', false);
+  assert.deepEqual(stub.control.executed('vscode.diff')[1][3], { preview: false, preserveFocus: false });
 }));
 
 test('Changes view › a comparison with the working tree follows the local changes', () => withHarness(async h => {
@@ -118,19 +182,32 @@ test('Changes view › a comparison with the working tree follows the local chan
   await h.refresh();
   assert.deepEqual((await h.compared()).files, ['a.txt', 'b.txt']);
 
-  // nothing differs any more: the view says so
+  // nothing differs any more: the comparison stays, with no files
   h.git('checkout', '-q', 'v1', '--', '.');
   await h.refresh();
-  assert.deepEqual((await h.compared()).files, []);
-  assert.match(stub.state.treeViews.get(VIEW).message, /^[0-9a-f]{8} ↔ Local: there are no differences$/);
+  const shown = await h.compared();
+  assert.match(shown.title!, /^[0-9a-f]{8} ↔ Local$/);
+  assert.deepEqual(shown.files, []);
 }));
 
 test('Changes view › Jump to Source opens the file of the working tree', () => withHarness(async h => {
   h.git('rm', '-q', 'src/c.ts');
   await compareWithLocal(h, 'add c');
   const shown = await h.compared();
-  await h.run('idemGit.changes.jumpToSource', shown.node('a.txt'));
+  await shown.jumpToSource('a.txt');
   assert.equal(stub.window.activeTextEditor!.document.uri.fsPath, h.abs('a.txt'));
+}));
+
+test('Changes view › Jump to Source is for files that exist in the working tree', () => withHarness(async h => {
+  // "feature work" added f.txt, which main does not have
+  await h.log.send({ type: 'action', id: 'showFilesDiff', repo: h.root, a: 'main', b: 'feature' });
+  let shown = await h.compared();
+  assert.deepEqual([shown.files, shown.missing], [['a.txt', 'f.txt'], ['f.txt']]);
+
+  h.write('f.txt', 'now here\n');
+  await h.refresh();
+  shown = await h.compared();
+  assert.deepEqual(shown.missing, []);
 }));
 
 test('Changes view › Restore from Commit makes the local files what they are in the compared revision', () => withHarness(async h => {
@@ -148,7 +225,7 @@ test('Changes view › Restore from Commit makes the local files what they are i
   );
 
   // one file: the modified one gets the content of the revision, once that is confirmed
-  await h.run('idemGit.changes.getFromRevision', shown.node('b.txt'));
+  await shown.restore('b.txt');
   assert.equal(
     ui.last('message')!.detail,
     `b.txt will be overwritten with the content from ${h.rev('v1').slice(0, 8)}; uncommitted changes will be lost.`,
@@ -156,7 +233,7 @@ test('Changes view › Restore from Commit makes the local files what they are i
   assert.equal(h.read('b.txt'), 'edited\n');
 
   ui.answer('Restore');
-  await h.run('idemGit.changes.getFromRevision', shown.node('b.txt'));
+  await shown.restore('b.txt');
   assert.equal(h.read('b.txt'), 'b1\n');
   assert.deepEqual(stub.state.statusMessages.slice(-1), [`Restored 1 file from ${h.rev('v1').slice(0, 8)}`]);
 
@@ -165,7 +242,7 @@ test('Changes view › Restore from Commit makes the local files what they are i
 
   // several selected: the missing file comes back, the renamed one returns to its old path, the new one goes
   ui.answer('Restore');
-  await h.run('idemGit.changes.getFromRevision', shown.node('new.txt'), shown.files.map(shown.node));
+  await shown.restore(...shown.files);
 
   assert.equal(ui.last('message')!.detail, `2 files do not exist in ${h.rev('v1').slice(0, 8)} and will be moved to the trash.`);
   assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
@@ -174,29 +251,12 @@ test('Changes view › Restore from Commit makes the local files what they are i
   assert.equal(h.git('diff', '--stat', 'v1'), '');
 }));
 
-test('Changes view › Restore from Commit on a directory takes all its files', () => withHarness(async h => {
-  h.write('src/c.ts', 'changed\n');
-  h.write('src/d.ts', 'd\n');
-  h.git('add', 'src/d.ts');
-
-  await compareWithLocal(h, 'change a');
-  const [src] = await h.tree(VIEW);
-  assert.equal(src.kind, 'dir');
-
-  ui.answer('Restore');
-  await h.run('idemGit.changes.getFromRevision', src);
-
-  assert.equal(h.read('src/c.ts'), 'export const c = 1;\n');
-  assert.equal(h.exists('src/d.ts'), false);
-}));
-
 test('Changes view › Restore from Commit between two revisions takes the newer version', () => withHarness(async h => {
   h.git('checkout', '-q', 'feature');
   await h.refresh();
 
-  const hashOf = (s: string) => h.git('log', '--all', '--format=%H', '--fixed-strings', `--grep=${s}`).split('\n')[0];
   const commits = ['initial', 'change a'].map(subject => ({
-    hash: hashOf(subject),
+    hash: hashOf(h, subject),
     parents: [],
     subject,
     commitDate: subject === 'initial' ? 1 : 2,
@@ -205,7 +265,7 @@ test('Changes view › Restore from Commit between two revisions takes the newer
 
   const shown = await h.compared();
   ui.answer('Restore');
-  await h.run('idemGit.changes.getFromRevision', shown.node('a.txt'));
+  await shown.restore('a.txt');
 
   assert.equal(h.read('a.txt'), h.git('show', 'main:a.txt') + '\n');
 }));
@@ -237,14 +297,14 @@ async function showInChanges(h: Harness, ...subjects: string[]): Promise<string[
 
 test('Changes view › Show in Changes View lists the files of a commit with the diff of that commit', () => withHarness(async h => {
   const [hash] = await showInChanges(h, 'add c');
-  assert.equal(context('idemGit.changes.active'), true);
+  assert.equal(focused(), 1);
 
   const shown = await h.compared();
   assert.equal(shown.title, `Commit ${hash.slice(0, 8)}`);
+  assert.equal((await h.changesView()).last('state').comparisons[0].kind, 'commits');
   assert.deepEqual(shown.files, ['src/c.ts']);
 
-  const file = item(shown.node('src/c.ts'));
-  await h.run(file.command.command, ...file.command.arguments);
+  await shown.diff('src/c.ts');
   const [d] = h.diffs();
   assert.equal(d.title, `c.ts (added ↔ ${hash.slice(0, 8)})`);
   assert.deepEqual(JSON.parse(d.right.query), { repo: h.root, rev: hash, path: 'src/c.ts' });
@@ -252,7 +312,7 @@ test('Changes view › Show in Changes View lists the files of a commit with the
   // the list is that of the commit: local changes do not alter it
   h.write('b.txt', 'edited\n');
   await h.refresh();
-  await h.run('idemGit.changes.refresh');
+  await shown.refresh();
   assert.deepEqual((await h.compared()).files, ['src/c.ts']);
 }));
 
@@ -263,7 +323,7 @@ test('Changes view › Show in Changes View of several commits compares each fil
   assert.equal(shown.title, '2 Commits');
   assert.deepEqual(shown.files, ['a.txt', 'src/c.ts']);
 
-  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
+  await shown.diff('a.txt');
   const [d] = h.diffs();
   assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [h.rev(`${change}^`), change]);
 
@@ -271,7 +331,7 @@ test('Changes view › Show in Changes View of several commits compares each fil
   h.write('a.txt', 'local\n');
   h.git('rm', '-q', 'src/c.ts');
   ui.answer('Restore');
-  await h.run('idemGit.changes.getFromRevision', shown.node('a.txt'), shown.files.map(shown.node));
+  await shown.restore(...shown.files);
 
   assert.equal(h.read('a.txt'), h.git('show', `${change}:a.txt`) + '\n');
   assert.equal(h.read('src/c.ts'), h.git('show', `${add}:src/c.ts`) + '\n');

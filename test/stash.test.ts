@@ -181,7 +181,7 @@ test('Unstash Changes… → View (eye button) lists the files of the stash in t
   const shown = await h.compared();
   assert.deepEqual([shown.title, shown.files], ['Paths Affected by stash@{0}', ['a.txt']]);
 
-  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
+  await shown.diff('a.txt');
   const [d] = h.diffs();
   const stashHash = h.rev('stash@{0}');
   assert.deepEqual([JSON.parse(d.left.query).rev, JSON.parse(d.right.query).rev], [`${stashHash}^1`, stashHash]);

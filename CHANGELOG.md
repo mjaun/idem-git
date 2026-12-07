@@ -8,6 +8,18 @@
   *Create and Checkout*, and the Back button returns to the name. The name of the current branch, which can
   only be overwritten by checking it out, skips the question. The setting *New Branch: Checkout*
   (`idemGit.newBranch.checkout`), which set the toggle, is removed.
+- The **Changes view keeps every comparison** until it is closed, where the next one replaced the one that was
+  shown. A **selector above the files**, which looks like a select box, names what is compared and how many
+  files differ, and lists the comparisons to choose from, newest first, with *Close Comparison* and *Close All*;
+  the **×** beside it closes the one that is shown. What is compared a second time is the same entry. The view
+  goes away with the last comparison.
+  - Ten comparisons are kept: one more closes the one that was shown longest ago. Only the comparison that is
+    listed follows the local changes; another one is read anew when it is chosen, and the selector leaves its
+    number of files out until then.
+  - The view has its actions in a toolbar of its own, where they were in its title: *Refresh* (of a comparison),
+    *Show Diff* (Ctrl+D), *Jump to Source* (F4), *Restore the Selected Files from Commit…*, *View as List* or
+    *Group by Directory*, *Expand All* and *Collapse All*. The menu of a file has them too.
+  - A click on a file shows its diff in a preview tab and a double click opens it for good, as in the Commit view.
 - The settings *Show Recent* and *Show Tags* of the **Branches popup** (`idemGit.branches.showRecent`,
   `idemGit.branches.showTags`) are gone: the popup always has its *Recent* and *Tags* sections. The group of the
   remaining setting is named *Git Log*.

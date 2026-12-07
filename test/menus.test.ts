@@ -553,19 +553,6 @@ test('Menus › Blame from the Explorer annotates the file the menu was opened o
   assert.equal(context('idemGit.annotated'), true);
 }));
 
-test('Changes view › Jump to Source is for files that exist in the working tree', () => withHarness(async h => {
-  const item = (node: unknown) => stub.state.treeProviders.get('idemGit.changes').getTreeItem(node);
-
-  // "feature work" added f.txt, which main does not have
-  await h.log.send({ type: 'action', id: 'showFilesDiff', repo: h.root, a: 'main', b: 'feature' });
-  const shown = await h.compared();
-  assert.deepEqual(shown.files, ['a.txt', 'f.txt']);
-  assert.deepEqual([item(shown.node('a.txt')).contextValue, item(shown.node('f.txt')).contextValue], ['change', 'changeMissing']);
-
-  h.write('f.txt', 'now here\n');
-  assert.equal(item(shown.node('f.txt')).contextValue, 'change');
-}));
-
 test('Menus › Stash and Unstash are in the title of the Stash view, not in the Git submenu', () => {
   const menus = packageJson().contributes.menus;
   const ids = ['idemGit.stash', 'idemGit.unstash'];

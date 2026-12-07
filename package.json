@@ -479,49 +479,6 @@
         "category": "Idem Git"
       },
       {
-        "command": "idemGit.changes.showDiff",
-        "title": "Show Diff",
-        "category": "Idem Git",
-        "icon": "$(diff)"
-      },
-      {
-        "command": "idemGit.changes.jumpToSource",
-        "title": "Jump to Source",
-        "category": "Idem Git",
-        "icon": "$(go-to-file)",
-        "enablement": "viewItem != changeMissing"
-      },
-      {
-        "command": "idemGit.changes.getFromRevision",
-        "title": "Restore from Commit…",
-        "category": "Idem Git",
-        "icon": "$(cloud-download)"
-      },
-      {
-        "command": "idemGit.changes.groupByDirectory",
-        "title": "Group by Directory",
-        "category": "Idem Git",
-        "icon": "$(list-tree)"
-      },
-      {
-        "command": "idemGit.changes.viewAsList",
-        "title": "View as List",
-        "category": "Idem Git",
-        "icon": "$(list-flat)"
-      },
-      {
-        "command": "idemGit.changes.refresh",
-        "title": "Refresh",
-        "category": "Idem Git",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "idemGit.changes.close",
-        "title": "Close",
-        "category": "Idem Git",
-        "icon": "$(close)"
-      },
-      {
         "command": "idemGit.toggleHunk",
         "title": "Include/Exclude Changes in Commit",
         "category": "Idem Git",
@@ -663,7 +620,8 @@
           "id": "idemGit.changes",
           "name": "Changes",
           "contextualTitle": "Changes",
-          "when": "idemGit.changes.active"
+          "when": "idemGit.changes.active",
+          "type": "webview"
         }
       ]
     },
@@ -754,34 +712,6 @@
         },
         {
           "command": "idemGit.stash.showFileDiff",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.showDiff",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.jumpToSource",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.getFromRevision",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.groupByDirectory",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.viewAsList",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.refresh",
-          "when": "false"
-        },
-        {
-          "command": "idemGit.changes.close",
           "when": "false"
         },
         {
@@ -1226,26 +1156,6 @@
           "group": "navigation@3"
         },
         {
-          "command": "idemGit.changes.groupByDirectory",
-          "when": "view == idemGit.changes && !idemGit.changes.grouped",
-          "group": "navigation@1"
-        },
-        {
-          "command": "idemGit.changes.viewAsList",
-          "when": "view == idemGit.changes && idemGit.changes.grouped",
-          "group": "navigation@1"
-        },
-        {
-          "command": "idemGit.changes.refresh",
-          "when": "view == idemGit.changes",
-          "group": "navigation@2"
-        },
-        {
-          "command": "idemGit.changes.close",
-          "when": "view == idemGit.changes",
-          "group": "navigation@9"
-        },
-        {
           "command": "idemGit.stash",
           "when": "view == idemGit.stash && idemGit.hasRepository",
           "group": "navigation@1"
@@ -1281,26 +1191,6 @@
           "command": "idemGit.stash.clear",
           "when": "view == idemGit.stash && viewItem =~ /^stashRepo/",
           "group": "1@1"
-        },
-        {
-          "command": "idemGit.changes.jumpToSource",
-          "when": "view == idemGit.changes && viewItem =~ /^change/",
-          "group": "inline"
-        },
-        {
-          "command": "idemGit.changes.showDiff",
-          "when": "view == idemGit.changes && viewItem =~ /^change/",
-          "group": "1_diff@1"
-        },
-        {
-          "command": "idemGit.changes.jumpToSource",
-          "when": "view == idemGit.changes && viewItem =~ /^change/",
-          "group": "1_diff@2"
-        },
-        {
-          "command": "idemGit.changes.getFromRevision",
-          "when": "view == idemGit.changes",
-          "group": "2_get@1"
         }
       ],
       "editor/title": [

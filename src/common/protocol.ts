@@ -34,6 +34,19 @@ export interface CommitViewState {
   fixup?: { repo: string; hash: string; subject: string };
 }
 
+/** A comparison of the Changes view: the files that differ between two revisions, or that commits changed. */
+export interface ComparisonState {
+  id: string;
+  /** What is compared: what the selector of the view names it. */
+  title: string;
+  /** `commits`: the files that commits changed, a list that never changes. */
+  kind: 'compare' | 'commits';
+  /** The name of the repository, when there are several. */
+  repo?: string;
+  /** How many files differ. Not known for a comparison with the working tree that was not listed since the files changed. */
+  count?: number;
+}
+
 export interface PartialInfo {
   repo: string;
   path: string;
@@ -219,6 +232,34 @@ export type CommitToWebview =
   | { type: 'busy'; busy: boolean }
   | { type: 'committed' }
   | { type: 'focusMessage' };
+
+// ------------------------------------------------------------------ Changes view
+
+export type ChangesToHost =
+  | ReadyMessage
+  /** The comparison that is shown. */
+  | { type: 'select'; id: string }
+  /** Without an id: all of them. */
+  | { type: 'close'; id?: string }
+  | { type: 'refresh'; id: string }
+  /** `preview` false: opened for good (double click, Enter). */
+  | { type: 'diff'; id: string; path: string; preview: boolean }
+  /** Jump to Source and Restore from Commit… for files of a comparison. */
+  | { type: 'action'; id: string; action: 'open' | 'restore'; paths: string[] }
+  | { type: 'setGrouped'; value: boolean };
+
+export type ChangesToWebview = {
+  type: 'state';
+  /** The open comparisons, the one shown last first. */
+  comparisons: ComparisonState[];
+  /** The comparison that is listed, and its files. */
+  active?: string;
+  changes: Change[];
+  /** The paths of `changes` that are not in the working tree: they have no source to jump to. */
+  missing: string[];
+  /** The files are shown in their directories. */
+  grouped: boolean;
+};
 
 // ------------------------------------------------------------------ Git Log
 

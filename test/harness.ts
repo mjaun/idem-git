@@ -136,6 +136,26 @@ export class Page {
   clear(): void { this.webview.posted.length = 0; }
 }
 
+/** The comparison the Changes view lists (see `Harness.compared`). */
+export interface Compared {
+  id: string | undefined;
+  /** What is compared: what the selector names. Undefined when there is no comparison. */
+  title: string | undefined;
+  files: string[];
+  /** The files that are not in the working tree. */
+  missing: string[];
+  /** The titles of all comparisons, as the selector lists them. */
+  all: string[];
+  grouped: boolean;
+  node(rel: string): { change: any };
+  /** A click on the file (`preview` false: a double click). */
+  diff(rel: string, preview?: boolean): Promise<void>;
+  jumpToSource(...paths: string[]): Promise<void>;
+  restore(...paths: string[]): Promise<void>;
+  refresh(): Promise<void>;
+  close(): Promise<void>;
+}
+
 export interface Fixture {
   /** Skip the remote (`origin` is a bare repository next to the working copy otherwise). */
   noRemote?: boolean;
@@ -315,37 +335,52 @@ export class Harness {
     return editor;
   }
 
-  /** Nodes of a tree view (Stash, Changes) of the extension. */
+  /** Nodes of a tree view (Stash) of the extension. */
   async tree(id: string, parent?: unknown): Promise<any[]> {
     const provider = stub.state.treeProviders.get(id);
     assert.ok(provider, `no tree ${id}`);
     return (await provider.getChildren(parent)) ?? [];
   }
 
-  /** The comparison the Changes view lists: its title, the paths of its files and their nodes by path. */
-  async compared(): Promise<{ title: string | undefined; files: string[]; node: (rel: string) => any }> {
-    const files: any[] = [];
+  private changesPage: Page | undefined;
 
-    const walk = async (parent?: unknown): Promise<void> => {
-      for (const n of await this.tree('idemGit.changes', parent)) {
-        if (n.kind === 'file') {
-          files.push(n);
-        } else {
-          await walk(n);
-        }
-      }
-    };
+  /** The page of the Changes view: VS Code creates it when the view is shown for the first time. */
+  async changesView(): Promise<Page> {
+    if (!this.changesPage) {
+      this.changesPage = new Page(stub.control.resolveView('idemGit.changes').webview);
+      await this.changesPage.send({ type: 'ready' });
+    }
 
-    await walk();
+    return this.changesPage;
+  }
+
+  /**
+   * The comparison the Changes view lists: its title, the paths of its files, and what the page sends when the
+   * user acts on them.
+   */
+  async compared(): Promise<Compared> {
+    const page = await this.changesView();
+    const m = page.last('state');
+    const c = m.comparisons.find((x: any) => x.id === m.active);
+    const send = (message: Record<string, unknown>) => page.send({ id: c.id, ...message });
+
     return {
-      // what is compared: the line above the files
-      title: stub.state.treeViews.get('idemGit.changes').message,
-      files: files.map(n => n.change.path).sort(),
+      id: c?.id,
+      title: c?.title,
+      files: m.changes.map((x: any) => x.path).sort(),
+      missing: m.missing,
+      all: m.comparisons.map((x: any) => x.title),
+      grouped: m.grouped,
       node: rel => {
-        const n = files.find(x => x.change.path === rel);
-        assert.ok(n, `${rel} is not listed`);
-        return n;
+        const change = m.changes.find((x: any) => x.path === rel);
+        assert.ok(change, `${rel} is not listed`);
+        return { change };
       },
+      diff: (rel, preview = true) => send({ type: 'diff', path: rel, preview }),
+      jumpToSource: (...paths) => send({ type: 'action', action: 'open', paths }),
+      restore: (...paths) => send({ type: 'action', action: 'restore', paths }),
+      refresh: () => send({ type: 'refresh' }),
+      close: () => send({ type: 'close' }),
     };
   }
 

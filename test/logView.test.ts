@@ -779,8 +779,8 @@ test('Compare Versions lists the files that differ between two selected commits,
   assert.deepEqual([shown.title, shown.files], [`${short(older.hash)} ↔ ${short(newer.hash)}`, ['a.txt', 'src/c.ts']]);
   assert.equal(stub.control.executed('idemGit.changes.focus').length, 1);
 
-  await h.run('idemGit.changes.showDiff', shown.node('a.txt'));
-  await h.run('idemGit.changes.showDiff', shown.node('src/c.ts'));
+  await shown.diff('a.txt');
+  await shown.diff('src/c.ts');
   const [a, c] = h.diffs();
   assert.equal(query(a.left).rev, older.hash);
   assert.equal(query(a.right).rev, newer.hash);
@@ -801,7 +801,7 @@ test('Compare with Local lists the files that differ between the commit and the 
   // the files are listed; a diff opens only for the one that is clicked
   assert.deepEqual([h.diffs(), stub.control.executed('vscode.changes')], [[], []]);
 
-  await h.run('idemGit.changes.showDiff', shown.node('b.txt'));
+  await shown.diff('b.txt');
   const [b] = h.diffs();
   assert.equal(b.title, `b.txt (${short(c.hash)} ↔ Local)`);
   assert.equal(query(b.left).rev, c.hash);
