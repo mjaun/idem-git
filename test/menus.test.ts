@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { withHarness, stub, ui, packageJson } from './harness';
 import { conflicting, pause } from './scenarios';
-import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState } from '../webview/log/menuState';
+import { commitMenuState, commitMenuWhy, fileMenuState, refMenuState, refPullLabel } from '../webview/log/menuState';
 import { kb } from '../webview/shared/format';
 import type { LogRepoInfo } from '../src/common/protocol';
 import type { Commit, HeadInfo, Ref } from '../src/common/types';
@@ -130,6 +130,16 @@ test('Log menu › several commits: no single-commit actions, no revert of a mer
 });
 
 // ------------------------------------------------------------------ the Log's branch menu
+
+test('Log menu › a branch: Pull ends in an ellipsis where it asks for the method', () => {
+  // the current branch is pulled into: by the stored method, or asking for it
+  assert.equal(refPullLabel(true, true), 'Pull…');
+  assert.equal(refPullLabel(true, false), 'Pull');
+
+  // another branch is updated by a fetch
+  assert.equal(refPullLabel(false, true), 'Pull');
+  assert.equal(refPullLabel(false, false), 'Pull');
+});
 
 test('Log menu › a branch: what needs a tracked branch, a current branch or an idle repository', () => {
   const tracked = local('feature', { upstream: 'origin/feature' });

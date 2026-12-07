@@ -483,7 +483,12 @@ test('Local branch → Delete, then Delete Upstream Branch', () => withHarness(a
 
 test('Current branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'main', undefined);
-  assert.deepEqual(items("Branch 'main'"), ['Compare with Local', "New Branch…", 'Pull', 'Push…', 'Unset Upstream', 'Rename…']);
+  assert.deepEqual(items("Branch 'main'"), ['Compare with Local', "New Branch…", 'Pull…', 'Push…', 'Unset Upstream', 'Rename…']);
+
+  // Pull asks nothing while the method is stored
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
+  await popup(h, 'main', undefined);
+  assert.equal(items("Branch 'main'")[2], 'Pull');
 }));
 
 test("Current branch → New Branch… with the checkout toggle off", () => withHarness(async h => {
@@ -505,7 +510,7 @@ test('Current branch → Compare with Local', () => withHarness(async h => {
 test('Current branch → Pull pulls the tracked branch', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   // as the Pull command: the method is asked for while the setting says so
-  await popup(h, 'main', 'Pull', 'Merge incoming changes into the current branch');
+  await popup(h, 'main', 'Pull…', 'Merge incoming changes into the current branch');
   assert.equal(h.rev(), incoming);
   assert.ok(h.exists('remote.txt'));
 }));

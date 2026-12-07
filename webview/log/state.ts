@@ -95,6 +95,8 @@ export let initialized = false;
 export let tabs: TabState[] = [];
 export let active: TabState | undefined;
 export let pageSize = 2000;
+/** Pull asks whether to merge or to rebase: no method is stored. */
+export let pullAsks = true;
 export const detailsCache = new Map<string, CommitDetails>();
 /** Commits whose branches are being asked for, and those for which that failed. */
 export const containedAsked = new Set<string>();
@@ -184,6 +186,10 @@ export function setActive(t: TabState | undefined): void {
 
 export function setPageSize(n: number): void {
   pageSize = n;
+}
+
+export function setPullAsks(asks: boolean): void {
+  pullAsks = asks;
 }
 
 /** What a pane asks of the panes above it, which it cannot import (they import it): main.ts connects them. */

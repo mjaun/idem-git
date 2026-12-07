@@ -6,8 +6,8 @@ import { MenuItem, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { branchesPane } from './layout';
 import { refMenu } from './menu';
-import { refMenuWhy } from './menuState';
-import { active, panes, post, repoColor, repoInfo, saveUi, shownRepos, shownRoots, ui } from './state';
+import { refMenuWhy, refPullLabel } from './menuState';
+import { active, panes, post, pullAsks, repoColor, repoInfo, saveUi, shownRepos, shownRoots, ui } from './state';
 import { reveal } from './table';
 import { setFilter } from './toolbar';
 
@@ -357,6 +357,8 @@ function updateBranchToolbar(): void {
   const r = selectedRefs()[0];
   const isCurrent = !!r && r.ref.type === 'local' && r.ref.name === r.info.head.branch;
   b.update.disabled = !r || r.ref.type !== 'local' || !!refMenuWhy(r.info, r.ref).update;
+  b.update.title = refPullLabel(isCurrent, pullAsks);
+  b.update.setAttribute('aria-label', b.update.title);
   b.delete.disabled = !r || isCurrent;
   b.compare.disabled = !r || isCurrent;
   b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);

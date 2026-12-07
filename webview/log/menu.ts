@@ -4,8 +4,8 @@ import type { LogActionId, LogActionMessage, LogRepoInfo } from '../../src/commo
 import { shortHash } from '../shared/format';
 import { MenuItem } from '../shared/menu';
 import { childRowOf, parentRowOf } from './commits';
-import { commitMenuState, commitMenuWhy, refMenuWhy } from './menuState';
-import { active, idOf, post, refMap, repoInfo, selectedCommits, TabState } from './state';
+import { commitMenuState, commitMenuWhy, refMenuWhy, refPullLabel } from './menuState';
+import { active, idOf, post, pullAsks, refMap, repoInfo, selectedCommits, TabState } from './state';
 
 export function commitAction(id: LogActionId, extra: Partial<LogActionMessage> = {}): void {
   const t = active;
@@ -77,7 +77,7 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !isCurrent && { label: labels.rebase, ...on('rebaseOnto'), run: act('rebaseOnto') },
     !isCurrent && { label: labels.interactive, ...on('rebaseOnto'), run: act('rebaseInteractivelyOnto') },
     { separator: true },
-    local && { label: 'Pull', ...on('update'), run: act('update') },
+    local && { label: refPullLabel(isCurrent, pullAsks), ...on('update'), run: act('update') },
     local && { label: 'Push…', run: act('push') },
     local && { label: 'Unset Upstream', ...on('unsetUpstream'), run: act('unsetUpstream') },
     !local && { label: `Pull into ${curQ} Using Rebase`, ...on('pull'), run: act('pullRebase') },

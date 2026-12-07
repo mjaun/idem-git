@@ -1000,7 +1000,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   items.push(sep());
 
   if (ref.type === 'local') {
-    add('Pull', () => updateBranch(ctx, repo, ref), why.update);
+    add(isCurrent ? pullLabel() : 'Pull', () => updateBranch(ctx, repo, ref), why.update);
     add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
     add('Unset Upstream', () => unsetUpstream(ctx, repo, ref), why.unsetUpstream);
   } else {

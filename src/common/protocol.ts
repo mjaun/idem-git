@@ -49,6 +49,13 @@ export interface FileRef {
 /** How many users the User filter of the Git Log offers besides "me". */
 export const RECENT_USERS = 5;
 
+/** The settings the Log page needs. */
+export interface LogConfig {
+  pageSize: number;
+  /** Pull asks whether to merge or to rebase: no method is stored (`idemGit.updateMethod`). */
+  pullAsks: boolean;
+}
+
 export interface LogRepoInfo {
   root: string;
   name: string;
@@ -286,8 +293,8 @@ export type LogToHost =
   | LogActionMessage;
 
 export type LogToWebview =
-  | { type: 'config'; config: { pageSize: number } }
-  | { type: 'init'; repos: LogRepoInfo[]; setup: SetupState; tabs: LogTab[]; active?: string; config: { pageSize: number } }
+  | { type: 'config'; config: LogConfig }
+  | { type: 'init'; repos: LogRepoInfo[]; setup: SetupState; tabs: LogTab[]; active?: string; config: LogConfig }
   | { type: 'repos'; repos: LogRepoInfo[]; setup: SetupState }
   | {
     type: 'commits'; tab: string; req: number; append: boolean; commits: LogCommit[]; hasMore: boolean;

@@ -19,6 +19,9 @@
 - **Git Log**: the details pane is hidden with a button of its own toolbar (*Hide Details*, at the right end) and
   shown again with *Show Details* at the right end of the Log's toolbar, the way the branches pane is. *Show
   Details* is no longer in the *View Options* menu.
+- **Git Log, Branches pane**: *Pull* of the current branch is named *Pull…* in the context menu and on the toolbar
+  button while it asks whether to merge or to rebase, as in the Branches popup, whose menu of the current branch
+  now does the same. Once the method is stored, and for any other branch, it stays *Pull*.
 
 ## 0.5.0
 

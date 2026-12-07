@@ -57,7 +57,7 @@ test('Opening the log sends repositories, refs and settings to the page', () => 
   const init = h.log.last('init');
   assert.equal(init.active, h.root);
   assert.deepEqual(init.tabs, []);
-  assert.equal(init.config.pageSize, 2000);
+  assert.deepEqual(init.config, { pageSize: 2000, pullAsks: true });
 
   const [repo] = init.repos;
   assert.equal(repo.root, h.root);
@@ -67,6 +67,10 @@ test('Opening the log sends repositories, refs and settings to the page', () => 
   assert.deepEqual(repo.remotes, ['origin']);
   assert.equal(repo.userName, 'Tester');
   assert.deepEqual(repo.favorites, ['main', 'master', 'origin/main', 'origin/master']);
+
+  // a stored Pull method reaches the page: its Pull entries lose the ellipsis
+  stub.control.setConfig('idemGit.updateMethod', 'rebase');
+  assert.deepEqual(h.log.last('config').config, { pageSize: 2000, pullAsks: false });
 }));
 
 test('The log lists the commits of all branches, newest first, and loads further pages on scroll', () => withHarness(async h => {

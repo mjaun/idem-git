@@ -6,8 +6,8 @@ import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
 import { Change, Commit, LogFilter, RecentAuthor, Ref } from '../common/types';
 import {
-  LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost, LogToWebview,
-  RECENT_USERS,
+  LogActionId, LogActionMessage, LogCommit, LogConfig, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost,
+  LogToWebview, RECENT_USERS,
 } from '../common/protocol';
 import { debounce, mergeLogs, cfg, status } from '../util';
 import { setupWebview } from './iconTheme';
@@ -21,6 +21,11 @@ import { showPathsDialog } from './dialogs/paths';
 import { showRemotesDialog } from './dialogs/remotes';
 
 const FAV_KEY = 'idemGit.favoriteBranches';
+
+function logConfig(): LogConfig {
+  return { pageSize: cfg('log.pageSize', 2000), pullAsks: cfg('updateMethod', 'ask') === 'ask' };
+}
+
 const TABS_KEY = 'idemGit.logTabs';
 
 export class LogViewProvider implements vscode.WebviewViewProvider {
@@ -46,8 +51,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     });
 
     ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('idemGit.log.pageSize')) {
-        this.postMessage({ type: 'config', config: { pageSize: cfg('log.pageSize', 2000) } });
+      if (e.affectsConfiguration('idemGit.log.pageSize') || e.affectsConfiguration('idemGit.updateMethod')) {
+        this.postMessage({ type: 'config', config: logConfig() });
       }
     }));
   }
@@ -381,7 +386,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
     const init: LogToWebview = {
       type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
-      config: { pageSize: cfg('log.pageSize', 2000) },
+      config: logConfig(),
     };
     void this.view?.webview.postMessage(init);
 

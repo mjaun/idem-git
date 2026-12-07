@@ -7,7 +7,7 @@ import { keepSelection, makeTab, rebuild, refsSignature, RowsBefore } from './co
 import { localFilesKnown, scheduleDetails } from './details';
 import {
   active, connectPanes, containedAsked, containedFailed, detailsCache, emptyFilter, isFiltered, key,
-  post, repoInfo, rowCount, saveFilters, setInitialized, setPageSize, setRepos, setTabs,
+  post, repoInfo, rowCount, saveFilters, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
   shownRepos, tabs, ui,
 } from './state';
 import { load, renderEmpty, renderLoading, reveal, selectRow, table } from './table';
@@ -23,6 +23,8 @@ type Message<T extends LogToWebview['type']> = Extract<LogToWebview, { type: T }
 function onConfig(m: Message<'config'>): void {
   // the next page that is loaded has the new size
   setPageSize(m.config.pageSize);
+  setPullAsks(m.config.pullAsks);
+  renderBranches();
 }
 
 /** The first message: the repositories and the tabs, which all load their commits. */
@@ -30,6 +32,7 @@ function onInit(m: Message<'init'>): void {
   setRepos(m.repos, m.setup);
   setInitialized();
   setPageSize(m.config.pageSize);
+  setPullAsks(m.config.pullAsks);
   setTabs([
     makeTab({ id: 'main', title: 'Log', repo: '', filter: {}, kind: 'log', closable: false }),
     ...m.tabs.map(makeTab),

@@ -85,6 +85,14 @@ export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
   return usable(commitMenuWhy(info, sel));
 }
 
+/**
+ * The name of a local branch's Pull. The current branch is pulled into, which asks whether to merge or to rebase
+ * unless the method is stored: the ellipsis says so. Another branch is updated by a fetch, which asks nothing.
+ */
+export function refPullLabel(isCurrent: boolean, pullAsks: boolean): string {
+  return isCurrent && pullAsks ? 'Pull…' : 'Pull';
+}
+
 export function refMenuState(info: LogRepoInfo, ref: Ref) {
   return usable(refMenuWhy(info, ref));
 }
