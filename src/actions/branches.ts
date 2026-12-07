@@ -1129,7 +1129,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
 
   const locals = repo.localBranches.slice().sort((a, b) => (a.name === cur ? -1 : b.name === cur ? 1 : a.name.localeCompare(b.name)));
 
-  if (recent.length && cfg('branches.showRecent', true)) {
+  if (recent.length) {
     items.push(sep('Recent'));
     for (const n of recent) {
       const b = repo.findRef(n);
@@ -1147,7 +1147,7 @@ export async function showBranchesPopup(ctx: Ctx, repoArg?: Repository): Promise
     items.push(...repo.remoteBranches.map(branchItem));
   }
 
-  if (repo.tags.length && cfg('branches.showTags', true)) {
+  if (repo.tags.length) {
     items.push(sep('Tags'));
     items.push(...repo.tags.slice().reverse().slice(0, 200).map(branchItem));
   }

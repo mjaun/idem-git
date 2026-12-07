@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The settings *Show Recent* and *Show Tags* of the **Branches popup** (`idemGit.branches.showRecent`,
+  `idemGit.branches.showTags`) are gone: the popup always has its *Recent* and *Tags* sections. The group of the
+  remaining setting is named *Git Log*.
 - **Blame** writes the **full name** of an author by default, where it wrote the last name only. The setting
   *Blame: Names* (`idemGit.blame.names`) still offers the last name, the first name and the initials.
 - ***Manage Remotes…* is within reach with a single repository**, where it was only in the menu of the

@@ -1460,8 +1460,8 @@
         }
       },
       {
-        "id": "idemGit.git-log-and-branches",
-        "title": "Git Log and Branches",
+        "id": "idemGit.git-log",
+        "title": "Git Log",
         "order": 3,
         "properties": {
           "idemGit.log.pageSize": {
@@ -1470,18 +1470,6 @@
             "minimum": 100,
             "description": "How many commits the Git Log loads at a time; more are loaded as the list is scrolled.",
             "order": 1
-          },
-          "idemGit.branches.showRecent": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show recent branches in the Branches popup.",
-            "order": 2
-          },
-          "idemGit.branches.showTags": {
-            "type": "boolean",
-            "default": true,
-            "description": "Show tags in the Branches popup.",
-            "order": 3
           }
         }
       },

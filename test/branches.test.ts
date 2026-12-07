@@ -46,16 +46,6 @@ test('Branches popup shows the tracked branch and incoming/outgoing counts of a 
   assert.equal(rows.find(r => r.label === '$(git-branch) feature')?.description, '');
 }));
 
-test('Branches popup hides recent branches and tags when the settings are off', () => withHarness(async h => {
-  h.git('checkout', '-q', 'feature');
-  h.git('checkout', '-q', 'main');
-  stub.control.setConfig('idemGit.branches.showRecent', false);
-  stub.control.setConfig('idemGit.branches.showTags', false);
-
-  await popup(h, undefined);
-  assert.deepEqual(items('Git Branches').slice(7), ['main', 'feature', 'origin/feature', 'origin/main']);
-}));
-
 test('Branches popup: typing filters and Enter opens the actions of the branch', () => withHarness(async h => {
   await popup(h, { value: 'feat', pick: 'feature' }, undefined);
   assert.equal(ui.last('quickPick')?.title, "Branch 'feature'");
