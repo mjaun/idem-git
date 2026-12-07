@@ -37,7 +37,8 @@ rebase, merge editor, blame and stash. It looks like VS Code: theme colours, cod
 3. Report to the user. For a change with a visual impact, include **screenshots** showing it (see below).
 4. When told to commit to `main`, and only then, **rebase the branch's commits onto `main`** (`git rebase main`
    in the worktree) and fast-forward `main` to them (`git merge --ff-only <name>` in `/workdir`). The history
-   stays linear: no merge commits, no pull requests (the repository has no remote).
+   stays linear: no merge commits, no pull requests. The repository is hosted on GitHub (`origin`); push
+   only when asked.
 5. After that, remove the worktree and its branch without being asked.
 
 - If the user writes in German, keep responding in English.
@@ -62,6 +63,12 @@ npm test            # builds test/*.test.ts into dist-test/ and runs them with n
 TEST_ONLY=logView npm test   # only the test files whose name starts with the prefix
 npm run package     # production build and .vsix
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck and the tests for every pushed commit and pull
+request. A pushed tag `v<version>` (`git tag v0.6.0 && git push origin v0.6.0`, on the commit that gives the
+version its number) is packaged after the same checks and becomes a GitHub release with the `.vsix` and the
+changelog section of the version. The tag must equal the `version` of `package.json`, and `CHANGELOG.md` needs
+a `## <version>` section, or the release job fails.
 
 A worktree has no `node_modules`: symlink it (`ln -s /workdir/node_modules node_modules`) and **add
 `node_modules` to the worktree's exclude file** (`echo node_modules >> "$(git rev-parse --git-common-dir)/info/exclude"`).
