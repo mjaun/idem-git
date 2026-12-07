@@ -22,6 +22,7 @@ export function setFilter(patch: Partial<UserFilter>): void {
   Object.assign(active.filter, patch);
   saveFilters();
   active.selected.clear();
+  active.pendingReveal = undefined; // on its way to a commit of the log of before
   renderToolbar();
 
   if ('repos' in patch || 'paths' in patch) {
@@ -29,6 +30,26 @@ export function setFilter(patch: Partial<UserFilter>): void {
   }
 
   load(active, true, undefined, true);
+}
+
+/** How long the text filter waits for the next letter before it searches. */
+const TYPING_DELAY = 300;
+let typing: ReturnType<typeof setTimeout> | undefined;
+
+/** Filters by what the text field has now. The same text again is no new search. */
+function applyText(): void {
+  clearTimeout(typing);
+  typing = undefined;
+
+  const input = document.getElementById('text-filter') as HTMLInputElement | null;
+  if (!input || !active || input.dataset.tab !== active.tab.id) {
+    return;
+  }
+
+  const text = input.value.trim();
+  if (text !== active.filter.text) {
+    setFilter({ text });
+  }
 }
 
 /** `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. */
@@ -170,16 +191,23 @@ export function renderToolbar(): void {
     type: 'text',
     placeholder: 'Text or hash',
     value: f.text,
-    title: `Filter by Commit Message or Hash (${kb('Ctrl+L')})`,
-    'aria-label': 'Filter by commit message or hash',
+    title: `Filter by Commit Message${f.inChanges ? ', Changed Lines' : ''} or Hash (${kb('Ctrl+L')})`,
+    'aria-label': `Filter by commit message${f.inChanges ? ', changed lines' : ''} or hash`,
   }) as HTMLInputElement;
   input.id = 'text-filter';
   input.dataset.applied = f.text;
   input.dataset.tab = t.tab.id;
 
+  // what is typed stays when the filter is as before, or is what was typed (but for the spaces around it)
   const sameTab = before?.dataset.tab === t.tab.id;
-  if (before && sameTab && before.value !== before.dataset.applied && f.text === before.dataset.applied) {
+  if (before && sameTab && (f.text === before.dataset.applied || f.text === before.value.trim())) {
     input.value = before.value;
+  }
+
+  if (!sameTab) {
+    // typed into the field of another tab, and not searched for yet
+    clearTimeout(typing);
+    typing = undefined;
   }
 
   if (hadFocus && sameTab) {
@@ -195,26 +223,45 @@ export function renderToolbar(): void {
     });
   }
 
+  const box = h('span.search-box', icon('search'), input);
+  const showClear = () => box.classList.toggle('has-text', !!input.value);
+  const clearText = () => {
+    input.value = '';
+    showClear();
+    applyText();
+  };
+
+  // the log follows what is typed, once the typing pauses; Enter does not wait for that
+  input.addEventListener('input', () => {
+    showClear();
+    clearTimeout(typing);
+    typing = setTimeout(applyText, TYPING_DELAY);
+  });
+
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
-      setFilter({ text: input.value.trim() });
+      applyText();
     }
 
     if (e.key === 'Escape') {
-      if (input.value) {
-        input.value = '';
-        setFilter({ text: '' });
-      }
-      table.el.focus();
+      table.el.focus(); // first: a toolbar that is built anew keeps the focus in the field
+      clearText();
     }
 
     e.stopPropagation();
   });
 
   const opt = (name: string, title: string, on: boolean, toggle: () => void) => iconButton(name, title, toggle, on ? 'toggled' : '');
-  toolbar.append(h('span.search-box', icon('search'), input, h('span.opts',
+  box.append(h('span.opts',
+    iconButton('close', 'Clear', () => {
+      clearText();
+      document.getElementById('text-filter')?.focus(); // the toolbar is built anew when the filter changes
+    }, 'clear'),
     opt('regex', 'Regex', f.regex, () => setFilter({ regex: !f.regex, text: input.value.trim() })),
-    opt('case-sensitive', 'Match Case', f.matchCase, () => setFilter({ matchCase: !f.matchCase, text: input.value.trim() })))));
+    opt('case-sensitive', 'Match Case', f.matchCase, () => setFilter({ matchCase: !f.matchCase, text: input.value.trim() })),
+    opt('diff', 'Search in Changed Lines Too', !!f.inChanges, () => setFilter({ inChanges: !f.inChanges, text: input.value.trim() }))));
+  showClear();
+  toolbar.append(box);
 
   if (repos.length > 1 && isMain) {
     // no value = all repositories

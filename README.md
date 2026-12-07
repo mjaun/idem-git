@@ -16,7 +16,7 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 **Git Log**
 
 - Commit graph with reference labels, across all repositories of the workspace.
-- Filter by text or hash, branch, user, date and paths.
+- Filter by text (in the commit messages and, optionally, the changed lines) or hash, branch, user, date and paths.
 - Branches pane with favourites and incoming/outgoing counters.
 - From the menu of a commit: cherry-pick, revert, reset, reword, fixup, squash, drop, interactive rebase,
   new branch or tag, and more.

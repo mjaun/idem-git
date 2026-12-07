@@ -126,6 +126,8 @@ export interface LogFilter {
   text?: string;
   regex?: boolean;
   matchCase?: boolean;
+  /** The text is also looked for in the lines the commits added or removed. */
+  inChanges?: boolean;
   paths?: string[];
   /** Follow renames (single file history). */
   follow?: boolean;

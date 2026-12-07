@@ -33,6 +33,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
   private ready = false;
   private queue: LogToWebview[] = [];
+  /** The load each tab waits for, by tab id. */
+  private loads = new Map<string, AbortController>();
   private tabs: LogTab[] = [];
   private readonly users = new Map<string, { name?: string; email?: string }>();
   private readonly recentUsers = new Map<string, { head?: string; users: RecentAuthor[] }>();
@@ -133,15 +135,16 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** One repository's share of a page of the log. */
-  private async loadPart(p: LogLoadPart): Promise<{ commits: LogCommit[]; hasMore: boolean }> {
+  private async loadPart(p: LogLoadPart, signal: AbortSignal, more: boolean): Promise<LoadedPart> {
     const repo = this.ctx.repos.byRoot(p.repo);
     if (!repo) {
       return { commits: [], hasMore: false };
     }
 
     const filter: LogFilter = { ...p.filter };
-    let commits = await repo.log(filter, p.skip, p.count);
-    const hasMore = commits.length >= p.count;
+    const page = await repo.logPage(filter, p.skip, p.count, { signal }, more);
+    const hasMore = page.hasMore;
+    let commits = page.commits;
 
     // a text filter that looks like a hash also matches commits by hash
     if (p.skip === 0 && filter.text && /^[0-9a-fA-F]{7,40}$/.test(filter.text.trim())) {
@@ -164,6 +167,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         pushed: pushed.has(c.hash) || undefined,
       })),
       hasMore,
+      searched: page.searched,
     };
   }
 
@@ -171,12 +175,19 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * Makes the parts of a page reach a commit the log navigates to: its repository's part up to the commit,
    * the others up to its time, so that the merged list gets there as well. One request then, instead of
    * a page after the other, each of which has git walk the history again. False when the log lacks the commit.
+   * Not so for a text filter that looks into the changed lines: the row of the commit is known only when the
+   * changes of the commits above it are searched, so the page is told whether the log has the commit and
+   * asks for page after page of the search until it is there.
    */
-  private async extendTo(parts: LogLoadPart[], root: string, hash: string): Promise<boolean> {
+  private async extendTo(parts: LogLoadPart[], root: string, hash: string, signal: AbortSignal): Promise<boolean> {
     const target = parts.find(p => p.repo === root);
     const repo = this.ctx.repos.byRoot(root);
     if (!target || !repo) {
       return false;
+    }
+
+    if (target.filter.text && target.filter.inChanges) {
+      return repo.logSearchHas(target.filter, hash, { signal });
     }
 
     const extend = (p: LogLoadPart, rows: number) => {
@@ -397,29 +408,38 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
   /**
    * Loads a page of commits of a tab, of all its repositories in one list, and posts it. A failure is
-   * posted as well, for the place of the list.
+   * posted as well, for the place of the list. A tab that asks again (the next letter of a text filter) no
+   * longer waits for what it asked before: git stops walking the history for it.
    */
   private async load(m: Extract<LogToHost, { type: 'load' }>): Promise<void> {
+    this.loads.get(m.tab)?.abort();
+    const loading = new AbortController();
+    this.loads.set(m.tab, loading);
+
     try {
       // A branch or revision of the filter may exist in some of the repositories only: the others have
       // no commits to show. When no repository knows it, the error is reported.
       const missing = m.reveal
-        ? !(await this.extendTo(m.parts, m.reveal.repo, m.reveal.hash))
+        ? !(await this.extendTo(m.parts, m.reveal.repo, m.reveal.hash, loading.signal))
         : undefined;
 
-      const results = await Promise.all(m.parts.map(p => this.loadPart(p).catch((e: unknown) => {
+      const results = await Promise.all(m.parts.map(p => this.loadPart(p, loading.signal, !!m.append).catch((e: unknown) => {
         if (/bad revision|unknown revision/.test(e instanceof GitError ? e.stderr : '')) {
           return e as GitError;
         }
         throw e;
       })));
 
-      const logs = results.filter((r): r is { commits: LogCommit[]; hasMore: boolean } => !(r instanceof GitError));
+      const logs = results.filter((r): r is LoadedPart => !(r instanceof GitError));
       if (!logs.length && results.length) {
         throw results[0];
       }
 
       const { commits, hasMore } = mergeLogs(logs);
+      const searches = logs.flatMap(l => l.searched ?? []);
+      const searched = hasMore && searches.length
+        ? { done: searches.reduce((n, s) => n + s.done, 0), total: searches.reduce((n, s) => n + s.total, 0) }
+        : undefined;
       this.postMessage({
         type: 'commits',
         tab: m.tab,
@@ -428,8 +448,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         commits,
         hasMore,
         revealMissing: missing,
+        searched,
       });
     } catch (e) {
+      if (loading.signal.aborted) {
+        return;
+      }
+
       // the page keeps what it shows when more commits could not be loaded
       this.postMessage({
         type: 'commits',
@@ -440,6 +465,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         hasMore: !!m.append,
         error: logFailure(e),
       });
+    } finally {
+      if (this.loads.get(m.tab) === loading) {
+        this.loads.delete(m.tab);
+      }
     }
   }
 
@@ -821,6 +850,13 @@ async function showInChanges({ ctx, repo, commits, c, m }: LogAction): Promise<v
   );
 }
 
+/** One repository's share of a page of the log. */
+interface LoadedPart {
+  commits: LogCommit[];
+  hasMore: boolean;
+  searched?: { done: number; total: number };
+}
+
 /**
  * Why the commits could not be loaded, for the place of the list. A text filter that is no regular
  * expression is the user's to put right, and is told as that rather than in git's words
@@ -828,7 +864,10 @@ async function showInChanges({ ctx, repo, commits, c, m }: LogAction): Promise<v
  */
 export function logFailure(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
-  const bad = /^command line, '([\s\S]*)': (.+)$/m.exec(msg);
+  // the search through the messages names the text, the one through the changed lines (-G) does not
+  const inChanges = /^(?:fatal: )?invalid regex: (.+)$/m.exec(msg);
+  const pattern = e instanceof GitError ? e.args.find(a => a.startsWith('-G'))?.slice(2) : undefined;
+  const bad = /^command line, '([\s\S]*)': (.+)$/m.exec(msg) ?? (inChanges && pattern !== undefined ? [msg, pattern, inChanges[1]] : null);
   return bad
     ? `'${bad[1]}' is not a valid regular expression: ${bad[2].trim().replace(/\.$/, '')}. Correct it, or switch Regex off to search for the text as it is.`
     : msg;

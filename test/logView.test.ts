@@ -151,6 +151,75 @@ test('Text filter matches commit messages (plain, regex, match case) and a hash'
   assert.deepEqual(subjectsOf(await loadPage(h, { text: 'abcdef1234' })), []);
 }));
 
+test('Text filter with "changed lines" also finds the commits that added or removed the text', () => withHarness(async h => {
+  // "feature" is in the message of one commit and in the file name of its change, not in a changed line
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'gadget', inChanges: true })), ['remove gadget', 'add gadget']);
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'gadget' })), ['remove gadget', 'add gadget']);
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'Sprocket', inChanges: true })), ['remove gadget', 'add gadget']);
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'Sprocket' })), []);
+
+  // the message of the one commit and the lines of others, in the order of the log
+  assert.deepEqual(
+    subjectsOf(await loadPage(h, { text: 'sprocket|^init', regex: true, inChanges: true })),
+    ['remove gadget', 'add gadget', 'initial'],
+  );
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'SPROCKET', matchCase: true, inChanges: true })), []);
+
+  // a plain text is not read as a regular expression
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'f(x.y)', inChanges: true })), ['add gadget']);
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'f(x+y)', inChanges: true })), []);
+  const bad = await loadPage(h, { text: 'f(x', regex: true, inChanges: true });
+  assert.match(bad.error, /^'f\(x' is not a valid regular expression: /);
+
+  // with the other filters, and in pages
+  assert.deepEqual(subjectsOf(await loadPage(h, { text: 'sprocket', inChanges: true, paths: ['a.txt'] })), []);
+  const first = await loadPage(h, { text: 'sprocket', inChanges: true }, { count: 1 });
+  assert.deepEqual([subjectsOf(first), first.hasMore], [['remove gadget'], true]);
+  const next = await loadPage(h, { text: 'sprocket', inChanges: true }, { skip: 1, count: 1 });
+  assert.deepEqual(subjectsOf(next), ['add gadget']);
+  assert.equal(next.hasMore, false);
+
+  // going to a commit: the page is told whether the search has it, and searches on to it by itself
+  const go = (subject: string, text: string) => loadLog(h, {
+    append: false,
+    reveal: { repo: h.root, hash: h.git('log', '--all', '--format=%H', `--grep=${subject}`).trim() },
+    parts: [{ repo: h.root, filter: { text, inChanges: true }, skip: 0, count: 1 }],
+  });
+  const there = await go('add gadget', 'sprocket');
+  assert.deepEqual([subjectsOf(there), there.hasMore, there.revealMissing], [['remove gadget'], true, false]);
+  assert.equal((await go('add gadget', 'f(x.y)')).revealMissing, false);
+  assert.equal((await go('remove gadget', 'f(x.y)')).revealMissing, true);
+  assert.equal((await go('initial', 'sprocket')).revealMissing, true);
+  assert.equal((await go('initial', 'sprocket|^init')).revealMissing, true); // no regex: the text as it is
+  assert.equal((await go('initial', 'init')).revealMissing, false);
+
+  // the search is made anew for a log that has got another commit
+  h.write('g.txt', 'f(x.y)\nsprocket two\n');
+  h.git('commit', '-q', '-am', 'more gadgets');
+  assert.deepEqual(
+    subjectsOf(await loadPage(h, { text: 'sprocket', inChanges: true })),
+    ['more gadgets', 'remove gadget', 'add gadget'],
+  );
+}, { setup: ({ git, write }) => {
+  write('g.txt', 'a sprocket\nf(x.y)\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'add gadget');
+  write('g.txt', 'f(x.y)\n');
+  git('commit', '-q', '-am', 'remove gadget');
+} }));
+
+test('A tab that loads again stops what it was loading before', () => withHarness(async h => {
+  const part = (text: string) => ({ repo: h.root, filter: { text, inChanges: true }, skip: 0, count: 10 });
+  h.log.clear();
+
+  const first = h.log.send({ type: 'load', tab: 'main', req: 9001, append: false, parts: [part('init')] });
+  const second = h.log.send({ type: 'load', tab: 'main', req: 9002, append: false, parts: [part('change')] });
+  await Promise.all([first, second]);
+
+  const answers = h.log.posted('commits');
+  assert.deepEqual(answers.map((m: any) => [m.req, m.error, subjectsOf(m)]), [[9002, undefined, ['change a']]]);
+}));
+
 test('Date filter limits the commits to a period', () => withHarness(async h => {
   const t = 1700000000; // the fixture commits hourly from t + 1h
   assert.deepEqual(subjectsOf(await loadPage(h, { before: t + 7200 })), ['add c', 'initial']);

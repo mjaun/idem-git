@@ -26,7 +26,7 @@ export function gitFilter(t: TabState, info: LogRepoInfo): LogFilter | undefined
     range: fixed.range ?? range,
     users: f.users.length ? f.users.map(u => (u === 'me' ? info.userName ?? 'me' : u)) : undefined,
     ...datesOf(f),
-    text: f.text || undefined, regex: f.regex, matchCase: f.matchCase,
+    text: f.text || undefined, regex: f.regex, matchCase: f.matchCase, inChanges: f.inChanges || undefined,
     paths: fixed.paths ?? f.paths.find(p => p.repo === info.root)?.paths,
   };
 }

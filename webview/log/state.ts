@@ -25,6 +25,8 @@ export interface UserFilter {
   text: string;
   regex: boolean;
   matchCase: boolean;
+  /** The text is also looked for in the lines the commits changed. */
+  inChanges?: boolean;
 }
 
 export interface TabState {
@@ -48,6 +50,8 @@ export interface TabState {
   /** Commits on a HEAD's line of history before its first merge commit: a rebase can rewrite them. */
   rewritable: Set<string>;
   error?: string;
+  /** A search through the changed lines is under way: how many commits it has looked into, of how many. */
+  searched?: { done: number; total: number };
   /** Loading more commits failed: the list goes on, and the row at its end says so. */
   moreError?: string;
   /** The commits are loaded anew (not: more of them). */

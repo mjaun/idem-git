@@ -219,8 +219,10 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .log-details .files { flex: 0 0 45%; display: flex; flex-direction: column; min-height: 0; }
 .log-details .info { flex: 1 1 auto; overflow: auto; padding: 8px 12px; border-top: 1px solid var(--border); user-select: text; line-height: 1.45; }
 .log-toolbar { gap: 4px; flex-wrap: nowrap; overflow: hidden; }
-.search-box { position: relative; display: flex; align-items: center; flex: 0 1 220px; min-width: 90px; }
-.search-box input { width: 100%; padding-left: 22px; padding-right: 44px; height: 24px; }
+.search-box { position: relative; display: flex; align-items: center; flex: 0 1 260px; min-width: 150px; }
+.search-box input { width: 100%; padding-left: 22px; padding-right: 64px; height: 24px; }
+.search-box.has-text input { padding-right: 84px; }
+.search-box:not(.has-text) .opts .clear { display: none; }
 .search-box > .codicon { position: absolute; left: 4px; font-size: 14px; color: var(--muted); pointer-events: none; }
 .search-box .opts { position: absolute; right: 2px; display: flex; }
 .search-box .opts .icon-button { width: 20px; height: 20px; padding: 2px; }

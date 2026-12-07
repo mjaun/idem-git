@@ -54,6 +54,38 @@ export interface SavedChanges {
   restore: 'auto' | 'offer';
 }
 
+/** A page of the log; `searched`: how many of the commits a search through the changed lines has looked into. */
+export interface LogPage {
+  commits: Commit[];
+  hasMore: boolean;
+  searched?: { done: number; total: number };
+}
+
+/** A search through messages and changed lines: see `changesSearch` of the repository. */
+interface ChangesSearch {
+  /** The commits of the log without the text filter, in its order. */
+  all: string[];
+  byMessage: Set<string>;
+  /** How far into `all` the changes are searched. */
+  next: number;
+  /** The commits found up to there, in the order of the log. */
+  found: string[];
+}
+
+/** Commits whose changes one git process searches, and how many of these run at a time. */
+const SEARCH_PIECE = 250;
+const SEARCH_PIECES = 4;
+/** How long a page of such a search goes on before it gives what it has. */
+const SEARCH_SLICE_MS = 800;
+
+/** The arguments that have git look for the text of a filter in the changed lines. */
+function pickaxe(filter: LogFilter): string[] {
+  // -G takes an extended regular expression: a plain text is escaped
+  const text = filter.text ?? '';
+  const pattern = filter.regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [`-G${pattern}`, ...(filter.matchCase ? [] : ['-i'])];
+}
+
 export class Repository {
   /** Working tree root (absolute, native separators). */
   readonly root: string;
@@ -432,8 +464,8 @@ export class Repository {
   }
 
   /** Runs a log; an empty repository has no HEAD and counts as having no commits. */
-  private async runLog(args: string[]): Promise<string> {
-    const r = await this.run(args, { okCodes: [128, 129], silent: true });
+  private async runLog(args: string[], options: ExecOptions = {}): Promise<string> {
+    const r = await this.run(args, { ...options, okCodes: [128, 129], silent: true });
     if (r.code !== 0) {
       if (/does not have any commits yet|bad revision 'HEAD'|unknown revision/.test(r.stderr)) {
         return '';
@@ -444,10 +476,130 @@ export class Repository {
     return r.stdout;
   }
 
-  async log(filter: LogFilter, skip: number, maxCount: number): Promise<Commit[]> {
+  /** Commits of the log of a filter. Stopping it through `io.signal` rejects with an error that `isCancelled` tells. */
+  async log(filter: LogFilter, skip: number, maxCount: number, io: ExecIo = {}): Promise<Commit[]> {
     const args = this.logArgs(filter, LOG_FORMAT);
     args.splice(3, 0, `--max-count=${maxCount}`, ...(skip > 0 ? [`--skip=${skip}`] : []));
-    return parseLog(await this.runLog(args));
+    return parseLog(await this.runLog(args, io));
+  }
+
+  /**
+   * A page of the log of a filter, and whether the log may go on after it. A text filter that also looks
+   * into the changed lines gives what it has found within about a second: the page may be short or empty
+   * while there is more, and the next page searches on from there (`more`: the page continues a log,
+   * where one without it is the log loaded anew).
+   */
+  async logPage(filter: LogFilter, skip: number, maxCount: number, io: ExecIo = {}, more = skip > 0): Promise<LogPage> {
+    if (!filter.text || !filter.inChanges) {
+      const commits = await this.log(filter, skip, maxCount, io);
+      return { commits, hasMore: commits.length >= maxCount };
+    }
+
+    const s = await this.changesSearch(filter, !more, io);
+    const until = Date.now() + SEARCH_SLICE_MS;
+    while (s.found.length < skip + maxCount && s.next < s.all.length && Date.now() < until) {
+      await this.searchOn(s, filter, io);
+    }
+
+    const page = s.found.slice(skip, skip + maxCount);
+    const hasMore = s.found.length > skip + maxCount || s.next < s.all.length;
+    const searched = { done: s.next, total: s.all.length };
+    if (!page.length) {
+      return { commits: [], hasMore, searched };
+    }
+
+    const r = await this.run(
+      ['log', `--format=${LOG_FORMAT}`, '--no-walk=unsorted', '--stdin'],
+      { ...io, input: page.join('\n') + '\n', silent: true },
+    );
+    return { commits: parseLog(r.stdout), hasMore, searched };
+  }
+
+  /**
+   * Whether the log of a text filter that also looks into the changed lines has the commit (a full hash).
+   * It asks about that commit alone: where in the log it is, only the search down to it tells.
+   */
+  async logSearchHas(filter: LogFilter, hash: string, io: ExecIo = {}): Promise<boolean> {
+    const s = await this.changesSearch(filter, false, io);
+    if (!s.all.includes(hash)) {
+      return false;
+    }
+    if (s.byMessage.has(hash) || s.found.includes(hash)) {
+      return true;
+    }
+    if (s.next > s.all.indexOf(hash)) {
+      return false; // the search is past it
+    }
+
+    const args = ['log', '--format=%H', '--no-walk', ...pickaxe(filter), hash, '--', ...(filter.paths ?? [])];
+    return (await this.run(args, { ...io, silent: true })).stdout.includes(hash);
+  }
+
+  /** The searches through messages and changed lines that are under way, by filter: the pages of a search go on with it. */
+  private searches = new Map<string, ChangesSearch>();
+
+  /**
+   * The search of a text filter that also looks into the changed lines. Git has no "message or changes":
+   * the commits of the log are listed (`all`), those whose message matches as well, and the changes are
+   * searched piece by piece (`searchOn`). `fresh`: the log is loaded anew, so a search that was made for
+   * other commits (something was committed or fetched since) starts again.
+   */
+  private async changesSearch(filter: LogFilter, fresh: boolean, io: ExecIo): Promise<ChangesSearch> {
+    const { text: _text, ...rest } = filter;
+    const key = JSON.stringify(filter);
+    const hashes = async (args: string[]) => (await this.runLog(args, io)).split('\n').filter(Boolean);
+
+    let s = this.searches.get(key);
+    if (s && !fresh) {
+      return s;
+    }
+
+    // both walk the history, which takes seconds when it is long
+    const byMessage = hashes(this.logArgs(filter, '%H'));
+    byMessage.catch(() => undefined); // told below, when the first is through
+    const all = await hashes(this.logArgs(rest, '%H'));
+    if (s && s.all.length === all.length && s.all.every((h, i) => h === all[i])) {
+      return s;
+    }
+
+    s = { all, byMessage: new Set(await byMessage), next: 0, found: [] };
+    if (filter.follow || filter.lines) {
+      // The history of a file under its earlier names, or of lines: only the walk through the history
+      // knows which changes of a commit belong to it, so git searches them in one go.
+      const inChanges = this.logArgs(rest, '%H');
+      inChanges.splice(3, 0, ...pickaxe(filter));
+      const found = new Set([...s.byMessage, ...await hashes(inChanges)]);
+      s.found = all.filter(h => found.has(h));
+      s.next = all.length;
+    }
+
+    this.searches.delete(key);
+    this.searches.set(key, s);
+    if (this.searches.size > 4) {
+      this.searches.delete(this.searches.keys().next().value!);
+    }
+
+    return s;
+  }
+
+  /** Searches the changes of the next commits of the log, several pieces at a time. */
+  private async searchOn(s: ChangesSearch, filter: LogFilter, io: ExecIo): Promise<void> {
+    const from = s.next;
+    const commits = s.all.slice(from, from + SEARCH_PIECE * SEARCH_PIECES);
+    const pieces: string[][] = [];
+    for (let i = 0; i < commits.length; i += SEARCH_PIECE) {
+      pieces.push(commits.slice(i, i + SEARCH_PIECE));
+    }
+
+    const args = ['log', '--format=%H', '--no-walk=unsorted', '--stdin', ...pickaxe(filter), '--', ...(filter.paths ?? [])];
+    const outputs = await Promise.all(pieces.map(p => this.run(args, { ...io, input: p.join('\n') + '\n', silent: true })));
+    const found = new Set(outputs.flatMap(r => r.stdout.split('\n')));
+
+    // another page of the same search may have got here meanwhile
+    if (s.next === from) {
+      s.found.push(...commits.filter(h => found.has(h) || s.byMessage.has(h)));
+      s.next = from + commits.length;
+    }
   }
 
   /**

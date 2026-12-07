@@ -33,6 +33,9 @@ export function load(t: TabState, reset: boolean, to?: { repo: string; hash: str
   t.loading = true;
   t.moreError = undefined;
   t.reloading = reset;
+  if (reset && filterChanged) {
+    t.searched = undefined;
+  }
   t.stale = reset && (filterChanged || !!t.stale);
 
   const have = new Map<string, number>();
@@ -59,14 +62,17 @@ export function load(t: TabState, reset: boolean, to?: { repo: string; hash: str
 
 let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** The shown rows are being replaced, or the log loads on to a commit it goes to, whose row is far below them. */
+const busy = (t: TabState | undefined) => !!t && t.loading && (!!t.reloading || !!t.pendingReveal) && t.commits.length > 0;
+
 /**
  * While the shown tab loads its commits anew, the rows of before stay: a stripe tells that they are being
  * replaced, and they are dimmed when they belong to another filter. Not for a load that is over at once.
+ * The stripe also runs while the log loads on to a commit it goes to.
  */
 export function renderLoading(): void {
   const t = active;
-  const on = !!t && t.loading && !!t.reloading && t.commits.length > 0;
-  if (!on) {
+  if (!t || !busy(t)) {
     clearTimeout(loadingTimer);
     loadingTimer = undefined;
     loadingBar.classList.remove('on');
@@ -82,7 +88,7 @@ export function renderLoading(): void {
   loadingTimer ??= setTimeout(() => {
     loadingTimer = undefined;
     const now = active;
-    if (!now || !now.loading || !now.reloading || !now.commits.length) {
+    if (!now || !busy(now)) {
       return;
     }
 
@@ -136,7 +142,7 @@ export function renderEmpty(): void {
 
   clear(emptyMsg);
   if (t.loading) {
-    emptyMsg.append(icon('loading', 'spin'), ' Loading…');
+    emptyMsg.append(icon('loading', 'spin'), t.searched ? ` ${searchProgress(t)}` : ' Loading…');
   } else if (t.error) {
     // e.g. a branch of the filter that does not exist (any more): the way out is next to what git says
     emptyMsg.append(t.error);
@@ -152,6 +158,12 @@ export function renderEmpty(): void {
         : 'No commits');
     }
   }
+}
+
+/** What the list says while a search through the changed lines goes on. */
+function searchProgress(t: TabState): string {
+  const { done, total } = t.searched!;
+  return `Searching the changes… ${done.toLocaleString()} of ${total.toLocaleString()} commits`;
 }
 
 function resetFilters(): void {
@@ -232,7 +244,7 @@ function renderRow(i: number): HTMLElement {
       );
     }
 
-    return h('div.loading-row', icon('loading', 'spin'), 'Loading more commits…');
+    return h('div.loading-row', icon('loading', 'spin'), t.searched ? searchProgress(t) : 'Loading more commits…');
   }
 
   const c = t.commits[i];
@@ -524,9 +536,12 @@ export function reveal(repo: string, hash: string, label?: string): void {
   }
 
   // The extension finds out how far down the commit is and answers with all the commits up to it. Only with
-  // several repositories a further page may be needed, as their list ends where one of them runs out.
+  // several repositories a further page may be needed, as their list ends where one of them runs out. A search
+  // through the changed lines gets there page by page, however many it takes: the extension has told by
+  // then that the log has the commit.
   const tries = pending?.tries ?? 0;
-  if (t.hasMore && !pending?.missing && tries < 15) {
+  const searching = !!(t.filter.text && t.filter.inChanges) && tries > 0;
+  if (t.hasMore && !pending?.missing && (tries < 15 || searching)) {
     t.pendingReveal = { repo, hash, tries: tries + 1, label };
     load(t, false, { repo, hash });
     return;

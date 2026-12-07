@@ -30,6 +30,16 @@
 - **Git Log, Branches pane**: *Pull* of a branch that is not checked out and has commits of its own is disabled
   and says why (it has diverged from its upstream branch, or is ahead of it), instead of failing when it is
   chosen: such a branch has to be checked out to pull. The Branches popup leaves the entry out.
+- **Git Log, text filter**: the log follows what is typed, shortly after the last key, where it waited for
+  Enter. A **✕** in the field clears it (as Escape does). With the new option **Search in Changed Lines Too**
+  next to *Regex* and *Match Case*, the text is also looked for in the lines the commits added or removed,
+  not in their messages only. That search has Git compare every commit with its parent, which takes minutes
+  in a history of hundreds of thousands of commits: the log goes through it from the newest commit on,
+  lists the commits as it finds them, and tells how far it is (*Searching the changes… 14,000 of 658,219
+  commits*) at the end of the list, where it searches on once that end is scrolled into view. A search
+  that is no longer wanted (the next letter was typed, the field was cleared) is stopped rather than left
+  running. *Go to Hash/Branch/Tag* searches on down to a commit that the search has not reached yet, with
+  the stripe along the top of the list running until it is there.
 
 ## 0.5.0
 

@@ -299,6 +299,8 @@ export type LogToWebview =
   | {
     type: 'commits'; tab: string; req: number; append: boolean; commits: LogCommit[]; hasMore: boolean;
     revealMissing?: boolean; error?: string;
+    /** A search through the changed lines is under way: how many commits it has looked into, of how many. */
+    searched?: { done: number; total: number };
   }
   | { type: 'details'; repo: string; details: CommitDetails }
   | { type: 'contained'; repo: string; hash: string; containedIn?: string[]; failed?: boolean }

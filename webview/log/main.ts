@@ -122,6 +122,7 @@ function onCommits(m: Message<'commits'>): void {
   t.error = m.error;
   t.commits = m.append ? [...t.commits, ...m.commits] : m.commits;
   t.hasMore = m.hasMore;
+  t.searched = m.searched;
   if (m.revealMissing && t.pendingReveal) {
     t.pendingReveal.missing = true;
   }
@@ -133,7 +134,6 @@ function onCommits(m: Message<'commits'>): void {
     table.setCount(rowCount(t));
     applyColumnWidths();
     renderEmpty();
-    renderLoading();
 
     if (t.pendingReveal) {
       reveal(t.pendingReveal.repo, t.pendingReveal.hash);
@@ -142,6 +142,15 @@ function onCommits(m: Message<'commits'>): void {
     }
 
     scheduleDetails();
+  }
+
+  if (!t.commits.length && t.hasMore && !t.error && !t.loading) {
+    // a search through the changed lines that has found nothing so far: it goes on, there is no row to ask for more
+    load(t, false);
+  }
+
+  if (t === active) {
+    renderLoading(); // last: the stripe runs on when the next page is asked for already
   }
 }
 
