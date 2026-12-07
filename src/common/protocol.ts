@@ -1,5 +1,5 @@
 // Message shapes exchanged between the extension host and the webviews.
-import { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, Ref } from './types';
+import { Change, Commit, CommitDetails, HeadInfo, LogFilter, RebaseTodoEntry, RecentAuthor, Ref } from './types';
 
 export interface RepoState {
   root: string;
@@ -46,6 +46,9 @@ export interface FileRef {
   path: string;
 }
 
+/** How many users the User filter of the Git Log offers besides "me". */
+export const RECENT_USERS = 5;
+
 export interface LogRepoInfo {
   root: string;
   name: string;
@@ -56,6 +59,8 @@ export interface LogRepoInfo {
   remotes: string[];
   userName?: string;
   userEmail?: string;
+  /** The authors of the newest commits of the current branch, the user included: what the User filter offers. */
+  recentUsers: RecentAuthor[];
   favorites: string[];
   /** There are local changes of tracked files (something to commit as a fixup). */
   hasChanges: boolean;

@@ -4,9 +4,10 @@ import { Ctx } from '../ctx';
 import { showError } from '../run';
 import { Repository } from '../git/repository';
 import { GitError } from '../git/exec';
-import { Change, Commit, LogFilter, Ref } from '../common/types';
+import { Change, Commit, LogFilter, RecentAuthor, Ref } from '../common/types';
 import {
   LogActionId, LogActionMessage, LogCommit, LogLoadPart, LogPickMessage, LogRepoInfo, LogTab, LogToHost, LogToWebview,
+  RECENT_USERS,
 } from '../common/protocol';
 import { debounce, mergeLogs, cfg, status } from '../util';
 import { setupWebview } from './iconTheme';
@@ -29,6 +30,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private queue: LogToWebview[] = [];
   private tabs: LogTab[] = [];
   private readonly users = new Map<string, { name?: string; email?: string }>();
+  private readonly recentUsers = new Map<string, { head?: string; users: RecentAuthor[] }>();
 
   constructor(private readonly ctx: Ctx) {
     const saved = ctx.context.workspaceState.get<LogTab[]>(TABS_KEY, []);
@@ -93,10 +95,18 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.users.set(repo.root, user);
     }
 
+    // read again only when the current branch has moved: this runs on every refresh
+    let recent = this.recentUsers.get(repo.root);
+    if (!recent || recent.head !== repo.head.hash) {
+      // one more than the menu shows: the user is "me" there
+      recent = { head: repo.head.hash, users: await repo.recentAuthors(RECENT_USERS + 1) };
+      this.recentUsers.set(repo.root, recent);
+    }
+
     return {
       root: repo.root, name: repo.name, color: this.ctx.repos.colorOf(repo),
       head: repo.head, refs: repo.refs, remotes: repo.remotes,
-      userName: user.name, userEmail: user.email, favorites: this.favorites(repo),
+      userName: user.name, userEmail: user.email, recentUsers: recent.users, favorites: this.favorites(repo),
       hasChanges: repo.changes.some(c => c.status !== 'untracked'),
     };
   }

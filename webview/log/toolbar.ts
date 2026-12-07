@@ -1,6 +1,6 @@
 // The toolbar of the Git Log and its filters.
 import type { Ref } from '../../src/common/types';
-import type { LogRepoInfo } from '../../src/common/protocol';
+import { LogRepoInfo, RECENT_USERS } from '../../src/common/protocol';
 import { clear, h, icon, iconButton, kb } from '../shared/dom';
 import { MenuItem, showDropdown } from '../shared/menu';
 import { ROOT } from '../shared/pathTree';
@@ -76,6 +76,24 @@ function filterButton(
 }
 
 /** The list with the value added, or removed when it is in the list. */
+/**
+ * The users of the User menu: "me", the other authors of the newest commits of the current branch (of every
+ * repository the tab shows, the most recent first), and what else the filter has, so that it can be unticked.
+ */
+function userChoices(t: TabState): string[] {
+  const newest = new Map<string, number>();
+  for (const info of shownRepos(t)) {
+    for (const u of info.recentUsers) {
+      if (u.name !== info.userName && u.name !== 'me') {
+        newest.set(u.name, Math.max(u.time, newest.get(u.name) ?? 0));
+      }
+    }
+  }
+
+  const recent = [...newest].sort((a, b) => b[1] - a[1]).slice(0, RECENT_USERS).map(([name]) => name);
+  return [...new Set(['me', ...recent, ...t.filter.users])];
+}
+
 const toggled = <T>(list: T[], v: T): T[] => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
 
 const joinValues = (v: string[]) => {
@@ -231,7 +249,7 @@ export function renderToolbar(): void {
     toolbar.append(
       filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
         { label: 'Select…', run: () => pick(t, 'users', f.users) },
-        ...['me', ...f.users.filter(u => u !== 'me')].map(u => ({
+        ...userChoices(t).map(u => ({
           label: u,
           checked: () => f.users.includes(u),
           toggle: () => setFilter({ users: toggled(f.users, u) }),

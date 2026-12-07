@@ -247,6 +247,37 @@ test('User filter › Select… offers the authors of the repository', () => wit
   git('commit', '-q', '-m', 'by olga', '--author=Olga <olga@example.com>');
 } }));
 
+test('User filter offers the authors of the newest commits of the current branch, the most recent first', () => withHarness(async h => {
+  const recent = () => (h.log.last('repos') ?? h.log.last('init')).repos[0].recentUsers.map((u: any) => u.name);
+
+  // twelve authors on main and one on another branch: the page gets one more than the five it shows besides "me"
+  await h.refresh();
+  assert.deepEqual(recent(), ['Tester', ...[12, 11, 10, 9, 8].map(i => `Author ${i}`)]);
+
+  // the list follows the current branch
+  h.git('checkout', '-q', 'side');
+  await h.refresh();
+  assert.deepEqual(recent().slice(0, 3), ['Elsewhere', 'Tester', 'Author 12']);
+}, { setup: ({ git, write }) => {
+  const commit = (file: string, author: string, day: number) => {
+    write(file, `${author}\n`);
+    git('add', '.');
+    git(
+      '-c', `user.name=${author}`, 'commit', '-q', '-m', `by ${author}`,
+      '--author', `${author} <a@example.com>`, '--date', `2030-01-${String(day).padStart(2, '0')}T12:00:00`,
+    );
+  };
+
+  for (let i = 1; i <= 12; i++) {
+    commit(`o${i}.txt`, `Author ${i}`, i);
+  }
+  commit('t.txt', 'Tester', 20);
+
+  git('checkout', '-q', '-b', 'side');
+  commit('e.txt', 'Elsewhere', 25);
+  git('checkout', '-q', 'main');
+} }));
+
 test('Path filter › Select in Tree… opens an editor tab with the tracked files and takes the ticked paths', () => withHarness(async h => {
   const current = [{ repo: h.root, paths: ['src'] }];
   await pick(h, 'paths', { current });

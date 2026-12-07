@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The **User filter of the Git Log** lists, below *me*, the five users who committed to the current branch most
+  recently, so that one of them is chosen without *Select…*.
+
 ## 0.5.0
 
 - **Interactive rebase dialog**: after a commit was moved (*Move Up* / *Move Down*) past the commit that a

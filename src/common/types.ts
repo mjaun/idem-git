@@ -98,6 +98,12 @@ export interface HeadInfo {
   rebasing?: string;
 }
 
+/** An author with the time (seconds) of their newest commit in the current branch. */
+export interface RecentAuthor {
+  name: string;
+  time: number;
+}
+
 export interface StashEntry {
   index: number;
   /** stash@{n} */

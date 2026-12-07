@@ -3,7 +3,8 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { ExecIo, ExecOptions, ExecResult, git, gitBuffer, GitError } from './exec';
 import {
-  BlameLine, Change, Commit, CommitDetails, HeadInfo, Hunk, LogFilter, OperationState, RebaseTodoEntry, Ref, StashEntry,
+  BlameLine, Change, Commit, CommitDetails, HeadInfo, Hunk, LogFilter, OperationState, RebaseTodoEntry, RecentAuthor, Ref,
+  StashEntry,
 } from '../common/types';
 import { Emitter } from './emitter';
 import { LOG_FORMAT, parseBlame, parseLog, parseNameStatus, parseStatus } from './parse';
@@ -610,6 +611,30 @@ export class Repository {
   async authors(): Promise<string[]> {
     const r = await this.run(['shortlog', '-sn', '--all', '--no-merges'], { silent: true, okCodes: [128] });
     return r.stdout.split('\n').map(l => l.replace(/^\s*\d+\s+/, '')).filter(Boolean);
+  }
+
+  /**
+   * The authors of the newest commits of the current branch, the most recent first, each with the time of
+   * their newest commit (seconds). The search ends after `scan` commits: it must not read a long history
+   * for a rare author.
+   */
+  async recentAuthors(limit: number, scan = 2000): Promise<RecentAuthor[]> {
+    const r = await this.run(['log', `-n${scan}`, '--format=%at %aN', 'HEAD'], { silent: true, okCodes: [128] });
+    const newest = new Map<string, number>();
+
+    for (const line of r.code === 0 ? r.stdout.split('\n') : []) {
+      const at = line.indexOf(' ');
+      const name = line.slice(at + 1);
+      const time = Number(line.slice(0, at));
+      if (at > 0 && name && time > (newest.get(name) ?? -1)) {
+        newest.set(name, time);
+      }
+    }
+
+    return [...newest]
+      .map(([name, time]) => ({ name, time }))
+      .sort((a, b) => b.time - a.time)
+      .slice(0, limit);
   }
 
   /** Repo-relative paths of all files in the index. */
