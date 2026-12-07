@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Blame** writes the **full name** of an author by default, where it wrote the last name only. The setting
+  *Blame: Names* (`idemGit.blame.names`) still offers the last name, the first name and the initials.
 - ***Manage Remotes…* is within reach with a single repository**, where it was only in the menu of the
   *Remote* group of the Git Log's Branches pane, in the Branches popup and in the Command Palette:
   - The **…** menu in the title of the Git Log has it, between *Repositories…* and *Show Git Console*.

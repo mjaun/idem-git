@@ -1516,7 +1516,7 @@
               "firstName",
               "fullName"
             ],
-            "default": "lastName",
+            "default": "fullName",
             "description": "How the blame gutter writes the name of an author.",
             "enumDescriptions": [
               "Initials: \"JS\"",
@@ -1596,7 +1596,7 @@
               "firstName",
               "fullName"
             ],
-            "default": "lastName",
+            "default": "fullName",
             "description": "How the blame gutter writes the name of an author.",
             "deprecationMessage": "Renamed to idemGit.blame.names. This setting is still read while idemGit.blame.names is not set.",
             "markdownDeprecationMessage": "Renamed to `#idemGit.blame.names#`. This setting is still read while the new one is not set.",

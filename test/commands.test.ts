@@ -1215,6 +1215,23 @@ test('Blame settings under their old names (idemGit.annotate.*) count until the 
   assert.match(gutter(ed)[0], /  Tester$/);
 }));
 
+test('Blame writes the full name of an author unless the setting says otherwise', () => withHarness(async h => {
+  const ed = await h.open('names.txt');
+  await h.run('idemGit.annotate');
+  assert.match(gutter(ed)[0], /  John Smith$/);
+
+  stub.control.setConfig('idemGit.blame.names', 'lastName');
+  await settle();
+  assert.match(gutter(ed)[0], /  Smith$/);
+  assert.doesNotMatch(gutter(ed)[0], /John/);
+}, {
+  setup: ({ git, write }) => {
+    write('names.txt', 'one\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'names', '--author', 'John Smith <john@example.com>');
+  },
+}));
+
 test('Annotations follow the blame settings (revision, names, colors)', () => withHarness(async h => {
   const ed = await h.open('a.txt');
   await h.run('idemGit.annotate');

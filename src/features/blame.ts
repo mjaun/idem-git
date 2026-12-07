@@ -37,8 +37,8 @@ function shortenName(name: string, mode: string): string {
   switch (mode) {
     case 'initials': return parts.map(p => p[0]?.toUpperCase() ?? '').join('');
     case 'firstName': return parts[0];
-    case 'fullName': return name;
-    default: return parts[parts.length - 1]; // lastName (the default)
+    case 'lastName': return parts[parts.length - 1];
+    default: return name; // fullName (the default)
   }
 }
 
@@ -232,7 +232,7 @@ export class Annotator implements vscode.Disposable {
     const showDate = blameCfg('showDate', true);
     const showAuthor = blameCfg('showAuthor', true);
     const showRev = blameCfg('showRevision', false);
-    const names = blameCfg('names', 'lastName');
+    const names = blameCfg('names', 'fullName');
     const colors = blameCfg<'order' | 'author' | 'hide'>('colors', 'order');
 
     // The colours: the commits, newest first, spread over the palette ("Order"), or a colour per
