@@ -7,7 +7,6 @@ import { fullDate, plural, shortHash } from '../shared/format';
 import { MenuItem, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { detailsPane } from './layout';
-import { updateCherryPickButton } from './menu';
 import { fileMenuState } from './menuState';
 import { refChip } from './refs';
 import {
@@ -221,7 +220,6 @@ export function renderDetails(): void {
   }
 
   const commits = selectedCommits(t);
-  updateCherryPickButton();
 
   if (!filesToolbar.firstChild) {
     filesToolbar.append(

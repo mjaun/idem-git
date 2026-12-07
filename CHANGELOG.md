@@ -9,6 +9,8 @@
   days in between are highlighted; the arrow keys move through the days, Page Up and Page Down through the
   months. The two fields take a typed day as `YYYY-MM-DD`, and a day that does not exist is marked rather than
   ignored.
+- **Git Log**: the *Cherry-Pick* button is gone from the toolbar. *Cherry-Pick* stays in the menu of a commit and
+  as **Cherry-Pick Commit…** in the Command Palette.
 
 ## 0.5.0
 

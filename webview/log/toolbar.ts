@@ -7,7 +7,6 @@ import { ROOT } from '../shared/pathTree';
 import { renderHead } from './columns';
 import { comparisonText } from './commits';
 import { showDatePopup } from './datePopup';
-import { cherryPickButton, updateCherryPickButton } from './menu';
 import {
   active, panes, pathRoots, post, repoInfo, repos, saveFilters, saveUi,
   shownRepos, shownRoots, TabState, ui, UserFilter,
@@ -285,7 +284,6 @@ export function renderToolbar(): void {
       }
       load(t, true);
     }),
-    cherryPickButton,
     iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
       { label: 'Show', enabled: false },
       { label: 'Compact References View', checked: ui.compactRefs, run: () => {
@@ -316,8 +314,6 @@ export function renderToolbar(): void {
     ])),
     iconButton('search', `Go to Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
   );
-
-  updateCherryPickButton();
 }
 
 document.addEventListener('keydown', e => {

@@ -1,7 +1,6 @@
-// The actions of commits and of branches and tags: their context menus and the Cherry-Pick button.
+// The actions of commits and of branches and tags: their context menus.
 import type { Ref } from '../../src/common/types';
 import type { LogActionId, LogActionMessage, LogRepoInfo } from '../../src/common/protocol';
-import { iconButton } from '../shared/dom';
 import { shortHash } from '../shared/format';
 import { MenuItem } from '../shared/menu';
 import { childRowOf, parentRowOf } from './commits';
@@ -210,14 +209,4 @@ export function commitMenu(t: TabState, goTo: (t: TabState, row: number, parents
       run: () => goTo(t, t.rowOf.get(idOf(c)) ?? 0, true),
     },
   ].filter(Boolean) as MenuItem[];
-}
-
-export const cherryPickButton = iconButton('debug-step-into', 'Cherry-Pick', () => commitAction('cherryPick'));
-
-/** Commits of one repository can be cherry-picked, unless an operation that has to be finished first is going on. */
-export function updateCherryPickButton(): void {
-  const commits = active ? selectedCommits(active) : [];
-  const info = commits.length ? repoInfo(commits[0].repo) : undefined;
-  cherryPickButton.disabled = !info || commits.some(c => c.repo !== info.root)
-    || !commitMenuState(info, { commits, allInHead: false, rewritable: false }).cherryPick;
 }
