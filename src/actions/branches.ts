@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
+import { refMenuWhy } from '../common/refMenu';
 import { Ref } from '../common/types';
 import { Ctx } from '../ctx';
 import { isGitError, pullLabel, run, showError } from '../run';
@@ -946,19 +947,19 @@ function trackText(b: Ref): string {
   return parts.join(' ');
 }
 
-/** The per-branch submenu of the Branches popup, shared with the Log's branch tree and commit context menu. */
+/**
+ * The actions of a branch or tag in the Branches popup: the entries of its menu in the Log's Branches pane.
+ * What that menu greys out, by the same rules, is left out here (a quick pick cannot grey out).
+ */
 export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   const cur = repo.head.branch;
   const curQ = cur ? q(cur) : 'HEAD';
   const isCurrent = ref.type === 'local' && ref.name === cur;
-
-  // a quick pick cannot disable an entry, so what the Log's branch menu disables is left out here
-  const idle = repo.head.operation === 'none';
-  const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
+  const why = refMenuWhy(repo, ref);
 
   const items: Item[] = [];
-  const add = (label: string, fn: () => unknown, enabled = true) => {
-    if (enabled) {
+  const add = (label: string, fn: () => unknown, reason?: string) => {
+    if (!reason) {
       items.push({ label, run: fn });
     }
   };
@@ -967,10 +968,9 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name));
     add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
     items.push(sep());
-    // a tag the detached HEAD is already at has nothing to check out
-    add('Checkout', () => checkout(ctx, repo, ref), !!cur || ref.hash !== repo.head.hash);
+    add('Checkout', () => checkout(ctx, repo, ref), why.checkout);
     items.push(sep());
-    add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), idle);
+    add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), why.merge);
     items.push(sep());
     for (const remote of repo.remotes) {
       add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
@@ -981,34 +981,44 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     return trimSeps(items);
   }
 
-  add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name), !isCurrent);
+  // what makes no sense for the current branch is left out, as in the pane
+  if (!isCurrent) {
+    add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name));
+  }
   add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
   items.push(sep());
-  add('Checkout', () => checkout(ctx, repo, ref), !isCurrent);
+  if (!isCurrent) {
+    add('Checkout', () => checkout(ctx, repo, ref));
+  }
   add('New Branch…', () => newBranch(ctx, repo, ref.name, ref.name));
   items.push(sep());
-  add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), !isCurrent && idle);
-  add(`Rebase ${curQ} onto`, () => rebaseOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
-  add(`Interactively Rebase ${curQ} onto…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), !isCurrent && !!cur && idle);
+  if (!isCurrent) {
+    add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), why.merge);
+    add(`Rebase ${curQ} onto`, () => rebaseOnto(ctx, repo, ref.name), why.rebaseOnto);
+    add(`Interactively Rebase ${curQ} onto…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), why.rebaseOnto);
+  }
   items.push(sep());
 
   if (ref.type === 'local') {
-    // another branch is updated by a fetch; the current one is pulled into
-    add('Pull', () => updateBranch(ctx, repo, ref), repo.remotes.length > 0 && tracked && (!isCurrent || idle));
+    add('Pull', () => updateBranch(ctx, repo, ref), why.update);
     add('Push…', () => ctx.showPushDialog(repo, { branch: ref.name }));
-    add('Unset Upstream', () => unsetUpstream(ctx, repo, ref), !!ref.upstream);
+    add('Unset Upstream', () => unsetUpstream(ctx, repo, ref), why.unsetUpstream);
   } else {
     const i = ref.name.indexOf('/');
     const remote = ref.name.slice(0, i);
     const rb = ref.name.slice(i + 1);
-    add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), !!cur && idle);
-    add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), !!cur && idle);
-    add(`Set as Upstream for ${curQ}`, () => setAsUpstream(ctx, repo, ref), !!cur && repo.head.upstream !== ref.name);
+    add(`Pull into ${curQ} Using Rebase`, () => pull(ctx, repo, remote, rb, 'rebase'), why.pull);
+    add(`Pull into ${curQ} Using Merge`, () => pull(ctx, repo, remote, rb, 'merge'), why.pull);
+    add(`Set as Upstream for ${curQ}`, () => setAsUpstream(ctx, repo, ref), why.setAsUpstream);
   }
 
   items.push(sep());
-  add('Rename…', () => renameBranch(ctx, repo, ref), ref.type === 'local');
-  add('Delete', () => deleteBranch(ctx, repo, ref), !isCurrent);
+  if (ref.type === 'local') {
+    add('Rename…', () => renameBranch(ctx, repo, ref));
+  }
+  if (!isCurrent) {
+    add('Delete', () => deleteBranch(ctx, repo, ref));
+  }
 
   return trimSeps(items);
 }

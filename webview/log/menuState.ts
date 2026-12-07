@@ -1,7 +1,10 @@
 // Which entries of the Log's context menus can be used in the current state of the repository.
 // Kept free of the DOM, so the rules can be tested on their own.
 import type { LogRepoInfo } from '../../src/common/protocol';
+import { DETACHED_REBASE as DETACHED, NO_REMOTES, refMenuWhy, Why } from '../../src/common/refMenu';
 import type { Change, Commit, Ref } from '../../src/common/types';
+
+export { refMenuWhy };
 
 export interface CommitSelection {
   /** The selected commits of one repository. */
@@ -17,16 +20,10 @@ export interface CommitSelection {
   pushed?: boolean;
 }
 
-/** Why an entry cannot be used; undefined when it can. */
-type Why = string | undefined;
-
 const NOT_IN_HEAD = 'The commit is not in the current branch';
 const IN_HEAD = 'The commit is already in the current branch';
 const SINGLE = 'Select a single commit';
-const DETACHED = 'Rebase is not possible in the detached HEAD state';
-const NO_REMOTES = 'No remotes are defined';
 const DETACHED_PUSH = 'Check out a branch to push: the HEAD is detached';
-const CURRENT = 'It is the current branch';
 
 function usable<T extends Record<string, Why>>(why: T): { [K in keyof T]: boolean } {
   return Object.fromEntries(Object.entries(why).map(([k, v]) => [k, !v])) as { [K in keyof T]: boolean };
@@ -86,41 +83,6 @@ export function commitMenuWhy(info: LogRepoInfo, sel: CommitSelection) {
 
 export function commitMenuState(info: LogRepoInfo, sel: CommitSelection) {
   return usable(commitMenuWhy(info, sel));
-}
-
-/** For every entry of a branch's or tag's menu that is disabled: the reason. */
-export function refMenuWhy(info: LogRepoInfo, ref: Ref) {
-  const cur = info.head.branch;
-  const op = info.head.operation;
-  const idle = op === 'none';
-  const during = (what: string): Why => (idle ? undefined : `Cannot ${what} during ${op}`);
-  const isCurrent = ref.type === 'local' && ref.name === cur;
-  const current: Why = isCurrent ? CURRENT : undefined;
-  const tracked = ref.type === 'local' && !!ref.upstream && !ref.upstreamGone;
-  const noRemotes: Why = info.remotes.length ? undefined : NO_REMOTES;
-
-  return {
-    /** A tag the detached HEAD is already at has nothing to check out. */
-    checkout: current ?? (ref.type === 'tag' && !cur && ref.hash === info.head.hash ? 'HEAD is already at this tag' : undefined),
-    rebaseOnto: current ?? (cur ? undefined : DETACHED) ?? during('rebase'),
-    merge: current ?? during('merge'),
-    /** Another branch is updated by a fetch; the current one is pulled into. */
-    update: noRemotes
-      ?? (tracked
-        ? undefined
-        : ref.type === 'local' && ref.upstream
-          ? `The upstream branch ${ref.upstream} no longer exists`
-          : 'The branch has no upstream branch')
-      ?? (isCurrent ? during('pull') : undefined),
-    pull: (cur ? undefined : 'Pull is not possible in the detached HEAD state') ?? during('pull'),
-    /** A remote branch that the current branch does not track yet. */
-    setAsUpstream: ref.type !== 'remote' ? 'Only a remote branch can be an upstream'
-      : !cur ? 'There is no current branch (detached HEAD)'
-      : info.head.upstream === ref.name ? `It is the upstream of ${cur} already` : undefined,
-    /** Also when the upstream is gone: the configuration is still there. */
-    unsetUpstream: ref.type === 'local' && ref.upstream ? undefined : 'The branch has no upstream branch',
-    fetch: noRemotes,
-  } satisfies Record<string, Why>;
 }
 
 export function refMenuState(info: LogRepoInfo, ref: Ref) {
