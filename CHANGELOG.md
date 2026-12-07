@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - The tab of a **branch comparison in the Git Log** tells which direction it shows: its title is "feature → main"
   for the commits of `feature` that `main` lacks, where it was "feature ↔ main" for either direction. *Swap
