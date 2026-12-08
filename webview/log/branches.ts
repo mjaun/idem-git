@@ -41,7 +41,7 @@ const branchTree = new Tree<BranchNode>({
       return true;
     }
 
-    if (e.key === 'F2' && refs.length === 1 && refs[0].ref.type === 'local') {
+    if (e.key === 'F2' && refs.length === 1 && refs[0].ref.type !== 'tag') {
       post({ type: 'action', id: 'rename', repo: refs[0].repo, ref: refs[0].ref.fullName });
       return true;
     }

@@ -84,7 +84,7 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     !local && { label: `Pull into ${curQ} Using Merge`, ...on('pull'), run: act('pullMerge') },
     !local && { label: `Set as Upstream for ${curQ}`, ...on('setAsUpstream'), run: act('setAsUpstream') },
     { separator: true },
-    local && { label: 'Rename…', run: act('rename') },
+    { label: 'Rename…', hint: 'F2', run: act('rename') },
     !isCurrent && { label: 'Delete', run: act('delete') },
   ].filter(Boolean) as MenuItem[];
 }

@@ -188,6 +188,15 @@ test('Rename… renames the local branch', () => withHarness(async h => {
   assert.equal(h.branch(), 'trunk');
 }));
 
+test('Rename… of a remote branch renames it on the remote', () => withHarness(async h => {
+  ui.answer('renamed');
+  await act(h, 'rename', remote('origin/feature'));
+
+  assert.equal(ui.last('input')!.title, 'Rename Remote Branch origin/feature');
+  assert.deepEqual(refNames(h, 'remote'), ['origin/main', 'origin/renamed']);
+  assert.deepEqual(h.git({ cwd: h.origin }, 'branch', '--format=%(refname:short)').split('\n').sort(), ['main', 'renamed']);
+}));
+
 test('Rename… to the same name, an existing name or cancelled changes nothing', () => withHarness(async h => {
   ui.answer('feature');
   await act(h, 'rename', local('feature'));

@@ -7,7 +7,7 @@ import { isGitError, pullLabel, run, showError } from '../run';
 import { withSavedChanges } from '../features/autoStash';
 import { BACK, StepPos, pickStep, runSteps } from '../steps';
 import { GIT_MISSING, noRepository } from './setup';
-import { updateProject } from './remote';
+import { fetch, updateProject } from './remote';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName, cfg, status } from '../util';
 
 // ------------------------------------------------------------------ checkout
@@ -171,9 +171,16 @@ export async function checkoutTagOrRevision(ctx: Ctx, repo: Repository): Promise
 
 // ------------------------------------------------------------------ create / rename / delete
 
-/** Input box for the name of a branch: of a new one, which may overwrite an existing branch, or of `oldName` renamed. */
-function branchNameInput(repo: Repository, title: string, initial: string, prompt: string, oldName?: string, pos?: StepPos):
-  Promise<{ name: string; overwrite: boolean } | undefined> {
+/**
+ * Input box for the name of a branch: of a new one, which may overwrite an existing branch, or of `oldName` renamed.
+ * `remote`: the branch is one of that remote, and the name is checked against the other branches there.
+ */
+function branchNameInput(
+  repo: Repository, title: string, initial: string, prompt: string, oldName?: string, pos?: StepPos, remote?: string,
+): Promise<{ name: string; overwrite: boolean } | undefined> {
+  const siblings = () => (remote === undefined ? repo.localBranches.map(b => b.name) : remoteBranchNames(repo, remote));
+  const where = remote === undefined ? '' : ` on ${remote}`;
+
   return new Promise(resolve => {
     const input = vscode.window.createInputBox();
     if (pos) {
@@ -203,22 +210,23 @@ function branchNameInput(repo: Repository, title: string, initial: string, promp
       }
 
       // names Git takes but that are trouble afterwards: `origin/main` as a local branch makes that name ambiguous
-      if (repo.remoteBranches.some(b => b.name === name)) {
+      if (remote === undefined && repo.remoteBranches.some(b => b.name === name)) {
         input.validationMessage = `Branch name ${name} clashes with the remote branch of the same name`;
         return false;
       }
 
       // a branch is a file in .git/refs/heads: `feature` cannot be next to `feature/x`
-      const clash = repo.localBranches.find(b => b.name !== oldName && (b.name.startsWith(name + '/') || name.startsWith(b.name + '/')));
+      const others = siblings().filter(b => b !== oldName);
+      const clash = others.find(b => b.startsWith(name + '/') || name.startsWith(b + '/'));
       if (clash) {
-        input.validationMessage = `Branch name ${name} clashes with the existing branch ${clash.name}`;
+        input.validationMessage = `Branch name ${name} clashes with the existing branch ${clash}${where}`;
         return false;
       }
 
-      if (name !== oldName && repo.localBranches.some(b => b.name === name)) {
+      if (others.includes(name)) {
         exists = true;
         if (oldName !== undefined) {
-          input.validationMessage = `Branch name ${name} already exists`;
+          input.validationMessage = `Branch name ${name} already exists${where}`;
           return false;
         }
 
@@ -339,6 +347,10 @@ export async function newBranch(ctx: Ctx, repo: Repository, startPoint?: string,
 }
 
 export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
+  if (branch.type === 'remote') {
+    return renameRemoteBranch(ctx, repo, branch);
+  }
+
   const res = await branchNameInput(repo, `Rename Branch ${branch.name}`, branch.name, 'Press Enter to rename', branch.name);
   if (!res || res.name === branch.name) {
     return;
@@ -347,8 +359,121 @@ export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   const r = await run(ctx, repo, `Renaming branch ${branch.name}…`, () => repo.renameBranch(branch.name, res.name), {
     failTitle: `Could not rename ${branch.name} to ${res.name}`,
   });
-  if (r.ok) {
-    status(`Branch ${branch.name} was renamed to ${res.name}`);
+  if (!r.ok) {
+    return;
+  }
+
+  // an upstream of the old name usually is to follow; not when the new name is taken there or cannot be next to another
+  const done = `Branch ${branch.name} was renamed to ${res.name}`;
+  const upstream = branch.upstreamGone ? undefined : repo.remoteBranches.find(b => b.name === branch.upstream);
+  const remote = upstream && remoteOf(upstream);
+  const free = (onRemote: string) => !remoteBranchNames(repo, onRemote)
+    .some(b => b === res.name || b.startsWith(res.name + '/') || res.name.startsWith(b + '/'));
+  if (!upstream || !remote || upstream.name !== `${remote}/${branch.name}` || !free(remote)) {
+    status(done);
+    return;
+  }
+
+  const action = `Rename Remote Branch ${upstream.name}`;
+  const choice = await vscode.window.showInformationMessage(done, action);
+  if (choice !== action) {
+    return;
+  }
+
+  // the notification may be clicked much later
+  await repo.refresh({ refs: true });
+  const now = repo.remoteBranches.find(b => b.name === upstream.name);
+  if (!now || !free(remote)) {
+    void vscode.window.showWarningMessage(`${upstream.name} was not renamed: ${now ? `${remote}/${res.name} exists by now` : 'it is gone'}.`);
+    return;
+  }
+
+  await renameRemoteBranch(ctx, repo, now, res.name);
+}
+
+function remoteOf(branch: Ref): string {
+  return branch.remote ?? branch.name.slice(0, branch.name.indexOf('/'));
+}
+
+/** The branches of a remote, named as they are there. */
+function remoteBranchNames(repo: Repository, remote: string): string[] {
+  return repo.remoteBranches.filter(b => b.name.startsWith(remote + '/')).map(b => b.name.slice(remote.length + 1));
+}
+
+/**
+ * Renames a branch on its remote, to `to` or to the name that is asked for. The local branches that track it
+ * follow the new name; the one that is named like the remote branch was can be renamed as well afterwards.
+ */
+export async function renameRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref, to?: string): Promise<void> {
+  const remote = remoteOf(branch);
+  const name = branch.name.slice(remote.length + 1);
+
+  const res = to !== undefined ? { name: to } : await branchNameInput(
+    repo, `Rename Remote Branch ${branch.name}`, name, `Press Enter to rename the branch on ${remote}`, name, undefined, remote,
+  );
+  if (!res || res.name === name) {
+    return;
+  }
+
+  const renamed = `${remote}/${res.name}`;
+  const tracking = repo.localBranches.filter(b => b.upstream === branch.name).map(b => b.name);
+  const r = await run(ctx, repo, `Renaming ${branch.name}…`, async io => {
+    try {
+      await repo.renameRemoteBranch(remote, name, res.name, branch.hash, io);
+    } catch (e) {
+      // the remote is not as it was fetched: the branch has moved, or the new name exists there by now
+      if (isGitError(e) && /\(stale info\)/.test(e.stderr)) {
+        return false;
+      }
+
+      throw e;
+    }
+
+    for (const b of tracking) {
+      await repo.setUpstream(b, renamed).catch(() => undefined);
+    }
+
+    return true;
+  }, { failTitle: `Could not rename remote branch ${branch.name} to ${renamed}`, cancellable: true });
+  if (!r.ok) {
+    return;
+  }
+
+  if (!r.value) {
+    const choice = await vscode.window.showWarningMessage(
+      `${branch.name} was not renamed: the branches of ${remote} have changed since they were last fetched. Fetch and rename again.`,
+      'Fetch',
+    );
+    if (choice === 'Fetch') {
+      await fetch(ctx, repo);
+    }
+
+    return;
+  }
+
+  // a local branch of the old name usually is to follow; not when the new name is taken or cannot be next to another
+  const taken = (b: Ref) => b.name === res.name || b.name.startsWith(res.name + '/') || res.name.startsWith(b.name + '/');
+  const local = tracking.includes(name) && !repo.localBranches.some(b => b.name !== name && taken(b)) ? name : undefined;
+  const action = `Rename Local Branch ${name}`;
+  const choice = await vscode.window.showInformationMessage(
+    `Renamed remote branch ${branch.name} to ${renamed}`, ...(local ? [action] : []));
+  if (choice !== action) {
+    return;
+  }
+
+  // the notification may be clicked much later
+  await repo.refresh({ refs: true });
+  const names = repo.localBranches.map(b => b.name);
+  if (!names.includes(name) || names.includes(res.name)) {
+    void vscode.window.showWarningMessage(`Branch ${name} was not renamed: ${names.includes(name) ? `${res.name} exists by now` : 'it is gone'}.`);
+    return;
+  }
+
+  const rr = await run(ctx, repo, `Renaming branch ${name}…`, () => repo.renameBranch(name, res.name), {
+    failTitle: `Could not rename ${name} to ${res.name}`,
+  });
+  if (rr.ok) {
+    status(`Branch ${name} was renamed to ${res.name}`);
   }
 }
 
@@ -472,7 +597,7 @@ export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
 }
 
 export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref, skipConfirm = false): Promise<void> {
-  const remote = branch.remote ?? branch.name.slice(0, branch.name.indexOf('/'));
+  const remote = remoteOf(branch);
   const name = branch.name.slice(remote.length + 1);
   const tracking = repo.localBranches.filter(b => b.upstream === branch.name && b.name !== repo.head.branch);
 
@@ -1022,9 +1147,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   }
 
   items.push(sep());
-  if (ref.type === 'local') {
-    add('Rename…', () => renameBranch(ctx, repo, ref));
-  }
+  add('Rename…', () => renameBranch(ctx, repo, ref));
   if (!isCurrent) {
     add('Delete', () => deleteBranch(ctx, repo, ref));
   }

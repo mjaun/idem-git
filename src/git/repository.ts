@@ -1218,6 +1218,30 @@ export class Repository {
     return this.run(['branch', force ? '-D' : '-d', name]);
   }
 
+  /**
+   * Git cannot rename a branch of a remote: the commit of the branch is pushed under the new name and the old name
+   * is deleted, in one transaction where the server can do that. `hash` is where the branch is as far as this
+   * repository knows. The push is refused when the branch is elsewhere by now (its newer commits would be lost
+   * with the old name), and when the new name exists on the remote.
+   */
+  async renameRemoteBranch(remote: string, oldName: string, newName: string, hash: string, io: ExecIo = {}): Promise<void> {
+    const push = (...args: string[]) => this.run(['push', '--progress', ...args], io);
+    const create = [`--force-with-lease=refs/heads/${newName}:`, remote, `${hash}:refs/heads/${newName}`];
+    const remove = [`--force-with-lease=refs/heads/${oldName}:${hash}`, remote, `:refs/heads/${oldName}`];
+
+    try {
+      await push('--atomic', create[0], remove[0], remote, create[2], remove[2]);
+    } catch (e) {
+      if (!(e instanceof GitError) || !/does not support --atomic/.test(e.stderr)) {
+        throw e;
+      }
+
+      // the new name first: when the second push fails, the branch has two names and none is lost
+      await push(...create);
+      await push(...remove);
+    }
+  }
+
   deleteRemoteBranch(remote: string, branch: string, io: ExecIo = {}): Promise<ExecResult> {
     return this.run(['push', '--progress', remote, '--delete', branch], io);
   }

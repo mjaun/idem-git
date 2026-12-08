@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Rename… for a remote branch**, in the Branches popup and the Branches pane of the Git Log (`F2`): the branch
+  gets its new name on the remote in one push. Local branches that track it follow, and the notification offers
+  to rename the local branch of the same name as well. The rename is refused when the name exists on the remote
+  or the branch has commits there that were not fetched yet: nothing is lost with the old name.
+- **Rename… of a local branch offers to rename its upstream branch** as well when that has the same name.
+
 ## 0.6.0
 
 - The tab of a **branch comparison in the Git Log** tells which direction it shows: its title is "feature → main"

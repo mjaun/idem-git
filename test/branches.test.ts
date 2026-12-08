@@ -245,7 +245,7 @@ test('Branch actions while an operation is in progress: nothing that merges, reb
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(
     items("Branch 'origin/feature'"),
-    ["Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…", "Set as Upstream for 'main'", 'Delete'],
+    ["Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…", "Set as Upstream for 'main'", 'Rename…', 'Delete'],
   );
 
   await popup(h, 'v1', undefined);
@@ -390,6 +390,37 @@ test('Local branch → Rename…', () => withHarness(async h => {
   assert.deepEqual(stub.state.statusMessages, ['Branch feature was renamed to renamed-branch']);
 }));
 
+test('Local branch → Rename… offers to rename the upstream branch of the same name as well', () => withHarness(async h => {
+  const tip = originRef(h, 'feature');
+  await popup(h, 'feature', 'Rename…', 'renamed', 'Rename Remote Branch origin/feature');
+
+  assert.deepEqual(buttons('Branch feature was renamed to renamed'), ['Rename Remote Branch origin/feature']);
+  assert.equal(originRef(h, 'feature'), undefined);
+  assert.equal(originRef(h, 'renamed'), tip);
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'renamed@{upstream}'), 'origin/renamed');
+  // both have the new name: there is nothing left to offer
+  assert.deepEqual(buttons('Renamed remote branch origin/feature to origin/renamed'), []);
+}, tracking));
+
+test('Local branch → Rename…: the upstream branch keeps its name unless asked', () => withHarness(async h => {
+  await popup(h, 'feature', 'Rename…', 'renamed');
+  assert.ok(originRef(h, 'feature'));
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'renamed@{upstream}'), 'origin/feature');
+}, tracking));
+
+test('Local branch → Rename… does not offer the upstream when its name differs or the new name is taken on the remote', () => withHarness(async h => {
+  h.git('branch', '-q', '-u', 'origin/main', 'feature');
+  await h.refresh();
+  await popup(h, 'feature', 'Rename…', 'renamed');
+  assert.deepEqual(stub.state.statusMessages, ['Branch feature was renamed to renamed']);
+
+  h.git('branch', '-q', 'main2', 'main');
+  h.git('push', '-q', '-u', 'origin', 'main2');
+  await h.refresh();
+  await popup(h, 'main2', 'Rename…', 'feature');
+  assert.deepEqual(stub.state.statusMessages.slice(1), ['Branch main2 was renamed to feature']);
+}));
+
 test('Local branch → Rename… to the name of an existing branch is refused', () => withHarness(async h => {
   let validation: unknown;
   await popup(h, 'feature', 'Rename…', (input: any) => {
@@ -530,7 +561,7 @@ test('Remote branch: the list of actions', () => withHarness(async h => {
   assert.deepEqual(items("Branch 'origin/feature'"), [
     "Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…",
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
-    "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Delete',
+    "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Rename…', 'Delete',
   ]);
 }));
 
@@ -684,6 +715,68 @@ test('Remote branch → Delete with Local Branch: the local branch stays when it
 test('Remote branch → Delete can be cancelled', () => withHarness(async h => {
   await popup(h, 'origin/feature', 'Delete', undefined);
   assert.ok(originRef(h, 'feature'));
+}));
+
+test('Remote branch → Rename… renames it on the remote', () => withHarness(async h => {
+  const tip = originRef(h, 'feature');
+  await popup(h, 'origin/feature', 'Rename…', 'topic/renamed');
+
+  const prompt = ui.last('input')!;
+  assert.deepEqual([prompt.title, prompt.value], ['Rename Remote Branch origin/feature', 'feature']);
+  assert.equal(originRef(h, 'feature'), undefined);
+  assert.equal(originRef(h, 'topic/renamed'), tip);
+  assert.equal(h.git('branch', '-r', '--format=%(refname:short)'), 'origin/main\norigin/topic/renamed');
+  // the local branch did not track it: it is left alone, and renaming it is not offered
+  assert.equal(h.rev('feature'), tip);
+  assert.deepEqual(buttons('Renamed remote branch origin/feature to origin/topic/renamed'), []);
+}));
+
+test('Remote branch → Rename…: the local branch that tracks it follows, and can be renamed as well', () => withHarness(async h => {
+  await popup(h, 'origin/feature', 'Rename…', 'renamed', 'Rename Local Branch feature');
+
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'renamed@{upstream}'), 'origin/renamed');
+  assert.equal(h.git('branch', '--list', 'feature'), '');
+  assert.deepEqual(stub.state.statusMessages, ['Branch feature was renamed to renamed']);
+}, tracking));
+
+test('Remote branch → Rename…: the local branch keeps its name unless asked', () => withHarness(async h => {
+  await popup(h, 'origin/feature', 'Rename…', 'renamed');
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/renamed');
+}, tracking));
+
+test('Remote branch → Rename… to a name that the remote has is refused', () => withHarness(async h => {
+  let validation: unknown;
+  await popup(h, 'origin/feature', 'Rename…', (input: any) => {
+    input.value = 'main';
+    input.valueEmitter.fire('main');
+    input.accept.fire();
+    validation = input.validationMessage;
+    input.hide();
+  });
+
+  assert.equal(validation, 'Branch name main already exists on origin');
+  assert.ok(originRef(h, 'feature'));
+}));
+
+test('Remote branch → Rename… is refused when the branch has commits on the remote that were not fetched', () => withHarness(async h => {
+  const theirs = remoteCommit(h, 'feature');
+  await popup(h, 'origin/feature', 'Rename…', 'renamed');
+
+  assert.equal(originRef(h, 'feature'), theirs);
+  assert.equal(originRef(h, 'renamed'), undefined);
+  assert.deepEqual(
+    buttons('origin/feature was not renamed: the branches of origin have changed since they were last fetched. Fetch and rename again.'),
+    ['Fetch'],
+  );
+}));
+
+test('Remote branch → Rename… on a server without atomic pushes', () => withHarness(async h => {
+  h.git({ cwd: h.origin }, 'config', 'receive.advertiseAtomic', 'false');
+  const tip = originRef(h, 'feature');
+  await popup(h, 'origin/feature', 'Rename…', 'renamed');
+
+  assert.equal(originRef(h, 'feature'), undefined);
+  assert.equal(originRef(h, 'renamed'), tip);
 }));
 
 // ------------------------------------------------------------------ tag
