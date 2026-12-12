@@ -45,11 +45,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.tabs = saved.filter(t => t && typeof t.id === 'string' && typeof t.repo === 'string' && !!t.filter);
     }
 
-    // comparisons that were saved before their titles told the direction
-    for (const t of this.tabs) {
-      if (t.kind === 'compare' && t.swap) {
-        t.title = t.title.replace(' ↔ ', ' → ');
-        t.swap.title = t.swap.title.replace(' ↔ ', ' → ');
+    // comparisons that were saved when a tab showed one direction, with the other one to swap to
+    for (const t of this.tabs as (LogTab & { swap?: unknown })[]) {
+      const [base, ref] = (t.filter.range ?? '').split('..');
+      if (t.kind === 'compare' && t.swap && base && ref && !ref.startsWith('.')) {
+        delete t.swap;
+        Object.assign(t, comparison(ref, base));
       }
     }
 
@@ -150,7 +151,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     }
 
     const filter: LogFilter = { ...p.filter };
-    const page = await repo.logPage(filter, p.skip, p.count, { signal }, more);
+    const [page, sides] = await Promise.all([
+      repo.logPage(filter, p.skip, p.count, { signal }, more),
+      p.sides && filter.range ? repo.sidesOf(filter.range, { signal }) : undefined,
+    ]);
     const hasMore = page.hasMore;
     let commits = page.commits;
 
@@ -159,7 +163,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const h = await repo.resolve(filter.text.trim());
       if (h && !commits.some(c => c.hash === h)) {
         const [c] = await repo.log({ range: h }, 0, 1);
-        if (c) {
+        // a comparison has the commits of its two branches only
+        if (c && (!sides || sides.has(c.hash))) {
           commits = [c, ...commits];
         }
       }
@@ -173,6 +178,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         inHead: inHead.has(c.hash) || undefined,
         rewritable: rewritable.has(c.hash) || undefined,
         pushed: pushed.has(c.hash) || undefined,
+        ...(sides ? { side: sides.get(c.hash) ?? 0 } : {}),
       })),
       hasMore,
       searched: page.searched,
@@ -224,13 +230,13 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     return true;
   }
 
-  openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare', swap?: LogTab['swap']): void {
+  openTab(repo: Repository, title: string, filter: LogFilter, kind: 'history' | 'compare', sides?: LogTab['sides']): void {
     // A history is the tab of its files (and of the commit it goes up to), whatever they are called: two
-    // files of the same name have a tab each. A swapped comparison is the tab of its two branches still.
+    // files of the same name have a tab each. A comparison is the tab of its two branches, whichever is first.
     const subject = (f: LogFilter) => JSON.stringify([f.paths ?? [], f.range ?? '']);
     const existing = this.tabs.find(t => t.repo === repo.root && t.kind === kind && (kind === 'history'
       ? subject(t.filter) === subject(filter)
-      : t.title === title || (!!swap && t.swap?.title === title)));
+      : t.title === title || (!!sides && !!t.sides && sides.every(s => t.sides!.includes(s)))));
 
     let tooltip: string | undefined;
     if (kind === 'history' && filter.paths?.length) {
@@ -266,7 +272,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     if (!existing) {
       this.tabs.push(tab);
     }
-    Object.assign(tab, { title, filter, swap, tooltip });
+    Object.assign(tab, { title, filter, sides, tooltip });
 
     this.saveTabs();
     void this.show();
@@ -278,14 +284,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     void this.ctx.context.workspaceState.update(TABS_KEY, this.tabs.length ? this.tabs : undefined);
   }
 
-  /**
-   * A tab with the commits of `ref` that `base` lacks: its title points from the branch that has the commits to
-   * the one that lacks them. Swap Branches turns it into the opposite.
-   */
+  /** A tab with the commits of `ref` that `base` lacks, and below them those of `base` that `ref` lacks. */
   openComparison(repo: Repository, ref: string, base: string): void {
-    const side = (a: string, b: string) => ({ title: `${a} → ${b}`, filter: { range: `${b}..${a}` } });
-    const shown = side(ref, base);
-    this.openTab(repo, shown.title, shown.filter, 'compare', side(base, ref));
+    const { title, filter, sides } = comparison(ref, base);
+    this.openTab(repo, title, filter, 'compare', sides);
   }
 
   reveal(repo: Repository, hash: string): void {
@@ -367,9 +369,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       case 'closeTab':
         this.tabs = this.tabs.filter(t => t.id !== m.id);
         this.saveTabs();
-        break;
-      case 'swapTab':
-        this.swapTab(m.id);
         break;
       case 'diff':
         if (repo) {
@@ -497,19 +496,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     const paths: string[] = repo ? m.paths : [];
     const found = await Promise.all(paths.map(p => fs.promises.access(repo!.abs(p)).then(() => true, () => false)));
     this.postMessage({ type: 'localFiles', req: m.req, existing: paths.filter((_, i) => found[i]) });
-  }
-
-  /** Turns a comparison tab round: it shows its other side, and keeps the one it showed to turn back. */
-  private swapTab(id: string): void {
-    const tab = this.tabs.find(t => t.id === id);
-    if (!tab?.swap) {
-      return;
-    }
-
-    const { title, filter } = tab;
-    Object.assign(tab, tab.swap, { swap: { title, filter } });
-    this.saveTabs();
-    this.postMessage({ type: 'openTab', tab });
   }
 
   /** Makes a branch a favourite of its repository, or no favourite any more. */
@@ -860,6 +846,11 @@ async function showInChanges({ ctx, repo, commits, c, m }: LogAction): Promise<v
     title,
     shown.map(f => ({ change: f.change, from: f.from ?? f.commit.parents[0], to: f.commit.hash })),
   );
+}
+
+/** What makes a tab the comparison of two branches: the commits that only one of them has, of either one. */
+function comparison(ref: string, base: string): Required<Pick<LogTab, 'title' | 'filter' | 'sides'>> {
+  return { title: `${ref} ↔ ${base}`, filter: { range: `${ref}...${base}` }, sides: [ref, base] };
 }
 
 /** One repository's share of a page of the log. */

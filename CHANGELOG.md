@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- A **branch comparison in the Git Log shows both directions at once**, where it showed one of them and *Swap
+  Branches* turned it round. The tab, which is titled "feature ↔ main" again, lists the commits of `feature`
+  that `main` lacks and below them those of `main` that `feature` lacks, each under a header with the name of
+  the branch and the number of its commits ("feature  3 commits that main lacks"). A branch that has nothing
+  the other one lacks keeps its header, which says so. A click on a header collapses its commits. The filters
+  of the tab apply to both lists, and the headers count the commits that match.
+  - Commits are selected within one of the two lists: Shift and `Ctrl+A` stay in the list they start in, and
+    the arrow keys go from one list to the other.
+  - *Swap Branches* is gone. A comparison tab that was open in the direction it was swapped to comes back
+    with both.
 - **Compare Merge Base with Local** in the menu of a branch or tag, below *Compare with Local* (Branches popup,
   Branches pane of the Git Log), and as *Idem Git: Compare Merge Base with Local…* in the Command Palette, which
   asks for the branch or tag. The Changes view lists the files that differ between the working tree and the

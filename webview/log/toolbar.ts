@@ -5,7 +5,6 @@ import { clear, h, icon, iconButton, kb } from '../shared/dom';
 import { MenuItem, showDropdown } from '../shared/menu';
 import { ROOT } from '../shared/pathTree';
 import { renderHead } from './columns';
-import { comparisonText } from './commits';
 import { showDatePopup } from './datePopup';
 import {
   active, panes, pathRoots, post, repoInfo, repos, saveFilters, saveUi,
@@ -279,15 +278,6 @@ export function renderToolbar(): void {
       f.branches.length ? joinValues(f.branches) : undefined,
       () => branchFilterMenu(t),
       () => setFilter({ branches: [] }),
-    ));
-  }
-
-  const swap = t.tab.swap;
-  if (swap) {
-    toolbar.append(iconButton(
-      'arrow-swap',
-      `Swap Branches (show the ${comparisonText(swap.filter).replace('C', 'c')})`,
-      () => post({ type: 'swapTab', id: t.tab.id }),
     ));
   }
 

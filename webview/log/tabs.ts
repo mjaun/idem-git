@@ -2,7 +2,6 @@
 import { clear, h, icon, iconButton } from '../shared/dom';
 import { renderBranches } from './branches';
 import { renderHead } from './columns';
-import { comparisonText } from './commits';
 import { renderDetails } from './details';
 import { branchesPane, detailsPane, splitL, splitR, tabsBar } from './layout';
 import { active, initialized, post, rowCount, saveFilters, saveUi, setActive, tabs, TabState, ui } from './state';
@@ -22,7 +21,7 @@ export function renderTabs(): void {
         'aria-selected': String(t === active),
         tabindex: t === active ? 0 : -1,
         className: t === active ? 'active' : '',
-        title: t.tab.swap ? comparisonText(t.tab.filter) : t.tab.tooltip ?? t.tab.title,
+        title: t.tab.sides ? `Commits that only ${t.tab.sides[0]} or only ${t.tab.sides[1]} has` : t.tab.tooltip ?? t.tab.title,
         onclick: () => activate(t),
       },
       icon(t.tab.kind === 'history' ? 'history' : t.tab.kind === 'compare' ? 'git-compare' : 'git-commit'),

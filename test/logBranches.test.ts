@@ -353,67 +353,74 @@ test('Push to origin (tag) pushes the tag', () => withHarness(async h => {
 
 // =================================================================== compare
 
-test('Compare with \'main\' opens a tab with the commits of the branch that the current one lacks', () => withHarness(async h => {
+test('Compare with \'main\' opens a tab with the commits of the branch that the current one lacks, and those it lacks', () => withHarness(async h => {
   await act(h, 'compare', local('feature'));
   const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'feature → main');
+  assert.equal(tab.title, 'feature ↔ main');
   assert.equal(tab.kind, 'compare');
-  assert.deepEqual(tab.filter, { range: 'main..feature' });
+  assert.deepEqual([tab.filter, tab.sides], [{ range: 'feature...main' }, ['feature', 'main']]);
 
-  await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
-  assert.deepEqual(h.log.last('commits').commits.map((c: any) => c.subject), ['feature work']);
+  // the commits of both branches come in one page, each with the branch it is of
+  const parts = [{ repo: h.root, filter: tab.filter, skip: 0, count: 50, sides: true }];
+  await h.log.send({ type: 'load', tab: tab.id, req: 1, parts });
+  const { commits } = h.log.last('commits');
   assert.equal(h.log.last('commits').tab, tab.id);
+  assert.deepEqual(commits.filter((c: any) => c.side === 0).map((c: any) => c.subject), ['feature work']);
+  assert.deepEqual(commits.filter((c: any) => c.side === 1).map((c: any) => c.subject), ['change a']);
+
+  // a hash in the text filter finds a commit of the comparison, and no other one
+  const find = async (rev: string) => {
+    await h.log.send({ type: 'load', tab: tab.id, req: 2, parts: [{ ...parts[0], filter: { ...tab.filter, text: h.rev(rev) } }] });
+    return h.log.last('commits').commits.map((c: any) => [c.subject, c.side]);
+  };
+  assert.deepEqual(await find('main'), [['change a', 1]]);
+  assert.deepEqual(await find('feature'), [['feature work', 0]]);
+  assert.deepEqual(await find('feature~1'), []);
 
   // what the tab asks for its changed files
   await h.log.send({ type: 'rangeChanges', repo: h.root, key: tab.id, from: 'main', to: 'feature' });
   assert.deepEqual(h.log.last('rangeChanges').changes, [{ path: 'a.txt', status: 'modified' }, { path: 'f.txt', status: 'added' }]);
 }));
 
-test('Compare Branches (two selected) opens a tab with the commits one has and the other lacks', () => withHarness(async h => {
+test('Compare Branches (two selected) opens a tab with the commits that only one of the two has', () => withHarness(async h => {
   await act(h, 'compareBranches', undefined, { a: 'origin/main', b: 'feature' });
   const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'feature → origin/main');
+  assert.equal(tab.title, 'feature ↔ origin/main');
   assert.equal(tab.kind, 'compare');
-  assert.deepEqual(tab.filter, { range: 'origin/main..feature' });
+  assert.deepEqual([tab.filter, tab.sides], [{ range: 'feature...origin/main' }, ['feature', 'origin/main']]);
 }));
 
-test('Swap Branches turns a comparison into the commits of the other branch, and back', () => withHarness(async h => {
-  const subjects = async (tab: any) => {
-    await h.log.send({ type: 'load', tab: tab.id, req: 1, parts: [{ repo: h.root, filter: tab.filter, skip: 0, count: 50 }] });
-    return h.log.last('commits').commits.map((c: any) => c.subject);
-  };
-
+test('A comparison is the tab of its two branches, whichever is named first', () => withHarness(async h => {
   await act(h, 'compare', local('feature'));
   const first = h.log.last('openTab').tab;
-  assert.deepEqual(first.swap, { title: 'main → feature', filter: { range: 'feature..main' } });
 
-  await h.log.send({ type: 'swapTab', id: first.id });
-  let { tab } = h.log.last('openTab');
-  assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'main → feature', { range: 'feature..main' }]);
-  assert.deepEqual(tab.swap, { title: 'feature → main', filter: { range: 'main..feature' } });
-  assert.deepEqual(await subjects(tab), h.git('log', '--format=%s', 'feature..main').split('\n').filter(Boolean));
+  await act(h, 'compareBranches', undefined, { a: 'feature', b: 'main' });
+  const { tab } = h.log.last('openTab');
+  assert.deepEqual([tab.id, tab.title, tab.sides], [first.id, 'main ↔ feature', ['main', 'feature']]);
 
   // a page that loads later gets the tab as it was left
   await h.log.send({ type: 'ready' });
-  assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['main → feature']);
+  assert.deepEqual(h.log.last('init').tabs.map((t: any) => t.title), ['main ↔ feature']);
 
-  // comparing again shows the requested direction in the same tab
-  await act(h, 'compare', local('feature'));
-  tab = h.log.last('openTab').tab;
-  assert.deepEqual([tab.id, tab.title, tab.filter], [first.id, 'feature → main', { range: 'main..feature' }]);
-  assert.deepEqual(await subjects(tab), ['feature work']);
-
-  await h.log.send({ type: 'swapTab', id: first.id });
-  await h.log.send({ type: 'swapTab', id: first.id });
-  assert.equal(h.log.last('openTab').tab.title, 'feature → main');
+  // the tabs of other ranges have no sides
+  await act(h, 'fileHistory', undefined, { changes: [{ path: 'a.txt', status: 'modified' }] });
+  assert.equal(h.log.last('openTab').tab.sides, undefined);
 }));
 
-test('Only a comparison of two branches can be swapped', () => withHarness(async h => {
-  await act(h, 'fileHistory', undefined, { changes: [{ path: 'a.txt', status: 'modified' }] });
-  const { tab } = h.log.last('openTab');
-  assert.equal(tab.swap, undefined);
-  await h.log.send({ type: 'swapTab', id: tab.id });
-  assert.equal(h.log.last('openTab').tab.title, 'History: a.txt');
+test('A comparison that was saved with one direction and the other one to swap to shows both', () => withHarness(async h => {
+  await h.log.send({ type: 'ready' });
+  const [tab] = h.log.last('init').tabs;
+  assert.deepEqual(tab, {
+    id: 'old', title: 'feature ↔ main', repo: h.root, filter: { range: 'feature...main' }, sides: ['feature', 'main'],
+    kind: 'compare', closable: true,
+  });
+}, {
+  workspaceState: root => ({
+    'idemGit.logTabs': [{
+      id: 'old', title: 'feature → main', repo: root, filter: { range: 'main..feature' }, kind: 'compare', closable: true,
+      swap: { title: 'main → feature', filter: { range: 'feature..main' } },
+    }],
+  }),
 }));
 
 test('Show Files Diff (two selected) shows the files that differ between the branches', () => withHarness(async h => {
@@ -425,12 +432,12 @@ test('Show Files Diff (two selected) shows the files that differ between the bra
   assert.deepEqual(ui.messages(), ['There are no differences']);
 }));
 
-test('Compare with \'main\' of a tag opens a tab with the commits of the tag that the current branch lacks', () => withHarness(async h => {
+test('Compare with \'main\' of a tag opens a tab that compares the tag with the current branch', () => withHarness(async h => {
   h.git('tag', 'vf', 'feature');
   await h.refresh();
   await act(h, 'compare', tag('vf'));
   const { tab } = h.log.last('openTab');
-  assert.deepEqual([tab.title, tab.kind, tab.filter], ['vf → main', 'compare', { range: 'main..vf' }]);
+  assert.deepEqual([tab.title, tab.kind, tab.filter], ['vf ↔ main', 'compare', { range: 'vf...main' }]);
 }));
 
 test('Compare Merge Base with Local shows what changed here since the branch and the current one parted', () => withHarness(async h => {

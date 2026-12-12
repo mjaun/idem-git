@@ -10,6 +10,7 @@ import { withHarness, settle, ui, stub, Harness, Fixture, packageJson } from './
 import { fileRef, loadLog, loadPage, logCommit as commit } from './harness';
 import { mergeLogs } from '../src/util';
 import { DATE_PRESETS, monthWeeks, rangeLabel, rangeOfDays } from '../webview/log/dateFilter';
+import { commitNear, layoutSections, listIndexOf, listLength, rowAt, sectionOf, sectionText, sortBySide } from '../webview/log/sections';
 
 const subjectsOf = (m: any): string[] => m.commits.map((c: any) => c.subject);
 
@@ -1758,13 +1759,13 @@ test("Compare with 'branch' opens a tab with the commits that only the commit or
   const c = await commit(h, 'change a');
   await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c], name: 'main', base: 'feature' });
   const { tab } = h.log.last('openTab');
-  assert.equal(tab.title, 'main → feature');
+  assert.equal(tab.title, 'main ↔ feature');
   assert.equal(tab.kind, 'compare');
-  assert.deepEqual(tab.filter, { range: 'feature..main' });
+  assert.deepEqual([tab.filter, tab.sides], [{ range: 'main...feature' }, ['main', 'feature']]);
 
   // a commit without a branch or tag is told by its hash
   await h.log.send({ type: 'action', id: 'compareWithHead', repo: h.root, commits: [c] });
-  assert.equal(h.log.last('openTab').tab.title, `${c.hash.slice(0, 8)} → feature`);
+  assert.equal(h.log.last('openTab').tab.title, `${c.hash.slice(0, 8)} ↔ feature`);
 }, { setup: ({ git }) => git('checkout', '-q', 'feature') }));
 
 // =================================================================== changed files of a commit
@@ -2189,3 +2190,54 @@ test('Undo of an old notification is refused once the branch has moved on', () =
   assert.deepEqual(h.subjects().slice(0, 2), ['made after the drop', 'local 2']);
   assert.equal(ui.messages().at(-1), 'Cannot undo: the repository has already been changed');
 }, locals));
+
+// =================================================================== the sections of a comparison
+
+test('A comparison lists the commits of its first branch, then those of the second one, under a header each', () => {
+  // as they are loaded: by date, the two branches mixed
+  const loaded = [{ id: 'm2', side: 1 }, { id: 'f2', side: 0 }, { id: 'f1', side: 0 }, { id: 'm1', side: 1 }, { id: 'f0', side: 0 }] as const;
+  const commits = sortBySide([...loaded]);
+  assert.deepEqual(commits.map(c => c.id), ['f2', 'f1', 'f0', 'm2', 'm1']);
+
+  const sections = layoutSections(['feature', 'main'], commits, []);
+  assert.deepEqual(sections.map(s => [s.name, s.other, s.start, s.count]), [['feature', 'main', 0, 3], ['main', 'feature', 3, 2]]);
+  assert.deepEqual([sectionOf(sections, 2), sectionOf(sections, 3)], [0, 1]);
+
+  const rows = (s: typeof sections, more: boolean) => Array.from({ length: listLength(s, commits.length, more) }, (_, i) => {
+    const row = rowAt(s, commits.length, i);
+    return row.kind === 'commit' ? commits[row.commit].id : row.kind === 'section' ? `[${s[row.section].name}]` : '…';
+  });
+  assert.deepEqual(rows(sections, true), ['[feature]', 'f2', 'f1', 'f0', '[main]', 'm2', 'm1', '…']);
+  assert.deepEqual(commits.map((_, i) => listIndexOf(sections, i)), [1, 2, 3, 5, 6]);
+
+  // the keys go past the headers: down from the last commit of a section, up from the first one, and stay at the ends
+  const near = (s: typeof sections, index: number, dir: 1 | -1) => commits[commitNear(s, commits.length, index, dir)!]?.id;
+  assert.deepEqual([near(sections, 4, 1), near(sections, 4, -1), near(sections, 0, -1), near(sections, 99, 1)], ['m2', 'f0', 'f2', 'm1']);
+
+  // a collapsed section keeps its header, and its commits are no rows
+  const collapsed = layoutSections(['feature', 'main'], commits, [true]);
+  assert.deepEqual(rows(collapsed, false), ['[feature]', '[main]', 'm2', 'm1']);
+  assert.deepEqual(commits.map((_, i) => listIndexOf(collapsed, i)), [-1, -1, -1, 2, 3]);
+  assert.equal(near(collapsed, 0, 1), 'm2');
+  assert.equal(commitNear(layoutSections(['feature', 'main'], commits, [true, true]), commits.length, 0, 1), undefined);
+
+  // a branch without commits of its own has its header still
+  const ahead = layoutSections(['feature', 'main'], commits.slice(0, 3), []);
+  assert.deepEqual(rows(ahead, false), ['[feature]', 'f2', 'f1', 'f0', '[main]']);
+
+  // a tab without sections has its commits as rows
+  assert.deepEqual([listLength(undefined, 5, true), rowAt(undefined, 5, 4), rowAt(undefined, 5, 5)], [6, { kind: 'commit', commit: 4 }, { kind: 'more' }]);
+  assert.deepEqual([listIndexOf(undefined, 4), commitNear(undefined, 5, 7, 1)], [4, 4]);
+});
+
+test('The header of a section of a comparison tells how many commits its branch has that the other one lacks', () => {
+  const [feature, main] = layoutSections(['feature', 'main'], [{ side: 0 }, { side: 0 }, { side: 1 }], []);
+  const [, none] = layoutSections(['feature', 'main'], [{ side: 0 }], []);
+  assert.equal(sectionText(feature, false, false), '2 commits that main lacks');
+  assert.equal(sectionText(main, false, false), '1 commit that feature lacks');
+  assert.equal(sectionText(none, false, false), 'no commits that feature lacks');
+  assert.equal(sectionText(main, false, true), '1 matching commit that feature lacks');
+  assert.equal(sectionText(none, false, true), 'no matching commits that feature lacks');
+  // more commits are on their way
+  assert.equal(sectionText(main, true, false), '1+ commits that feature lacks');
+});

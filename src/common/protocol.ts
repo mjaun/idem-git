@@ -93,7 +93,14 @@ export interface LogRepoInfo {
  * the current branch has it already, so there is nothing to push up to it. They come from the
  * repository, not from the commits the page happens to show: a filter does not change them.
  */
-export type LogCommit = Commit & { repo: string; inHead?: boolean; rewritable?: boolean; pushed?: boolean };
+export type LogCommit = Commit & {
+  repo: string;
+  inHead?: boolean;
+  rewritable?: boolean;
+  pushed?: boolean;
+  /** In a comparison of two branches: which of them has the commit, the first (0) or the second (1). */
+  side?: 0 | 1;
+};
 
 /** What the log page asks of one repository when it loads commits. */
 export interface LogLoadPart {
@@ -102,6 +109,8 @@ export interface LogLoadPart {
   /** Commits of this repository the page already has. */
   skip: number;
   count: number;
+  /** The filter has a range `a...b`: every commit is told its `side`, 0 for a commit of `a` and 1 for one of `b`. */
+  sides?: boolean;
 }
 
 export interface LogTab {
@@ -116,8 +125,11 @@ export interface LogTab {
   tooltip?: string;
   /** The short title of a history tab that had to be told apart from one of another file of the same name. */
   plainTitle?: string;
-  /** The opposite direction of a comparison of two branches: what the tab shows after Swap Branches. */
-  swap?: { title: string; filter: LogFilter };
+  /**
+   * The two branches of a comparison, whose range is `first...second`: the tab lists the commits of the first
+   * that the second lacks, and below them those of the second that the first lacks.
+   */
+  sides?: [string, string];
   closable: boolean;
 }
 
@@ -325,7 +337,6 @@ export type LogToHost =
   /** Which of the paths exist in the working tree. */
   | { type: 'localFiles'; req: number; repo: string; paths: string[] }
   | { type: 'closeTab'; id: string }
-  | { type: 'swapTab'; id: string }
   | { type: 'diff'; repo: string; change: Change; from?: string; to: string; preview?: boolean }
   /** The commit is not among the loaded ones; `filtered`: the tab has a filter that may hide it. */
   | { type: 'revealFailed'; tab?: string; repo: string; hash: string; label?: string; filtered?: boolean }

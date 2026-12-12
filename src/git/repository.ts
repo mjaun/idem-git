@@ -463,6 +463,22 @@ export class Repository {
     return args;
   }
 
+  /**
+   * The commits of a range `a...b`, which only one of the two has, by hash: 0 for a commit of `a`, 1 for one
+   * of `b`.
+   */
+  async sidesOf(range: string, io: ExecIo = {}): Promise<Map<string, 0 | 1>> {
+    const r = await this.run(['rev-list', '--left-right', range, '--'], { ...io, silent: true });
+    const out = new Map<string, 0 | 1>();
+    for (const line of r.stdout.split('\n')) {
+      if (line) {
+        out.set(line.slice(1), line[0] === '>' ? 1 : 0);
+      }
+    }
+
+    return out;
+  }
+
   /** Runs a log; an empty repository has no HEAD and counts as having no commits. */
   private async runLog(args: string[], options: ExecOptions = {}): Promise<string> {
     const r = await this.run(args, { ...options, okCodes: [128, 129], silent: true });

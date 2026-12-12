@@ -24,7 +24,8 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 - Branches pane with favourites and incoming/outgoing counters.
 - From the menu of a commit: cherry-pick, revert, reset, reword, fixup, squash, drop, interactive rebase,
   new branch or tag, and more.
-- File history, history of a selection, and comparison of branches in tabs of their own.
+- File history, history of a selection, and comparison of branches in tabs of their own. A comparison lists
+  what each of the two branches has that the other one lacks.
 
 **Branches**
 

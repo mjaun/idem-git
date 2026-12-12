@@ -4,16 +4,17 @@ import { clear, cmdKey, h, icon, isDark, linkButton, setupEmptyState } from '../
 import { prettyDate, shortHash } from '../shared/format';
 import { VirtualList } from '../shared/list';
 import { showMenu } from '../shared/menu';
-import { comparisonText, gitFilter, relatedRows } from './commits';
+import { gitFilter, rebuild, relatedRows } from './commits';
 import { fileDatas, filesTree, openDiff, scheduleDetails } from './details';
 import { graphColor } from './graph';
 import { emptyMsg, loadingBar, mainPane } from './layout';
 import { commitAction, commitMenu } from './menu';
 import { groupRefs, renderLabels } from './refs';
+import { commitNear, listIndexOf, rowAt, sectionOf, sectionText } from './sections';
 import {
   active, COL, emptyFilter, idOf, initialized, isFiltered, key, multiRepo,
   pageSize, panes, post, R, refMap, repoColor, repoInfo, repos,
-  ROW, saveFilters, selectedCommits, setup, shownRepos, TabState, ui,
+  ROW, rowCount, saveFilters, selectedCommits, setup, shownRepos, TabState, ui,
 } from './state';
 
 export const table = new VirtualList(ROW, renderRow, 'log-table');
@@ -48,7 +49,10 @@ export function load(t: TabState, reset: boolean, to?: { repo: string; hash: str
     const filter = gitFilter(t, info);
     const n = have.get(info.root) ?? 0;
     if (filter) {
-      parts.push({ repo: info.root, filter, skip: reset ? 0 : n, count: reset ? Math.max(pageSize, Math.min(n, 20000)) : pageSize });
+      parts.push({
+        repo: info.root, filter, skip: reset ? 0 : n, count: reset ? Math.max(pageSize, Math.min(n, 20000)) : pageSize,
+        ...(t.tab.sides ? { sides: true } : {}),
+      });
     }
   }
 
@@ -154,7 +158,7 @@ export function renderEmpty(): void {
       emptyMsg.append('No commits matching filters. ', linkButton('Reset filters', resetFilters));
     } else {
       emptyMsg.append(t.tab.kind === 'log' ? 'No changes committed'
-        : t.tab.swap ? `No ${comparisonText(t.tab.filter).replace('C', 'c')}`
+        : t.tab.sides ? `${t.tab.sides[0]} and ${t.tab.sides[1]} have the same commits`
         : 'No commits');
     }
   }
@@ -224,29 +228,66 @@ function graphSvg(t: TabState, row: number, isHeadCommit: boolean): { html: stri
   return { html: s + '</svg>', width };
 }
 
-function renderRow(i: number): HTMLElement {
+function renderRow(index: number): HTMLElement {
   const t = active!;
-  if (i >= t.commits.length) {
-    if (t.moreError) {
-      // the history does not end here: it could not be read on
-      const retry = h('a.link', { onclick: () => {
-        if (!t.loading) {
-          load(t, false);
-        }
-      } }, 'Retry');
+  const at = rowAt(t.sections, t.commits.length, index);
+  return at.kind === 'commit' ? renderCommit(t, at.commit) : at.kind === 'section' ? renderSection(t, at.section) : renderMore(t);
+}
 
-      return h(
-        'div.loading-row.error',
-        { title: t.moreError },
-        icon('error'),
-        h('span.ellipsis', `Error loading commits: ${t.moreError.split('\n')[0]}`),
-        retry,
-      );
-    }
+/** The header of a section of a comparison: its branch and how many commits it has that the other one lacks. */
+function renderSection(t: TabState, index: number): HTMLElement {
+  const s = t.sections![index];
+  const row = h(
+    'div.section-row',
+    { role: 'presentation', title: s.collapsed ? 'Expand' : 'Collapse' },
+    icon(s.collapsed ? 'chevron-right' : 'chevron-down'),
+    h('span.section-name', s.name),
+    h('span.muted.ellipsis', sectionText(s, t.hasMore, isFiltered(t.filter))),
+  );
+  row.addEventListener('click', () => toggleSection(t, index));
+  return row;
+}
 
-    return h('div.loading-row', icon('loading', 'spin'), t.searched ? searchProgress(t) : 'Loading more commits…');
+/** Collapses or expands a section. What is selected in a section that collapses is not selected any more. */
+function toggleSection(t: TabState, index: number): void {
+  t.collapsed[index] = !t.collapsed[index];
+  rebuild(t);
+
+  const hidden = (id: string | undefined) => id !== undefined && listIndexOf(t.sections, t.rowOf.get(id) ?? -1) < 0;
+  for (const id of [...t.selected].filter(hidden)) {
+    t.selected.delete(id);
+  }
+  t.focus = hidden(t.focus) ? undefined : t.focus;
+  t.anchor = hidden(t.anchor) ? undefined : t.anchor;
+
+  table.setCount(rowCount(t));
+  syncSelection(t);
+  scheduleDetails();
+}
+
+/** The row at the end of a list that goes on: more commits are loading, or could not be loaded. */
+function renderMore(t: TabState): HTMLElement {
+  if (t.moreError) {
+    // the history does not end here: it could not be read on
+    const retry = h('a.link', { onclick: () => {
+      if (!t.loading) {
+        load(t, false);
+      }
+    } }, 'Retry');
+
+    return h(
+      'div.loading-row.error',
+      { title: t.moreError },
+      icon('error'),
+      h('span.ellipsis', `Error loading commits: ${t.moreError.split('\n')[0]}`),
+      retry,
+    );
   }
 
+  return h('div.loading-row', icon('loading', 'spin'), t.searched ? searchProgress(t) : 'Loading more commits…');
+}
+
+function renderCommit(t: TabState, i: number): HTMLElement {
   const c = t.commits[i];
   const id = idOf(c);
   const info = repoInfo(c.repo);
@@ -360,8 +401,23 @@ export function selectRow(t: TabState, i: number, e?: MouseEvent | KeyboardEvent
 
   const id = idOf(c);
 
-  if (e?.shiftKey && t.anchor !== undefined && t.rowOf.has(t.anchor)) {
-    const a = t.rowOf.get(t.anchor)!;
+  // a commit of a collapsed section: the section opens
+  const section = t.sections ? sectionOf(t.sections, i) : -1;
+  if (t.collapsed[section]) {
+    t.collapsed[section] = false;
+    rebuild(t);
+    table.setCount(rowCount(t));
+  }
+
+  // the commits of the two branches of a comparison are not selected together: what they changed does not add up
+  const there = (other: string | undefined) => other !== undefined && t.rowOf.has(other)
+    && (!t.sections || sectionOf(t.sections, t.rowOf.get(other)!) === section);
+  if (t.sections && ![...t.selected].every(there)) {
+    t.selected.clear();
+  }
+
+  if (e?.shiftKey && there(t.anchor)) {
+    const a = t.rowOf.get(t.anchor!)!;
     if (!(e.ctrlKey || e.metaKey)) {
       t.selected.clear();
     }
@@ -384,14 +440,27 @@ export function selectRow(t: TabState, i: number, e?: MouseEvent | KeyboardEvent
   }
 
   t.focus = id;
-  table.scrollToIndex(i, center);
+  table.scrollToIndex(listIndexOf(t.sections, i), center);
   syncSelection(t);
   scheduleDetails();
 }
 
+/** Selects the first commit that is shown, if there is one. */
+export function selectFirst(t: TabState): void {
+  const first = commitNear(t.sections, t.commits.length, 0, 1);
+  if (first !== undefined) {
+    selectRow(t, first);
+  }
+}
+
 function syncSelection(t: TabState): void {
-  table.eachRow((i, el) => {
-    const on = i < t.commits.length && t.selected.has(idOf(t.commits[i]));
+  table.eachRow((index, el) => {
+    const at = rowAt(t.sections, t.commits.length, index);
+    if (at.kind !== 'commit') {
+      return;
+    }
+
+    const on = t.selected.has(idOf(t.commits[at.commit]));
     el.classList.toggle('selected', on);
     el.setAttribute('aria-selected', String(on));
   });
@@ -407,7 +476,7 @@ function syncSelection(t: TabState): void {
 
 table.onRangeChange = (_first, last) => {
   const t = active;
-  if (t && t.hasMore && !t.loading && !t.moreError && last >= t.commits.length - 50) {
+  if (t && t.hasMore && !t.loading && !t.moreError && last >= rowCount(t) - 50) {
     load(t, false);
   }
 };
@@ -419,29 +488,35 @@ table.el.addEventListener('keydown', e => {
   }
 
   const cur = t.focus !== undefined ? t.rowOf.get(t.focus) ?? -1 : -1;
-  const go = (i: number) => {
-    selectRow(t, i, e);
+  // by rows of the list: the keys go past the headers of the sections of a comparison
+  const at = cur < 0 ? -1 : listIndexOf(t.sections, cur);
+  const go = (index: number, dir: 1 | -1) => {
+    const i = commitNear(t.sections, t.commits.length, index, dir);
+    if (i !== undefined) {
+      selectRow(t, i, e);
+    }
+
     e.preventDefault();
   };
 
   switch (e.key) {
     case 'ArrowDown':
-      go(cur + 1);
+      go(at + 1, 1);
       break;
     case 'ArrowUp':
-      go(cur < 0 ? 0 : cur - 1);
+      go(at < 0 ? 0 : at - 1, -1);
       break;
     case 'PageDown':
-      go(cur + table.pageSize());
+      go(at + table.pageSize(), 1);
       break;
     case 'PageUp':
-      go(cur - table.pageSize());
+      go(at - table.pageSize(), -1);
       break;
     case 'Home':
-      go(0);
+      go(0, 1);
       break;
     case 'End':
-      go(t.commits.length - 1);
+      go(rowCount(t), -1);
       break;
     case 'ArrowRight': { // go to parent
       if (t.commits[cur] && relatedRows(t, cur, true).length) {
@@ -473,7 +548,13 @@ table.el.addEventListener('keydown', e => {
       break;
     case 'a':
       if (e.ctrlKey || e.metaKey) {
-        for (const c of t.commits) {
+        // in a comparison: the commits of the section the keyboard is in
+        const s = t.sections?.[sectionOf(t.sections, Math.max(cur, 0))];
+        if (s?.collapsed) {
+          break;
+        }
+
+        for (const c of s ? t.commits.slice(s.start, s.start + s.count) : t.commits) {
           t.selected.add(idOf(c));
         }
 

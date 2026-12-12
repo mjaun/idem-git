@@ -3,6 +3,7 @@ import type { CommitDetails, Ref } from '../../src/common/types';
 import type { LogCommit, LogRepoInfo, LogTab, LogToHost, PathSel, SetupState } from '../../src/common/protocol';
 import { vscode } from '../shared/dom';
 import { Graph } from './graph';
+import { listLength, Section } from './sections';
 
 const api = vscode();
 export const post = (m: LogToHost) => api.postMessage(m);
@@ -60,6 +61,10 @@ export interface TabState {
   stale?: boolean;
   /** The commit the log is on its way to; `label` is what the user asked for, `missing` that the log lacks it. */
   pendingReveal?: { repo: string; hash: string; tries: number; label?: string; missing?: boolean };
+  /** A comparison of two branches: the sections of its commits, which are sorted by them. */
+  sections?: Section[];
+  /** Which of the sections the user has collapsed. */
+  collapsed: boolean[];
   refsSig: string;
 }
 
@@ -210,8 +215,9 @@ export function connectPanes(p: Panes): void {
   panes = p;
 }
 
+/** The rows of the list of a tab: its commits, the headers of its sections, the row that tells that more are loading. */
 export function rowCount(t: TabState): number {
-  return t.commits.length + (t.hasMore ? 1 : 0);
+  return listLength(t.sections, t.commits.length, t.hasMore);
 }
 
 export function selectedCommits(t: TabState): LogCommit[] {

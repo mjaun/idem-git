@@ -10,7 +10,7 @@ import {
   post, repoInfo, rowCount, saveFilters, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
   shownRepos, tabs, ui,
 } from './state';
-import { load, renderEmpty, renderLoading, reveal, selectRow, table } from './table';
+import { load, renderEmpty, renderLoading, reveal, selectFirst, table } from './table';
 import { activate, renderTabs } from './tabs';
 import { renderToolbar, setFilter } from './toolbar';
 
@@ -137,8 +137,8 @@ function onCommits(m: Message<'commits'>): void {
 
     if (t.pendingReveal) {
       reveal(t.pendingReveal.repo, t.pendingReveal.hash);
-    } else if (!t.selected.size && t.commits.length && t.tab.kind !== 'log') {
-      selectRow(t, 0);
+    } else if (!t.selected.size && t.tab.kind !== 'log') {
+      selectFirst(t);
     }
 
     scheduleDetails();
@@ -209,6 +209,8 @@ function onOpenTab(m: Message<'openTab'>): void {
     t.tab = tab;
     t.commits = [];
     t.selected.clear();
+    t.collapsed = [];
+    rebuild(t);
   }
 
   load(t, true);

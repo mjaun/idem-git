@@ -3,6 +3,7 @@ import type { LogFilter } from '../../src/common/types';
 import type { LogCommit, LogRepoInfo, LogTab } from '../../src/common/protocol';
 import { DATE_PRESETS } from './dateFilter';
 import { Graph, GraphRef } from './graph';
+import { layoutSections, sortBySide } from './sections';
 import { emptyFilter, idOf, key, repos, shownRepos, TabState, ui, UserFilter } from './state';
 
 /** The filter for one repository, or undefined when the branch filter names no branch of it. */
@@ -50,6 +51,13 @@ function isLinear(t: TabState): boolean {
 }
 
 export function rebuild(t: TabState): void {
+  // a comparison lists the commits of its first branch, then those of the second one
+  const sides = t.tab.sides;
+  if (sides) {
+    t.commits = sortBySide(t.commits);
+  }
+  t.sections = sides && layoutSections(sides, t.commits, t.collapsed);
+
   const ids = t.commits.map(idOf);
   t.rowOf = new Map(ids.map((id, i) => [id, i]));
   t.linear = isLinear(t);
@@ -72,10 +80,15 @@ export function rebuild(t: TabState): void {
     }
   }
 
-  // the graph works on commit ids, so the histories of several repositories lie side by side in it
+  // The graph works on commit ids, so the histories of several repositories lie side by side in it. The lines
+  // of a section of a comparison end with it: they do not lead on to the commits that both branches have.
+  const sameSide = (i: number) => i + 1 < ids.length && t.commits[i + 1].side === t.commits[i].side;
   const input = t.linear
-    ? ids.map((id, i) => ({ hash: id, parents: i + 1 < ids.length ? [ids[i + 1]] : [] }))
-    : t.commits.map((c, i) => ({ hash: ids[i], parents: c.parents.map(p => key(c.repo, p)) }));
+    ? ids.map((id, i) => ({ hash: id, parents: sameSide(i) ? [ids[i + 1]] : [] }))
+    : t.commits.map((c, i) => ({
+      hash: ids[i],
+      parents: c.parents.map(p => key(c.repo, p)).filter(p => !sides || t.rowOf.has(p)),
+    }));
   t.graph = new Graph(input, t.linear ? new Map() : graphRefs);
 
   // What is in the current branch and what of it can be rewritten is told by the repository with each
@@ -157,13 +170,8 @@ export function makeTab(tab: LogTab): TabState {
     pushed: new Set(),
     rewritable: new Set(),
     refsSig: '',
+    collapsed: [],
   };
-}
-
-/** What a comparison of two branches shows, from its range "base..branch". */
-export function comparisonText(filter: LogFilter): string {
-  const [base, branch] = (filter.range ?? '').split('..');
-  return `Commits of ${branch} that are not in ${base}`;
 }
 
 /** Changes when the commits a tab shows may have changed: its repositories, their heads or refs. */
