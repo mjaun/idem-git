@@ -1,5 +1,6 @@
 import { h, icon } from './dom';
 import { VirtualList } from './list';
+import { isSelectAll } from './selectAll';
 
 export interface TreeNode<T> {
   id: string;
@@ -477,18 +478,27 @@ export class Tree<T> {
           e.preventDefault();
         }
         break;
-      case 'a':
-        if ((e.ctrlKey || e.metaKey) && this.opts.multiSelect !== false) {
-          this.selected.clear();
-          for (const r of this.flat) {
-            this.selected.add(r.node.id);
-          }
-          this.refresh();
-          this.opts.onSelectionChange?.(this.selectedNodes(), e);
-          e.preventDefault();
-        }
-        break;
     }
+
+    if (isSelectAll(e)) {
+      this.selectAll(e);
+      e.preventDefault();
+    }
+  }
+
+  /** Selects all rows that are shown, as Ctrl+A does; nothing changes in a tree with a single selection. */
+  selectAll(e?: KeyboardEvent): void {
+    if (this.opts.multiSelect === false) {
+      return;
+    }
+
+    this.selected.clear();
+    for (const r of this.flat) {
+      this.selected.add(r.node.id);
+    }
+
+    this.refresh();
+    this.opts.onSelectionChange?.(this.selectedNodes(), e);
   }
 }
 

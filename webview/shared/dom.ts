@@ -1,3 +1,4 @@
+import './selectAll';
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | number | boolean | undefined | ((e: any) => void)>;
 

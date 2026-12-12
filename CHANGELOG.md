@@ -25,6 +25,13 @@
   or the branch has commits there that were not fetched yet: nothing is lost with the old name.
 - **Rename… of a local branch offers to rename its upstream branch** as well when that has the same name.
 
+- **`Ctrl+A` selects the rows only.** In the Git Log it selected all commits and, on top of that, the text of
+  their messages in the details pane, since VS Code runs its own *Select All* in a view that has the focus;
+  the same happened in the lists of the other views. Now it selects the commits, the changed files or the
+  branches, whichever list has the focus. With the focus in none of them, as after a click on a toolbar, it
+  goes by the pane that was used last and selects the commits otherwise. After a click into the text of the
+  selected commits it selects that text, and in a text field the text of the field.
+
 ## 0.6.0
 
 - The tab of a **branch comparison in the Git Log** tells which direction it shows: its title is "feature → main"

@@ -4,6 +4,7 @@ import { clear, cmdKey, h, icon, isDark, linkButton, setupEmptyState } from '../
 import { prettyDate, shortHash } from '../shared/format';
 import { VirtualList } from '../shared/list';
 import { showMenu } from '../shared/menu';
+import { isSelectAll } from '../shared/selectAll';
 import { gitFilter, rebuild, relatedRows } from './commits';
 import { fileDatas, filesTree, openDiff, scheduleDetails } from './details';
 import { graphColor } from './graph';
@@ -481,9 +482,34 @@ table.onRangeChange = (_first, last) => {
   }
 };
 
+/**
+ * Selects all commits of the tab that are loaded, as Ctrl+A does. In a comparison: the commits of the list the
+ * keyboard is in, the first one before a commit was gone to, and none of a list that is collapsed.
+ */
+export function selectAllCommits(t: TabState): void {
+  const cur = t.focus !== undefined ? t.rowOf.get(t.focus) ?? 0 : 0;
+  const s = t.sections?.[sectionOf(t.sections, cur)];
+  if (s?.collapsed) {
+    return;
+  }
+
+  for (const c of s ? t.commits.slice(s.start, s.start + s.count) : t.commits) {
+    t.selected.add(idOf(c));
+  }
+
+  syncSelection(t);
+  scheduleDetails();
+}
+
 table.el.addEventListener('keydown', e => {
   const t = active;
   if (!t || !t.commits.length) {
+    return;
+  }
+
+  if (isSelectAll(e)) {
+    selectAllCommits(t);
+    e.preventDefault();
     return;
   }
 
@@ -543,23 +569,6 @@ table.el.addEventListener('keydown', e => {
           openDiff(f, false);
         }
 
-        e.preventDefault();
-      }
-      break;
-    case 'a':
-      if (e.ctrlKey || e.metaKey) {
-        // in a comparison: the commits of the section the keyboard is in
-        const s = t.sections?.[sectionOf(t.sections, Math.max(cur, 0))];
-        if (s?.collapsed) {
-          break;
-        }
-
-        for (const c of s ? t.commits.slice(s.start, s.start + s.count) : t.commits) {
-          t.selected.add(idOf(c));
-        }
-
-        syncSelection(t);
-        scheduleDetails();
         e.preventDefault();
       }
       break;

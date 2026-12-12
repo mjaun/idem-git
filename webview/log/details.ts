@@ -52,7 +52,7 @@ export const filesTree = new Tree<FileNode>({
 });
 
 const filesEmpty = h('div.empty');
-const info = h('div.info');
+export const info = h('div.info');
 const splitV = h('div.split-v');
 const filesBox = h('div.files', filesToolbar, filesEmpty, filesTree.el);
 detailsPane.append(filesBox, splitV, info);

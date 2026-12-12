@@ -22,7 +22,7 @@ type BranchNode = { repo: string } & (
 interface RepoRef { info: LogRepoInfo; ref: Ref; }
 
 let branchSearch = '';
-const branchTree = new Tree<BranchNode>({
+export const branchTree = new Tree<BranchNode>({
   render: renderBranchNode,
   onActivate: n => {
     if (n.data.kind === 'ref') {

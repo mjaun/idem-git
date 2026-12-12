@@ -1,20 +1,36 @@
 // The Git Log: the messages of the extension, and the panes put together.
 import type { Change } from '../../src/common/types';
 import type { LogToWebview } from '../../src/common/protocol';
-import { renderBranches } from './branches';
+import { onSelectAllElsewhere } from '../shared/selectAll';
+import { branchTree, renderBranches } from './branches';
 import { applyColumnWidths } from './columns';
 import { keepSelection, makeTab, rebuild, refsSignature, RowsBefore } from './commits';
-import { localFilesKnown, scheduleDetails } from './details';
+import { filesTree, info, localFilesKnown, scheduleDetails } from './details';
+import { branchesPane, detailsPane } from './layout';
 import {
   active, connectPanes, containedAsked, containedFailed, detailsCache, emptyFilter, isFiltered, key,
   post, repoInfo, rowCount, saveFilters, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
   shownRepos, tabs, ui,
 } from './state';
-import { load, renderEmpty, renderLoading, reveal, selectFirst, table } from './table';
+import { load, renderEmpty, renderLoading, reveal, selectAllCommits, selectFirst, table } from './table';
 import { activate, renderTabs } from './tabs';
 import { renderToolbar, setFilter } from './toolbar';
 
 const rangeCache = new Map<string, Change[]>();
+
+// Ctrl+A outside the lists, as after a click on a toolbar: it is meant for the pane that was used last, and for
+// the commits where that is none. In the text of the selected commits it selects that text, to be copied.
+onSelectAllElsewhere(last => {
+  if (last && info.contains(last)) {
+    getSelection()?.selectAllChildren(info);
+  } else if (last && detailsPane.contains(last)) {
+    filesTree.selectAll();
+  } else if (last && branchesPane.contains(last)) {
+    branchTree.selectAll();
+  } else if (active) {
+    selectAllCommits(active);
+  }
+});
 
 /** A message of the extension to the Log, by its type. */
 type Message<T extends LogToWebview['type']> = Extract<LogToWebview, { type: T }>;
