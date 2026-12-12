@@ -28,6 +28,11 @@ interface Comparison {
    * file is compared between, by path. Such a list never changes.
    */
   revs?: Map<string, Revs>;
+  /**
+   * `from` is the merge base of this branch or tag and HEAD. It is looked up again whenever the files are
+   * read: a merge or a rebase moves it.
+   */
+  mergeBaseOf?: string;
   /** The files changed while another comparison was listed: `changes` is read anew when this one is. */
   stale?: boolean;
 }
@@ -198,6 +203,26 @@ export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.D
     await this.open({ repo, title, from, to, changes });
   }
 
+  /**
+   * Lists the files that differ between the merge base of `ref` and HEAD, and the working tree: what was
+   * changed here since the two parted, without what `ref` got since. Returns false when they share no commit.
+   */
+  async showMergeBase(repo: Repository, title: string, ref: string): Promise<boolean> {
+    const base = await repo.mergeBase(ref, 'HEAD');
+    if (!base) {
+      return false;
+    }
+
+    const changes = await repo.diffNameStatus(base);
+    if (changes.length === 0) {
+      void vscode.window.showInformationMessage('There are no differences');
+      return true;
+    }
+
+    await this.open({ repo, title, from: base, to: undefined, changes, mergeBaseOf: ref });
+    return true;
+  }
+
   /** Lists the files commits changed, each compared between its own commit and that commit's parent. */
   async showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void> {
     if (files.length === 0) {
@@ -238,6 +263,9 @@ export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.D
     }
 
     try {
+      if (c.mergeBaseOf) {
+        c.from = await c.repo.mergeBase(c.mergeBaseOf, 'HEAD') ?? c.from;
+      }
       c.changes = await c.repo.diffNameStatus(c.from, c.to);
     } catch { /* e.g. the revision is gone: the list stays */ }
   }

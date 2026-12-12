@@ -433,6 +433,40 @@ test('Compare with \'main\' of a tag opens a tab with the commits of the tag tha
   assert.deepEqual([tab.title, tab.kind, tab.filter], ['vf → main', 'compare', { range: 'main..vf' }]);
 }));
 
+test('Compare Merge Base with Local shows what changed here since the branch and the current one parted', () => withHarness(async h => {
+  h.write('b.txt', 'b1\nlocal\n');
+  await act(h, 'compareMergeBaseWithLocal', local('feature'));
+  let shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['Merge base of feature ↔ Local', ['a.txt', 'b.txt']]);
+
+  // a merge moves the merge base: the comparison follows it, and what both have now is no difference
+  h.git('merge', '-q', '--no-edit', 'feature');
+  await h.refresh();
+  await shown.refresh();
+  shown = await h.compared();
+  assert.deepEqual(shown.files, ['a.txt', 'b.txt']);
+  await shown.diff('a.txt');
+  assert.equal(JSON.parse(h.diffs()[0].left.query).rev, h.rev('feature'));
+
+  // a tag on the current commit: only the local change is left
+  h.git('tag', 'here');
+  await h.refresh();
+  await act(h, 'compareMergeBaseWithLocal', tag('here'));
+  shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['Merge base of here ↔ Local', ['b.txt']]);
+}));
+
+test('Compare Merge Base with Local says so when the branch has no commit in common with the current one', () => withHarness(async h => {
+  h.git('checkout', '-q', '--orphan', 'island');
+  h.git('commit', '-q', '-m', 'island');
+  h.git('checkout', '-q', 'main');
+  await h.refresh();
+
+  await act(h, 'compareMergeBaseWithLocal', local('island'));
+  assert.deepEqual(ui.messages(), ["'island' and 'main' have no commit in common"]);
+  assert.equal((await h.compared()).title, undefined);
+}));
+
 test('Compare with Local shows the files that differ from the branch or tag', () => withHarness(async h => {
   h.write('b.txt', 'b1\nlocal\n');
   await act(h, 'diffWithWorkingTree', local('feature'));

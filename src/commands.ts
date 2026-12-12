@@ -137,6 +137,7 @@ function registerRepositoryCommands(ctx: Ctx): void {
 /** The Branches popup, new branches and tags, and checking out a revision. */
 function registerBranchCommands(ctx: Ctx): void {
   reg(ctx, 'idemGit.branches', (arg?: unknown) => br.showBranchesPopup(ctx, givenRepo(ctx, arg)));
+  reg(ctx, 'idemGit.compareMergeBaseWithLocal', withRepo(ctx, r => br.compareMergeBaseWithLocalOf(ctx, r)));
   reg(ctx, 'idemGit.newBranch', withRepo(ctx, r => br.newBranch(ctx, r)));
   reg(ctx, 'idemGit.newTag', withRepo(ctx, r => br.newTag(ctx, r)));
   reg(ctx, 'idemGit.checkoutRevision', withRepo(ctx, r => br.checkoutTagOrRevision(ctx, r)));

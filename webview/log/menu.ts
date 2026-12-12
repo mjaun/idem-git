@@ -54,6 +54,7 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     return [
       { label: `Compare with ${curQ}`, run: act('compare') },
       { label: 'Compare with Local', run: act('diffWithWorkingTree') },
+      { label: 'Compare Merge Base with Local', run: act('compareMergeBaseWithLocal') },
       { separator: true },
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
@@ -69,6 +70,7 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   return [
     !isCurrent && { label: `Compare with ${curQ}`, run: act('compare') },
     { label: 'Compare with Local', run: act('diffWithWorkingTree') },
+    !isCurrent && { label: 'Compare Merge Base with Local', run: act('compareMergeBaseWithLocal') },
     { separator: true },
     !isCurrent && { label: 'Checkout', run: act('checkout') },
     { label: 'New Branch…', run: act('newBranch') },

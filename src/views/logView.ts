@@ -723,6 +723,7 @@ const branchActions = {
   compareBranches: ({ ctx, repo, m }) => (m.a && m.b ? ctx.compareInLog(repo, m.b, m.a) : undefined),
   showFilesDiff: ({ ctx, repo, m }) => (m.a && m.b ? br.showFilesDiff(ctx, repo, m.a, m.b) : undefined),
   diffWithWorkingTree: onRef(({ ctx, repo }, ref) => br.showDiffWithWorkingTree(ctx, repo, ref.name)),
+  compareMergeBaseWithLocal: onRef(({ ctx, repo }, ref) => br.compareMergeBaseWithLocal(ctx, repo, ref.name)),
   merge: onRef(({ ctx, repo }, ref) => br.merge(ctx, repo, ref.name)),
   rebaseOnto: onRef(({ ctx, repo }, ref) => br.rebaseOnto(ctx, repo, ref.name)),
   rebaseInteractivelyOnto: onRef(({ ctx, repo }, ref) => br.rebaseInteractivelyOnto(ctx, repo, ref.name)),

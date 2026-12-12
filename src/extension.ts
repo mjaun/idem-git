@@ -46,6 +46,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     compareInLog: (repo, ref, base) => logView.openComparison(repo, ref, base),
     revealInLog: (repo, hash) => logView.reveal(repo, hash),
     showChanges: (repo, title, from, to) => changesView.show(repo, title, from, to),
+    showMergeBaseChanges: (repo, title, ref) => changesView.showMergeBase(repo, title, ref),
     showCommitChanges: (repo, title, files) => changesView.showCommitChanges(repo, title, files),
     showConflicts: (repo, cause) => void showConflictsDialog(ctx, repo, cause),
     mergeConflict: (repo, path) => mergeConflict(ctx, repo, path),

@@ -270,8 +270,8 @@ export type LogActionId =
   | 'compareWithHead' | 'reset' | 'revert' | 'reword' | 'fixup' | 'drop' | 'squash' | 'interactiveRebase' | 'pushUpTo'
   | 'mergeCommit' | 'rebaseOntoCommit' | 'rebaseInteractivelyOntoCommit' | 'newBranch' | 'newTag'
   // branches, tags and their repository
-  | 'checkout' | 'compare' | 'compareBranches' | 'showFilesDiff' | 'diffWithWorkingTree' | 'merge' | 'rebaseOnto'
-  | 'rebaseInteractivelyOnto' | 'update' | 'push' | 'pullRebase' | 'pullMerge' | 'setAsUpstream' | 'unsetUpstream'
+  | 'checkout' | 'compare' | 'compareBranches' | 'showFilesDiff' | 'diffWithWorkingTree' | 'compareMergeBaseWithLocal'
+  | 'merge' | 'rebaseOnto' | 'rebaseInteractivelyOnto' | 'update' | 'push' | 'pullRebase' | 'pullMerge' | 'setAsUpstream' | 'unsetUpstream'
   | 'rename' | 'delete' | 'pushTag' | 'fetch' | 'manageRemotes'
   // changed files
   | 'openFile' | 'openRepositoryVersion' | 'compareFileWithLocal' | 'compareBeforeWithLocal' | 'revertChanges'

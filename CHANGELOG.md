@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Compare Merge Base with Local** in the menu of a branch or tag, below *Compare with Local* (Branches popup,
+  Branches pane of the Git Log), and as *Idem Git: Compare Merge Base with Local…* in the Command Palette, which
+  asks for the branch or tag. The Changes view lists the files that differ between the working tree and the
+  commit where the branch and the current one parted: what was changed here, committed or not, that the branch
+  lacks. What the branch got in the meantime is left out, where *Compare with Local* lists it as a change in
+  the opposite direction. The comparison is named "Merge base of *x* ↔ Local" and follows the merge base when
+  a merge or a rebase moves it. The current branch has no such entry.
 - **Rename… for a remote branch**, in the Branches popup and the Branches pane of the Git Log (`F2`): the branch
   gets its new name on the remote in one push. Local branches that track it follow, and the notification offers
   to rename the local branch of the same name as well. The rename is refused when the name exists on the remote

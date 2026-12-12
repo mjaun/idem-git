@@ -26,6 +26,11 @@ export interface Ctx {
   revealInLog(repo: Repository, hash: string): void;
   /** Lists the files that differ between two revisions (`to` omitted: the working tree) in the Changes view. */
   showChanges(repo: Repository, title: string, from: string, to?: string): Promise<void>;
+  /**
+   * Lists the files that differ between the merge base of `ref` and HEAD, and the working tree, in the Changes
+   * view. False: the two have no commit in common.
+   */
+  showMergeBaseChanges(repo: Repository, title: string, ref: string): Promise<boolean>;
   /** Lists the files that commits changed in the Changes view, each with the diff of its own commit. */
   showCommitChanges(repo: Repository, title: string, files: CommitChange[]): Promise<void>;
   /** `cause`: what brought the conflicts, where no operation of git is in progress that tells (a stash, a patch). */

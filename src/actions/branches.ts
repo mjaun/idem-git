@@ -915,6 +915,35 @@ export async function showDiffWithWorkingTree(ctx: Ctx, repo: Repository, refNam
   await ctx.showChanges(repo, `${refName} ↔ Local`, refName);
 }
 
+/**
+ * Compares the working tree with the commit where `refName` and what is checked out parted: the changes made
+ * here that `refName` lacks, without those it got since.
+ */
+export async function compareMergeBaseWithLocal(ctx: Ctx, repo: Repository, refName: string): Promise<void> {
+  const found = await ctx.showMergeBaseChanges(repo, `Merge base of ${refName} ↔ Local`, refName);
+  if (!found) {
+    void vscode.window.showWarningMessage(`${q(refName)} and ${q(repo.head.branch ?? 'HEAD')} have no commit in common`);
+  }
+}
+
+/** Compare Merge Base with Local… of the Command Palette: asks for the branch or tag. */
+export async function compareMergeBaseWithLocalOf(ctx: Ctx, repo: Repository): Promise<void> {
+  const cur = repo.head.branch;
+  const items = [
+    ...repo.localBranches.filter(b => b.name !== cur).map(b => ({ label: `$(git-branch) ${b.name}`, ref: b.name })),
+    ...repo.remoteBranches.map(b => ({ label: `$(git-branch) ${b.name}`, ref: b.name })),
+    ...repo.tags.map(b => ({ label: `$(tag) ${b.name}`, ref: b.name })),
+  ];
+
+  const sel = await vscode.window.showQuickPick(items, {
+    title: 'Compare Merge Base with Local',
+    placeHolder: `Branch or tag: the changes since it and ${cur ? q(cur) : 'HEAD'} parted are shown`,
+  });
+  if (sel) {
+    await compareMergeBaseWithLocal(ctx, repo, sel.ref);
+  }
+}
+
 export async function showFilesDiff(ctx: Ctx, repo: Repository, a: string, b: string): Promise<void> {
   await ctx.showChanges(repo, `${a} ↔ ${b}`, a, b);
 }
@@ -1101,6 +1130,7 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   if (ref.type === 'tag') {
     add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name));
     add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+    add('Compare Merge Base with Local', () => compareMergeBaseWithLocal(ctx, repo, ref.name));
     items.push(sep());
     add('Checkout', () => checkout(ctx, repo, ref), why.checkout);
     items.push(sep());
@@ -1120,6 +1150,9 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     add(`Compare with ${curQ}`, () => compareWithCurrent(ctx, repo, ref.name));
   }
   add('Compare with Local', () => showDiffWithWorkingTree(ctx, repo, ref.name));
+  if (!isCurrent) {
+    add('Compare Merge Base with Local', () => compareMergeBaseWithLocal(ctx, repo, ref.name));
+  }
   items.push(sep());
   if (!isCurrent) {
     add('Checkout', () => checkout(ctx, repo, ref));

@@ -1406,6 +1406,22 @@ test('Compare with Commit… from the Explorer (file argument)', () => withHarne
   assert.equal(h.diffs()[0].title, `c.ts (${h.rev('v1').slice(0, 8)} ↔ Local)`);
 }));
 
+test('Compare Merge Base with Local… asks for the branch and lists what changed here since the two parted', () => withHarness(async h => {
+  ui.answer('origin/feature');
+  await h.run('idemGit.compareMergeBaseWithLocal', h.root);
+
+  // without the current branch, whose merge base is the branch itself
+  assert.equal(ui.log[0].title, 'Compare Merge Base with Local');
+  assert.deepEqual(ui.log[0].items, ['feature', 'origin/feature', 'origin/main', 'v1']);
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['Merge base of origin/feature ↔ Local', ['a.txt']]);
+
+  // dismissed: nothing is compared
+  ui.answer(undefined);
+  await h.run('idemGit.compareMergeBaseWithLocal', h.root);
+  assert.deepEqual((await h.compared()).all, ['Merge base of origin/feature ↔ Local']);
+}));
+
 test('Compare with Branch or Tag… diffs the file against the chosen branch', () => withHarness(async h => {
   await h.open('a.txt');
   ui.answer('feature');

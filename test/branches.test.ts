@@ -219,7 +219,7 @@ test('Local branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   // Pull needs a tracked branch
   assert.deepEqual(items("Branch 'feature'"), [
-    "Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…",
+    "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     'Push…', 'Rename…', 'Delete',
   ]);
@@ -228,7 +228,7 @@ test('Local branch: the list of actions', () => withHarness(async h => {
 test('Local branch with a tracked branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), [
-    "Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…",
+    "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete',
   ]);
@@ -239,17 +239,26 @@ test('Branch actions while an operation is in progress: nothing that merges, reb
   await popup(h, 'feature', undefined);
   assert.deepEqual(
     items("Branch 'feature'"),
-    ["Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…", 'Push…', 'Rename…', 'Delete'],
+    [
+      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
+      'Push…', 'Rename…', 'Delete',
+    ],
   );
 
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(
     items("Branch 'origin/feature'"),
-    ["Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…", "Set as Upstream for 'main'", 'Rename…', 'Delete'],
+    [
+      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
+      "Set as Upstream for 'main'", 'Rename…', 'Delete',
+    ],
   );
 
   await popup(h, 'v1', undefined);
-  assert.deepEqual(items("Tag 'v1'"), ["Compare with 'main'", 'Compare with Local', 'Checkout', 'Push to origin', 'Delete']);
+  assert.deepEqual(
+    items("Tag 'v1'"),
+    ["Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', 'Push to origin', 'Delete'],
+  );
 }, conflicting));
 
 test('Local branch → Checkout', () => withHarness(async h => {
@@ -525,6 +534,19 @@ test('Current branch → Compare with Local', () => withHarness(async h => {
   assert.deepEqual([shown.title, shown.files], ['main ↔ Local', ['b.txt']]);
 }));
 
+test('Local branch → Compare Merge Base with Local leaves out what the branch got since the two parted', () => withHarness(async h => {
+  h.write('b.txt', 'edited\n');
+  await popup(h, 'feature', 'Compare Merge Base with Local');
+
+  // f.txt, which only feature has, is not listed as deleted, as it is by Compare with Local
+  const shown = await h.compared();
+  assert.deepEqual([shown.title, shown.files], ['Merge base of feature ↔ Local', ['a.txt', 'b.txt']]);
+
+  await shown.diff('a.txt');
+  const [a] = h.diffs();
+  assert.deepEqual([JSON.parse(a.left.query).rev, a.right.fsPath], [h.rev('v1'), h.abs('a.txt')]);
+}));
+
 test('Current branch → Pull pulls the tracked branch', () => withHarness(async h => {
   const incoming = remoteCommit(h);
   // as the Pull command: the method is asked for while the setting says so
@@ -559,7 +581,7 @@ test('Current branch → Rename…', () => withHarness(async h => {
 test('Remote branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(items("Branch 'origin/feature'"), [
-    "Compare with 'main'", 'Compare with Local', 'Checkout', "New Branch…",
+    "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Rename…', 'Delete',
   ]);
@@ -791,7 +813,10 @@ test('Tag: the list of actions', () => withHarness(async h => {
   assert.equal(ui.last('quickPick')?.title, "Tag 'v1'");
   assert.deepEqual(
     items("Tag 'v1'"),
-    ["Compare with 'main'", 'Compare with Local', 'Checkout', "Merge into 'main'", 'Push to origin', 'Delete'],
+    [
+      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "Merge into 'main'",
+      'Push to origin', 'Delete',
+    ],
   );
 }));
 

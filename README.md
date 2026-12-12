@@ -14,6 +14,8 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 - Stash view, including a stash of just the selected files.
 - A *Changes* view for comparisons (a commit, a branch or a tag with the working tree, two commits, the files
   of commits): it keeps them until they are closed, with a selector for the one that is listed.
+- *Compare Merge Base with Local* of a branch or tag lists only what was changed here since the two parted,
+  without what the branch got in the meantime.
 
 **Git Log**
 

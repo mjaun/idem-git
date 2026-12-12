@@ -99,6 +99,11 @@
         "icon": "$(git-branch)"
       },
       {
+        "command": "idemGit.compareMergeBaseWithLocal",
+        "title": "Compare Merge Base with Local…",
+        "category": "Idem Git"
+      },
+      {
         "command": "idemGit.newBranch",
         "title": "New Branch…",
         "category": "Idem Git",
@@ -776,6 +781,10 @@
         },
         {
           "command": "idemGit.branches",
+          "when": "idemGit.hasRepository"
+        },
+        {
+          "command": "idemGit.compareMergeBaseWithLocal",
           "when": "idemGit.hasRepository"
         },
         {
