@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - A **branch comparison in the Git Log shows both directions at once**: the tab "feature ↔ main" lists the
   commits of `feature` that `main` lacks and below them those of `main` that `feature` lacks, each under a
