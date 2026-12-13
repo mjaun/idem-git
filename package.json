@@ -3,9 +3,13 @@
   "displayName": "Idem Git",
   "description": "A complete Git workflow for VS Code: commit view, log with a commit graph, branches, interactive rebase and a merge editor",
   "version": "0.7.0",
-  "publisher": "idem-git",
+  "publisher": "mjaun",
   "icon": "media/icon.png",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mjaun/idem-git"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },

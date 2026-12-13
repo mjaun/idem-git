@@ -877,7 +877,7 @@ export function createContext(extensionPath: string, storagePath: string): any {
     workspaceState: new Memento(), globalState: new Memento(),
     extensionMode: ExtensionMode.Test,
     asAbsolutePath: (p: string) => nodePath.join(extensionPath, p),
-    extension: { id: 'idem-git.idem-git', packageJSON: {} },
+    extension: { id: 'mjaun.idem-git', packageJSON: {} },
   };
 }
 

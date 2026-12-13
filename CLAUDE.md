@@ -98,7 +98,7 @@ Start the server (after `npm run build` in the worktree):
 
 ```sh
 mkdir -p $S/ext $S/data/data/Machine
-ln -sfn /workdir/.claude/worktrees/<name> $S/ext/idem-git.idem-git-0.1.0   # the folder name is arbitrary
+ln -sfn /workdir/.claude/worktrees/<name> $S/ext/mjaun.idem-git-0.1.0   # the folder name is arbitrary
 echo '{"files.autoSave": "off"}' > $S/data/data/Machine/settings.json
 PORT=$(python3 -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1])")
 ~/.local/vscode-web/vscode-server-linux-x64-web/bin/code-server --host 127.0.0.1 --port $PORT \
