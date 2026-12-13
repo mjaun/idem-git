@@ -1,3 +1,11 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the commit problems, the commit message while amending, checking changes for a commit.
+//   platform/vcs-impl/src/com/intellij/vcs/commit/CommitProgressPanel.kt
+//   platform/vcs-impl/src/com/intellij/vcs/commit/AmendCommitHandlerImpl.kt
+//   platform/vcs-impl/src/com/intellij/vcs/commit/ChangesViewCommitWorkflowHandler.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { checkBox, clear, cmdKey, h, icon, iconButton, kb, linkButton, setupEmptyState, splitter, vscode } from '../shared/dom';
 import { MenuItem, showDropdown, showMenu } from '../shared/menu';

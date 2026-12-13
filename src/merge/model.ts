@@ -1,3 +1,10 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the states of a chunk and what accepting or ignoring a side does.
+//   platform/diff-impl/src/com/intellij/diff/merge/MergeConflictModel.kt
+//   platform/diff-impl/src/com/intellij/diff/merge/TextMergeChange.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 // Three-way merge model of the three-pane merge editor (no VS Code dependencies).
 // Texts are line arrays; ranges are half-open line ranges [start, end).
 

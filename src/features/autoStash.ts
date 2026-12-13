@@ -1,3 +1,9 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// saving the local changes for an operation and restoring them after it.
+//   plugins/git4idea/backend/src/util/GitPreservingProcess.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 // Local changes that are stashed for an operation (checkout, rebase, cherry-pick, revert) and come back
 // after it. Only a stash the operation really made is ever popped,
 // and it is found by its hash: stashes of the user are never touched.

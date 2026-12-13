@@ -1,3 +1,12 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the options of pull, merge and rebase and which of them exclude each other.
+//   plugins/git4idea/backend/src/pull/GitPullOption.kt
+//   plugins/git4idea/backend/src/merge/GitMergeOption.kt
+//   plugins/git4idea/backend/src/rebase/GitRebaseOption.kt
+//   plugins/git4idea/backend/src/rebase/GitRebaseDialog.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { Ctx } from '../ctx';

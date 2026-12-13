@@ -1,3 +1,18 @@
+// This file is derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the layout of the commit graph, its long edges and its colours.
+//   platform/vcs-log/graph/src/com/intellij/vcs/log/graph/impl/permanent/GraphLayoutBuilder.kt
+//   platform/vcs-log/graph/src/com/intellij/vcs/log/graph/impl/permanent/GraphLayoutImpl.kt
+//   platform/vcs-log/graph/src/com/intellij/vcs/log/graph/impl/print/GraphElementComparatorByLayoutIndex.java
+//   platform/vcs-log/graph/src/com/intellij/vcs/log/graph/impl/print/PrintElementGeneratorImpl.kt
+//   platform/vcs-log/graph/src/com/intellij/vcs/log/graph/impl/print/GraphColorGetterByHead.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/graph/DefaultColorGenerator.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/graph/GraphColorManagerImpl.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/graph/HeadCommitsComparator.java
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/ui/render/GraphCommitCellUtil.kt
+//   plugins/git4idea/backend/src/log/GitRefManager.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 // Pure module: no DOM access, so it can be unit tested under node.
 
 export interface GraphCommit {

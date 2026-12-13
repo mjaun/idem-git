@@ -1,3 +1,11 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the default push target and what follows a rejected push.
+//   plugins/git4idea/backend/src/push/GitPushSupport.java
+//   plugins/git4idea/backend/src/push/GitPushOperation.java
+//   plugins/git4idea/backend/src/push/GitRejectedPushUpdateDialog.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 // The Push dialog.
 import * as vscode from 'vscode';
 import { Ctx, PushRequest } from '../../ctx';

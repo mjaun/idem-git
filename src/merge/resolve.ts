@@ -1,3 +1,10 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the description of the operation that has conflicts and its sides.
+//   plugins/git4idea/backend/src/merge/GitDefaultMergeDialogCustomizer.kt
+//   plugins/git4idea/backend/src/merge/GitMergeUtil.java
+// Rewritten in TypeScript and modified for Idem Git.
+
 // Resolving the conflicts of a file: which editor merges it, and what follows when all are resolved.
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';

@@ -1,3 +1,10 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the presentation of the push target and the tag modes.
+//   plugins/git4idea/backend/src/push/GitPushTargetPanel.java
+//   plugins/git4idea/shared/src/git4idea/push/GitPushTagMode.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { channel, checkBox, clear, h, icon, kb } from '../shared/dom';
 import { showDropdown } from '../shared/menu';

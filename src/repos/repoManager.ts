@@ -1,3 +1,10 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// reporting unregistered repositories and scanning for them again.
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/roots/VcsRootErrorsHandler.java
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/roots/VcsRootScanner.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';

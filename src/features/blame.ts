@@ -1,3 +1,13 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the colours of the annotations and the options for names and colours.
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/actions/AnnotateToggleAction.java
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/actions/AnnotationsSettings.java
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/actions/ShortNameType.kt
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/actions/ColorMode.java
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/actions/AnnotationPresentation.java
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { Repository } from '../git/repository';

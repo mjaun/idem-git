@@ -1,3 +1,13 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the grouping of the references into labels, their shortening and the label icons.
+//   plugins/git4idea/backend/src/log/GitRefManager.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/impl/SimpleRefGroup.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/ui/render/LabelPainter.java
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/ui/render/LabelIcon.java
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/ui/render/TagPainter.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import { h } from '../shared/dom';
 import type { Ref } from '../../src/common/types';
 

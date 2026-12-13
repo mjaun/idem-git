@@ -1,3 +1,12 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the message of squashed commits, reword, undoing an edit of the history, applying commits over local changes.
+//   plugins/git4idea/backend/src/rebase/GitSquashedCommitsMessage.kt
+//   plugins/git4idea/backend/src/rebase/GitRewordOperation.kt
+//   plugins/git4idea/backend/src/rebase/log/GitCommitEditingOperationResult.kt
+//   plugins/git4idea/backend/src/applyChanges/GitApplyChangesProcess.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';

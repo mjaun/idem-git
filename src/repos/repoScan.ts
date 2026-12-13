@@ -1,3 +1,12 @@
+// This file is derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the detection of the repositories.
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/roots/VcsRootDetectorImpl.java
+//   platform/vcs-impl/src/com/intellij/openapi/vcs/roots/VcsRootScanner.kt
+//   plugins/git4idea/backend/src/roots/GitRootChecker.java
+//   plugins/git4idea/backend/src/GitUtil.java
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';

@@ -1,3 +1,11 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the number of commit messages kept and the checks before a commit.
+//   platform/vcs-api/shared/src/com/intellij/openapi/vcs/VcsConfiguration.java
+//   plugins/git4idea/backend/src/checkin/GitCheckinHandlerFactory.kt
+//   plugins/git4idea/backend/src/checkin/GitUnresolvedMergeCheckProvider.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';

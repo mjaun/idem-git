@@ -1,3 +1,11 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the actions on the entries of an interactive rebase and their keys.
+//   plugins/git4idea/backend/src/rebase/interactive/dialog/GitInteractiveRebaseDialog.kt
+//   plugins/git4idea/backend/src/rebase/interactive/dialog/ChangeEntryStateActions.kt
+//   plugins/git4idea/backend/src/rebase/GitRebaseEntry.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { channel, clear, h, icon, iconButton, linkButton } from '../shared/dom';
 import { showMenu, MenuItem } from '../shared/menu';

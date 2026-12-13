@@ -1,3 +1,13 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// deleting a branch and restoring it, the smart checkout, updating a branch, the rules for branch names.
+//   plugins/git4idea/backend/src/branch/GitDeleteBranchOperation.java
+//   plugins/git4idea/backend/src/branch/GitCheckoutOperation.java
+//   plugins/git4idea/backend/src/ui/branch/GitBranchCheckoutOperation.kt
+//   plugins/git4idea/backend/src/ui/branch/GitBranchActionsUtil.kt
+//   plugins/git4idea/backend/src/validators/GitBranchValidator.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 import * as vscode from 'vscode';
 import { Repository } from '../git/repository';
 import { refMenuWhy } from '../common/refMenu';

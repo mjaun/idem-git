@@ -1,3 +1,9 @@
+// This file is derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// which changes are included in the commit.
+//   platform/vcs-impl/src/com/intellij/vcs/commit/ChangesViewCommitWorkflowHandler.kt
+// Rewritten in TypeScript and modified for Idem Git.
+
 // Which changes are checked for the commit when the list of changes is (re)built. A refresh never
 // checks anything: a file that a save or a formatter changed does not slip into a commit the user has
 // narrowed down. New changes are checked when the Commit… action is invoked.

@@ -1,3 +1,11 @@
+// Parts of this file are derived from the IntelliJ Platform (https://github.com/JetBrains/intellij-community),
+// Copyright 2000-2026 JetBrains s.r.o. and contributors, licensed under the Apache License, Version 2.0:
+// the drawing of the graph cells (graphSvg).
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/paint/SimpleGraphCellPainter.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/paint/HeadNodePainter.kt
+//   platform/vcs-log/impl/src/com/intellij/vcs/log/paint/PaintParameters.java
+// Rewritten in TypeScript and modified for Idem Git.
+
 // The commit table: loading its commits, its rows with the graph, the selection and the keyboard.
 import type { LogCommit, LogLoadPart, LogRepoInfo } from '../../src/common/protocol';
 import { clear, cmdKey, h, icon, isDark, linkButton, setupEmptyState } from '../shared/dom';
