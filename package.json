@@ -2,7 +2,7 @@
   "name": "idem-git",
   "displayName": "Idem Git",
   "description": "A complete Git workflow for VS Code: commit view, log with a commit graph, branches, interactive rebase and a merge editor",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "publisher": "mjaun",
   "icon": "media/icon.png",
   "license": "Apache-2.0",

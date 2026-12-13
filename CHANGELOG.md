@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+- The extension is published as **`mjaun.idem-git`** (the publisher was `idem-git` before). An installation
+  from an earlier `.vsix` is a different extension to VS Code and is not updated: uninstall it and install this
+  one. The settings stay.
+- The **README shows screenshots** and is arranged by task; the notice on the IntelliJ Platform is reworded.
+
 ## 0.7.0
 
 - A **branch comparison in the Git Log shows both directions at once**: the tab "feature ↔ main" lists the
