@@ -19,9 +19,6 @@
   ],
   "keywords": [
     "git",
-    "intellij",
-    "idea",
-    "jetbrains",
     "git log"
   ],
   "main": "./dist/extension.js",
