@@ -5,6 +5,8 @@
 - **Git Log**: *View and Reset Filters*, offered when the filters hide the commit to go to, keeps a
   *Repository* filter that shows the repository of the commit. *Go to Hash/Branch/Tag* finds a commit of a
   repository that the filters leave out too, and offers to reset them.
+- The side panes of the **three-pane merge editor no longer show arrows (» «) in the gutter**. The actions of a
+  change stay where they were: above it, in its hover and in the editor title bar.
 
 ## 1.1.0
 

@@ -81,22 +81,12 @@ const plural = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
 
 const digest = (text: string) => createHash('sha1').update(text).digest('base64');
 
-/** Which way a change of a side pane goes. A gutter icon cannot be clicked: the actions are in the hover of the lines. */
-type Arrow = 'right' | 'left' | 'down';
-const ARROWS: Arrow[] = ['right', 'left', 'down'];
-const ARROW_PATHS: Record<Arrow, string> = {
-  right: 'M3 4l4 4-4 4M9 4l4 4-4 4',
-  left: 'M13 4L9 8l4 4M7 4L3 8l4 4',
-  down: 'M4 3l4 4 4-4M4 9l4 4 4-4',
-};
-
 interface KindDecorations {
   block: vscode.TextEditorDecorationType; above: vscode.TextEditorDecorationType; below: vscode.TextEditorDecorationType;
   /** The changed words within the lines of a change. */
   inner: vscode.TextEditorDecorationType;
   /** A change that is done: only a dotted line above its first and below its last line. */
   doneTop: vscode.TextEditorDecorationType; doneBottom: vscode.TextEditorDecorationType;
-  arrow: Record<Arrow, vscode.TextEditorDecorationType>;
 }
 
 function decorations(kind: ChunkKind): KindDecorations {
@@ -112,13 +102,6 @@ function decorations(kind: ChunkKind): KindDecorations {
     isWholeLine: true, borderStyle: 'dotted', borderWidth: width, borderColor: fill(0.9),
   });
 
-  const arrow = (a: Arrow) => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="${ARROW_PATHS[a]}" fill="none" stroke="rgb(${r},${g},${b})" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    return vscode.window.createTextEditorDecorationType({
-      gutterIconPath: vscode.Uri.parse(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`), gutterIconSize: 'contain',
-    });
-  };
-
   return {
     inner: vscode.window.createTextEditorDecorationType({
       dark: { backgroundColor: fill(0.34) },
@@ -126,7 +109,6 @@ function decorations(kind: ChunkKind): KindDecorations {
     }),
     doneTop: done('1px 0 0 0'),
     doneBottom: done('0 0 1px 0'),
-    arrow: { right: arrow('right'), left: arrow('left'), down: arrow('down') },
     block: vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
       dark: { backgroundColor: fill(0.24) },
@@ -473,10 +455,6 @@ export class MergeEditor implements vscode.Disposable {
         const range = new vscode.Range(from, 0, to, lineEnd(to));
         ranges.get(r.end > r.start ? d.block : r.start <= last ? d.above : d.below)!.push({ range, hoverMessage });
 
-        if (pane !== 'result') {
-          ranges.get(d.arrow[c.applied ? 'down' : pane === 'left' ? 'right' : 'left'])!.push({ range: new vscode.Range(from, 0, from, 0) });
-        }
-
         const inner = (list: InnerRange[]) => {
           for (const w of list) {
             ranges.get(d.inner)!.push({ range: new vscode.Range(r.start + w.line, w.start, r.start + w.line, w.end) });
@@ -501,10 +479,7 @@ export class MergeEditor implements vscode.Disposable {
   }
 
   private decorationTypes(): vscode.TextEditorDecorationType[] {
-    return Object.values(this.deco).flatMap(d => [
-      d.block, d.above, d.below, d.inner, d.doneTop, d.doneBottom,
-      ...ARROWS.map(a => d.arrow[a]),
-    ]);
+    return Object.values(this.deco).flatMap(d => [d.block, d.above, d.below, d.inner, d.doneTop, d.doneBottom]);
   }
 
   /** What can be done with a change in a pane (the CodeLens actions and the links of the hover). */

@@ -76,20 +76,15 @@ async function openMerge(h: Harness, op: 'merge' | 'rebase' = 'merge', newWindow
   return m;
 }
 
-type Mark = 'pending' | 'done' | 'inner' | 'arrow';
+type Mark = 'pending' | 'done' | 'inner';
 
 /** The decorations of an editor of one sort, in the order of their lines. */
-function marks(e: stub.StubEditor, mark: Mark): { range: stub.Range; hoverMessage?: stub.MarkdownString; icon?: string }[] {
-  const sort = (o: Record<string, any>): Mark =>
-    o.gutterIconPath ? 'arrow' : o.borderStyle === 'dotted' ? 'done' : o.isWholeLine ? 'pending' : 'inner';
-  const icon = (o: Record<string, any>) => o.gutterIconPath
-    ? Buffer.from((o.gutterIconPath as stub.Uri).path.split('base64,')[1], 'base64').toString()
-    : undefined;
+function marks(e: stub.StubEditor, mark: Mark): { range: stub.Range; hoverMessage?: stub.MarkdownString }[] {
+  const sort = (o: Record<string, any>): Mark => o.borderStyle === 'dotted' ? 'done' : o.isWholeLine ? 'pending' : 'inner';
 
   return [...e.decorations]
     .filter(([key]) => sort(stub.decorationTypes.get(key)!) === mark)
-    .flatMap(([key, list]) => (list as { range: stub.Range; hoverMessage?: stub.MarkdownString }[])
-      .map(d => ({ ...d, icon: icon(stub.decorationTypes.get(key)!) })))
+    .flatMap(([key, list]) => list as { range: stub.Range; hoverMessage?: stub.MarkdownString }[])
     .sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
 }
 
@@ -536,7 +531,7 @@ test('A change that is done stays visible as an outline', () => withHarness(asyn
   assert.deepEqual([outlined(m.left), outlined(m.result), outlined(m.right)], [[1, 8], [1, 4, 7, 9], [4, 7, 9]]);
 }, threeWay));
 
-test('The actions of a change are in its hover too, and an arrow in the gutter of the side panes says so', () => withHarness(async h => {
+test('The actions of a change are in its hover too, and the gutter of the panes has no icons', () => withHarness(async h => {
   const m = await openMerge(h);
 
   assert.deepEqual([...hoverLinks(m.left, 1).keys()], ['Accept »', 'Ignore']);
@@ -547,9 +542,8 @@ test('The actions of a change are in its hover too, and an arrow in the gutter o
   const trusted = marks(m.left, 'pending')[0].hoverMessage!.isTrusted;
   assert.deepEqual(trusted, { enabledCommands: ['idemGit.mergeEditor.chunk'] });
 
-  const arrows = (e: stub.StubEditor) => marks(e, 'arrow')
-    .map(d => `${d.range.start.line}: ${/M3 4l4 4/.test(d.icon!) ? '»' : /M13 4L9 8/.test(d.icon!) ? '«' : '↓'}`);
-  assert.deepEqual([arrows(m.left), arrows(m.result), arrows(m.right)], [['1: »', '8: »'], [], ['4: «', '7: «', '9: «']]);
+  const icons = (e: stub.StubEditor) => [...e.decorations.keys()].filter(key => stub.decorationTypes.get(key)!.gutterIconPath);
+  assert.deepEqual([icons(m.left), icons(m.result), icons(m.right)], [[], [], []]);
 
   // the links do what the CodeLens actions do
   await hoverLinks(m.right, 4).get('« Accept')!();
@@ -559,7 +553,6 @@ test('The actions of a change are in its hover too, and an arrow in the gutter o
   await hoverLinks(m.result, 8).get('Accept Theirs')!();
   await settle();
   assert.deepEqual([...hoverLinks(m.result, 8).keys()], ['Append Yours', 'Ignore']);
-  assert.deepEqual(arrows(m.left), ['1: »', '8: ↓'], 'the other side of the conflict would be appended');
 
   await hoverLinks(m.left, 8).get('Ignore')!();
   await settle();
