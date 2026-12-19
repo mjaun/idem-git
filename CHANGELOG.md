@@ -7,6 +7,9 @@
   repository that the filters leave out too, and offers to reset them.
 - The side panes of the **three-pane merge editor no longer show arrows (» «) in the gutter**. The actions of a
   change stay where they were: above it, in its hover and in the editor title bar.
+- **Commit view**: *Commit* while files are in conflict is refused in the view, like a missing message, instead of
+  with a notification: "Cannot commit: resolve the conflicts first", with *Resolve…* next to it, which opens the
+  Conflicts dialog.
 
 ## 1.1.0
 

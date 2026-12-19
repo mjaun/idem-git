@@ -458,6 +458,12 @@ function updateButtons(): void {
       (message.value.trim() ? commitBtn : message).focus();
     }, { title: 'Check all changes' }));
   }
+
+  // conflicts are what is in the way: the link opens their dialog, as the one of the banner does
+  const inConflict = problem ? complained === 'commit' ? commitConflicts() : fixupConflicts() : undefined;
+  if (inConflict) {
+    status.append(' ', linkButton('Resolve…', () => action('resolve', [], { repo: inConflict }), { title: 'Show the files in conflict' }));
+  }
 }
 
 /** The button whose press was refused, while the reason is shown. */
@@ -473,10 +479,39 @@ function setStatus(text: string, error: boolean): void {
   status.setAttribute('role', error ? 'alert' : 'status');
 }
 
+const CONFLICTS = 'Cannot commit: resolve the conflicts first';
+
+function hasConflicts(root: string | undefined): boolean {
+  return !!state.repos.find(r => r.root === root)?.changes.some(c => c.status === 'conflict');
+}
+
+/**
+ * The repository whose conflicts keep Commit from committing: one of those of the checked files; without any,
+ * the one that Amend rewrites or the only one there is.
+ */
+function commitConflicts(): string | undefined {
+  const roots = [...new Set(checkedFiles().map(f => f.repo.root))];
+  if (!roots.length) {
+    const root = saved.amend ? amendRepo() : state.repos.length === 1 ? state.repos[0].root : undefined;
+    return hasConflicts(root) ? root : undefined;
+  }
+
+  return roots.find(hasConflicts);
+}
+
+function fixupConflicts(): string | undefined {
+  return hasConflicts(state.fixup?.repo) ? state.fixup?.repo : undefined;
+}
+
 function commitProblem(): string {
   // one amend rewrites one commit
   if (saved.amend && new Set(checkedFiles().map(f => f.repo.root)).size > 1) {
     return 'Amend changes one commit: check the files of one repository only';
+  }
+
+  // nothing is committed before they are resolved, whatever is checked or written
+  if (commitConflicts()) {
+    return CONFLICTS;
   }
 
   const hasMsg = !!message.value.trim();
@@ -491,6 +526,10 @@ function commitProblem(): string {
 }
 
 function fixupProblem(): string {
+  if (fixupConflicts()) {
+    return CONFLICTS;
+  }
+
   return fixupFiles().length ? '' : 'Select changes to fold into the commit';
 }
 
@@ -566,7 +605,7 @@ function validate(): boolean {
 
   complained = 'commit';
   updateButtons();
-  if (!message.value.trim()) {
+  if (!message.value.trim() && !commitConflicts()) {
     message.focus();
   }
 
