@@ -9,6 +9,8 @@
   alone.
 - The **HEAD entry of the branches pane** in the Git Log names what is checked out: "HEAD (main)", or
   "HEAD (1a2b3c4d)" with the commit when the HEAD is detached, instead of the fixed "HEAD (Current Branch)".
+- The buttons of the notifications after renaming a branch and after a merge are short and no longer name the
+  branch: **Rename Remote Branch**, **Rename Local Branch**, **Delete Branch**.
 
 ## 1.0.0
 

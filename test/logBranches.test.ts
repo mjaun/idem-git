@@ -531,12 +531,12 @@ test('Merge \'feature\' into \'main\' merges the branch', () => withHarness(asyn
 
   const done = ui.last('message')!;
   assert.equal(done.title, 'Merged feature into main');
-  assert.deepEqual(done.items, ['Delete feature']);
+  assert.deepEqual(done.items, ['Delete Branch']);
   assert.deepEqual(branches(h), ['feature', 'main']);
 }));
 
 test('Merge › Delete feature deletes the merged branch', () => withHarness(async h => {
-  ui.answer('Delete feature');
+  ui.answer('Delete Branch');
   await act(h, 'merge', local('feature'));
   assert.deepEqual(branches(h), ['main']);
   assert.equal(ui.last('message')!.title, 'Deleted branch feature');

@@ -384,7 +384,7 @@ export async function renameBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
     return;
   }
 
-  const action = `Rename Remote Branch ${upstream.name}`;
+  const action = 'Rename Remote Branch';
   const choice = await vscode.window.showInformationMessage(done, action);
   if (choice !== action) {
     return;
@@ -464,7 +464,7 @@ export async function renameRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
   // a local branch of the old name usually is to follow; not when the new name is taken or cannot be next to another
   const taken = (b: Ref) => b.name === res.name || b.name.startsWith(res.name + '/') || res.name.startsWith(b.name + '/');
   const local = tracking.includes(name) && !repo.localBranches.some(b => b.name !== name && taken(b)) ? name : undefined;
-  const action = `Rename Local Branch ${name}`;
+  const action = 'Rename Local Branch';
   const choice = await vscode.window.showInformationMessage(
     `Renamed remote branch ${branch.name} to ${renamed}`, ...(local ? [action] : []));
   if (choice !== action) {
@@ -854,7 +854,7 @@ export async function merge(ctx: Ctx, repo: Repository, refName: string, options
   }
 
   const ref = repo.findRef(refName);
-  const actions = ref?.type === 'local' && ref.name !== cur ? [`Delete ${refName}`] : [];
+  const actions = ref?.type === 'local' && ref.name !== cur ? ['Delete Branch'] : [];
   const choice = await vscode.window.showInformationMessage(`Merged ${refName} into ${cur}`, ...actions);
   if (choice && ref) {
     await deleteBranch(ctx, repo, ref);

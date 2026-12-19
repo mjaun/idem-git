@@ -354,7 +354,7 @@ test('Merge… fast-forwards when possible and offers to delete the merged branc
     ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories'],
   );
   assert.equal(h.rev('old'), h.rev('main'));
-  assert.deepEqual(buttons('Merged main into old'), ['Delete main']);
+  assert.deepEqual(buttons('Merged main into old'), ['Delete Branch']);
 }, behind));
 
 test('Merge… creates a merge commit when the branches have diverged', () => withHarness(async h => {

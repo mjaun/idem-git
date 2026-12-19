@@ -350,10 +350,10 @@ test("Local branch → Rebase 'main' onto with conflicts opens the Conflicts dia
 
 test("Local branch → Merge into 'main', then Delete feature from the notification", () => withHarness(async h => {
   const feature = h.rev('feature');
-  await popup(h, 'feature', "Merge into 'main'", 'Delete feature');
+  await popup(h, 'feature', "Merge into 'main'", 'Delete Branch');
 
   assert.deepEqual(h.git('log', '-1', '--format=%P').split(' '), [h.rev('origin/main'), feature]);
-  assert.deepEqual(buttons('Merged feature into main'), ['Delete feature']);
+  assert.deepEqual(buttons('Merged feature into main'), ['Delete Branch']);
   assert.equal(h.git('branch', '--list', 'feature'), '');
   assert.deepEqual(buttons('Deleted branch feature'), ['Restore']);
 }));
@@ -401,9 +401,9 @@ test('Local branch → Rename…', () => withHarness(async h => {
 
 test('Local branch → Rename… offers to rename the upstream branch of the same name as well', () => withHarness(async h => {
   const tip = originRef(h, 'feature');
-  await popup(h, 'feature', 'Rename…', 'renamed', 'Rename Remote Branch origin/feature');
+  await popup(h, 'feature', 'Rename…', 'renamed', 'Rename Remote Branch');
 
-  assert.deepEqual(buttons('Branch feature was renamed to renamed'), ['Rename Remote Branch origin/feature']);
+  assert.deepEqual(buttons('Branch feature was renamed to renamed'), ['Rename Remote Branch']);
   assert.equal(originRef(h, 'feature'), undefined);
   assert.equal(originRef(h, 'renamed'), tip);
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'renamed@{upstream}'), 'origin/renamed');
@@ -754,7 +754,7 @@ test('Remote branch → Rename… renames it on the remote', () => withHarness(a
 }));
 
 test('Remote branch → Rename…: the local branch that tracks it follows, and can be renamed as well', () => withHarness(async h => {
-  await popup(h, 'origin/feature', 'Rename…', 'renamed', 'Rename Local Branch feature');
+  await popup(h, 'origin/feature', 'Rename…', 'renamed', 'Rename Local Branch');
 
   assert.equal(h.git('rev-parse', '--abbrev-ref', 'renamed@{upstream}'), 'origin/renamed');
   assert.equal(h.git('branch', '--list', 'feature'), '');
