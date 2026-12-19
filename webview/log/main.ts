@@ -277,6 +277,8 @@ function onFilterValue(m: Message<'filterValue'>): void {
     setFilter({ users: m.value });
   } else if (m.key === 'branches') {
     setFilter({ branches: m.value });
+  } else if (m.key === 'repos') {
+    setFilter({ repos: m.value.filter(r => repoInfo(r)) });
   }
 }
 

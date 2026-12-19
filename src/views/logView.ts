@@ -589,6 +589,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       }
 
       void vscode.window.showWarningMessage(`Commit or reference '${v.trim()}' not found`);
+    } else if (m.key === 'currentRepo') {
+      // asked for when the entry is chosen: the current repository follows the active editor
+      const current = this.ctx.repos.active;
+      if (current) {
+        this.postMessage({ type: 'filterValue', tab: m.tab, key: 'repos', value: [current.root] });
+      }
     }
   }
 

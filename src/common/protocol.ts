@@ -324,6 +324,8 @@ export type LogPickMessage = { type: 'pick'; tab: string; repo: string; repos: s
   | { key: 'users' | 'branches'; current?: string[] }
   | { key: 'paths'; current?: PathSel[] }
   | { key: 'goto' }
+  /** Show the repository the status bar names, alone. */
+  | { key: 'currentRepo' }
 );
 
 export type LogToHost =
@@ -361,7 +363,8 @@ export type LogToWebview =
   | { type: 'openTab'; tab: LogTab; background?: boolean }
   | { type: 'reveal'; tab?: string; repo: string; hash: string; label?: string; resetFilters?: boolean }
   | { type: 'filterValue'; tab: string; key: 'paths'; value: PathSel[] }
-  | { type: 'filterValue'; tab: string; key: 'users' | 'branches'; value: string[] };
+  /** `repos`: the roots of the repositories to show. */
+  | { type: 'filterValue'; tab: string; key: 'users' | 'branches' | 'repos'; value: string[] };
 
 // ------------------------------------------------------------------ Paths dialog
 

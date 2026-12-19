@@ -121,10 +121,10 @@ const joinValues = (v: string[]) => {
 };
 
 /** Has the host ask for a filter (`current`: what it is now), or for the commit to go to. */
-function pick(t: TabState, pickKey: 'users' | 'branches' | 'goto', current?: string[]): void {
+function pick(t: TabState, pickKey: 'users' | 'branches' | 'goto' | 'currentRepo', current?: string[]): void {
   const roots = shownRoots(t);
   const from = { type: 'pick' as const, tab: t.tab.id, repo: roots[0], repos: roots };
-  post(pickKey === 'goto' ? { ...from, key: pickKey } : { ...from, key: pickKey, current });
+  post(pickKey === 'goto' || pickKey === 'currentRepo' ? { ...from, key: pickKey } : { ...from, key: pickKey, current });
 }
 
 function branchFilterMenu(t: TabState): MenuItem[] {
@@ -265,11 +265,16 @@ export function renderToolbar(): void {
   if (repos.length > 1 && isMain) {
     // no value = all repositories
     const picked = repos.filter(r => f.repos.includes(r.root));
-    toolbar.append(filterButton('Repository', picked.length ? joinValues(picked.map(r => r.name)) : undefined, () => repos.map(r => ({
-      label: r.name, checked: () => f.repos.includes(r.root),
-      // ticking every repository keeps them ticked: the filter is cleared with its ✕ only
-      toggle: () => setFilter({ repos: repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root) }),
-    })), () => setFilter({ repos: [] })));
+    toolbar.append(filterButton('Repository', picked.length ? joinValues(picked.map(r => r.name)) : undefined, () => [
+      // the repository the status bar names, alone: the host knows which one that is
+      { label: 'Show Current', run: () => pick(t, 'currentRepo') },
+      { separator: true },
+      ...repos.map(r => ({
+        label: r.name, checked: () => f.repos.includes(r.root),
+        // ticking every repository keeps them ticked: the filter is cleared with its ✕ only
+        toggle: () => setFilter({ repos: repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root) }),
+      })),
+    ], () => setFilter({ repos: [] })));
   }
 
   if (!t.tab.filter.range) {

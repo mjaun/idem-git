@@ -2076,6 +2076,18 @@ test('With several repositories the filter popups and Go To look in all of them'
   );
 }, twoRepos));
 
+test('Show Current of the Repository filter shows the repository the status bar names, alone', () => withHarness(async h => {
+  const repos = [h.root, libOf(h)];
+  await h.open('a.txt');
+  await pick(h, 'currentRepo', { repos });
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'repos', value: [h.root] });
+
+  // the current repository follows the active editor
+  await h.open('lib/one.txt');
+  await pick(h, 'currentRepo', { repos });
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'repos', value: [libOf(h)] });
+}, twoRepos));
+
 test('Merging logs keeps the order of each log and stops where a log with more commits runs out', () => {
   const log = (name: string, dates: number[], hasMore = false) => ({
     commits: dates.map(d => ({ id: `${name}${d}`, commitDate: d })),

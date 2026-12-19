@@ -5,6 +5,8 @@
 - A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
   the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
   is set with *Update Branch Filter in Log* of the menu.
+- Git Log: the **Repository filter** has *Show Current* on top, which shows the repository the status bar names
+  alone.
 
 ## 1.0.0
 
