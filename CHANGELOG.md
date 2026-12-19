@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
+  the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
+  is set with *Update Branch Filter in Log* of the menu.
+
 ## 1.0.0
 
 - The extension is published as **`mjaun.idem-git`** (the publisher was `idem-git` before). An installation

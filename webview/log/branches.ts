@@ -25,10 +25,11 @@ let branchSearch = '';
 export const branchTree = new Tree<BranchNode>({
   render: renderBranchNode,
   onActivate: n => {
+    const head = repoInfo(n.data.repo)?.head.hash;
     if (n.data.kind === 'ref') {
-      setFilter({ branches: [n.data.ref.name] });
-    } else if (n.data.kind === 'head') {
-      setFilter({ branches: ['HEAD'] });
+      reveal(n.data.repo, n.data.ref.hash);
+    } else if (n.data.kind === 'head' && head) {
+      reveal(n.data.repo, head);
     }
   },
   onSelectionChange: () => updateBranchToolbar(),
