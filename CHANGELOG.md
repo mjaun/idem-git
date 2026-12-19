@@ -7,6 +7,8 @@
   is set with *Update Branch Filter in Log* of the menu.
 - Git Log: the **Repository filter** has *Show Current* on top, which shows the repository the status bar names
   alone.
+- The **HEAD entry of the branches pane** in the Git Log names what is checked out: "HEAD (main)", or
+  "HEAD (1a2b3c4d)" with the commit when the HEAD is detached, instead of the fixed "HEAD (Current Branch)".
 
 ## 1.0.0
 

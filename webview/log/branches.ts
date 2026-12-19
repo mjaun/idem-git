@@ -2,6 +2,7 @@
 import type { Ref } from '../../src/common/types';
 import type { LogActionId, LogRepoInfo } from '../../src/common/protocol';
 import { h, icon, iconButton } from '../shared/dom';
+import { shortHash } from '../shared/format';
 import { MenuItem, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { branchesPane } from './layout';
@@ -153,7 +154,8 @@ function renderBranchNode(node: TreeNode<BranchNode>, el: HTMLElement): void {
   }
 
   if (d.kind === 'head') {
-    el.append(icon('target'), h('span.name', 'HEAD (Current Branch)'));
+    const at = info?.head.branch ?? (info?.head.hash ? shortHash(info.head.hash) : undefined);
+    el.append(icon('target'), h('span.name', at ? `HEAD (${at})` : 'HEAD'));
     return;
   }
 
