@@ -17,6 +17,7 @@ import { isGitError, pullLabel, run, showError } from '../run';
 import { withSavedChanges } from '../features/autoStash';
 import { BACK, StepPos, pickStep, runSteps } from '../steps';
 import { GIT_MISSING, noRepository } from './setup';
+import { resetTo } from './history';
 import { fetch, updateProject } from './remote';
 import { plural, q, sanitizeBranchName, shortHash, validateRefName, cfg, status } from '../util';
 
@@ -1144,6 +1145,8 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     items.push(sep());
     add('Checkout', () => checkout(ctx, repo, ref), why.checkout);
     items.push(sep());
+    add('Reset Current Branch to Here…', () => resetTo(ctx, repo, ref.name));
+    items.push(sep());
     add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), why.merge);
     items.push(sep());
     for (const remote of repo.remotes) {
@@ -1170,6 +1173,8 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
   add('New Branch…', () => newBranch(ctx, repo, ref.name, ref.name));
   items.push(sep());
   if (!isCurrent) {
+    add('Reset Current Branch to Here…', () => resetTo(ctx, repo, ref.name));
+    items.push(sep());
     add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), why.merge);
     add(`Rebase ${curQ} onto`, () => rebaseOnto(ctx, repo, ref.name), why.rebaseOnto);
     add(`Interactively Rebase ${curQ} onto…`, () => rebaseInteractivelyOnto(ctx, repo, ref.name), why.rebaseOnto);

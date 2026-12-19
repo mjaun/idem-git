@@ -11,6 +11,9 @@
   "HEAD (1a2b3c4d)" with the commit when the HEAD is detached, instead of the fixed "HEAD (Current Branch)".
 - The buttons of the notifications after renaming a branch and after a merge are short and no longer name the
   branch: **Rename Remote Branch**, **Rename Local Branch**, **Delete Branch**.
+- **Reset Current Branch to Here…** in the menu of a branch or tag, in the Branches pane of the Git Log and in
+  the Branches popup: the current branch is moved to that branch or tag, with the same choice of Soft, Mixed,
+  Hard or Keep and the same Undo as for a commit of the log.
 
 ## 1.0.0
 

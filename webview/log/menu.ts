@@ -38,6 +38,8 @@ const mergeLabels = (cur: string) => ({
   interactive: `Interactively Rebase ${cur} onto…`,
 });
 
+const RESET_TO_HERE = 'Reset Current Branch to Here…';
+
 /** Per-ref actions: the context menu of a branch or tag in the Branches panel. */
 export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
   const cur = repo.head.branch;
@@ -58,6 +60,8 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
       { separator: true },
       { label: 'Checkout', ...on('checkout'), run: act('checkout') },
       { separator: true },
+      { label: RESET_TO_HERE, icon: 'discard', run: act('reset') },
+      { separator: true },
       { label: labels.merge, ...on('merge'), run: act('merge') },
       { separator: true },
       ...repo.remotes.map(remote => ({ label: `Push to ${remote}`, run: act('pushTag', { remote }) })),
@@ -74,6 +78,8 @@ export function refMenu(repo: LogRepoInfo, ref: Ref): MenuItem[] {
     { separator: true },
     !isCurrent && { label: 'Checkout', run: act('checkout') },
     { label: 'New Branch…', run: act('newBranch') },
+    { separator: true },
+    !isCurrent && { label: RESET_TO_HERE, icon: 'discard', run: act('reset') },
     { separator: true },
     !isCurrent && { label: labels.merge, ...on('merge'), run: act('merge') },
     !isCurrent && { label: labels.rebase, ...on('rebaseOnto'), run: act('rebaseOnto') },
@@ -187,7 +193,7 @@ export function commitMenu(t: TabState, goTo: (t: TabState, row: number, parents
     // what changes the current branch by the commits, wherever they are
     { label: 'Cherry-Pick', icon: 'debug-step-into', ...on('cherryPick'), run: a('cherryPick') },
     { label: single ? 'Revert Commit' : 'Revert Commits', ...on('revert'), run: a('revert') },
-    { label: 'Reset Current Branch to Here…', icon: 'discard', ...on('reset'), run: a('reset') },
+    { label: RESET_TO_HERE, icon: 'discard', ...on('reset'), run: a('reset') },
     { separator: true },
     ...group,
     { separator: true },

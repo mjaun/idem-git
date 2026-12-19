@@ -30,8 +30,8 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 **Branches and remotes**
 
 - The branch in the status bar opens a popup with Fetch, Pull, Push and every branch and tag.
-- Checkout, merge, rebase, compare, rename and delete per branch, also for a branch on a remote. *Smart Checkout*
-  takes local changes along.
+- Checkout, merge, rebase, reset to, compare, rename and delete per branch, also for a branch on a remote.
+  *Smart Checkout* takes local changes along.
 - Push dialog: review the commits and their changes first, change the target, force push with lease.
 - Add, edit and remove remotes. Passwords and passphrases that Git asks for are prompted in VS Code.
 

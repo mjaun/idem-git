@@ -220,6 +220,7 @@ test('Local branch: the list of actions', () => withHarness(async h => {
   // Pull needs a tracked branch
   assert.deepEqual(items("Branch 'feature'"), [
     "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
+    'Reset Current Branch to Here…',
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     'Push…', 'Rename…', 'Delete',
   ]);
@@ -229,6 +230,7 @@ test('Local branch with a tracked branch: the list of actions', () => withHarnes
   await popup(h, 'feature', undefined);
   assert.deepEqual(items("Branch 'feature'"), [
     "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
+    'Reset Current Branch to Here…',
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     'Pull', 'Push…', 'Unset Upstream', 'Rename…', 'Delete',
   ]);
@@ -236,12 +238,14 @@ test('Local branch with a tracked branch: the list of actions', () => withHarnes
 
 test('Branch actions while an operation is in progress: nothing that merges, rebases or pulls into the current branch', () => withHarness(async h => {
   await pause(h, 'merge');
+
+  // a reset stays possible, as in the menu of a commit
   await popup(h, 'feature', undefined);
   assert.deepEqual(
     items("Branch 'feature'"),
     [
       "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
-      'Push…', 'Rename…', 'Delete',
+      'Reset Current Branch to Here…', 'Push…', 'Rename…', 'Delete',
     ],
   );
 
@@ -250,14 +254,17 @@ test('Branch actions while an operation is in progress: nothing that merges, reb
     items("Branch 'origin/feature'"),
     [
       "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
-      "Set as Upstream for 'main'", 'Rename…', 'Delete',
+      'Reset Current Branch to Here…', "Set as Upstream for 'main'", 'Rename…', 'Delete',
     ],
   );
 
   await popup(h, 'v1', undefined);
   assert.deepEqual(
     items("Tag 'v1'"),
-    ["Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', 'Push to origin', 'Delete'],
+    [
+      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout',
+      'Reset Current Branch to Here…', 'Push to origin', 'Delete',
+    ],
   );
 }, conflicting));
 
@@ -328,6 +335,13 @@ test("Local branch → Rebase 'main' onto", () => withHarness(async h => {
   assert.equal(h.branch(), 'main');
   assert.deepEqual(h.subjects(), ['change a', 'feature work', 'add c', 'initial']);
   assert.ok(ui.messages().includes('Rebased main onto feature'));
+}));
+
+test('Local branch → Reset Current Branch to Here… asks for the mode and moves the current branch', () => withHarness(async h => {
+  await popup(h, 'feature', 'Reset Current Branch to Here…', 'Hard');
+  assert.equal(ui.last('quickPick')?.title, 'Git Reset: main → feature');
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.rev(), h.rev('feature'));
 }));
 
 test("Local branch → Interactively Rebase 'main' onto… opens the rebase dialog", () => withHarness(async h => {
@@ -582,6 +596,7 @@ test('Remote branch: the list of actions', () => withHarness(async h => {
   await popup(h, 'origin/feature', undefined);
   assert.deepEqual(items("Branch 'origin/feature'"), [
     "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "New Branch…",
+    'Reset Current Branch to Here…',
     "Merge into 'main'", "Rebase 'main' onto", "Interactively Rebase 'main' onto…",
     "Pull into 'main' Using Rebase", "Pull into 'main' Using Merge", "Set as Upstream for 'main'", 'Rename…', 'Delete',
   ]);
@@ -814,8 +829,8 @@ test('Tag: the list of actions', () => withHarness(async h => {
   assert.deepEqual(
     items("Tag 'v1'"),
     [
-      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout', "Merge into 'main'",
-      'Push to origin', 'Delete',
+      "Compare with 'main'", 'Compare with Local', 'Compare Merge Base with Local', 'Checkout',
+      'Reset Current Branch to Here…', "Merge into 'main'", 'Push to origin', 'Delete',
     ],
   );
 }));

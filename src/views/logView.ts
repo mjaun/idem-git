@@ -691,7 +691,10 @@ const commitActions = {
   // the commits that only the commit, or only what is checked out, has: by the names the menu told them by
   compareWithHead: ({ ctx, repo, c, m }) =>
     ctx.compareInLog(repo, m.name ?? c.hash.slice(0, 8), m.base ?? repo.head.branch ?? 'HEAD'),
-  reset: ({ ctx, repo, c }) => hist.resetTo(ctx, repo, c.hash, c.subject, c.author),
+
+  // to a commit of the log, or to the branch or tag of the Branches pane, which is named as it is there
+  reset: ({ ctx, repo, c, ref }) =>
+    (c ? hist.resetTo(ctx, repo, c.hash, c.subject, c.author) : ref ? hist.resetTo(ctx, repo, ref.name) : undefined),
   revert: ({ ctx, repo, commits }) => hist.revertCommits(ctx, repo, commits),
   reword: ({ ctx, repo, c }) => hist.reword(ctx, repo, c),
   fixup: ({ ctx, repo, c }) => hist.startFixup(ctx, repo, c),

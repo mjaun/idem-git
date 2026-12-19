@@ -511,6 +511,30 @@ test('Interactively Rebase \'main\' onto \'feature\'… opens the rebase dialog 
   assert.equal(h.rev(), before); // nothing is rebased before Start Rebasing
 }));
 
+test('Reset Current Branch to Here… moves the current branch to the selected branch or tag', () => withHarness(async h => {
+  const old = h.rev();
+  ui.answer('Hard');
+  await act(h, 'reset', local('feature'));
+
+  const prompt = ui.last('quickPick')!;
+  assert.equal(prompt.title, 'Git Reset: main → feature');
+  assert.deepEqual(prompt.items, ['Soft', 'Mixed', 'Hard', 'Keep']);
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.rev(), h.rev('feature'));
+  assert.equal(h.status(), '');
+
+  // the reset can be undone from its notification
+  const done = ui.last('message')!;
+  assert.match(done.title, /^Reset main to feature: \d commits? left the branch$/);
+  assert.deepEqual(done.items, ['Undo']);
+
+  h.git('reset', '-q', '--hard', old);
+  ui.answer('Hard');
+  await act(h, 'reset', tag('v1'));
+  assert.equal(ui.last('quickPick')!.title, 'Git Reset: main → v1');
+  assert.equal(h.rev(), h.rev('v1'));
+}));
+
 test('Rebase onto a branch that conflicts stops and opens the conflicts dialog', () => withHarness(async h => {
   await act(h, 'rebaseOnto', local('feature'));
   assert.ok(ui.messages().includes('Rebase stopped due to conflicts'));
