@@ -22,7 +22,8 @@ file icon theme, Quick Picks) and will feel familiar if you come from a JetBrain
 
 - Commit graph with reference labels, across all repositories of the workspace.
 - Filter by text (in the commit messages and, optionally, the changed lines) or hash, branch, user, date and paths.
-- Branches pane with favourites and incoming/outgoing counters.
+- Branches pane with favourites and incoming/outgoing counters. Several selected branches or tags are pulled,
+  deleted or marked as favourites together.
 - From the menu of a commit: cherry-pick, revert, reset, reword, fixup, squash, drop, new branch or tag, and more.
 - Interactive rebase in a dialog: reorder, reword, squash, fixup and drop before anything is rewritten.
 - File history and history of a selection in tabs of their own.

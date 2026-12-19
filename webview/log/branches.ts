@@ -1,6 +1,6 @@
 // The Branches pane of the Log tab.
 import type { Ref } from '../../src/common/types';
-import type { LogActionId, LogRepoInfo } from '../../src/common/protocol';
+import type { LogActionId, LogActionMessage, LogRepoInfo } from '../../src/common/protocol';
 import { h, icon, iconButton } from '../shared/dom';
 import { shortHash } from '../shared/format';
 import { MenuItem, showMenu } from '../shared/menu';
@@ -36,15 +36,15 @@ export const branchTree = new Tree<BranchNode>({
   onSelectionChange: () => updateBranchToolbar(),
   // no nodes: the right-click was on the empty area below the branches
   onContextMenu: (nodes, x, y) => showMenu(nodes.length ? branchMenu(nodes) : paneMenu(), x, y),
-  onKey: (e, nodes) => {
-    const refs = nodes.map(n => n.data).filter((d): d is Extract<BranchNode, { kind: 'ref' }> => d.kind === 'ref');
-    if (e.key === 'Delete' && refs.length === 1) {
-      post({ type: 'action', id: 'delete', repo: refs[0].repo, ref: refs[0].ref.fullName });
+  onKey: e => {
+    const refs = selectedRefs();
+    if (e.key === 'Delete' && deletable(refs).length) {
+      postRefs('delete', deletable(refs));
       return true;
     }
 
     if (e.key === 'F2' && refs.length === 1 && refs[0].ref.type !== 'tag') {
-      post({ type: 'action', id: 'rename', repo: refs[0].repo, ref: refs[0].ref.fullName });
+      post({ type: 'action', id: 'rename', repo: refs[0].info.root, ref: refs[0].ref.fullName });
       return true;
     }
 
@@ -73,7 +73,48 @@ function selectedRefs(): RepoRef[] {
     }
   }
 
-  return out;
+  // HEAD is the current branch: selected together with it, the two are that one branch
+  return out.filter((x, i) => out.findIndex(y => y.ref === x.ref) === i);
+}
+
+const isCurrent = (r: RepoRef): boolean => r.ref.type === 'local' && r.ref.name === r.info.head.branch;
+
+/** What Delete deletes of the selected: everything but the branch that is checked out. */
+const deletable = (refs: RepoRef[]): RepoRef[] => refs.filter(r => !isCurrent(r));
+
+/** What Pull pulls of the selected, when they are all local branches: those whose menu offers it. */
+const pullable = (refs: RepoRef[]): RepoRef[] =>
+  (refs.every(r => r.ref.type === 'local') ? refs.filter(r => !refMenuWhy(r.info, r.ref).update) : []);
+
+/** The branches that can be favorites, and whether Mark/Unmark as Favorite unmarks them: when all of them are marked. */
+function favorites(refs: RepoRef[]): { branches: RepoRef[]; marked: boolean } {
+  const branches = refs.filter(r => r.ref.type !== 'tag');
+  return { branches, marked: branches.length > 0 && branches.every(r => r.info.favorites.includes(r.ref.name)) };
+}
+
+function byRepo(refs: RepoRef[]): Map<string, Ref[]> {
+  const map = new Map<string, Ref[]>();
+  for (const r of refs) {
+    map.set(r.info.root, [...map.get(r.info.root) ?? [], r.ref]);
+  }
+
+  return map;
+}
+
+/** An action of the selected branches and tags: a message per repository, which names its one or lists its several. */
+function postRefs(id: LogActionId, refs: RepoRef[], extra: Partial<LogActionMessage> = {}): void {
+  for (const [repo, list] of byRepo(refs)) {
+    const which = list.length === 1 ? { ref: list[0].fullName } : { refs: list.map(r => r.fullName) };
+    post({ type: 'action', id, repo, ...which, ...extra });
+  }
+}
+
+/** Marks the selected branches as favorites, or unmarks them when all of them are. */
+function toggleFavorites(refs: RepoRef[]): void {
+  const { branches, marked } = favorites(refs);
+  for (const [repo, list] of byRepo(branches)) {
+    post({ type: 'favorite', repo, names: list.map(r => r.name), on: !marked });
+  }
 }
 
 /** The repositories a toolbar button of the panel acts on: those of the selected nodes, else all shown ones. */
@@ -99,6 +140,53 @@ function paneMenu(): MenuItem[] {
 const filterBySelected = (refs: RepoRef[]): MenuItem =>
   ({ label: 'Update Branch Filter in Log', run: () => setFilter({ branches: [...new Set(refs.map(x => x.ref.name))] }) });
 
+/** The menu of several selected branches and tags: what can be done with all of them, and with two the comparisons. */
+function severalMenu(refs: RepoRef[]): MenuItem[] {
+  const items: MenuItem[] = [];
+  const sameRepo = refs.every(r => r.info === refs[0].info);
+
+  if (refs.length === 2 && sameRepo) {
+    const [{ info, ref: x }, { ref: y }] = refs;
+    const compare = (id: LogActionId) => () => post({ type: 'action', id, repo: info.root, a: x.name, b: y.name });
+    items.push(
+      { label: 'Compare Branches', run: compare('compareBranches') },
+      { label: 'Show Files Diff', run: compare('showFilesDiff') },
+      { separator: true },
+    );
+  }
+
+  if (refs.every(r => r.ref.type === 'local')) {
+    const pull = pullable(refs);
+    items.push({
+      label: refPullLabel(pull.some(isCurrent), pullAsks),
+      enabled: pull.length > 0,
+      reason: pull.length ? undefined : 'None of the branches can be pulled: each needs an upstream branch that it is not ahead of',
+      run: () => postRefs('update', pull),
+    }, { separator: true });
+  }
+
+  if (sameRepo && refs.every(r => r.ref.type === 'tag') && refs[0].info.remotes.length) {
+    items.push(
+      ...refs[0].info.remotes.map(remote => ({ label: `Push to ${remote}`, run: () => postRefs('pushTag', refs, { remote }) })),
+      { separator: true },
+    );
+  }
+
+  const { branches, marked } = favorites(refs);
+  if (branches.length) {
+    items.push({ label: marked ? 'Unmark as Favorite' : 'Mark as Favorite', icon: 'star-empty', run: () => toggleFavorites(refs) });
+  }
+
+  items.push(filterBySelected(refs));
+
+  const del = deletable(refs);
+  if (del.length) {
+    items.push({ separator: true }, { label: 'Delete', run: () => postRefs('delete', del) });
+  }
+
+  return items;
+}
+
 function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
   const refs = selectedRefs();
 
@@ -112,7 +200,7 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
         ? {
           label: info.favorites.includes(r.name) ? 'Unmark as Favorite' : 'Mark as Favorite',
           icon: 'star-empty',
-          run: () => post({ type: 'favorite', repo: info.root, name: r.name }),
+          run: () => toggleFavorites(refs),
         }
         : undefined,
       { label: 'Update Branch Filter in Log', run: () => setFilter({ branches: [r.name] }) },
@@ -120,19 +208,8 @@ function branchMenu(nodes: TreeNode<BranchNode>[]): MenuItem[] {
     ].filter(Boolean) as MenuItem[];
   }
 
-  if (refs.length === 2 && refs[0].info === refs[1].info) {
-    const [{ info, ref: x }, { ref: y }] = refs;
-
-    return [
-      { label: 'Compare Branches', run: () => post({ type: 'action', id: 'compareBranches', repo: info.root, a: x.name, b: y.name }) },
-      { label: 'Show Files Diff', run: () => post({ type: 'action', id: 'showFilesDiff', repo: info.root, a: x.name, b: y.name }) },
-      { separator: true },
-      filterBySelected(refs),
-    ];
-  }
-
   if (refs.length > 1) {
-    return [filterBySelected(refs)];
+    return severalMenu(refs);
   }
 
   const d = nodes.length === 1 ? nodes[0].data : undefined;
@@ -291,13 +368,13 @@ export function renderBranches(): void {
       }
     });
 
+    /** A button for the one selected branch or tag. */
     const one = (fn: (r: RepoRef) => void) => () => {
-      const r = selectedRefs()[0];
-      if (r) {
-        fn(r);
+      const refs = selectedRefs();
+      if (refs.length === 1) {
+        fn(refs[0]);
       }
     };
-    const act = (id: LogActionId) => one(r => post({ type: 'action', id, repo: r.info.root, ref: r.ref.fullName }));
 
     branchesPane.append(
       h('div.toolbar.branches-toolbar',
@@ -313,19 +390,19 @@ export function renderBranches(): void {
             post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName });
           }
         }),
-        branchButtons.update = iconButton('arrow-down', 'Pull', act('update')),
-        branchButtons.delete = iconButton('trash', 'Delete Branch', act('delete')),
-        branchButtons.compare = iconButton('git-compare', 'Compare with Current', act('compare')),
+        branchButtons.update = iconButton('arrow-down', 'Pull', () => postRefs('update', pullable(selectedRefs()))),
+        branchButtons.delete = iconButton('trash', 'Delete', () => postRefs('delete', deletable(selectedRefs()))),
+        branchButtons.compare = iconButton(
+          'git-compare',
+          'Compare with Current',
+          one(r => post({ type: 'action', id: 'compare', repo: r.info.root, ref: r.ref.fullName })),
+        ),
         branchButtons.fetch = iconButton('repo-fetch', 'Fetch', () => {
           for (const repo of panelRepos()) {
             post({ type: 'action', id: 'fetch', repo });
           }
         }),
-        branchButtons.favorite = iconButton(
-          'star-empty',
-          'Mark/Unmark as Favorite',
-          one(r => post({ type: 'favorite', repo: r.info.root, name: r.ref.name })),
-        ),
+        branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark as Favorite', () => toggleFavorites(selectedRefs())),
         branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
         h('span.spacer'),
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),
@@ -350,21 +427,25 @@ export function renderBranches(): void {
 
 const branchButtons: Partial<Record<'update' | 'delete' | 'compare' | 'fetch' | 'favorite' | 'navigate', HTMLButtonElement>> = {};
 
-/** The buttons act on the first selected branch or tag, by the rules of its context menu. */
+/**
+ * The buttons act on the selected branches and tags by the rules of their context menu: Pull, Delete and the
+ * favorites on all that allow it, the comparison and the navigation on a single one.
+ */
 function updateBranchToolbar(): void {
   const b = branchButtons;
   if (!b.update || !b.delete || !b.compare || !b.fetch || !b.favorite || !b.navigate) {
     return;
   }
 
-  const r = selectedRefs()[0];
-  const isCurrent = !!r && r.ref.type === 'local' && r.ref.name === r.info.head.branch;
-  b.update.disabled = !r || r.ref.type !== 'local' || !!refMenuWhy(r.info, r.ref).update;
-  b.update.title = refPullLabel(isCurrent, pullAsks);
+  const refs = selectedRefs();
+  const one = refs.length === 1 ? refs[0] : undefined;
+  const pull = pullable(refs);
+  b.update.disabled = !pull.length;
+  b.update.title = refPullLabel(pull.some(isCurrent), pullAsks);
   b.update.setAttribute('aria-label', b.update.title);
-  b.delete.disabled = !r || isCurrent;
-  b.compare.disabled = !r || isCurrent;
+  b.delete.disabled = !deletable(refs).length;
+  b.compare.disabled = !one || isCurrent(one);
   b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);
-  b.favorite.disabled = !r || r.ref.type === 'tag';
-  b.navigate.disabled = !r;
+  b.favorite.disabled = !favorites(refs).branches.length;
+  b.navigate.disabled = !one;
 }

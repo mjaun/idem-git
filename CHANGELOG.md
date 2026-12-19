@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Several selected branches or tags in the Branches pane of the Git Log** can be handled together, from the
+  menu, the toolbar and with `Delete`:
+  - *Delete* deletes them in one step. It asks once, names the branches whose commits would be lost, and the
+    notification restores all of them. Remote branches go in one push per remote, tags can be deleted on the
+    remote together. The branch that is checked out is left out.
+  - *Pull* fast-forwards the local branches with one fetch per remote and names those that have diverged.
+  - *Mark as Favorite* marks them all, *Unmark as Favorite* when all of them are marked.
+  - *Push to <remote>* pushes several tags in one push.
+- The **toolbar of the Branches pane** no longer acts on the first of several selected branches only: *Compare
+  with Current* and *Navigate Log to Selected Branch Head* need a single one. *HEAD (Current Branch)* selected
+  together with the current branch counts as that one branch.
 - A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
   the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
   is set with *Update Branch Filter in Log* of the menu.

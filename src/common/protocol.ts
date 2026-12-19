@@ -305,6 +305,8 @@ export interface LogActionMessage {
   commits?: Commit[];
   /** Full name of the branch or tag. */
   ref?: string;
+  /** Full names of the selected branches and tags, when there are several (`delete`, `update`, `pushTag`). */
+  refs?: string[];
   /** The selected changed files. */
   changes?: Change[];
   /** `compareWithHead`: the names the menu told the two sides by. */
@@ -342,7 +344,8 @@ export type LogToHost =
   | { type: 'diff'; repo: string; change: Change; from?: string; to: string; preview?: boolean }
   /** The commit is not among the loaded ones; `filtered`: the tab has a filter that may hide it. */
   | { type: 'revealFailed'; tab?: string; repo: string; hash: string; label?: string; filtered?: boolean }
-  | { type: 'favorite'; repo: string; name: string }
+  /** Marks the branches as favorites (`on`) or unmarks them. */
+  | { type: 'favorite'; repo: string; names: string[]; on: boolean }
   | LogPickMessage
   | LogActionMessage;
 

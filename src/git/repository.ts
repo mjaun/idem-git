@@ -1268,8 +1268,8 @@ export class Repository {
     }
   }
 
-  deleteRemoteBranch(remote: string, branch: string, io: ExecIo = {}): Promise<ExecResult> {
-    return this.run(['push', '--progress', remote, '--delete', branch], io);
+  deleteRemoteBranches(remote: string, branches: string[], io: ExecIo = {}): Promise<ExecResult> {
+    return this.run(['push', '--progress', remote, '--delete', ...branches], io);
   }
 
   setUpstream(branch: string, upstream: string): Promise<ExecResult> {
@@ -1419,8 +1419,8 @@ export class Repository {
     return this.run(args, io);
   }
 
-  pushTag(remote: string, tag: string, io: ExecIo = {}): Promise<ExecResult> {
-    return this.run(['push', '--progress', remote, `refs/tags/${tag}`], io);
+  pushTags(remote: string, tags: string[], io: ExecIo = {}): Promise<ExecResult> {
+    return this.run(['push', '--progress', remote, ...tags.map(t => `refs/tags/${t}`)], io);
   }
 
   async remoteUrls(): Promise<{ name: string; fetchUrl: string; pushUrl: string }[]> {

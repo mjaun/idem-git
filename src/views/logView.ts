@@ -383,7 +383,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         break;
       case 'favorite':
         if (repo) {
-          await this.toggleFavorite(repo, m.name);
+          await this.setFavorites(repo, m.names, m.on);
         }
         break;
       case 'pick':
@@ -499,15 +499,18 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   }
 
   /** Makes a branch a favourite of its repository, or no favourite any more. */
-  private async toggleFavorite(repo: Repository, name: string): Promise<void> {
+  /** Marks the branches as favorites (`on`) or unmarks them. */
+  private async setFavorites(repo: Repository, names: string[], on: boolean): Promise<void> {
     const ctx = this.ctx;
     const all = ctx.context.workspaceState.get<Record<string, string[]>>(FAV_KEY, {});
     const cur = new Set(this.favorites(repo));
 
-    if (cur.has(name)) {
-      cur.delete(name);
-    } else {
-      cur.add(name);
+    for (const name of names) {
+      if (on) {
+        cur.add(name);
+      } else {
+        cur.delete(name);
+      }
     }
 
     all[repo.root] = [...cur];
@@ -611,6 +614,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       commits,
       c: commits[0],
       ref: m.ref ? repo.findRef(m.ref) : undefined,
+      refs: (m.refs ?? []).map(name => repo.findRef(name)).filter((r): r is Ref => !!r),
       changes: m.changes ?? [],
     };
 
@@ -672,6 +676,8 @@ interface LogAction {
   c: Commit;
   /** The branch or tag of the message, when the repository has it. */
   ref: Ref | undefined;
+  /** The branches and tags of the message that the repository has, when it lists several. */
+  refs: Ref[];
   /** The selected changed files. */
   changes: Change[];
 }
@@ -722,15 +728,16 @@ const branchActions = {
   merge: onRef(({ ctx, repo }, ref) => br.merge(ctx, repo, ref.name)),
   rebaseOnto: onRef(({ ctx, repo }, ref) => br.rebaseOnto(ctx, repo, ref.name)),
   rebaseInteractivelyOnto: onRef(({ ctx, repo }, ref) => br.rebaseInteractivelyOnto(ctx, repo, ref.name)),
-  update: onRef(({ ctx, repo }, ref) => br.updateBranch(ctx, repo, ref)),
+  update: onRefs(({ ctx, repo }, refs) =>
+    (refs.length === 1 ? br.updateBranch(ctx, repo, refs[0]) : br.updateBranches(ctx, repo, refs))),
   push: ({ ctx, repo, ref }) => ctx.showPushDialog(repo, { branch: ref?.name }),
   pullRebase: onRef((a, ref) => pullRemoteBranch(a, ref, 'rebase')),
   pullMerge: onRef((a, ref) => pullRemoteBranch(a, ref, 'merge')),
   setAsUpstream: onRef(({ ctx, repo }, ref) => br.setAsUpstream(ctx, repo, ref)),
   unsetUpstream: onRef(({ ctx, repo }, ref) => br.unsetUpstream(ctx, repo, ref)),
   rename: onRef(({ ctx, repo }, ref) => br.renameBranch(ctx, repo, ref)),
-  delete: onRef(({ ctx, repo }, ref) => br.deleteBranch(ctx, repo, ref)),
-  pushTag: onRef(({ ctx, repo, m }, ref) => (m.remote ? br.pushTag(ctx, repo, ref, m.remote) : undefined)),
+  delete: onRefs(({ ctx, repo }, refs) => br.deleteRefs(ctx, repo, refs)),
+  pushTag: onRefs(({ ctx, repo, m }, refs) => (m.remote ? br.pushTags(ctx, repo, refs, m.remote) : undefined)),
   fetch: ({ ctx, repo }) => fetch(ctx, repo),
   manageRemotes: ({ ctx, repo }) => showRemotesDialog(ctx, repo),
 } satisfies Record<string, LogActionHandler>;
@@ -758,6 +765,14 @@ const logActions: Record<Exclude<LogActionId, ViewActionId>, LogActionHandler> =
 /** An action of a branch or tag: it does nothing when the message names none that the repository has. */
 function onRef(run: (a: LogAction, ref: Ref) => unknown): LogActionHandler {
   return a => (a.ref ? run(a, a.ref) : undefined);
+}
+
+/** An action of the selected branches and tags: of the one the message names, or of the several it lists. */
+function onRefs(run: (a: LogAction, refs: Ref[]) => unknown): LogActionHandler {
+  return a => {
+    const refs = a.refs.length ? a.refs : a.ref ? [a.ref] : [];
+    return refs.length ? run(a, refs) : undefined;
+  };
 }
 
 /** Copies the hashes of the selected commits. */

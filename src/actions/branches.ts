@@ -488,252 +488,362 @@ export async function renameRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref
   }
 }
 
+/** What is offered once something is deleted (Restore, …). It waits for its notification, so it comes after all deletions. */
+type FollowUp = () => Promise<void>;
+
+const refNames = (refs: Ref[]): string => refs.map(r => r.name).join(', ');
+
+/** "branch feature" for one, "3 branches" for several. */
+function oneOrCount(refs: Ref[], one: string, many = `${one}es`): string {
+  return refs.length === 1 ? `${one} ${refs[0].name}` : `${refs.length} ${many}`;
+}
+
+/** "branch feature" for one, "3 branches: a, b, c" for several. */
+function oneOrList(refs: Ref[], one: string, many = `${one}es`): string {
+  return refs.length === 1 ? `${one} ${refs[0].name}` : `${refs.length} ${many}: ${refNames(refs)}`;
+}
+
 export async function deleteBranch(ctx: Ctx, repo: Repository, branch: Ref): Promise<void> {
-  if (branch.type === 'remote') {
-    return deleteRemoteBranch(ctx, repo, branch);
-  }
-  if (branch.type === 'tag') {
-    return deleteTag(ctx, repo, branch);
-  }
-  if (branch.name === repo.head.branch) {
-    return;
+  await deleteRefs(ctx, repo, [branch]);
+}
+
+/**
+ * Deletes branches and tags: the local branches, the remote branches and the tags are each deleted together and
+ * asked about once. What the notifications offer afterwards is waited for at the end, so that a notification
+ * that stays open does not hold up the next deletion.
+ */
+export async function deleteRefs(ctx: Ctx, repo: Repository, refs: Ref[]): Promise<void> {
+  const of = (type: Ref['type']) => refs.filter(r => r.type === type);
+  const remote = of('remote');
+
+  const after = [
+    await removeLocalBranches(ctx, repo, of('local'), remote.map(r => r.name)),
+    await removeRemoteBranches(ctx, repo, remote),
+    await removeTags(ctx, repo, of('tag')),
+  ];
+  await Promise.all(after.map(f => f?.()));
+}
+
+/** Deletes local branches, never the current one. `going`: remote branches that are deleted anyway, so not offered. */
+async function removeLocalBranches(ctx: Ctx, repo: Repository, selected: Ref[], going: string[] = []): Promise<FollowUp | undefined> {
+  const branches = selected.filter(b => b.name !== repo.head.branch);
+  if (!branches.length) {
+    return undefined;
   }
 
-  const tip = branch.hash;
-  const upstream = branch.upstream && !branch.upstreamGone ? branch.upstream : undefined;
-  // The upstream may be a local branch (git branch --track feature main): only one on a remote can be deleted there.
-  const upstreamRef = upstream ? repo.remoteBranches.find(r => r.name === upstream) : undefined;
-  const viewCommits = () => ctx.openLogTab(repo, `Unmerged: ${branch.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${tip}` }, 'compare');
-
-  let notMerged = false;
-  const first = await run(ctx, repo, `Deleting ${branch.name}…`, async () => {
-    try {
-      await repo.deleteBranch(branch.name, false);
-    } catch (e) {
-      if (isGitError(e) && /not fully merged/.test(e.stderr)) {
-        notMerged = true;
-      } else {
-        throw e;
-      }
+  // A notification that offers to restore a branch would be gone after a few seconds, so commits that no other
+  // branch or tag has are not discarded without asking. The branches that go do not count as having them.
+  const others = ['--not', 'HEAD', ...branches.map(b => `--exclude=refs/heads/${b.name}`), '--all'];
+  const lost = new Map<string, number>();
+  for (const b of branches) {
+    const n = Number((await repo.run(['rev-list', '--count', b.hash, ...others]).then(o => o.stdout, () => '1')).trim()) || 0;
+    if (n > 0) {
+      lost.set(b.name, n);
     }
-  }, { failTitle: 'Branch was not deleted' });
-  if (!first.ok) {
-    return;
   }
 
-  let unmerged = false;
-  if (notMerged) {
-    // A notification that offers to restore the branch would be gone after a few seconds, so commits that no
-    // other branch or tag has are not discarded without asking.
-    const lost = Number(
-      (
-        await repo.run(['rev-list', '--count', tip, '--not', 'HEAD', `--exclude=refs/heads/${branch.name}`, '--all'])
-          .then(o => o.stdout, () => '1')
-      ).trim(),
-    ) || 0;
-    if (lost > 0) {
-      const choice = await vscode.window.showWarningMessage(`Delete Branch ${branch.name}?`, {
+  const single = branches.length === 1 ? branches[0] : undefined;
+  const viewCommits = (b: Ref) =>
+    ctx.openLogTab(repo, `Unmerged: ${b.name}`, { range: `${repo.head.hash ?? 'HEAD'}..${b.hash}` }, 'compare');
+
+  if (lost.size) {
+    const choice = single
+      ? await vscode.window.showWarningMessage(`Delete Branch ${single.name}?`, {
         modal: true,
-        detail: `The branch is not fully merged: ${plural(lost, 'commit')} that no other branch or tag contains will be discarded.`,
-      }, 'Delete Anyway', 'View Commits');
+        detail: `The branch is not fully merged: ${plural(lost.get(single.name)!, 'commit')} that no other branch or tag contains will be discarded.`,
+      }, 'Delete Anyway', 'View Commits')
+      : await vscode.window.showWarningMessage(`Delete ${branches.length} Branches?`, {
+        modal: true,
+        detail: `Not fully merged: ${[...lost].map(([name, n]) => `${name} (${plural(n, 'commit')})`).join(', ')}. `
+          + 'The commits that no other branch or tag contains will be discarded.',
+      }, 'Delete Anyway');
 
-      if (choice === 'View Commits') {
-        viewCommits();
-      }
-      if (choice !== 'Delete Anyway') {
-        return;
-      }
-
-      unmerged = true;
+    if (choice === 'View Commits' && single) {
+      viewCommits(single);
     }
-
-    const forced = await run(ctx, repo, `Deleting ${branch.name}…`, () => repo.deleteBranch(branch.name, true), {
-      failTitle: 'Branch was not deleted',
-    });
-    if (!forced.ok) {
-      return;
+    if (choice !== 'Delete Anyway') {
+      return undefined;
     }
   }
 
-  // the tip stays in the Git console, from where the branch can be restored when the notification is gone
-  ctx.output.appendLine(`Deleted branch ${branch.name} (was ${tip.slice(0, 8)})`);
+  await run(
+    ctx,
+    repo,
+    `Deleting ${oneOrCount(branches, 'branch')}…`,
+    () => repo.run(['branch', '-D', ...branches.map(b => b.name)]),
+    { failTitle: single ? 'Branch was not deleted' : 'Not all branches were deleted' },
+  );
 
-  const actions = ['Restore'];
-  if (unmerged) {
-    actions.push('View Commits');
+  // Git deletes what it can of several branches: those that are gone are told and can be restored
+  const deleted = branches.filter(b => !repo.localBranches.some(x => x.name === b.name));
+  if (!deleted.length) {
+    return undefined;
   }
 
-  const trackedByOthers = upstream && repo.localBranches.some(b => b.upstream === upstream);
-  if (upstreamRef && !trackedByOthers) {
-    actions.push('Delete Upstream Branch');
+  // the tips stay in the Git console, from where a branch can be restored when the notification is gone
+  for (const b of deleted) {
+    ctx.output.appendLine(`Deleted branch ${b.name} (was ${b.hash.slice(0, 8)})`);
   }
 
-  const choice = await vscode.window.showInformationMessage(
-    `Deleted branch ${branch.name}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
-  if (choice === 'Restore') {
-    // the notification may be clicked much later: a branch of that name may exist again
-    await repo.refresh({ refs: true });
-    if (repo.localBranches.some(b => b.name === branch.name)) {
-      void vscode.window.showWarningMessage(`Branch ${branch.name} exists again, so the deleted one was not restored. It was at ${tip.slice(0, 8)}.`);
-      return;
+  // The upstream may be a local branch (git branch --track feature main): only one on a remote can be deleted
+  // there, and only one that no remaining branch tracks.
+  const upstreamOf = (b: Ref) => (b.upstream && !b.upstreamGone ? b.upstream : undefined);
+  const upstreams = repo.remoteBranches.filter(r =>
+    deleted.some(b => upstreamOf(b) === r.name)
+    && !going.includes(r.name)
+    && !repo.localBranches.some(b => b.upstream === r.name));
+  const unmerged = deleted.some(b => lost.has(b.name));
+
+  return async () => {
+    const actions = ['Restore'];
+    if (unmerged && single) {
+      actions.push('View Commits');
     }
 
-    const rr = await run(ctx, repo, `Restoring branch ${branch.name}…`, async () => {
-      await repo.createBranch(branch.name, tip);
-      if (upstream) {
-        await repo.setUpstream(branch.name, upstream).catch(() => undefined);
+    const deleteUpstream = upstreams.length === 1 ? 'Delete Upstream Branch' : 'Delete Upstream Branches';
+    if (upstreams.length) {
+      actions.push(deleteUpstream);
+    }
+
+    const choice = await vscode.window.showInformationMessage(
+      `Deleted ${oneOrList(deleted, 'branch')}${unmerged ? '. Unmerged commits were discarded' : ''}`, ...actions);
+    if (choice === 'Restore') {
+      await restoreBranches(ctx, repo, deleted);
+    } else if (choice === 'View Commits' && single) {
+      viewCommits(single);
+    } else if (choice === deleteUpstream) {
+      await deleteUpstreams(ctx, repo, upstreams);
+    }
+  };
+}
+
+async function restoreBranches(ctx: Ctx, repo: Repository, deleted: Ref[]): Promise<void> {
+  // the notification may be clicked much later: a branch of that name may exist again
+  await repo.refresh({ refs: true });
+  const exists = (b: Ref) => repo.localBranches.some(x => x.name === b.name);
+  for (const b of deleted.filter(exists)) {
+    void vscode.window.showWarningMessage(`Branch ${b.name} exists again, so the deleted one was not restored. It was at ${b.hash.slice(0, 8)}.`);
+  }
+
+  const missing = deleted.filter(b => !exists(b));
+  if (!missing.length) {
+    return;
+  }
+
+  const r = await run(ctx, repo, `Restoring ${oneOrCount(missing, 'branch')}…`, async () => {
+    for (const b of missing) {
+      await repo.createBranch(b.name, b.hash);
+      if (b.upstream && !b.upstreamGone) {
+        await repo.setUpstream(b.name, b.upstream).catch(() => undefined);
       }
-    });
-    if (rr.ok) {
-      status(`Restored branch ${branch.name}`);
     }
-  } else if (choice === 'View Commits') {
-    viewCommits();
-  } else if (choice === 'Delete Upstream Branch' && upstreamRef) {
-    await repo.refresh({ refs: true });
-    const now = repo.remoteBranches.find(b => b.name === upstreamRef.name);
-    if (!now) {
-      status(`${upstreamRef.name} is deleted already`);
-      return;
-    }
-
-    const user = repo.localBranches.find(b => b.upstream === upstreamRef.name);
-    if (user) {
-      void vscode.window.showWarningMessage(`${upstreamRef.name} was not deleted: it is the upstream of ${user.name} now.`);
-      return;
-    }
-
-    await deleteRemoteBranch(ctx, repo, now, true);
+  });
+  if (r.ok) {
+    status(`Restored ${oneOrCount(missing, 'branch')}`);
   }
 }
 
-export async function deleteRemoteBranch(ctx: Ctx, repo: Repository, branch: Ref, skipConfirm = false): Promise<void> {
-  const remote = remoteOf(branch);
-  const name = branch.name.slice(remote.length + 1);
-  const tracking = repo.localBranches.filter(b => b.upstream === branch.name && b.name !== repo.head.branch);
+/** Delete Upstream Branch of the notification of deleted branches, which may be clicked much later. */
+async function deleteUpstreams(ctx: Ctx, repo: Repository, upstreams: Ref[]): Promise<void> {
+  await repo.refresh({ refs: true });
+  const now = repo.remoteBranches.filter(r => upstreams.some(u => u.name === r.name));
+  if (!now.length) {
+    status(`${refNames(upstreams)} ${upstreams.length === 1 ? 'is' : 'are'} deleted already`);
+    return;
+  }
+
+  const free: Ref[] = [];
+  for (const r of now) {
+    const user = repo.localBranches.find(b => b.upstream === r.name);
+    if (user) {
+      void vscode.window.showWarningMessage(`${r.name} was not deleted: it is the upstream of ${user.name} now.`);
+    } else {
+      free.push(r);
+    }
+  }
+
+  await removeRemoteBranches(ctx, repo, free, true);
+}
+
+/** Deletes branches on their remotes, with one push per remote. */
+async function removeRemoteBranches(ctx: Ctx, repo: Repository, branches: Ref[], skipConfirm = false): Promise<FollowUp | undefined> {
+  if (!branches.length) {
+    return undefined;
+  }
+
+  const single = branches.length === 1;
+  const label = `remote ${single ? 'branch' : 'branches'}`;
+  const tracking = repo.localBranches.filter(b => b.name !== repo.head.branch && branches.some(r => r.name === b.upstream));
 
   let alsoLocal = false;
   if (!skipConfirm) {
     const items = ['Delete'];
     if (tracking.length) {
-      items.push(`Delete with Local ${tracking.length === 1 ? 'Branch' : 'Branches'} ${tracking.map(b => b.name).join(', ')}`);
+      items.push(`Delete with Local ${tracking.length === 1 ? 'Branch' : 'Branches'} ${refNames(tracking)}`);
     }
 
     const choice = await vscode.window.showWarningMessage(
-      'Delete Remote Branch',
-      { modal: true, detail: `Delete remote branch ${branch.name}?` },
+      single ? 'Delete Remote Branch' : 'Delete Remote Branches',
+      { modal: true, detail: `Delete ${label} ${refNames(branches)}?` },
       ...items,
     );
     if (!choice) {
-      return;
+      return undefined;
     }
 
     alsoLocal = choice !== 'Delete';
   }
 
-  const r = await run(ctx, repo, `Deleting ${branch.name}…`, async io => {
-    await repo.deleteRemoteBranch(remote, name, io);
-  }, { failTitle: `Could not delete remote branch ${branch.name}`, cancellable: true });
-  if (!r.ok) {
-    return;
+  const byRemote = new Map<string, string[]>();
+  for (const b of branches) {
+    const remote = remoteOf(b);
+    byRemote.set(remote, [...byRemote.get(remote) ?? [], b.name.slice(remote.length + 1)]);
   }
 
-  void vscode.window.showInformationMessage(`Deleted remote branch ${branch.name}`);
+  await run(ctx, repo, `Deleting ${single ? branches[0].name : `${branches.length} remote branches`}…`, async io => {
+    for (const [remote, names] of byRemote) {
+      await repo.deleteRemoteBranches(remote, names, io);
+    }
+  }, { failTitle: `Could not delete ${label} ${refNames(branches)}`, cancellable: true });
+
+  // with several remotes, those before the one that failed have their branches deleted
+  const deleted = branches.filter(b => !repo.remoteBranches.some(x => x.name === b.name));
+  if (!deleted.length) {
+    return undefined;
+  }
+
+  void vscode.window.showInformationMessage(`Deleted remote ${deleted.length === 1 ? 'branch' : 'branches'} ${refNames(deleted)}`);
 
   // The local branches go the way every local branch is deleted: commits that nothing else contains are
-  // asked about first, and the branch can be restored.
+  // asked about first, and the branches can be restored.
   if (alsoLocal) {
-    for (const b of tracking) {
-      const local = repo.localBranches.find(x => x.name === b.name);
-      if (local) {
-        await deleteBranch(ctx, repo, local);
-      }
-    }
+    return removeLocalBranches(ctx, repo, repo.localBranches.filter(b => tracking.some(t => t.name === b.name)));
   }
+
+  return undefined;
 }
 
-export async function deleteTag(ctx: Ctx, repo: Repository, tag: Ref): Promise<void> {
-  // the object the tag names: for an annotated or signed tag that is the tag object, which Restore brings back
-  const object = (await repo.run(['rev-parse', '--verify', '--quiet', `refs/tags/${tag.name}`], { silent: true })
-    .then(o => o.stdout.trim(), () => '')) || tag.hash;
-  const annotated = object !== tag.hash;
+async function removeTags(ctx: Ctx, repo: Repository, tags: Ref[]): Promise<FollowUp | undefined> {
+  if (!tags.length) {
+    return undefined;
+  }
 
-  const ok = await vscode.window.showWarningMessage(`Delete Tag ${tag.name}?`, {
+  // the object a tag names: for an annotated or signed tag that is the tag object, which Restore brings back
+  const objects = new Map<string, string>();
+  for (const t of tags) {
+    const object = await repo.run(['rev-parse', '--verify', '--quiet', `refs/tags/${t.name}`], { silent: true })
+      .then(o => o.stdout.trim(), () => '');
+    objects.set(t.name, object || t.hash);
+  }
+
+  const single = tags.length === 1 ? tags[0] : undefined;
+  const where = `in this repository${repo.remotes.length ? ', not on the remote' : ''}`;
+  const ok = await vscode.window.showWarningMessage(single ? `Delete Tag ${single.name}?` : `Delete ${tags.length} Tags?`, {
     modal: true,
-    detail: `The ${annotated ? 'annotated tag' : 'tag'} is deleted in this repository${repo.remotes.length ? ', not on the remote' : ''}.`,
+    detail: single
+      ? `The ${objects.get(single.name) !== single.hash ? 'annotated tag' : 'tag'} is deleted ${where}.`
+      : `The tags ${refNames(tags)} are deleted ${where}.`,
   }, 'Delete');
   if (!ok) {
+    return undefined;
+  }
+
+  await run(ctx, repo, `Deleting ${oneOrCount(tags, 'tag', 'tags')}…`, () => repo.run(['tag', '-d', ...tags.map(t => t.name)]), {
+    failTitle: single ? 'Tag was not deleted' : 'Not all tags were deleted',
+  });
+
+  const deleted = tags.filter(t => !repo.tags.some(x => x.name === t.name));
+  if (!deleted.length) {
+    return undefined;
+  }
+
+  // what the tags were stays in the Git console, from where they can be restored when the notification is gone
+  for (const t of deleted) {
+    ctx.output.appendLine(`Deleted tag ${t.name} (was ${objects.get(t.name)!.slice(0, 8)})`);
+  }
+
+  return async () => {
+    const actions = ['Restore'];
+    if (repo.remotes.length) {
+      actions.push('Delete on Remote');
+    }
+
+    const choice = await vscode.window.showInformationMessage(`Deleted ${oneOrList(deleted, 'tag', 'tags')}`, ...actions);
+    if (choice === 'Restore') {
+      await restoreTags(ctx, repo, deleted, objects);
+    } else if (choice === 'Delete on Remote') {
+      await deleteTagsOnRemote(ctx, repo, deleted);
+    }
+  };
+}
+
+async function restoreTags(ctx: Ctx, repo: Repository, deleted: Ref[], objects: Map<string, string>): Promise<void> {
+  await repo.refresh({ refs: true });
+  const exists = (t: Ref) => repo.tags.some(x => x.name === t.name);
+  for (const t of deleted.filter(exists)) {
+    void vscode.window.showWarningMessage(
+      `Tag ${t.name} exists again, so the deleted one was not restored. It was at ${objects.get(t.name)!.slice(0, 8)}.`);
+  }
+
+  const missing = deleted.filter(t => !exists(t));
+  if (!missing.length) {
     return;
   }
 
-  const r = await run(ctx, repo, `Deleting tag ${tag.name}…`, () => repo.deleteTag(tag.name), { failTitle: 'Tag was not deleted' });
-  if (!r.ok) {
-    return;
-  }
-
-  // what the tag was stays in the Git console, from where it can be restored when the notification is gone
-  ctx.output.appendLine(`Deleted tag ${tag.name} (was ${object.slice(0, 8)})`);
-
-  const actions = ['Restore'];
-  if (repo.remotes.length) {
-    actions.push('Delete on Remote');
-  }
-
-  const choice = await vscode.window.showInformationMessage(`Deleted tag ${tag.name}`, ...actions);
-  if (choice === 'Restore') {
-    await repo.refresh({ refs: true });
-    if (repo.tags.some(t => t.name === tag.name)) {
-      void vscode.window.showWarningMessage(`Tag ${tag.name} exists again, so the deleted one was not restored. It was at ${object.slice(0, 8)}.`);
-      return;
+  const r = await run(ctx, repo, `Restoring ${oneOrCount(missing, 'tag', 'tags')}…`, async () => {
+    for (const t of missing) {
+      await repo.run(['update-ref', `refs/tags/${t.name}`, objects.get(t.name)!, '']);
     }
-
-    const rr = await run(
-      ctx,
-      repo,
-      `Restoring tag ${tag.name}…`,
-      () => repo.run(['update-ref', `refs/tags/${tag.name}`, object, '']),
-      { failTitle: 'Tag was not restored' },
-    );
-    if (rr.ok) {
-      status(`Restored tag ${tag.name}`);
-    }
-  } else if (choice === 'Delete on Remote') {
-    const remote = repo.remotes.length === 1
-      ? repo.remotes[0]
-      : await vscode.window.showQuickPick(repo.remotes, { placeHolder: 'Select remote' });
-    if (!remote) {
-      return;
-    }
-
-    const sure = await vscode.window.showWarningMessage(
-      `Delete Tag ${tag.name} on ${remote}?`,
-      { modal: true, detail: 'The tag is deleted for everyone who uses the remote.' },
-      'Delete',
-    );
-    if (!sure) {
-      return;
-    }
-
-    const rr = await run(
-      ctx,
-      repo,
-      `Deleting tag ${tag.name} on ${remote}…`,
-      io => repo.run(['push', '--progress', remote, '--delete', `refs/tags/${tag.name}`], io),
-      { failTitle: `Could not delete tag ${tag.name} on ${remote}`, cancellable: true },
-    );
-    if (rr.ok) {
-      void vscode.window.showInformationMessage(`Deleted tag ${tag.name} on ${remote}`);
-    }
+  }, { failTitle: missing.length === 1 ? 'Tag was not restored' : 'Not all tags were restored' });
+  if (r.ok) {
+    status(`Restored ${oneOrCount(missing, 'tag', 'tags')}`);
   }
 }
 
-export async function pushTag(ctx: Ctx, repo: Repository, tag: Ref, remote: string): Promise<void> {
-  const r = await run(ctx, repo, `Pushing tag ${tag.name}…`, io => repo.pushTag(remote, tag.name, io), {
+async function deleteTagsOnRemote(ctx: Ctx, repo: Repository, tags: Ref[]): Promise<void> {
+  const remote = repo.remotes.length === 1
+    ? repo.remotes[0]
+    : await vscode.window.showQuickPick(repo.remotes, { placeHolder: 'Select remote' });
+  if (!remote) {
+    return;
+  }
+
+  const single = tags.length === 1;
+  const sure = await vscode.window.showWarningMessage(
+    `Delete ${single ? `Tag ${tags[0].name}` : `${tags.length} Tags`} on ${remote}?`,
+    { modal: true, detail: `The ${single ? 'tag is' : `tags ${refNames(tags)} are`} deleted for everyone who uses the remote.` },
+    'Delete',
+  );
+  if (!sure) {
+    return;
+  }
+
+  const what = oneOrCount(tags, 'tag', 'tags');
+  const r = await run(
+    ctx,
+    repo,
+    `Deleting ${what} on ${remote}…`,
+    io => repo.run(['push', '--progress', remote, '--delete', ...tags.map(t => `refs/tags/${t.name}`)], io),
+    { failTitle: `Could not delete ${what} on ${remote}`, cancellable: true },
+  );
+  if (r.ok) {
+    void vscode.window.showInformationMessage(`Deleted ${what} on ${remote}`);
+  }
+}
+
+export async function pushTags(ctx: Ctx, repo: Repository, refs: Ref[], remote: string): Promise<void> {
+  const tags = refs.filter(r => r.type === 'tag');
+  if (!tags.length) {
+    return;
+  }
+
+  const what = oneOrCount(tags, 'tag', 'tags');
+  const r = await run(ctx, repo, `Pushing ${what}…`, io => repo.pushTags(remote, tags.map(t => t.name), io), {
     failTitle: 'Push failed',
     cancellable: true,
   });
   if (r.ok) {
-    void vscode.window.showInformationMessage(`Pushed tag ${tag.name} to ${remote}`);
+    void vscode.window.showInformationMessage(`Pushed ${what} to ${remote}`);
   }
 }
 
@@ -996,6 +1106,60 @@ export async function updateBranch(ctx: Ctx, repo: Repository, branch: Ref): Pro
   }
 }
 
+/**
+ * Pull of several local branches: those that are not checked out are fast-forwarded with one fetch per remote,
+ * the current one is pulled into as Pull does it. A branch without an upstream branch is left out.
+ */
+export async function updateBranches(ctx: Ctx, repo: Repository, branches: Ref[]): Promise<void> {
+  const tracking = branches.filter(b => b.type === 'local' && b.upstream && !b.upstreamGone && b.upstream.includes('/'));
+  const current = tracking.find(b => b.name === repo.head.branch);
+  const others = tracking.filter(b => b !== current);
+
+  const byRemote = new Map<string, Ref[]>();
+  for (const b of others) {
+    const remote = b.upstream!.slice(0, b.upstream!.indexOf('/'));
+    byRemote.set(remote, [...byRemote.get(remote) ?? [], b]);
+  }
+
+  if (others.length) {
+    // Git updates what it can and names the branches it could not fast-forward
+    const rejected = new Set<string>();
+    const r = await run(ctx, repo, `Pulling ${plural(others.length, 'branch', 'branches')}…`, async () => {
+      for (const [remote, list] of byRemote) {
+        try {
+          await repo.run(['fetch', remote, ...list.map(b => `${b.upstream!.slice(remote.length + 1)}:${b.name}`)]);
+        } catch (e) {
+          const refused = isGitError(e) ? [...e.stderr.matchAll(/^ ! \[rejected\]\s+\S+\s+->\s+(\S+)/gm)].map(m => m[1]) : [];
+          if (!refused.length) {
+            throw e;
+          }
+
+          refused.forEach(name => rejected.add(name));
+        }
+      }
+    }, { quietError: true });
+    if (!r.ok) {
+      void showError(ctx, 'Pull failed', r.error);
+      return;
+    }
+
+    const pulled = others.filter(b => !rejected.has(b.name));
+    const diverged = others.filter(b => rejected.has(b.name));
+    if (pulled.length) {
+      status(`Pulled ${refNames(pulled)}`);
+    }
+    if (diverged.length === 1) {
+      void vscode.window.showWarningMessage(`Could not pull ${diverged[0].name}: it has diverged from ${diverged[0].upstream}. Check out the branch and pull.`);
+    } else if (diverged.length) {
+      void vscode.window.showWarningMessage(`Could not pull ${refNames(diverged)}: they have diverged from their upstream branches. Check out a branch to pull it.`);
+    }
+  }
+
+  if (current) {
+    await updateProject(ctx, repo);
+  }
+}
+
 /** Git refused to merge because it would overwrite local changes to tracked files (untracked ones cannot be stashed away). */
 function localChangesInTheWay(e: unknown): boolean {
   if (!isGitError(e)) {
@@ -1150,10 +1314,10 @@ export function branchActions(ctx: Ctx, repo: Repository, ref: Ref): Item[] {
     add(`Merge into ${curQ}`, () => merge(ctx, repo, ref.name), why.merge);
     items.push(sep());
     for (const remote of repo.remotes) {
-      add(`Push to ${remote}`, () => pushTag(ctx, repo, ref, remote));
+      add(`Push to ${remote}`, () => pushTags(ctx, repo, [ref], remote));
     }
     items.push(sep());
-    add('Delete', () => deleteTag(ctx, repo, ref));
+    add('Delete', () => deleteBranch(ctx, repo, ref));
 
     return trimSeps(items);
   }

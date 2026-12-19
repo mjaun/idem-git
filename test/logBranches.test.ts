@@ -12,6 +12,9 @@ const tag = (name: string) => `refs/tags/${name}`;
 /** A menu item or toolbar button of the branches pane, for the selected ref. */
 const act = (h: Harness, id: string, ref?: string, extra: Record<string, unknown> = {}) =>
   h.log.send({ type: 'action', id, repo: h.root, ref, ...extra });
+/** The same for several selected branches and tags. */
+const actAll = (h: Harness, id: string, list: string[], extra: Record<string, unknown> = {}) =>
+  h.log.send({ type: 'action', id, repo: h.root, refs: list, ...extra });
 const refs = (h: Harness): any[] => h.log.last('repos').repos[0].refs;
 const refNames = (h: Harness, type?: string): string[] => refs(h).filter(r => !type || r.type === type).map(r => r.name).sort();
 const branches = (h: Harness) => h.git('branch', '--format=%(refname:short)').split('\n').sort();
@@ -282,6 +285,116 @@ test('Delete does nothing for the current branch', () => withHarness(async h => 
   assert.deepEqual(ui.log, []);
 }));
 
+test('Delete (several local branches) deletes them together; Restore brings them back', () => withHarness(async h => {
+  const tip = h.rev('feature');
+  ui.answer('Restore');
+  await actAll(h, 'delete', [local('done'), local('old'), local('feature'), local('main')]);
+  assert.deepEqual(ui.log.map(l => [l.title, l.items]), [
+    ['Deleted 3 branches: done, old, feature', ['Restore', 'Delete Upstream Branch']],
+  ]);
+  assert.deepEqual(branches(h), ['done', 'feature', 'main', 'old']);
+  assert.equal(h.rev('feature'), tip);
+  assert.equal(h.git('rev-parse', '--abbrev-ref', 'feature@{upstream}'), 'origin/feature');
+  assert.equal(stub.state.statusMessages.at(-1), 'Restored 3 branches');
+
+  await actAll(h, 'delete', [local('done'), local('old'), local('feature'), local('main')]);
+  assert.deepEqual(branches(h), ['main'], 'all but the current branch');
+  assert.deepEqual(refNames(h, 'local'), ['main']);
+}, { setup: ({ git }) => {
+  git('branch', 'done', 'v1');
+  git('branch', 'old', 'v1');
+  git('branch', '-q', '-u', 'origin/feature', 'feature');
+} }));
+
+test('Delete (several local branches) asks once when commits would be lost, also those that only the deleted branches share', () => withHarness(async h => {
+  await actAll(h, 'delete', [local('feature'), local('copy'), local('done')]); // cancelled
+  assert.deepEqual(ui.log.map(l => [l.title, l.detail, l.items]), [[
+    'Delete 3 Branches?',
+    'Not fully merged: feature (1 commit), copy (1 commit). The commits that no other branch or tag contains will be discarded.',
+    ['Delete Anyway'],
+  ]]);
+  assert.deepEqual(branches(h), ['copy', 'done', 'feature', 'main']);
+
+  // one of the two alone loses nothing: the other one still has the commit
+  ui.log = [];
+  await actAll(h, 'delete', [local('copy'), local('done')]);
+  assert.deepEqual(ui.messages(), ['Deleted 2 branches: copy, done']);
+
+  ui.log = [];
+  ui.answer('Delete Anyway');
+  await actAll(h, 'delete', [local('feature'), local('main')]);
+  assert.deepEqual(ui.messages(), ['Delete Branch feature?', 'Deleted branch feature. Unmerged commits were discarded']);
+  assert.deepEqual(branches(h), ['main']);
+}, { setup: ({ git }) => {
+  git('push', '-q', 'origin', '--delete', 'feature');
+  git('branch', 'copy', 'feature');
+  git('branch', 'done', 'v1');
+} }));
+
+test('Delete (several remote branches) deletes them on the remote after one confirmation', () => withHarness(async h => {
+  await actAll(h, 'delete', [remote('origin/feature'), remote('origin/topic')]); // not confirmed
+  const confirm = ui.last('message')!;
+  assert.equal(confirm.title, 'Delete Remote Branches');
+  assert.equal(confirm.detail, 'Delete remote branches origin/feature, origin/topic?');
+  assert.deepEqual(confirm.items, ['Delete', 'Delete with Local Branch topic']);
+  assert.equal(originHas(h, 'refs/heads/topic'), true);
+
+  ui.log = [];
+  ui.answer(/^Delete with Local Branch/);
+  await actAll(h, 'delete', [remote('origin/feature'), remote('origin/topic')]);
+  assert.equal(originHas(h, 'refs/heads/feature'), false);
+  assert.equal(originHas(h, 'refs/heads/topic'), false);
+  assert.deepEqual(ui.messages().slice(1), ['Deleted remote branches origin/feature, origin/topic', 'Deleted branch topic']);
+  assert.deepEqual(refNames(h, 'remote'), ['origin/main']);
+  assert.deepEqual(branches(h), ['feature', 'main']);
+}, { setup: ({ git }) => {
+  git('branch', 'topic', 'v1');
+  git('push', '-q', '-u', 'origin', 'topic');
+} }));
+
+test('Delete (several tags) deletes them after one confirmation; Restore and Delete on Remote act on all', () => withHarness(async h => {
+  const at = h.rev('v2');
+  await actAll(h, 'delete', [tag('v1'), tag('v2')]); // not confirmed
+  const confirm = ui.last('message')!;
+  assert.equal(confirm.title, 'Delete 2 Tags?');
+  assert.equal(confirm.detail, 'The tags v1, v2 are deleted in this repository, not on the remote.');
+  assert.equal(h.git('tag'), 'v1\nv2');
+
+  ui.answer('Delete', 'Restore');
+  await actAll(h, 'delete', [tag('v1'), tag('v2')]);
+  assert.equal(ui.last('message')!.title, 'Deleted 2 tags: v1, v2');
+  assert.deepEqual(ui.last('message')!.items, ['Restore', 'Delete on Remote']);
+  assert.equal(h.git('tag'), 'v1\nv2');
+  assert.equal(h.git('rev-parse', 'refs/tags/v2'), at, 'the annotated tag is its tag object again');
+  assert.equal(stub.state.statusMessages.at(-1), 'Restored 2 tags');
+
+  ui.log = [];
+  ui.answer('Delete', 'Delete on Remote', 'Delete');
+  await actAll(h, 'delete', [tag('v1'), tag('v2')]);
+  assert.equal(h.git('tag'), '');
+  assert.equal(originHas(h, 'refs/tags/v1'), false);
+  assert.equal(originHas(h, 'refs/tags/v2'), false);
+  assert.deepEqual(ui.messages().slice(-2), ['Delete 2 Tags on origin?', 'Deleted 2 tags on origin']);
+}, { setup: ({ git }) => {
+  git('tag', '-a', '-m', 'second', 'v2', 'feature');
+  git('push', '-q', 'origin', 'v1', 'v2');
+} }));
+
+test('Delete (branches and tags together) deletes each kind in turn; a remote branch that goes too is not offered again', () => withHarness(async h => {
+  ui.answer('Delete', 'Delete');
+  await actAll(h, 'delete', [local('feature'), remote('origin/feature'), tag('v1')]);
+  assert.deepEqual(ui.log.map(l => [l.title, l.items]), [
+    ['Delete Remote Branch', ['Delete']],
+    ['Deleted remote branch origin/feature', []],
+    ['Delete Tag v1?', ['Delete']],
+    ['Deleted branch feature', ['Restore']],
+    ['Deleted tag v1', ['Restore', 'Delete on Remote']],
+  ]);
+  assert.deepEqual(branches(h), ['main']);
+  assert.equal(originHas(h, 'refs/heads/feature'), false);
+  assert.equal(h.git('tag'), '');
+}, { setup: ({ git }) => git('branch', '-q', '-u', 'origin/feature', 'feature') }));
+
 test('Delete (remote branch) deletes the branch on the remote after confirmation', () => withHarness(async h => {
   await act(h, 'delete', remote('origin/feature')); // not confirmed
   const confirm = ui.last('message')!;
@@ -352,6 +465,13 @@ test('Push to origin (tag) pushes the tag', () => withHarness(async h => {
 }));
 
 // =================================================================== compare
+
+test('Push to origin (several tags) pushes them in one push', () => withHarness(async h => {
+  await actAll(h, 'pushTag', [tag('v1'), tag('v2'), local('feature')], { remote: 'origin' });
+  assert.equal(onOrigin(h, 'rev-parse', 'refs/tags/v1'), h.rev('v1'));
+  assert.equal(onOrigin(h, 'rev-parse', 'refs/tags/v2'), h.rev('v2'));
+  assert.deepEqual(ui.messages(), ['Pushed 2 tags to origin']);
+}, { setup: ({ git }) => git('tag', 'v2', 'feature') }));
 
 test('Compare with \'main\' opens a tab with the commits of the branch that the current one lacks, and those it lacks', () => withHarness(async h => {
   await act(h, 'compare', local('feature'));
@@ -635,6 +755,39 @@ test('Pull of a branch without a tracked branch, or one that has diverged, expla
   },
 }));
 
+test('Pull (several branches) fast-forwards those it can with one fetch and names those that have diverged', () => withHarness(async h => {
+  const diverged = h.rev('apart');
+  await actAll(h, 'update', [local('feature'), local('topic'), local('apart'), local('plain')]);
+  assert.equal(h.branch(), 'main');
+  assert.equal(h.rev('feature'), h.rev('origin/feature'));
+  assert.equal(h.rev('topic'), h.rev('origin/topic'));
+  assert.equal(h.rev('apart'), diverged);
+  assert.equal(stub.state.statusMessages.at(-1), 'Pulled feature, topic');
+  assert.deepEqual(ui.messages(), ['Could not pull apart: it has diverged from origin/apart. Check out the branch and pull.']);
+  assert.equal(refs(h).find(r => r.name === 'topic').behind, 0);
+}, {
+  setup: h => {
+    featureBehind.setup!(h);
+    h.git('branch', 'plain');
+    h.git('push', '-q', 'origin', 'feature:topic', 'feature:apart');
+    h.git('branch', '-q', '--track', 'topic', 'origin/topic');
+    h.git('branch', '-q', '--track', 'apart', 'origin/apart');
+    h.git('branch', '-q', '-f', 'topic', 'v1');
+    h.git('checkout', '-q', 'apart');
+    h.git('reset', '-q', '--hard', 'v1');
+    h.git('commit', '-q', '--allow-empty', '-m', 'apart');
+    h.git('checkout', '-q', 'main');
+  },
+}));
+
+test('Pull (several branches with the current one) pulls into the current branch as Pull does', () => withHarness(async h => {
+  stub.control.setConfig('idemGit.updateMethod', 'merge');
+  await actAll(h, 'update', [local('main'), local('feature')]);
+  assert.equal(h.rev(), h.rev('origin/main'));
+  assert.equal(h.rev('feature'), h.rev('origin/feature'));
+  assert.equal(ui.last('message')!.title, '1 file changed in 1 commit');
+}, { setup: h => { mainBehind.setup!(h); featureBehind.setup!(h); } }));
+
 test('Pull into \'main\' Using Merge merges the remote branch into the current one', () => withHarness(async h => {
   await act(h, 'pullMerge', remote('origin/feature'));
   assert.equal(h.branch(), 'main');
@@ -747,11 +900,17 @@ test('Refresh re-reads branches and tags changed outside the editor', () => with
 
 test('Mark/Unmark as Favorite toggles the star of a branch', () => withHarness(async h => {
   const fav = (): string[] => h.log.last('repos').repos[0].favorites;
-  await h.log.send({ type: 'favorite', repo: h.root, name: 'feature' });
+  await h.log.send({ type: 'favorite', repo: h.root, names: ['feature'], on: true });
   assert.deepEqual(fav(), ['main', 'master', 'origin/main', 'origin/master', 'feature']);
-  await h.log.send({ type: 'favorite', repo: h.root, name: 'main' });
+  await h.log.send({ type: 'favorite', repo: h.root, names: ['main'], on: false });
   assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master', 'feature']);
-  await h.log.send({ type: 'favorite', repo: h.root, name: 'feature' });
+  await h.log.send({ type: 'favorite', repo: h.root, names: ['feature'], on: false });
+  assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master']);
+
+  // several selected branches are marked together, those that are marked already stay so
+  await h.log.send({ type: 'favorite', repo: h.root, names: ['feature', 'origin/main', 'origin/feature'], on: true });
+  assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master', 'feature', 'origin/feature']);
+  await h.log.send({ type: 'favorite', repo: h.root, names: ['feature', 'origin/feature'], on: false });
   assert.deepEqual(fav(), ['master', 'origin/main', 'origin/master']);
 
   // kept for the next start of the page
