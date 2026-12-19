@@ -4,7 +4,7 @@ import type { LogActionId, LogCommit } from '../../src/common/protocol';
 import { clear, cmdKey, h, iconButton, kb, linkButton, splitter } from '../shared/dom';
 import { fileIcon, folderIcon, statusBadge } from '../shared/fileIcon';
 import { fullDate, plural, shortHash } from '../shared/format';
-import { MenuItem, showMenu } from '../shared/menu';
+import { MenuItem, showDropdown, showMenu } from '../shared/menu';
 import { buildPathTree, Tree, TreeNode } from '../shared/tree';
 import { detailsPane } from './layout';
 import { fileMenuState } from './menuState';
@@ -107,6 +107,12 @@ function renderFileNode(node: TreeNode<FileNode>, el: HTMLElement, expanded: boo
   el.title = c.oldPath ? `${c.path} (moved from ${c.oldPath})` : c.path;
   el.append(fileIcon(c.path), h('span.name', c.path.split('/').pop()!));
 
+  // a list names the directory beside the file, and the repository when the commits are of several
+  const dir = [shownChanges.repo ? '' : repoInfo(d.commit.repo)?.name, c.path.slice(0, Math.max(0, c.path.lastIndexOf('/')))];
+  if (ui.flatFiles && dir.some(Boolean)) {
+    el.append(h('span.desc', dir.filter(Boolean).join('/')));
+  }
+
   if (d.commits) {
     el.title += `\nChanged by ${d.commits.length} of the selected commits: the diff shows what they did together`;
     el.append(h('span.count', `${d.commits.length} commits`));
@@ -164,7 +170,7 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
   return [
     // what shows the file: nothing changes
     { label: 'Show Diff', hint: 'Ctrl+D', icon: 'diff', run: () => openDiff(f[0], false) },
-    { label: 'Edit Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
+    { label: 'Jump to Source', hint: 'F4', enabled: can.editSource, run: a('openFile') },
     { label: 'Open File at Commit', run: a('openRepositoryVersion') },
     { label: 'History Up to Here', icon: 'history', enabled: can.fileHistory, run: a('fileHistory') },
     { label: 'Blame', enabled: can.annotate, run: a('annotate') },
@@ -186,7 +192,7 @@ const fileButtons = {
       openDiff(f, false);
     }
   }),
-  revert: iconButton('discard', 'Revert Selected Changes', () => fileAction('revertChanges', fileDatas(filesTree.selectedNodes()))),
+  source: iconButton('go-to-file', 'Jump to Source (F4)', () => fileAction('openFile', fileDatas(filesTree.selectedNodes()))),
   history: iconButton('history', 'History Up to Here', () => fileAction('fileHistory', fileDatas(filesTree.selectedNodes()))),
   changes: iconButton('diff-multiple', 'Show in Changes View', () => {
     const { repo, files, commits } = shownChanges;
@@ -204,8 +210,7 @@ let shownChanges: { repo?: string; commits: LogCommit[]; files: { change: Change
 function updateFilesToolbar(): void {
   const f = fileDatas(filesTree.selectedNodes());
   fileButtons.diff.disabled = !f.length;
-  fileButtons.revert.disabled = !f.length || actedOn(f).some(d => d.commits);
-  fileButtons.revert.title = f.length && fileButtons.revert.disabled ? `Revert Selected Changes (${SEVERAL})` : 'Revert Selected Changes';
+  fileButtons.source.disabled = !f.length;
   fileButtons.history.disabled = !f.length || !fileMenuState(f[0].commit, actedOn(f).map(d => d.change), new Set()).fileHistory;
 
   // the Changes view lists the files of one repository
@@ -223,9 +228,17 @@ export function renderDetails(): void {
 
   if (!filesToolbar.firstChild) {
     filesToolbar.append(
-      fileButtons.diff, fileButtons.revert, fileButtons.history,
+      fileButtons.diff, fileButtons.source, fileButtons.history,
       h('span.spacer'),
       fileButtons.changes,
+      iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
+        { label: 'Group By', enabled: false },
+        { label: 'Directory', checked: !ui.flatFiles, run: () => {
+          ui.flatFiles = !ui.flatFiles;
+          saveUi();
+          renderDetails();
+        } },
+      ])),
       iconButton('expand-all', 'Expand All', () => filesTree.expandAll()),
       iconButton('collapse-all', 'Collapse All', () => filesTree.collapseAll()),
       iconButton('chevron-right', 'Hide Details', () => {
@@ -324,10 +337,13 @@ function renderChangedFiles(shown: LogCommit[]): void {
     path: mixed ? `${repoInfo(v.commit.repo)?.name ?? v.commit.repo}/${v.change.path}` : v.change.path,
     data: v,
   }));
-  const nodes = buildPathTree<(typeof items)[number], FileNode>(items, 'd:',
-    name => ({ kind: 'dir', name }),
-    it => it.data,
-    it => `f:${idOf(it.data.commit)}:${it.path}`);
+  const leafId = (it: (typeof items)[number]) => `f:${idOf(it.data.commit)}:${it.path}`;
+  const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+  const nodes: TreeNode<FileNode>[] = ui.flatFiles
+    ? items
+      .sort((a, b) => fileName(a.path).localeCompare(fileName(b.path)) || a.path.localeCompare(b.path))
+      .map(it => ({ id: leafId(it), data: it.data }))
+    : buildPathTree<(typeof items)[number], FileNode>(items, 'd:', name => ({ kind: 'dir', name }), it => it.data, leafId);
 
   shownChanges = {
     repo: mixed ? undefined : shown[0].repo,

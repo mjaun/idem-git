@@ -349,7 +349,7 @@ export function renderToolbar(): void {
         },
       })),
     ])),
-    iconButton('search', `Go to Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
+    iconButton('go-to-search', `Go to Hash/Branch/Tag (${kb('Ctrl+F')})`, () => pick(t, 'goto')),
   );
 
   if (!ui.showDetails) {

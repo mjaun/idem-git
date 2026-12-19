@@ -240,7 +240,7 @@ test('Amend: ticking the box loads the message of the last commit', () => withHa
   assert.equal(state(h).activeRepo, h.root);
 }));
 
-test('The Stash view has its main actions as title buttons', () => {
+test('The Stash view has Refresh as its only title button', () => {
   const { menus, commands } = packageJson().contributes;
 
   const buttons = (view: string) => menus['view/title']
@@ -248,7 +248,7 @@ test('The Stash view has its main actions as title buttons', () => {
     .sort((a: any, b: any) => a.group.localeCompare(b.group))
     .map((m: any) => m.command);
 
-  assert.deepEqual(buttons('idemGit.stash'), ['idemGit.stash', 'idemGit.unstash', 'idemGit.stash.refresh']);
+  assert.deepEqual(buttons('idemGit.stash'), ['idemGit.stash.refresh']);
   // a title button needs an icon
   for (const id of buttons('idemGit.stash')) {
     assert.ok(commands.find((c: any) => c.command === id).icon, id);

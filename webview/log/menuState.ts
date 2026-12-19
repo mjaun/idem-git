@@ -105,7 +105,7 @@ export function fileMenuState(commit: Commit, changes: Change[], local: Readonly
   const single = changes.length === 1;
   return {
     compareBeforeWithLocal: commit.parents.length > 0 && changes.some(c => c.status !== 'added'),
-    /** Edit Source opens the first file. */
+    /** Jump to Source opens the first file. */
     editSource: changes.length > 0 && local.has(changes[0].path),
     fileHistory: single,
     annotate: single && changes[0].status !== 'deleted',

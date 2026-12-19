@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- **Toolbar buttons that do not act on the selection are on the right**, next to *Expand All* and *Collapse All*:
-  *Refresh* and *View Options* in the Commit view, *Refresh* and *Group by Directory* in the Changes view, *New
-  Branch* and *Fetch* in the Branches pane of the Git Log, *Show in Changes View* above the files of a commit.
-  The buttons on the left are those for the selected files or branches.
+- **Tidier toolbars**: the buttons for the selected files or branches are on the left, the others (*Refresh*,
+  *View Options*, *New Branch*, *Fetch*, …) on the right.
+  - Branches pane of the Git Log: *Checkout* is new; *Pull*, *Compare with Current*, the favorites and *Navigate
+    Log to Selected Branch Head* are in the menu only.
+  - *Jump to Source* has a button in the Commit view and above the files of a commit in the Git Log, where it
+    replaces *Revert Selected Changes*.
+  - The files of a commit can be shown as a list (*View Options*), as in the Commit view and the Changes view.
+  - Stash view: *Apply* and *Drop…* are buttons on each stash. *Stash Changes…* and *Unstash Changes…* are no
+    longer in its title: they are in the Command Palette, and the Commit view stashes the selected files.
 - **Several selected branches or tags in the Branches pane of the Git Log** can be handled together, from the
   menu, the toolbar and with `Delete`:
   - *Delete* deletes them in one step. It asks once, names the branches whose commits would be lost, and the
@@ -14,9 +19,9 @@
   - *Pull* fast-forwards the local branches with one fetch per remote and names those that have diverged.
   - *Mark as Favorite* marks them all, *Unmark as Favorite* when all of them are marked.
   - *Push to <remote>* pushes several tags in one push.
-- The **toolbar of the Branches pane** no longer acts on the first of several selected branches only: *Compare
-  with Current* and *Navigate Log to Selected Branch Head* need a single one. *HEAD (Current Branch)* selected
-  together with the current branch counts as that one branch.
+- The **toolbar of the Branches pane** no longer acts on the first of several selected branches only: *Checkout*
+  needs a single one. *HEAD (Current Branch)* selected together with the current branch counts as that one
+  branch.
 - A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
   the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
   is set with *Update Branch Filter in Log* of the menu.

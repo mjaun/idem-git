@@ -80,6 +80,8 @@ interface Persisted {
   colW: { author?: number; date?: number };
   /** Height of the changed files above the commit details. */
   filesH?: number;
+  /** The changed files as one list, not grouped by directory. */
+  flatFiles?: boolean;
   /** The filters of the tabs, by tab id: they outlive a reload of the window, like the tabs themselves. */
   filters?: Record<string, UserFilter>;
   /** Id of the tab that was shown last. */

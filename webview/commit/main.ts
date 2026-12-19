@@ -158,6 +158,11 @@ const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => {
     post({ type: 'diff', file: f, preview: false });
   }
 });
+const sourceBtn = iconButton('go-to-file', 'Jump to Source (F4)', () => {
+  for (const f of selectedFiles()) {
+    post({ type: 'open', file: f });
+  }
+});
 const stashBtn = iconButton(
   'archive',
   'Stash the Selected Files…',
@@ -165,8 +170,9 @@ const stashBtn = iconButton(
 );
 
 const toolbar = h('div.toolbar',
-  rollbackBtn,
   diffBtn,
+  sourceBtn,
+  rollbackBtn,
   stashBtn,
   h('span.spacer'),
   iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
@@ -403,6 +409,7 @@ function updateToolbar(): void {
   const selected = fileNodesOf(tree.selectedNodes());
   rollbackBtn.disabled = !selected.some(f => f.change.status !== 'untracked');
   diffBtn.disabled = !selected.length;
+  sourceBtn.disabled = !selected.some(f => f.change.status !== 'deleted');
   stashBtn.disabled = !stashable(selected).length;
 }
 

@@ -384,15 +384,12 @@ export function renderBranches(): void {
             saveUi();
             panes.activate(active);
           }),
-          branchButtons.update = iconButton('arrow-down', 'Pull', () => postRefs('update', pullable(selectedRefs()))),
-          branchButtons.delete = iconButton('trash', 'Delete', () => postRefs('delete', deletable(selectedRefs()))),
-          branchButtons.compare = iconButton(
-            'git-compare',
-            'Compare with Current',
-            one(r => post({ type: 'action', id: 'compare', repo: r.info.root, ref: r.ref.fullName })),
+          branchButtons.checkout = iconButton(
+            'check',
+            'Checkout',
+            one(r => post({ type: 'action', id: 'checkout', repo: r.info.root, ref: r.ref.fullName })),
           ),
-          branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark as Favorite', () => toggleFavorites(selectedRefs())),
-          branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
+          branchButtons.delete = iconButton('trash', 'Delete', () => postRefs('delete', deletable(selectedRefs()))),
         ),
         h('span.spacer'),
         iconButton('add', 'New Branch', () => {
@@ -427,27 +424,21 @@ export function renderBranches(): void {
   updateBranchToolbar();
 }
 
-const branchButtons: Partial<Record<'update' | 'delete' | 'compare' | 'fetch' | 'favorite' | 'navigate', HTMLButtonElement>> = {};
+const branchButtons: Partial<Record<'checkout' | 'delete' | 'fetch', HTMLButtonElement>> = {};
 
 /**
- * The buttons act on the selected branches and tags by the rules of their context menu: Pull, Delete and the
- * favorites on all that allow it, the comparison and the navigation on a single one.
+ * The buttons act on the selected branches and tags by the rules of their context menu: Delete on all that
+ * allow it, Checkout on a single one.
  */
 function updateBranchToolbar(): void {
   const b = branchButtons;
-  if (!b.update || !b.delete || !b.compare || !b.fetch || !b.favorite || !b.navigate) {
+  if (!b.checkout || !b.delete || !b.fetch) {
     return;
   }
 
   const refs = selectedRefs();
   const one = refs.length === 1 ? refs[0] : undefined;
-  const pull = pullable(refs);
-  b.update.disabled = !pull.length;
-  b.update.title = refPullLabel(pull.some(isCurrent), pullAsks);
-  b.update.setAttribute('aria-label', b.update.title);
+  b.checkout.disabled = !one || isCurrent(one) || !!refMenuWhy(one.info, one.ref).checkout;
   b.delete.disabled = !deletable(refs).length;
-  b.compare.disabled = !one || isCurrent(one);
   b.fetch.disabled = !panelRepos().some(repo => repoInfo(repo)?.remotes.length);
-  b.favorite.disabled = !favorites(refs).branches.length;
-  b.navigate.disabled = !one;
 }

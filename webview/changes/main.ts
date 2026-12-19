@@ -136,7 +136,10 @@ const diffBtn = iconButton('diff', `Show Diff (${kb('Ctrl+D')})`, () => {
 });
 const sourceBtn = iconButton('go-to-file', 'Jump to Source (F4)', () => act('open', sources(selected())));
 const restoreBtn = iconButton('cloud-download', 'Restore the Selected Files from Commit…', () => act('restore', selected()));
-const groupBtn = iconButton('list-tree', 'Group by Directory', () => post({ type: 'setGrouped', value: !grouped }));
+const viewBtn = iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
+  { label: 'Group By', enabled: false },
+  { label: 'Directory', checked: grouped, run: () => post({ type: 'setGrouped', value: !grouped }) },
+]));
 
 const toolbar = h('div.toolbar',
   diffBtn,
@@ -144,7 +147,7 @@ const toolbar = h('div.toolbar',
   restoreBtn,
   h('span.spacer'),
   refreshBtn,
-  groupBtn,
+  viewBtn,
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
   iconButton('collapse-all', 'Collapse All', () => tree.collapseAll()),
 );
@@ -153,7 +156,7 @@ document.getElementById('root')!.append(h('div.commit-root', selector, toolbar, 
 
 function updateToolbar(): void {
   const files = selected();
-  refreshBtn.classList.toggle('hidden', active?.kind !== 'compare');
+  refreshBtn.disabled = active?.kind !== 'compare'; // the files of commits do not change
   diffBtn.disabled = !files.length;
   sourceBtn.disabled = !sources(files).length;
   restoreBtn.disabled = !files.length;
@@ -232,11 +235,6 @@ function render(): void {
   selectCount.textContent = active ? plural(changes.length, 'file') : '';
   select.title = active ? `${nameOf(active)}${list.length > 1 ? ` (${list.indexOf(active) + 1} of ${list.length} comparisons)` : ''}` : '';
   select.setAttribute('aria-label', `Comparison: ${select.title}`);
-
-  // the other way of grouping is what the button offers
-  groupBtn.replaceChildren(icon(grouped ? 'list-flat' : 'list-tree'));
-  groupBtn.title = grouped ? 'View as List' : 'Group by Directory';
-  groupBtn.setAttribute('aria-label', groupBtn.title);
 
   empty.classList.toggle('hidden', !active || changes.length > 0);
   tree.el.classList.toggle('hidden', !changes.length);

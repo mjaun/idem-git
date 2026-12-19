@@ -212,7 +212,7 @@ test('Log menu › Pull of a branch needs a remote', () => {
 
 // ------------------------------------------------------------------ the Log's changed files menu
 
-test('Log menu › a changed file: Edit Source needs the file, Compare Before an earlier version', () => {
+test('Log menu › a changed file: Jump to Source needs the file, Compare Before an earlier version', () => {
   const c = commit('c2', 'c1');
   const here = new Set(['a.txt']);
 
@@ -553,12 +553,13 @@ test('Menus › Blame from the Explorer annotates the file the menu was opened o
   assert.equal(context('idemGit.annotated'), true);
 }));
 
-test('Menus › Stash and Unstash are in the title of the Stash view, not in the Git submenu', () => {
+test('Menus › Stash and Unstash are in the Command Palette only: not in the title of the Stash view, not in the Git submenu', () => {
   const menus = packageJson().contributes.menus;
   const ids = ['idemGit.stash', 'idemGit.unstash'];
   assert.deepEqual(menus['idemGit.menu'].filter((m: any) => ids.includes(m.command)), []);
-  assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
-    ['view == idemGit.stash && idemGit.hasRepository', 'view == idemGit.stash && idemGit.hasRepository']);
+  assert.deepEqual(menus['view/title'].filter((m: any) => ids.includes(m.command)), []);
+  assert.deepEqual(menus.commandPalette.filter((m: any) => ids.includes(m.command)).map((m: any) => m.when),
+    ['idemGit.hasRepository', 'idemGit.hasRepository']);
 });
 
 test('Menus › the … menu of the Git Log has Repositories…, Manage Remotes… and Show Git Console', () => {
