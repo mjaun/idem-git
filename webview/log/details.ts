@@ -223,8 +223,9 @@ export function renderDetails(): void {
 
   if (!filesToolbar.firstChild) {
     filesToolbar.append(
-      fileButtons.diff, fileButtons.revert, fileButtons.history, fileButtons.changes,
+      fileButtons.diff, fileButtons.revert, fileButtons.history,
       h('span.spacer'),
+      fileButtons.changes,
       iconButton('expand-all', 'Expand All', () => filesTree.expandAll()),
       iconButton('collapse-all', 'Collapse All', () => filesTree.collapseAll()),
       iconButton('chevron-right', 'Hide Details', () => {

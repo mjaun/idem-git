@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Toolbar buttons that do not act on the selection are on the right**, next to *Expand All* and *Collapse All*:
+  *Refresh* and *View Options* in the Commit view, *Refresh* and *Group by Directory* in the Changes view, *New
+  Branch* and *Fetch* in the Branches pane of the Git Log, *Show in Changes View* above the files of a commit.
+  The buttons on the left are those for the selected files or branches.
 - **Several selected branches or tags in the Branches pane of the Git Log** can be handled together, from the
   menu, the toolbar and with `Delete`:
   - *Delete* deletes them in one step. It asks once, names the branches whose commits would be lost, and the

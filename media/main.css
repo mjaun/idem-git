@@ -308,8 +308,13 @@ svg.graph > path, svg.graph > circle { pointer-events: none; }
 /* a narrow pane keeps the start of the branch name: the counters give way before the name is gone */
 .track { color: var(--muted); font-size: .9em; flex: 0 100 auto; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 4px; }
 .tree-content .name.branch-current, .tree-content .name:has(+ .upstream), .tree-content .name:has(+ .track) { min-width: min(100%, 4ch); }
-/* the buttons that do not fit a narrow Branches pane are cut off, not drawn over the toolbar of the log */
+/* the buttons that do not fit a narrow Branches pane are cut off, not drawn over the toolbar of the log: those for
+   the selection where they meet the ones on the right, which stay */
 .branches-toolbar { overflow: hidden; }
+.branches-toolbar .toolbar-left {
+  display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; overflow: hidden;
+  padding: 2px; margin: -2px; /* room for the focus outline of a button */
+}
 .track .in { color: var(--vscode-charts-blue, #3794ff); } .track .out { color: var(--vscode-charts-green, #89d185); }
 
 /* ================= Dialog-like panels (push, rebase, conflicts, paths) ================= */

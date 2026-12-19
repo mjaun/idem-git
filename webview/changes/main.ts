@@ -139,12 +139,12 @@ const restoreBtn = iconButton('cloud-download', 'Restore the Selected Files from
 const groupBtn = iconButton('list-tree', 'Group by Directory', () => post({ type: 'setGrouped', value: !grouped }));
 
 const toolbar = h('div.toolbar',
-  refreshBtn,
   diffBtn,
   sourceBtn,
   restoreBtn,
-  groupBtn,
   h('span.spacer'),
+  refreshBtn,
+  groupBtn,
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
   iconButton('collapse-all', 'Collapse All', () => tree.collapseAll()),
 );

@@ -378,11 +378,23 @@ export function renderBranches(): void {
 
     branchesPane.append(
       h('div.toolbar.branches-toolbar',
-        iconButton('chevron-left', 'Hide Git Branches', () => {
-          ui.showBranches = false;
-          saveUi();
-          panes.activate(active);
-        }),
+        h('span.toolbar-left',
+          iconButton('chevron-left', 'Hide Git Branches', () => {
+            ui.showBranches = false;
+            saveUi();
+            panes.activate(active);
+          }),
+          branchButtons.update = iconButton('arrow-down', 'Pull', () => postRefs('update', pullable(selectedRefs()))),
+          branchButtons.delete = iconButton('trash', 'Delete', () => postRefs('delete', deletable(selectedRefs()))),
+          branchButtons.compare = iconButton(
+            'git-compare',
+            'Compare with Current',
+            one(r => post({ type: 'action', id: 'compare', repo: r.info.root, ref: r.ref.fullName })),
+          ),
+          branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark as Favorite', () => toggleFavorites(selectedRefs())),
+          branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
+        ),
+        h('span.spacer'),
         iconButton('add', 'New Branch', () => {
           const r = selectedRefs()[0];
           const repo = r?.info.root ?? panelRepos()[0];
@@ -390,21 +402,11 @@ export function renderBranches(): void {
             post({ type: 'action', id: 'newBranch', repo, ref: r?.ref.fullName });
           }
         }),
-        branchButtons.update = iconButton('arrow-down', 'Pull', () => postRefs('update', pullable(selectedRefs()))),
-        branchButtons.delete = iconButton('trash', 'Delete', () => postRefs('delete', deletable(selectedRefs()))),
-        branchButtons.compare = iconButton(
-          'git-compare',
-          'Compare with Current',
-          one(r => post({ type: 'action', id: 'compare', repo: r.info.root, ref: r.ref.fullName })),
-        ),
         branchButtons.fetch = iconButton('repo-fetch', 'Fetch', () => {
           for (const repo of panelRepos()) {
             post({ type: 'action', id: 'fetch', repo });
           }
         }),
-        branchButtons.favorite = iconButton('star-empty', 'Mark/Unmark as Favorite', () => toggleFavorites(selectedRefs())),
-        branchButtons.navigate = iconButton('target', 'Navigate Log to Selected Branch Head', one(r => reveal(r.info.root, r.ref.hash))),
-        h('span.spacer'),
         iconButton('expand-all', 'Expand All', () => branchTree.expandAll()),
         iconButton('collapse-all', 'Collapse All', () => branchTree.collapseAll()),
       ),

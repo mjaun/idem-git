@@ -165,10 +165,11 @@ const stashBtn = iconButton(
 );
 
 const toolbar = h('div.toolbar',
-  iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   rollbackBtn,
   diffBtn,
   stashBtn,
+  h('span.spacer'),
+  iconButton('refresh', 'Refresh', () => post({ type: 'refresh' })),
   iconButton('eye', 'View Options', e => showDropdown(e.currentTarget as HTMLElement, [
     { label: 'Group By', enabled: false },
     {
@@ -182,7 +183,6 @@ const toolbar = h('div.toolbar',
       run: () => post({ type: 'setGroupByRepository', value: !state.groupByRepository }),
     },
   ])),
-  h('span.spacer'),
   iconButton('expand-all', 'Expand All', () => tree.expandAll()),
   iconButton('collapse-all', 'Collapse All', () => tree.collapseAll()),
 );
