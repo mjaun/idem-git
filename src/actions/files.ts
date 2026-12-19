@@ -8,6 +8,7 @@ import { isGitError, run } from '../run';
 import { SCHEME, openChangeDiff, revUri } from '../content';
 import { plural, shortHash, status } from '../util';
 import { savePatch } from './history';
+import { hasTrash } from '../trash';
 
 export interface FileTarget { repo: Repository; path: string; }
 
@@ -63,7 +64,10 @@ export async function rollback(ctx: Ctx, groups: Iterable<[Repository, Change[]]
   // which files: a number alone does not tell whether it is the ones that were meant
   const names = tracked.flatMap(([repo, changes]) => changes.map(c => (tracked.length > 1 ? `${repo.name}/${c.path}` : c.path)));
   const listed = all.length === 1 ? '' : `\n\n${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
-  const detail = `The changes of ${what} will be discarded: ${all.length === 1 ? 'the file goes' : 'the files go'} back to the last committed state. This cannot be undone.${hasAdded ? '\n\nAdded files stay on disk as untracked files. Discard and Delete Added Files moves them to the trash, or deletes them for good where there is none (as in some remote windows).' : ''}${listed}`;
+  const deletes = hasAdded && (await hasTrash())
+    ? 'moves them to the trash'
+    : 'deletes them permanently';
+  const detail = `The changes of ${what} will be discarded: ${all.length === 1 ? 'the file goes' : 'the files go'} back to the last committed state. This cannot be undone.${hasAdded ? `\n\nAdded files stay on disk as untracked files. Discard and Delete Added Files ${deletes}.` : ''}${listed}`;
 
   const buttons = hasAdded ? ['Discard', 'Discard and Delete Added Files'] : ['Discard'];
   const choice = await vscode.window.showWarningMessage('Discard Changes', { modal: true, detail }, ...buttons);
@@ -270,7 +274,9 @@ async function deleteAll(targets: DeleteTarget[], useTrash: boolean): Promise<De
 
 /**
  * Deletes files from disk after one confirmation that says so and names them, whichever number of
- * repositories they are in. They go to the trash; where there is none, deleting them for good is asked first.
+ * repositories they are in. They go to the trash, and the confirmation says so; in a window without one it
+ * asks to delete them permanently instead. What fails to go to the trash is asked about before it is
+ * deleted for good.
  */
 export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string[]]>): Promise<void> {
   const all = [...groups].filter(g => g[1].length);
@@ -281,10 +287,15 @@ export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string
 
   const title = names.length === 1 ? `Delete "${path.basename(names[0])}" from Disk?` : `Delete ${names.length} Files from Disk?`;
   const listed = `${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… and ${names.length - 10} more` : ''}`;
+  const one = names.length === 1;
+  const trash = await hasTrash();
+  const fate = trash
+    ? `${one ? 'The file is' : 'The files are'} moved to the trash.`
+    : `${one ? 'The file is' : 'The files are'} deleted permanently. This cannot be undone.`;
   const ok = await vscode.window.showWarningMessage(
     title,
-    { modal: true, detail: `${listed}\n\n${names.length === 1 ? 'The file is' : 'The files are'} moved to the trash.` },
-    'Delete',
+    { modal: true, detail: `${listed}\n\n${fate}` },
+    trash ? 'Delete' : 'Delete Permanently',
   );
   if (!ok) {
     return;
@@ -292,10 +303,12 @@ export async function deleteFiles(ctx: Ctx, groups: Iterable<[Repository, string
 
   const progress = <T>(fn: () => Promise<T>) =>
     vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Deleting files…' }, fn);
-  const noTrash = await progress(async () =>
-    deleteAll((await Promise.all(all.map(([repo, paths]) => deleteTargets(repo, paths)))).flat(), true));
+  const rest = await progress(async () =>
+    deleteAll((await Promise.all(all.map(([repo, paths]) => deleteTargets(repo, paths)))).flat(), trash));
 
-  let failed: DeleteTarget[] = [];
+  // not moved to the trash, or not deleted where there is none
+  const noTrash = trash ? rest : [];
+  let failed = trash ? [] : rest;
   if (noTrash.length) {
     const count = noTrash.reduce((n, t) => n + t.files, 0);
     const what = count === 1 ? `"${path.basename(noTrash[0].name)}"` : plural(count, 'file');
@@ -424,7 +437,8 @@ export async function confirmRestore(repo: Repository, take: string[], remove: s
     parts.push(`${name(overwritten)} will be overwritten with the content from ${from}; uncommitted changes will be lost.`);
   }
   if (deleted.length) {
-    parts.push(`${name(deleted)} ${deleted.length === 1 ? 'does' : 'do'} not exist in ${from} and will be moved to the trash.`);
+    const fate = (await hasTrash()) ? 'moved to the trash' : 'deleted permanently';
+    parts.push(`${name(deleted)} ${deleted.length === 1 ? 'does' : 'do'} not exist in ${from} and will be ${fate}.`);
   }
 
   return !!(await vscode.window.showWarningMessage('Restore from Commit', { modal: true, detail: parts.join('\n') }, 'Restore'));
@@ -437,11 +451,16 @@ export async function trashFile(repo: Repository, p: string): Promise<void> {
     return;
   }
 
-  try {
-    await vscode.workspace.fs.delete(uri, { useTrash: true, recursive: false });
-  } catch {
-    await vscode.workspace.fs.delete(uri, { useTrash: false, recursive: false });
+  if (await hasTrash()) {
+    try {
+      await vscode.workspace.fs.delete(uri, { useTrash: true, recursive: false });
+      return;
+    } catch {
+      // this file does not go there
+    }
   }
+
+  await vscode.workspace.fs.delete(uri, { useTrash: false, recursive: false });
 }
 
 /** What "Restore from Commit" does to the working tree: the paths to take from a revision and those to remove. */

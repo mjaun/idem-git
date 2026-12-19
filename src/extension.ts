@@ -24,10 +24,12 @@ import * as br from './actions/branches';
 import { watchSavedChanges } from './features/autoStash';
 import { registerStashViews } from './actions/stash';
 import { registerCommands } from './commands';
+import { initTrash } from './trash';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('Git (Idem Git Console)');
   context.subscriptions.push(output);
+  initTrash(line => output.appendLine(line));
 
   await setUpGit(context, output);
   context.subscriptions.push(...await initIconTheme(context.extensionUri, context.globalStorageUri));

@@ -7,6 +7,12 @@ import * as nodePath from 'node:path';
 
 // ------------------------------------------------------------------ basics
 
+export class FileSystemError extends Error {
+  constructor(message: string, readonly code: string) {
+    super(message);
+  }
+}
+
 export class Disposable {
   constructor(private readonly fn: () => unknown) {}
   static from(...items: { dispose(): unknown }[]): Disposable { return new Disposable(() => items.forEach(i => i.dispose())); }
@@ -637,6 +643,10 @@ interface State {
   statusMessages: string[];
   /** The files that were deleted through the trash. */
   trashed: string[];
+  /** A window without a trash, as a remote one. */
+  noTrash: boolean;
+  /** The files that fail to go to the trash although there is one. */
+  untrashable: string[];
   clipboard: string;
   output: string[];
   progress: ShownProgress[];
@@ -670,6 +680,8 @@ function freshState(): State {
     statusBarItems: [],
     statusMessages: [],
     trashed: [],
+    noTrash: false,
+    untrashable: [],
     clipboard: '',
     output: [],
     progress: [],
@@ -959,6 +971,17 @@ export const workspace = {
     },
     delete: async (u: Uri, o?: { recursive?: boolean; useTrash?: boolean }) => {
       if (o?.useTrash) {
+        // the order of VS Code: the file system is asked for its trash before the file is looked at
+        if (state.noTrash) {
+          throw new FileSystemError(`Unable to delete file '${u.fsPath}' via trash because provider does not support it.`, 'Unknown');
+        }
+        if (!fs.existsSync(u.fsPath)) {
+          throw new FileSystemError(`Unable to delete nonexistent file '${u.fsPath}'`, 'FileNotFound');
+        }
+        if (state.untrashable.includes(u.fsPath)) {
+          throw new FileSystemError(`Failed to move '${u.fsPath}' to the trash`, 'Unknown');
+        }
+
         state.trashed.push(u.fsPath);
       }
       await fs.promises.rm(u.fsPath, { recursive: o?.recursive, force: true });

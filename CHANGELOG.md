@@ -10,6 +10,11 @@
 - **Commit view**: *Commit* while files are in conflict is refused in the view, like a missing message, instead of
   with a notification: "Cannot commit: resolve the conflicts first", with *Resolve…* next to it, which opens the
   Conflicts dialog.
+- **Delete in a window without a trash** (WSL, dev container, SSH, VS Code in the browser) asks once, to
+  *Delete Permanently*, instead of promising the trash first and asking a second time after that failed.
+  *Discard Changes…* with added files and *Restore from Commit* say the same there. Where there is a trash,
+  only a file that does not go there is asked about again. The *Git (Idem Git Console)* output names what the
+  window answered.
 
 ## 1.1.0
 

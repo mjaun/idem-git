@@ -465,6 +465,60 @@ test('Delete removes the files after confirmation', () => withHarness(async h =>
   assert.deepEqual(h.changes(), ['deleted a.txt']);
 }));
 
+test('Delete asks once to delete permanently in a window without a trash', () => withHarness(async h => {
+  stub.state.noTrash = true;
+  await edit(h, { 'new.txt': 'n\n', 'a.txt': 'x\n', 'b.txt': 'x\n' });
+
+  await act(h, 'delete', ['new.txt']);
+  assert.equal(h.exists('new.txt'), true, 'cancelled');
+  assert.equal(ui.last('message')!.title, 'Delete "new.txt" from Disk?');
+  assert.equal(
+    ui.last('message')!.detail,
+    'new.txt\n\nThe file is deleted permanently. This cannot be undone.',
+  );
+  assert.deepEqual(ui.last('message')!.items, ['Delete Permanently']);
+
+  // the trash is asked for with a file that does not exist, and once
+  const probes = stub.state.output.filter(l => l.startsWith('Trash: '));
+  assert.equal(probes.length, 1);
+  assert.match(probes[0], /^Trash: there is none in this window \(deleting the missing file .*idem-git-trash-probe-[0-9a-f-]+ through it/);
+
+  const asked = ui.log.filter(l => l.kind === 'message' && l.modal).length;
+  ui.answer('Delete Permanently');
+  await act(h, 'delete', ['new.txt', 'a.txt']);
+
+  assert.equal(ui.log.filter(l => l.kind === 'message' && l.modal).length - asked, 1, 'one question');
+  assert.match(ui.last('message')!.detail!, /The files are deleted permanently/);
+  assert.deepEqual([h.exists('new.txt'), h.exists('a.txt')], [false, false]);
+  assert.deepEqual(stub.state.trashed, []);
+  assert.equal(stub.state.output.filter(l => l.startsWith('Trash: ')).length, 1);
+
+  // the other questions that name the trash
+  h.write('add.txt', '1\n');
+  h.git('add', 'add.txt');
+  await h.refresh();
+  ui.answer('Discard and Delete Added Files');
+  await act(h, 'rollback', ['add.txt']);
+  assert.match(ui.last('message')!.detail!, /Discard and Delete Added Files deletes them permanently\./);
+  assert.equal(h.exists('add.txt'), false);
+}));
+
+test('Delete asks again for a file that does not go to the trash', () => withHarness(async h => {
+  await edit(h, { 'new.txt': 'n\n', 'big.txt': 'x\n' });
+  stub.state.untrashable = [h.abs('big.txt')];
+
+  ui.answer('Delete');
+  await act(h, 'delete', ['new.txt', 'big.txt']);
+  assert.match(stub.state.output.find(l => l.startsWith('Trash: '))!, /^Trash: there is one in this window/);
+  assert.equal(ui.last('message')!.title, 'Delete "big.txt" Permanently?');
+  assert.deepEqual([h.exists('new.txt'), h.exists('big.txt')], [false, true]);
+
+  ui.answer('Delete', 'Delete Permanently');
+  await act(h, 'delete', ['big.txt']);
+  assert.equal(h.exists('big.txt'), false);
+  assert.deepEqual(stub.state.trashed, [h.abs('new.txt')]);
+}));
+
 test('Delete removes a folder in one step when all that is in it is deleted', () => withHarness(async h => {
   const gen = Array.from({ length: 30 }, (_, i) => `gen/sub${i % 3}/f${i}.txt`);
   await edit(h, Object.fromEntries(gen.map(p => [p, 'x\n'])));
