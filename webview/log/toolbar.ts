@@ -288,14 +288,21 @@ export function renderToolbar(): void {
 
   if (t.tab.kind !== 'history') {
     toolbar.append(
-      filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => [
-        { label: 'Select…', run: () => pick(t, 'users', f.users) },
-        ...userChoices(t).map(u => ({
+      filterButton('User', f.users.length ? joinValues(f.users) : undefined, () => {
+        const item = (u: string): MenuItem => ({
           label: u,
           checked: () => f.users.includes(u),
           toggle: () => setFilter({ users: toggled(f.users, u) }),
-        })),
-      ], () => setFilter({ users: [] })),
+        });
+        const [me, ...others] = userChoices(t);
+
+        return [
+          { label: 'Select…', run: () => pick(t, 'users', f.users) },
+          item(me),
+          { separator: true },
+          ...others.map(item),
+        ];
+      }, () => setFilter({ users: [] })),
       filterButton(
         'Date',
         f.dateLabel,
