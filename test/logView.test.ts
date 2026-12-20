@@ -333,6 +333,14 @@ test('User filter › Select… offers the authors of the repository', () => wit
   await pick(h, 'users', { current: [] });
   assert.deepEqual(h.log.last('filterValue').value, ['Olga']);
 
+  // a list with ticks highlights no item in VS Code: the first one that has the text is taken
+  ui.answer((qp: any) => {
+    qp.value = 'olg';
+    qp.accept.fire();
+  });
+  await pick(h, 'users', { current: [] });
+  assert.deepEqual(h.log.last('filterValue').value, ['Olga']);
+
   h.log.clear();
   await pick(h, 'users'); // Esc
   assert.equal(h.log.last('filterValue'), undefined);
@@ -407,11 +415,56 @@ test('Path filter › Select in Tree… opens an editor tab with the tracked fil
   assert.equal(h.log.last('filterValue'), undefined);
 }));
 
-test('Branch filter › Select… takes branch names and ranges', () => withHarness(async h => {
-  ui.answer('feature, main..feature');
+test('Branch filter › Select… offers the branches and tags of the repository', () => withHarness(async h => {
+  ui.answer(['feature']);
+  await pick(h, 'branches', { current: ['main', 'main..feature'] });
+  const shown = ui.last('quickPick')!;
+  assert.equal(shown.title, 'Select Branch');
+  for (const name of ['HEAD', 'main', 'feature', 'v1', 'main..feature']) {
+    assert.ok(shown.items.includes(name), `${name} in ${shown.items.join(', ')}`);
+  }
+  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'branches', value: ['feature'] });
+
+  // what the filter has is ticked, also a range, which no branch of the list is: it comes first
+  let ticked: string[] = [];
+  ui.answer((qp: any) => {
+    ticked = qp.selectedItems.map((i: any) => i.label);
+    qp.accept.fire();
+  });
+  await pick(h, 'branches', { current: ['main', 'main..feature'] });
+  assert.deepEqual(ticked, ['main..feature', 'main']);
+  assert.deepEqual(h.log.last('filterValue').value, ['main..feature', 'main']);
+
+  // a name is typed and Enter pressed without ticking: the highlighted branch is taken
+  ui.answer((qp: any) => {
+    qp.value = 'feat';
+    qp.activeItems = qp.items.filter((i: any) => i.label === 'feature');
+    qp.selectedItems = [];
+    qp.accept.fire();
+  });
+  await pick(h, 'branches', { current: [] });
+  assert.deepEqual(h.log.last('filterValue').value, ['feature']);
+
+  // a list with ticks highlights no item in VS Code: the first one that has the text is taken
+  ui.answer((qp: any) => {
+    qp.value = 'FEAT';
+    qp.accept.fire();
+  });
+  await pick(h, 'branches', { current: [] });
+  assert.deepEqual(h.log.last('filterValue').value, ['feature']);
+
+  // what is typed and matches nothing is taken as it is, besides what is ticked: ranges and hashes
+  ui.answer((qp: any) => {
+    qp.value = 'main..feature, v1~1';
+    qp.activeItems = [];
+    qp.accept.fire();
+  });
   await pick(h, 'branches', { current: ['main'] });
-  assert.equal(ui.last('input')!.value, 'main');
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'branches', value: ['feature', 'main..feature'] });
+  assert.deepEqual(h.log.last('filterValue').value, ['main', 'main..feature', 'v1~1']);
+
+  h.log.clear();
+  await pick(h, 'branches'); // Esc
+  assert.equal(h.log.last('filterValue'), undefined);
 }));
 
 test('Go to Hash/Branch/Tag selects the commit in the log', () => withHarness(async h => {

@@ -6,6 +6,12 @@
   registered (*Register*, *Add…*, a scan) is listed at once and read in the background; the dialog shows
   *Loading…* in place of its branch until then. *Enable automatic registration* is ticked or cleared at
   once: switching it on looks for repositories afterwards, switching it off no longer looks for any.
+- Git Log: ***Select…* of the Branch filter is a list to tick**, like the one of the User filter: the current
+  branch (*HEAD*), the local and remote branches and the tags, with what the filter has ticked. Type to narrow
+  the list; Enter without a tick takes the first branch that is left. A hash or a range (`a..b`) is not in the
+  list: type it (several separated by commas) and press Enter.
+- Git Log: typing a name into *Select…* of the User filter and pressing Enter without ticking anyone takes the
+  first user that is left in the list. It cleared the filter.
 - ***Restore from Commit Before…*** in the menu of the changed files of a commit, in the Git Log and for the
   files of commits in the Changes view: the selected files become what they were before the commit changed
   them. A file the commit added is moved to the trash, a deleted one comes back, a rename is undone. *Restore

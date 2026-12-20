@@ -549,33 +549,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const authors = [...new Set((await Promise.all(shown.map(r => r.authors()))).flat())];
       const current = m.current ?? [];
 
-      const qp = vscode.window.createQuickPick();
-      qp.title = 'Select User';
-      qp.placeholder = 'User name';
-      qp.canSelectMany = true;
-
       // "me" of the User menu is a user like the others here: it stays ticked when it is part of the filter
       const items: vscode.QuickPickItem[] = [
         { label: 'me', description: 'the user of this repository' },
         ...authors.map(a => ({ label: a })),
       ];
-      qp.items = items;
-      qp.selectedItems = items.filter(i => current.includes(i.label));
-
-      const sel = await new Promise<readonly vscode.QuickPickItem[] | undefined>(resolve => {
-        qp.onDidAccept(() => {
-          // a name was typed and Enter pressed without ticking anyone: the user that is highlighted is meant
-          resolve(qp.selectedItems.length || !qp.value.trim() ? [...qp.selectedItems] : qp.activeItems.slice(0, 1));
-          qp.hide();
-        });
-
-        qp.onDidHide(() => {
-          resolve(undefined);
-          qp.dispose();
-        });
-
-        qp.show();
-      });
+      const sel = await pickMany('Select User', 'User name', items, current);
 
       if (sel) {
         this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: sel.map(s => s.label) });
@@ -587,13 +566,23 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         void this.show();
       });
     } else if (m.key === 'branches') {
-      const v = await vscode.window.showInputBox({
-        title: 'Select Branch',
-        prompt: 'Branch names or ranges (a..b), separated by commas',
-        value: (m.current ?? []).join(', '),
-      });
-      if (v !== undefined) {
-        this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: v.split(/[,\n]/).map(s => s.trim()).filter(Boolean) });
+      const current = m.current ?? [];
+      const refs = shown.flatMap(r => r.refs);
+      const names = (type: Ref['type']) => [...new Set(refs.filter(r => r.type === type).map(r => r.name))];
+      const group = (label: string, list: string[]): vscode.QuickPickItem[] => (list.length
+        ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...list.map(name => ({ label: name }))]
+        : []);
+
+      const head: vscode.QuickPickItem = { label: 'HEAD', description: 'the current branch' };
+      const listed = [...group('Local', names('local')), ...group('Remote', names('remote')), ...group('Tags', names('tag'))];
+      // what the filter has besides: hashes, ranges. Listed, so that it stays ticked, and first, so that it is seen
+      const known = new Set(['HEAD', ...listed.map(i => i.label)]);
+      const items = [head, ...group('Other', current.filter(c => !known.has(c))), ...listed];
+
+      // a hash or a range (a..b) is not in the list: it is typed, several of them separated by commas
+      const sel = await pickMany('Select Branch', 'Branch, tag, hash or range (a..b)', items, current, true);
+      if (sel) {
+        this.postMessage({ type: 'filterValue', tab: m.tab, key: m.key, value: [...new Set(sel.map(i => i.label))] });
       }
     } else if (m.key === 'goto') {
       const v = await vscode.window.showInputBox({ title: 'Go to Hash/Branch/Tag', prompt: 'Hash, branch or tag name' });
@@ -675,6 +664,53 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       );
     }
   }
+}
+
+/**
+ * A Quick Pick with a tick per item, the ones of `current` ticked: the ticked items, or nothing when it is
+ * dismissed. With `typed`, text that matches no item is taken as further values, separated by commas.
+ */
+function pickMany(
+  title: string,
+  placeholder: string,
+  items: vscode.QuickPickItem[],
+  current: string[],
+  typed = false,
+): Promise<vscode.QuickPickItem[] | undefined> {
+  const qp = vscode.window.createQuickPick();
+  qp.title = title;
+  qp.placeholder = placeholder;
+  qp.canSelectMany = true;
+  qp.items = items;
+  qp.selectedItems = items.filter(i => i.kind !== vscode.QuickPickItemKind.Separator && current.includes(i.label));
+
+  return new Promise(resolve => {
+    qp.onDidAccept(() => {
+      const value = qp.value.trim();
+      // Text was typed and Enter pressed: the first item it leaves in the list is meant. A list with ticks
+      // highlights no item by itself, so the item is looked for here when there is none.
+      const match = qp.activeItems[0]
+        ?? items.find(i => i.label.toLowerCase() === value.toLowerCase())
+        ?? items.find(i => i.kind !== vscode.QuickPickItemKind.Separator && i.label.toLowerCase().includes(value.toLowerCase()));
+
+      if (!value || (match && qp.selectedItems.length)) {
+        resolve([...qp.selectedItems]);
+      } else if (match) {
+        resolve([match]);
+      } else {
+        const values = typed ? value.split(',').map(s => s.trim()).filter(Boolean) : [];
+        resolve([...qp.selectedItems, ...values.map(label => ({ label }))]);
+      }
+      qp.hide();
+    });
+
+    qp.onDidHide(() => {
+      resolve(undefined);
+      qp.dispose();
+    });
+
+    qp.show();
+  });
 }
 
 /** What an action of the Log acts on, taken from its message. */
