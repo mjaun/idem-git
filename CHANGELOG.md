@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - **Git Log**: *View and Reset Filters*, offered when the filters hide the commit to go to, keeps a
   *Repository* filter that shows the repository of the commit. *Go to Hash/Branch/Tag* finds a commit of a
