@@ -1,57 +1,40 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
-- **Repositories dialog: registering a large repository no longer holds up the dialog.** A repository that is
-  registered (*Register*, *Add…*, a scan) is listed at once and read in the background; the dialog shows
-  *Loading…* in place of its branch until then. *Enable automatic registration* is ticked or cleared at
-  once: switching it on looks for repositories afterwards, switching it off no longer looks for any.
-- Git Log: ***Select…* of the Branch filter is a list to tick**, like the one of the User filter: the current
-  branch (*HEAD*), the local and remote branches and the tags, with what the filter has ticked. Type to narrow
-  the list; Enter without a tick takes the first branch that is left. A hash or a range (`a..b`) is not in the
-  list: type it (several separated by commas) and press Enter.
-- Git Log: typing a name into *Select…* of the User filter and pressing Enter without ticking anyone takes the
-  first user that is left in the list. It cleared the filter.
-- ***Restore from Commit Before…*** in the menu of the changed files of a commit, in the Git Log and for the
-  files of commits in the Changes view: the selected files become what they were before the commit changed
-  them. A file the commit added is moved to the trash, a deleted one comes back, a rename is undone. *Restore
-  from Commit…* beside it takes the files as the commit left them.
-- Changes view: ***Restore from Commit…* is no longer offered for a comparison of two revisions** (*Compare
-  Versions*, two branches), where it took the files of the newer one although the working tree is not part
-  of the comparison. It remains for a comparison with the working tree and for the files of commits.
-- **Tidier toolbars**: the buttons for the selected files or branches are on the left, the others (*Refresh*,
-  *View Options*, *New Branch*, *Fetch*, …) on the right.
-  - Branches pane of the Git Log: *Checkout* is new; *Pull*, *Compare with Current*, the favorites and *Navigate
-    Log to Selected Branch Head* are in the menu only.
+- **Git Log, Branches pane**:
+  - **Several selected branches or tags** are handled together, from the menu, the toolbar and with `Delete`.
+    *Delete* asks once, names the branches whose commits would be lost and can restore all of them; *Pull*
+    fast-forwards the local branches and names those that have diverged; *Mark as Favorite* and *Push to
+    <remote>* (tags) take them all.
+  - A **double click** on a branch or tag (or `Enter`) goes to its commit in the log instead of setting the
+    *Branch* filter, which *Update Branch Filter in Log* of the menu does.
+  - ***Reset Current Branch to Here…*** in the menu of a branch or tag, also in the Branches popup, with the
+    same choices and Undo as for a commit.
+  - The HEAD entry names what is checked out: "HEAD (main)", or "HEAD (1a2b3c4d)" when detached.
+- **Git Log, filters**:
+  - *Select…* of the **Branch** filter is a list to tick, like the one of the User filter. Type to narrow it;
+    a hash or a range (`a..b`) is typed and taken with Enter.
+  - *Current* on top of the **Repository** filter: while it is ticked, the log follows the current
+    repository.
+  - Enter after typing into *Select…* of the Branch or User filter takes the first entry that is left. In the
+    User filter it cleared the filter.
+- ***Restore from Commit Before…*** for the changed files of a commit, in the Git Log and the Changes view: the
+  files become what they were before the commit changed them.
+- *Restore from Commit…* is no longer offered in the Changes view for a comparison of two revisions, where the
+  working tree is not part of the comparison.
+- **Tidier toolbars**: the buttons for the selection are on the left, the others (*Refresh*, *View Options*,
+  *Fetch*, …) on the right.
+  - Branches pane: *Checkout* is new; *Pull*, *Compare with Current*, the favorites and *Navigate Log to
+    Selected Branch Head* are in the menu only.
   - *Jump to Source* has a button in the Commit view and above the files of a commit in the Git Log, where it
-    replaces *Revert Selected Changes*.
-  - The files of a commit can be shown as a list (*View Options*), as in the Commit view and the Changes view.
-  - Stash view: *Apply* and *Drop…* are buttons on each stash. *Stash Changes…* and *Unstash Changes…* are no
-    longer in its title: they are in the Command Palette, and the Commit view stashes the selected files.
-- **Several selected branches or tags in the Branches pane of the Git Log** can be handled together, from the
-  menu, the toolbar and with `Delete`:
-  - *Delete* deletes them in one step. It asks once, names the branches whose commits would be lost, and the
-    notification restores all of them. Remote branches go in one push per remote, tags can be deleted on the
-    remote together. The branch that is checked out is left out.
-  - *Pull* fast-forwards the local branches with one fetch per remote and names those that have diverged.
-  - *Mark as Favorite* marks them all, *Unmark as Favorite* when all of them are marked.
-  - *Push to <remote>* pushes several tags in one push.
-- The **toolbar of the Branches pane** no longer acts on the first of several selected branches only: *Checkout*
-  needs a single one. *HEAD (Current Branch)* selected together with the current branch counts as that one
-  branch.
-- A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
-  the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
-  is set with *Update Branch Filter in Log* of the menu.
-- Git Log: the **Repository filter** has *Current* on top, which shows the repository the status bar names
-  alone. It stays ticked and the log follows the current repository, until it is unticked or the filter is
-  changed or cleared. An icon before the name on the filter button tells that it follows.
-- The **HEAD entry of the branches pane** in the Git Log names what is checked out: "HEAD (main)", or
-  "HEAD (1a2b3c4d)" with the commit when the HEAD is detached, instead of the fixed "HEAD (Current Branch)".
-- The buttons of the notifications after renaming a branch and after a merge are short and no longer name the
-  branch: **Rename Remote Branch**, **Rename Local Branch**, **Delete Branch**.
-- **Reset Current Branch to Here…** in the menu of a branch or tag, in the Branches pane of the Git Log and in
-  the Branches popup: the current branch is moved to that branch or tag, with the same choice of Soft, Mixed,
-  Hard or Keep and the same Undo as for a commit of the log.
+    replaces *Revert Selected Changes*. Those files can be shown as a list (*View Options*).
+  - Stash view: *Apply* and *Drop…* are buttons on each stash. *Stash Changes…* and *Unstash Changes…* have
+    left its title for the Command Palette.
+- **Repositories dialog**: a repository that is registered is listed at once and read in the background.
+  Switching *Enable automatic registration* off no longer scans for repositories.
+- The buttons of the notifications after renaming a branch and after a merge are short: *Rename Remote
+  Branch*, *Rename Local Branch*, *Delete Branch*.
 
 ## 1.0.0
 
