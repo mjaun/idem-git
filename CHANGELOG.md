@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Repositories dialog: registering a large repository no longer holds up the dialog.** A repository that is
+  registered (*Register*, *Add…*, a scan) is listed at once and read in the background; the dialog shows
+  *Loading…* in place of its branch until then. *Enable automatic registration* is ticked or cleared at
+  once: switching it on looks for repositories afterwards, switching it off no longer looks for any.
 - ***Restore from Commit Before…*** in the menu of the changed files of a commit, in the Git Log and for the
   files of commits in the Changes view: the selected files become what they were before the commit changed
   them. A file the commit added is moved to the trash, a deleted one comes back, a rename is undone. *Restore

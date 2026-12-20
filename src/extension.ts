@@ -162,6 +162,7 @@ async function start(ctx: Ctx, mergeEditor: MergeEditor): Promise<void> {
     void repos.scan().catch(e => output.appendLine(`Scanning for repositories failed: ${e}`));
   } else {
     await repos.scan();
+    await repos.loaded();
   }
 
   if (vscode.workspace.getConfiguration('idemGit').get('fetchOnStartup', false)) {

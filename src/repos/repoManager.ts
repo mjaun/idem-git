@@ -31,7 +31,8 @@ export function gitPathSetting(): string | null {
 /**
  * The repositories the extension works with are the registered ones. Scanning the workspace finds
  * repositories; while automatic registration is on they are registered as they are found, otherwise the
- * Repositories dialog lists them for the user to register.
+ * Repositories dialog lists them for the user to register. A repository that is registered is listed at once
+ * and read in the background (`loaded` waits for that).
  *
  * The registered repositories, their colours and the switch are kept in the workspace state, which is the
  * user's own: they are not settings, which would be written to files of the workspace that may be tracked.
@@ -225,12 +226,36 @@ export class RepoManager implements vscode.Disposable {
     return next;
   }
 
+  /** The repositories that were added and are read for the first time, which goes on in the background. */
+  private readonly reading = new Map<Repository, Promise<void>>();
+
+  /**
+   * Reads a repository that was added. Nothing waits for it, since the status of a large repository takes a
+   * while: the repository is listed at once and tells when it has been read, as with every later change.
+   */
+  private read(repo: Repository): void {
+    const done = repo.refresh().catch(() => undefined).finally(() => {
+      this.reading.delete(repo);
+      // the Repositories dialog shows its branch now
+      this.registrationEmitter.fire();
+    });
+    this.reading.set(repo, done);
+  }
+
+  /** Resolves when the repositories that were added have been read. */
+  async loaded(): Promise<void> {
+    while (this.reading.size) {
+      await Promise.all([...this.reading.values()]);
+    }
+  }
+
   /** Reads the registered repositories, without looking for others. */
-  load(): Promise<void> {
-    return this.enqueue(async () => {
+  async load(): Promise<void> {
+    await this.enqueue(async () => {
       await this.checkGit();
       await this.sync();
     });
+    await this.loaded();
   }
 
   private async checkGit(): Promise<void> {
@@ -330,6 +355,7 @@ export class RepoManager implements vscode.Disposable {
         this.repositories.splice(this.repositories.indexOf(r), 1);
         this.repoDisposables.get(r)?.forEach(d => d.dispose());
         this.repoDisposables.delete(r);
+        this.reading.delete(r);
         listChanged = true;
       }
     }
@@ -339,7 +365,7 @@ export class RepoManager implements vscode.Disposable {
         this.repositories.push(r);
         this.watch(r);
         listChanged = true;
-        await r.refresh();
+        this.read(r);
       }
     }
 
@@ -402,7 +428,8 @@ export class RepoManager implements vscode.Disposable {
       valid: !!r.repo,
       ignored: false,
       scanned: this.scanned.has(r.root),
-      branch: r.repo ? r.repo.head.branch ?? 'detached HEAD' : undefined,
+      loading: !!r.repo && this.reading.has(r.repo),
+      branch: r.repo && !this.reading.has(r.repo) ? r.repo.head.branch ?? 'detached HEAD' : undefined,
       color: r.repo && this.colorOf(r.repo),
       customColor: r.repo ? assigned.has(r.root) || assigned.has(r.repo.root) : undefined,
     }));
@@ -472,10 +499,16 @@ export class RepoManager implements vscode.Disposable {
     });
   }
 
-  /** Switches automatic registration; switching it on registers what a scan finds. */
+  /**
+   * Switches automatic registration, which is told at once. Switching it on then registers what a scan finds;
+   * switching it off changes no registration, so nothing is looked for.
+   */
   async setAuto(on: boolean): Promise<void> {
     await this.state.update(AUTO, on);
-    await this.scan(true);
+    this.registrationEmitter.fire();
+    if (on) {
+      await this.scan(true);
+    }
   }
 
   /** Registers the repository a directory is in, for one that scanning does not find. Returns its root. */

@@ -250,6 +250,41 @@ test('Without automatic registration repositories move between registered and un
   assert.deepEqual(registered(), ['.', 'later', 'libs/inner']);
 }, withRepos('libs/inner')));
 
+test('A repository that is registered is listed at once and read in the background', () => withHarness(async h => {
+  const page = await dialog(h);
+  await page.send({ type: 'setAuto', value: false });
+  await page.send({ type: 'unregister', roots: [page.root('libs/inner')] });
+  const root = page.root('libs/inner');
+  page.clear();
+
+  await page.send({ type: 'register', roots: [root] });
+
+  const inner = page.posted('state').map(m => m.entries.find((e: any) => e.path === 'libs/inner'));
+  assert.deepEqual(
+    inner.map(e => [e.registered, !!e.loading, e.branch]),
+    [[true, true, undefined], [true, false, 'dev']],
+    'first as a repository that is being read, then with its branch',
+  );
+  assert.deepEqual(await repositories(h), ['work', 'inner']);
+}, withRepos('libs/inner')));
+
+test('Switching automatic registration is shown before repositories are looked for, and switching it off looks for none', () => withHarness(async h => {
+  const page = await dialog(h);
+  makeRepo(h.abs('later'));
+  page.clear();
+
+  await page.send({ type: 'setAuto', value: false });
+  assert.deepEqual(page.posted('state').map(m => [m.auto, m.scanning]), [[false, false], [false, false]]);
+  assert.deepEqual(page.rows(), ['+ .'], 'nothing was looked for');
+  page.clear();
+
+  await page.send({ type: 'setAuto', value: true });
+  const states = page.posted('state');
+  assert.deepEqual([states[0].auto, states[0].scanning, states[0].entries.length], [true, true, 1]);
+  assert.deepEqual(page.rows(), ['+ .', '+ later']);
+  assert.equal(page.last('state').scanning, false);
+}));
+
 test('Add… registers a repository picked in the folder dialog, also from a folder inside it', () => withHarness(async h => {
   const other = makeRepo(path.join(h.base, 'elsewhere'));
   fs.mkdirSync(path.join(other, 'docs'));

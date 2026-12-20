@@ -168,6 +168,8 @@ export interface RepositoryEntry {
   ignored: boolean;
   /** Registered: the last scan found it and registers it, while automatic registration is on. */
   scanned: boolean;
+  /** Registered a moment ago: the repository is being read, its branch is not known yet. */
+  loading?: boolean;
   branch?: string;
   /** Registered with a repository: the colour that marks it, `#rrggbb`. */
   color?: string;

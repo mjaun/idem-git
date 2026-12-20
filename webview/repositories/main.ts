@@ -39,7 +39,7 @@ const btnRescan = h('button.button', {
   onclick: () => post({ type: 'rescan' }),
 }, 'Rescan') as HTMLButtonElement;
 const autoBox = h('span.checkbox');
-const autoRow = h('label.repo-auto', { tabindex: 0, role: 'checkbox', onclick: () => post({ type: 'setAuto', value: !auto }) },
+const autoRow = h('label.repo-auto', { tabindex: 0, role: 'checkbox', onclick: () => toggleAuto() },
   autoBox, h('span', 'Enable automatic registration'),
   h('span.muted', 'Register the repositories found in the workspace as they appear'));
 const progress = h('span.progress');
@@ -63,11 +63,27 @@ const kept = (e: Entry) => auto && e.registered && e.valid && e.scanned;
  */
 const removable = (e: Entry) => !gitMissing && e.registered && !kept(e);
 
+/** Shown at once, like the other changes below; the answer of the extension confirms it. */
+function toggleAuto(): void {
+  auto = !auto;
+  render();
+  post({ type: 'setAuto', value: auto });
+}
+
 function register(): void {
-  const roots = picked().filter(e => !e.registered).map(e => e.root);
-  if (roots.length) {
-    post({ type: 'register', roots });
+  const added = picked().filter(e => !e.registered);
+  if (!added.length) {
+    return;
   }
+
+  // registered at the end, and read by the extension in the background
+  const roots = added.map(e => e.root);
+  entries = [
+    ...entries.filter(e => !added.includes(e)),
+    ...added.map(e => ({ ...e, registered: true, valid: true, ignored: false, loading: true })),
+  ];
+  render();
+  post({ type: 'register', roots });
 }
 
 function unregister(): void {
@@ -203,7 +219,7 @@ function render(): void {
     },
       h('td', icon(invalid ? 'warning' : 'repo'), ' ', h('span', e.name),
         h('span.muted', { style: 'margin-left:6px;font-size:.92em' }, e.path)),
-      h('td', e.registered && e.valid ? e.branch ?? '' : h('span.muted', note)),
+      h('td', e.registered && e.valid && !e.loading ? e.branch ?? '' : h('span.muted', e.loading ? 'Loading…' : note)),
       h('td', e.registered && e.valid && e.color ? swatch(e) : ''));
 
     tr.dataset.root = e.root;
@@ -297,7 +313,7 @@ autoRow.addEventListener('keydown', e => {
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     e.stopPropagation();
-    post({ type: 'setAuto', value: !auto });
+    toggleAuto();
   }
 });
 

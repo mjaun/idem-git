@@ -102,7 +102,8 @@ export function showRepositoriesDialog(ctx: Ctx): void {
           await repos.setColor(m.roots, m.color ?? undefined);
           break;
         case 'setAuto':
-          scanning = true;
+          // only switching it on looks for repositories; the switch itself is shown before that
+          scanning = !!m.value;
           try {
             await repos.setAuto(!!m.value);
           } finally {
