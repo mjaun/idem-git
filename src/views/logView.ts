@@ -590,7 +590,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         return;
       }
 
-      for (const r of shown) {
+      // A log looks in the repositories that its filters leave out too, after the ones it shows: going there
+      // then offers to reset the filters. A history or a comparison has its repository only.
+      const tab = this.tabs.find(t => t.id === m.tab);
+      const others = !tab || tab.kind === 'log' ? this.ctx.repos.repositories.filter(r => !shown.includes(r)) : [];
+
+      for (const r of [...shown, ...others]) {
         const hash = await r.resolve(v.trim());
         // in the tab that asked: a history or a comparison is searched itself, not left for the Log tab
         if (hash) {

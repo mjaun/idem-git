@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Git Log**: *View and Reset Filters*, offered when the filters hide the commit to go to, keeps a
+  *Repository* filter that shows the repository of the commit. *Go to Hash/Branch/Tag* finds a commit of a
+  repository that the filters leave out too, and offers to reset them.
+
 ## 1.1.0
 
 - **Git Log, Branches pane**:

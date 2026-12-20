@@ -21,7 +21,7 @@ import { commitAction, commitMenu } from './menu';
 import { groupRefs, renderLabels } from './refs';
 import { commitNear, listIndexOf, rowAt, sectionOf, sectionText } from './sections';
 import {
-  active, COL, emptyFilter, idOf, initialized, isFiltered, key, multiRepo,
+  active, COL, emptyFilter, hidingFilters, idOf, initialized, isFiltered, key, multiRepo,
   pageSize, panes, post, R, refMap, repoColor, repoInfo, repos,
   ROW, rowCount, saveFilters, selectedCommits, setup, shownRepos, TabState, ui,
 } from './state';
@@ -608,7 +608,8 @@ table.el.addEventListener('keydown', e => {
 
 /**
  * Goes to a commit of the active tab, loading the log up to it when needed. Filters stay as they are: when
- * they hide the commit, or the log lacks it, the extension says so and offers a way to it.
+ * they hide the commit, or the log lacks it, the extension says so and offers a way to it. A Repository filter
+ * that shows the repository of the commit hides nothing: with that one alone, the commit is not found.
  */
 export function reveal(repo: string, hash: string, label?: string): void {
   const t = active;
@@ -646,5 +647,5 @@ export function reveal(repo: string, hash: string, label?: string): void {
   }
 
   t.pendingReveal = undefined;
-  post({ type: 'revealFailed', tab: t.tab.id, repo, hash, label, filtered: isFiltered(t.filter) });
+  post({ type: 'revealFailed', tab: t.tab.id, repo, hash, label, filtered: hidingFilters(t, repo) });
 }

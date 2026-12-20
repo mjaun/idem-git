@@ -8,9 +8,9 @@ import { keepSelection, makeTab, rebuild, refsSignature, RowsBefore } from './co
 import { filesTree, info, localFilesKnown, scheduleDetails } from './details';
 import { branchesPane, detailsPane } from './layout';
 import {
-  active, connectPanes, containedAsked, containedFailed, detailsCache, emptyFilter, followCurrent, isFiltered, key,
-  post, repoInfo, rowCount, saveFilters, setActiveRepo, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
-  shownRepos, tabs, ui,
+  active, connectPanes, containedAsked, containedFailed, detailsCache, followCurrent, hidingFilters, key,
+  post, repoInfo, resetHidingFilters, rowCount, saveFilters, setActiveRepo, setInitialized, setPageSize, setPullAsks,
+  setRepos, setTabs, shownRepos, tabs, ui,
 } from './state';
 import { load, renderEmpty, renderLoading, reveal, selectAllCommits, selectFirst, table } from './table';
 import { activate, renderTabs } from './tabs';
@@ -251,9 +251,10 @@ function onReveal(m: Message<'reveal'>): void {
     activate(t);
   }
 
-  if (m.resetFilters && isFiltered(t.filter)) {
-    // View and Reset Filters: the log is loaded anew, down to the commit
-    t.filter = emptyFilter();
+  if (m.resetFilters && hidingFilters(t, m.repo)) {
+    // View and Reset Filters: the log is loaded anew, down to the commit. A Repository filter that shows
+    // the repository of the commit stays: it is not what hides the commit.
+    resetHidingFilters(t, m.repo);
     saveFilters();
     renderToolbar();
     renderBranches();

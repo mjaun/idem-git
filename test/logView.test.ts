@@ -2195,6 +2195,39 @@ test('With several repositories the filter popups and Go To look in all of them'
   );
 }, twoRepos));
 
+test('Go To looks in the repositories that the log filters out too, after the ones it shows', () => withHarness(async h => {
+  const libHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: libOf(h), encoding: 'utf8' }).trim();
+  const label = `Commit or reference '${libHead.slice(0, 10)}'`;
+
+  // the Repository filter shows the outer repository only
+  ui.answer(libHead.slice(0, 10));
+  await pick(h, 'goto', { repos: [h.root] });
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: libOf(h), hash: libHead, label });
+
+  // the log lacks the commit and says so: resetting the filters is offered
+  ui.answer('View and Reset Filters');
+  await h.log.send({ type: 'revealFailed', tab: 'main', repo: libOf(h), hash: libHead, label, filtered: true });
+  assert.equal(ui.last('message')!.title, `${label} doesn't match the filters`);
+  assert.deepEqual(h.log.last('reveal'), { type: 'reveal', tab: 'main', repo: libOf(h), hash: libHead, label, resetFilters: true });
+
+  // a name that both have is the one of a repository that is shown
+  ui.answer('main');
+  await pick(h, 'goto', { repo: libOf(h), repos: [libOf(h)] });
+  assert.deepEqual([h.log.last('reveal').repo, h.log.last('reveal').hash], [libOf(h), libHead]);
+  ui.answer('main');
+  await pick(h, 'goto', { repos: [h.root] });
+  assert.deepEqual([h.log.last('reveal').repo, h.log.last('reveal').hash], [h.root, h.rev('main')]);
+
+  // a history has its repository only
+  await fileAct(h, 'fileHistory', 'add c', { path: 'a.txt', status: 'modified' });
+  const history = h.log.last('openTab').tab.id;
+  h.log.clear();
+  ui.answer(libHead.slice(0, 10));
+  await pick(h, 'goto', { tab: history, repos: [h.root] });
+  assert.equal(h.log.last('reveal'), undefined);
+  assert.equal(ui.last('message')!.title, `${label} not found`);
+}, twoRepos));
+
 test('The Git Log is told which repository the status bar names, for Current of the Repository filter', () => withHarness(async h => {
   await h.open('a.txt');
   await h.log.send({ type: 'ready' });

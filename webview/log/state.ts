@@ -155,6 +155,30 @@ export function pathRoots(t: TabState): string[] {
   return shownRepos({ ...t, filter: { ...t.filter, paths: [] } }).map(r => r.root);
 }
 
+/**
+ * The filters of a tab that may hide a commit of a repository. A Repository filter that shows the repository is
+ * none of them, and is what stays when the filters are reset to get to the commit.
+ */
+export function hidingFilters(t: TabState, repo: string): boolean {
+  const f = t.filter;
+  if (!isFiltered(f)) {
+    return false;
+  }
+
+  return !pathRoots(t).includes(repo) || isFiltered({ ...f, repos: [] });
+}
+
+/** Drops the filters of a tab, except for a Repository filter that shows the repository. */
+export function resetHidingFilters(t: TabState, repo: string): void {
+  const { repos: roots, followCurrent: follow } = t.filter;
+  const keep = pathRoots(t).includes(repo);
+  t.filter = emptyFilter();
+
+  if (keep) {
+    Object.assign(t.filter, { repos: roots }, follow ? { followCurrent: true } : {});
+  }
+}
+
 export const shownRoots = (t: TabState) => shownRepos(t).map(r => r.root);
 export const multiRepo = (t: TabState) => shownRepos(t).length > 1;
 export const repoColor = (root: string) => repoInfo(root)?.color ?? 'transparent';
