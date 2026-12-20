@@ -444,25 +444,78 @@ export async function trashFile(repo: Repository, p: string): Promise<void> {
   }
 }
 
-/** "Restore from Commit": overwrite the working tree files with their content at a revision. */
-export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, changes: Change[]): Promise<void> {
-  const remove = changes.filter(c => c.status === 'deleted').map(c => c.path);
-  const take = changes.filter(c => c.status !== 'deleted').map(c => c.path);
-  if (!(await confirmRestore(repo, take, remove, shortHash(rev)))) {
+/** What "Restore from Commit" does to the working tree: the paths to take from a revision and those to remove. */
+export interface RestorePlan { take: { path: string; rev: string }[]; remove: string[]; }
+
+/** Adds what makes a changed file what it is on the newer side of its change, the revision `to`. */
+export function planRestore(plan: RestorePlan, ch: Change, to: string): void {
+  if (ch.status === 'deleted') {
+    plan.remove.push(ch.path);
+  } else {
+    plan.take.push({ path: ch.path, rev: to });
+  }
+}
+
+/** Adds what makes a changed file what it was on the older side of its change, `from` (undefined: nothing was there). */
+export function planRestoreBefore(plan: RestorePlan, ch: Change, from: string | undefined): void {
+  if (from === undefined || ch.status === 'added' || ch.status === 'copied') {
+    plan.remove.push(ch.path);
+  } else if (ch.status === 'renamed' && ch.oldPath) {
+    plan.take.push({ path: ch.oldPath, rev: from });
+    plan.remove.push(ch.path);
+  } else {
+    plan.take.push({ path: ch.path, rev: from });
+  }
+}
+
+/** How the question and the status bar name the revision before the commit `to`, which a root commit does not have. */
+export const beforeLabel = (from: string | undefined, to: string) => (from ? shortHash(from) : `the commit before ${shortHash(to)}`);
+
+/** Makes the working tree files what the plan says. */
+export async function restoreFiles(repo: Repository, plan: RestorePlan): Promise<void> {
+  for (const p of plan.remove) {
+    await trashFile(repo, p);
+  }
+
+  for (const t of plan.take) {
+    const buf = await repo.show(t.rev, t.path);
+    await fs.promises.mkdir(path.dirname(repo.abs(t.path)), { recursive: true });
+    await fs.promises.writeFile(repo.abs(t.path), buf);
+  }
+}
+
+async function restore(ctx: Ctx, repo: Repository, plan: RestorePlan, from: string): Promise<void> {
+  if (!(await confirmRestore(repo, plan.take.map(t => t.path), plan.remove, from))) {
     return;
   }
 
-  await run(ctx, repo, 'Restoring from commit…', async () => {
-    for (const p of remove) {
-      await trashFile(repo, p);
-    }
+  await run(ctx, repo, 'Restoring from commit…', () => restoreFiles(repo, plan), { failTitle: 'Restore from commit failed' });
+}
 
-    for (const p of take) {
-      const buf = await repo.show(rev, p);
-      await fs.promises.mkdir(path.dirname(repo.abs(p)), { recursive: true });
-      await fs.promises.writeFile(repo.abs(p), buf);
-    }
-  }, { failTitle: 'Restore from commit failed' });
+/** "Restore from Commit": overwrite the working tree files with their content at a revision. */
+export async function getFromRevision(ctx: Ctx, repo: Repository, rev: string, changes: Change[]): Promise<void> {
+  const plan: RestorePlan = { take: [], remove: [] };
+  for (const ch of changes) {
+    planRestore(plan, ch, rev);
+  }
+
+  await restore(ctx, repo, plan, shortHash(rev));
+}
+
+/**
+ * "Restore from Commit Before": make the working tree files what they were before the commit `rev` changed
+ * them. `from` of a file is the revision its change starts from, undefined for a root commit.
+ */
+export async function getFromBefore(
+  ctx: Ctx, repo: Repository, rev: string, changes: { change: Change; from: string | undefined }[],
+): Promise<void> {
+  const plan: RestorePlan = { take: [], remove: [] };
+  for (const { change, from } of changes) {
+    planRestoreBefore(plan, change, from);
+  }
+
+  const revs = [...new Set(changes.map(c => c.from))];
+  await restore(ctx, repo, plan, revs.length === 1 ? beforeLabel(revs[0], rev) : 'the commits before');
 }
 
 /**

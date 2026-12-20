@@ -82,7 +82,7 @@ const diff = (path: string, preview: boolean) => {
   }
 };
 
-const act = (action: 'open' | 'restore', files: string[]) => {
+const act = (action: 'open' | 'restore' | 'restoreBefore', files: string[]) => {
   if (active && files.length) {
     post({ type: 'action', id: active.id, action, paths: files });
   }
@@ -160,6 +160,7 @@ function updateToolbar(): void {
   diffBtn.disabled = !files.length;
   sourceBtn.disabled = !sources(files).length;
   restoreBtn.disabled = !files.length;
+  restoreBtn.classList.toggle('hidden', !!active?.revisions);
 }
 
 function contextMenu(files: string[]): MenuItem[] {
@@ -167,7 +168,14 @@ function contextMenu(files: string[]): MenuItem[] {
     { label: 'Show Diff', hint: 'Ctrl+D', enabled: files.length > 0, run: () => diff(files[0], false) },
     { label: 'Jump to Source', hint: 'F4', enabled: sources(files).length > 0, run: () => act('open', sources(files)) },
     { separator: true },
-    { label: 'Restore from Commit…', enabled: files.length > 0, run: () => act('restore', files) },
+    // not of two compared revisions: neither side is the one to restore from
+    ...(active?.revisions
+      ? []
+      : [{ label: 'Restore from Commit…', enabled: files.length > 0, run: () => act('restore', files) }]),
+    // the files of commits have a state before their commit
+    ...(active?.kind === 'commits'
+      ? [{ label: 'Restore from Commit Before…', enabled: files.length > 0, run: () => act('restoreBefore', files) }]
+      : []),
     { separator: true },
     ...(active?.kind === 'compare'
       ? [{ label: 'Refresh', run: () => post({ type: 'refresh', id: active!.id }) }]

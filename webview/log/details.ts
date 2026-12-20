@@ -132,7 +132,16 @@ function fileAction(id: LogActionId, datas: Extract<FileNode, { kind: 'file' }>[
   if (!active || !datas.length) {
     return;
   }
-  post({ type: 'action', id, repo: datas[0].commit.repo, commits: [datas[0].commit], changes: actedOn(datas).map(d => d.change) });
+  const acted = actedOn(datas);
+  post({
+    type: 'action',
+    id,
+    repo: datas[0].commit.repo,
+    commits: [datas[0].commit],
+    changes: acted.map(d => d.change),
+    // where the change of a file starts when several commits made it
+    files: id === 'getFromBefore' ? acted.map(d => ({ change: d.change, commit: d.commit, from: d.from })) : undefined,
+  });
 }
 
 /** The files of the selection an action acts on: those of one commit. */
@@ -182,6 +191,7 @@ function fileMenu(f: Extract<FileNode, { kind: 'file' }>[], local: ReadonlySet<s
     { label: 'Cherry-Pick Selected Changes', ...oneCommit, run: a('cherryPickChanges') },
     { label: 'Revert Selected Changes', icon: 'discard', ...oneCommit, run: a('revertChanges') },
     { label: 'Restore from Commit…', run: a('getFromRevision') },
+    { label: 'Restore from Commit Before…', run: a('getFromBefore') },
   ];
 }
 

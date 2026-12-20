@@ -751,6 +751,7 @@ const fileActions = {
   revertChanges: ({ ctx, repo, c, changes }) => files.revertSelectedChanges(ctx, repo, c, changes),
   cherryPickChanges: ({ ctx, repo, c, changes }) => files.cherryPickSelectedChanges(ctx, repo, c, changes),
   getFromRevision: ({ ctx, repo, c, changes }) => files.getFromRevision(ctx, repo, c.hash, changes),
+  getFromBefore,
   fileHistory,
   annotate,
   showInChanges,
@@ -837,6 +838,12 @@ async function compareBeforeWithLocal({ repo, c, changes }: LogAction): Promise<
       );
     }
   }
+}
+
+/** Restores the files as they were before the commit; before the oldest one where several commits changed a file together. */
+async function getFromBefore({ ctx, repo, c, changes, m }: LogAction): Promise<void> {
+  const from = new Map(m.files?.map(f => [f.change.path, f.from]));
+  await files.getFromBefore(ctx, repo, c.hash, changes.map(change => ({ change, from: from.get(change.path) ?? c.parents[0] })));
 }
 
 /** Opens a history tab for the first selected file, from the commit backwards. */

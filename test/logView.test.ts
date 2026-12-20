@@ -1937,6 +1937,72 @@ test('Changed file › Restore from Commit of a file the commit deleted removes 
   git('commit', '-qm', 'remove b');
 } }));
 
+test('Changed file › Restore from Commit Before makes the files what they were before the commit', () => withHarness(async h => {
+  // not confirmed: the files stay as they are
+  const c = await fileAct(h, 'getFromBefore', 'change a', { path: 'a.txt', status: 'modified' });
+  assert.equal(ui.last('message')!.title, 'Restore from Commit');
+  assert.equal(
+    ui.last('message')!.detail,
+    `a.txt will be overwritten with the content from ${short(c.parents[0])}; uncommitted changes will be lost.`,
+  );
+  assert.equal(h.read('a.txt'), A2);
+
+  ui.answer('Restore');
+  await fileAct(h, 'getFromBefore', 'change a', { path: 'a.txt', status: 'modified' });
+  assert.equal(h.read('a.txt'), A1);
+  assert.equal(h.status(), ' M a.txt');
+
+  // a file the commit added did not exist before it
+  ui.answer('Restore');
+  const add = await fileAct(h, 'getFromBefore', 'add c', { path: 'src/c.ts', status: 'added' });
+  assert.equal(ui.last('message')!.detail, `src/c.ts does not exist in ${short(add.parents[0])} and will be moved to the trash.`);
+  assert.equal(h.exists('src/c.ts'), false);
+
+  // nor did anything before the first commit
+  ui.answer('Restore');
+  const root = await fileAct(h, 'getFromBefore', 'initial', { path: 'b.txt', status: 'added' });
+  assert.equal(ui.last('message')!.detail, `b.txt does not exist in the commit before ${short(root.hash)} and will be moved to the trash.`);
+  assert.equal(h.exists('b.txt'), false);
+}));
+
+test('Changed file › Restore from Commit Before brings back a deleted file and undoes a rename', () => withHarness(async h => {
+  const asked = ui.messages().length;
+  await fileAct(h, 'getFromBefore', 'remove b', { path: 'b.txt', status: 'deleted' });
+  assert.equal(ui.messages().length, asked); // nothing is overwritten: no question
+  assert.equal(h.read('b.txt'), 'b1\n');
+
+  ui.answer('Restore');
+  await fileAct(h, 'getFromBefore', 'rename a', { path: 'renamed.txt', oldPath: 'a.txt', status: 'renamed' });
+  assert.equal(h.read('a.txt'), A2);
+  assert.equal(h.exists('renamed.txt'), false);
+}, { setup: ({ git }) => {
+  git('mv', 'a.txt', 'renamed.txt');
+  git('commit', '-q', '-m', 'rename a');
+  git('rm', '-q', 'b.txt');
+  git('commit', '-qm', 'remove b');
+} }));
+
+test('Changed file › Restore from Commit Before of a file several commits changed goes back before the oldest of them', () => withHarness(async h => {
+  const newest = await commit(h, 'change a');
+  const change = { path: 'a.txt', status: 'modified' };
+  ui.answer('Restore');
+  await h.log.send({
+    type: 'action',
+    id: 'getFromBefore',
+    repo: h.root,
+    commits: [newest],
+    changes: [change],
+    files: [{ change, commit: newest, from: h.rev('HEAD~2') }],
+  });
+
+  assert.equal(h.read('a.txt'), h.git('show', 'HEAD~2:a.txt') + '\n');
+}, { setup: ({ git, write }) => {
+  write('a.txt', 'a0\n');
+  git('commit', '-qam', 'older a');
+  write('a.txt', 'a1 changed\na2\na3\na4\na5\na6\na7\na8\n');
+  git('commit', '-qam', 'change a');
+} }));
+
 test('Changed file › History Up to Here opens the history of the file up to the commit', () => withHarness(async h => {
   const c = await fileAct(h, 'fileHistory', 'add c', { path: 'a.txt', status: 'modified' });
   const { tab } = h.log.last('openTab');

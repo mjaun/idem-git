@@ -41,6 +41,8 @@ export interface ComparisonState {
   title: string;
   /** `commits`: the files that commits changed, a list that never changes. */
   kind: 'compare' | 'commits';
+  /** A comparison of two revisions: the working tree is not a side of it, and nothing is restored from it. */
+  revisions?: boolean;
   /** The name of the repository, when there are several. */
   repo?: string;
   /** How many files differ. Not known for a comparison with the working tree that was not listed since the files changed. */
@@ -256,8 +258,11 @@ export type ChangesToHost =
   | { type: 'refresh'; id: string }
   /** `preview` false: opened for good (double click, Enter). */
   | { type: 'diff'; id: string; path: string; preview: boolean }
-  /** Jump to Source and Restore from Commit… for files of a comparison. */
-  | { type: 'action'; id: string; action: 'open' | 'restore'; paths: string[] }
+  /**
+   * Jump to Source, Restore from Commit… (not for a comparison of two revisions) and, for the files of
+   * commits, Restore from Commit Before….
+   */
+  | { type: 'action'; id: string; action: 'open' | 'restore' | 'restoreBefore'; paths: string[] }
   | { type: 'setGrouped'; value: boolean };
 
 export type ChangesToWebview = {
@@ -287,7 +292,7 @@ export type LogActionId =
   | 'rename' | 'delete' | 'pushTag' | 'fetch' | 'manageRemotes'
   // changed files
   | 'openFile' | 'openRepositoryVersion' | 'compareFileWithLocal' | 'compareBeforeWithLocal' | 'revertChanges'
-  | 'cherryPickChanges' | 'getFromRevision' | 'fileHistory' | 'annotate' | 'showInChanges'
+  | 'cherryPickChanges' | 'getFromRevision' | 'getFromBefore' | 'fileHistory' | 'annotate' | 'showInChanges'
   // the view
   | 'refresh' | 'openCommit' | 'showInLog';
 
@@ -317,7 +322,7 @@ export interface LogActionMessage {
   b?: string;
   /** `pushTag`: where to. */
   remote?: string;
-  /** `showInChanges`: the files of the details pane. */
+  /** `showInChanges`: the files of the details pane. `getFromBefore`: the selected ones, for where their changes start. */
   files?: LogShownFile[];
 }
 

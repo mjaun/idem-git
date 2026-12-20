@@ -152,6 +152,7 @@ export interface Compared {
   diff(rel: string, preview?: boolean): Promise<void>;
   jumpToSource(...paths: string[]): Promise<void>;
   restore(...paths: string[]): Promise<void>;
+  restoreBefore(...paths: string[]): Promise<void>;
   refresh(): Promise<void>;
   close(): Promise<void>;
 }
@@ -379,6 +380,7 @@ export class Harness {
       diff: (rel, preview = true) => send({ type: 'diff', path: rel, preview }),
       jumpToSource: (...paths) => send({ type: 'action', action: 'open', paths }),
       restore: (...paths) => send({ type: 'action', action: 'restore', paths }),
+      restoreBefore: (...paths) => send({ type: 'action', action: 'restoreBefore', paths }),
       refresh: () => send({ type: 'refresh' }),
       close: () => send({ type: 'close' }),
     };

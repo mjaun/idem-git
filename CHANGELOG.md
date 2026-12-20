@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- ***Restore from Commit Before…*** in the menu of the changed files of a commit, in the Git Log and for the
+  files of commits in the Changes view: the selected files become what they were before the commit changed
+  them. A file the commit added is moved to the trash, a deleted one comes back, a rename is undone. *Restore
+  from Commit…* beside it takes the files as the commit left them.
+- Changes view: ***Restore from Commit…* is no longer offered for a comparison of two revisions** (*Compare
+  Versions*, two branches), where it took the files of the newer one although the working tree is not part
+  of the comparison. It remains for a comparison with the working tree and for the files of commits.
 - **Tidier toolbars**: the buttons for the selected files or branches are on the left, the others (*Refresh*,
   *View Options*, *New Branch*, *Fetch*, …) on the right.
   - Branches pane of the Git Log: *Checkout* is new; *Pull*, *Compare with Current*, the favorites and *Navigate

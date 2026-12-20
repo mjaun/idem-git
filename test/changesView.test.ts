@@ -251,7 +251,7 @@ test('Changes view › Restore from Commit makes the local files what they are i
   assert.equal(h.git('diff', '--stat', 'v1'), '');
 }));
 
-test('Changes view › Restore from Commit between two revisions takes the newer version', () => withHarness(async h => {
+test('Changes view › Restore from Commit is not for a comparison of two revisions', () => withHarness(async h => {
   h.git('checkout', '-q', 'feature');
   await h.refresh();
 
@@ -263,11 +263,19 @@ test('Changes view › Restore from Commit between two revisions takes the newer
   }));
   await h.log.send({ type: 'action', id: 'compareVersions', repo: h.root, commits });
 
-  const shown = await h.compared();
-  ui.answer('Restore');
-  await shown.restore('a.txt');
+  // the page is told, and leaves the menu entry and the button out
+  const state = (await h.changesView()).last('state');
+  assert.deepEqual(state.comparisons.map((c: any) => [c.kind, c.revisions]), [['compare', true]]);
 
-  assert.equal(h.read('a.txt'), h.git('show', 'main:a.txt') + '\n');
+  const shown = await h.compared();
+  const before = h.read('a.txt');
+  await shown.restore('a.txt');
+  assert.deepEqual(ui.messages(), []);
+  assert.equal(h.read('a.txt'), before);
+
+  // a comparison with the working tree is restored from
+  await compareWithLocal(h, 'add c');
+  assert.equal((await h.changesView()).last('state').comparisons[0].revisions, false);
 }));
 
 /** Shows the changes of the commits with the subjects as the button of the Log's changes pane does: newest commit first. */
@@ -336,4 +344,29 @@ test('Changes view › Show in Changes View of several commits compares each fil
   assert.equal(h.read('a.txt'), h.git('show', `${change}:a.txt`) + '\n');
   assert.equal(h.read('src/c.ts'), h.git('show', `${add}:src/c.ts`) + '\n');
   assert.deepEqual(stub.state.statusMessages.slice(-1), ['Restored 2 files from 2 commits']);
+
+  // Restore from Commit Before takes each file from before its own commit: the added one did not exist
+  ui.answer('Restore');
+  await shown.restoreBefore(...shown.files);
+
+  assert.equal(ui.last('message')!.detail, [
+    'a.txt will be overwritten with the content from the commits before; uncommitted changes will be lost.',
+    'src/c.ts does not exist in the commits before and will be moved to the trash.',
+  ].join('\n'));
+  assert.equal(h.read('a.txt'), h.git('show', `${change}^:a.txt`) + '\n');
+  assert.equal(h.exists('src/c.ts'), false);
+
+  ui.answer('Restore');
+  await shown.restoreBefore('a.txt');
+  assert.deepEqual(stub.state.statusMessages.slice(-1), [`Restored 1 file from ${h.rev(`${change}^`).slice(0, 8)}`]);
+}));
+
+test('Changes view › Restore from Commit Before is for the files of commits, not for a comparison', () => withHarness(async h => {
+  h.write('b.txt', 'edited\n');
+  await compareWithLocal(h, 'add c');
+  const shown = await h.compared();
+
+  await shown.restoreBefore('b.txt');
+  assert.deepEqual(ui.messages(), []);
+  assert.equal(h.read('b.txt'), 'edited\n');
 }));

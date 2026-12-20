@@ -8,7 +8,7 @@ import { Change } from '../common/types';
 import { ChangesToHost, ChangesToWebview } from '../common/protocol';
 import { openChangeDiff } from '../content';
 import { plural, status } from '../util';
-import { confirmRestore, trashFile } from '../actions/files';
+import { beforeLabel, confirmRestore, planRestore, planRestoreBefore, RestorePlan, restoreFiles } from '../actions/files';
 import { setupWebview } from './iconTheme';
 
 const GROUPING_KEY = 'idemGit.changes.groupByDirectory';
@@ -44,6 +44,9 @@ interface Revs { from: string | undefined; to: string | undefined; }
 export interface CommitChange { change: Change; from: string | undefined; to: string; }
 
 const revsOf = (c: Comparison, change: Change): Revs => c.revs?.get(change.path) ?? c;
+
+/** A revision as the messages name it: a hash is shortened, a branch or tag keeps its name. */
+const label = (rev: string) => (/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev);
 
 /**
  * The "Changes" view: the files that differ between two revisions or between a revision and the working tree,
@@ -134,7 +137,7 @@ export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.D
         if (m.action === 'open') {
           await this.jumpToSource(m.id, m.paths ?? []);
         } else {
-          await this.restore(m.id, m.paths ?? []);
+          await this.restore(m.id, m.paths ?? [], m.action === 'restoreBefore');
         }
         break;
       case 'setGrouped':
@@ -154,6 +157,7 @@ export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.D
         id: c.id,
         title: c.title,
         kind: c.revs ? 'commits' : 'compare',
+        revisions: !c.revs && c.to !== undefined,
         repo: multi ? c.repo.name : undefined,
         count: c.stale ? undefined : c.changes.length,
       })),
@@ -318,68 +322,46 @@ export class ChangesViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   /**
    * "Restore from Commit": makes the working tree files what they are in the revision the working tree is
-   * compared with, or in the newer one of two compared revisions.
+   * compared with, or in the commit that changed them. `before`, for the files of commits: what they were
+   * before their commit. Two compared revisions have no side that is meant, so nothing is restored from them.
    */
-  private async restore(id: string, paths: string[]): Promise<void> {
+  private async restore(id: string, paths: string[], before = false): Promise<void> {
     const found = this.find(id, paths);
-    if (!found?.changes.length) {
+    if (!found?.changes.length || (!found.c.revs && (before || found.c.to !== undefined))) {
       return;
     }
 
     const { c, changes } = found;
 
-    // paths to take from a revision and paths that do not exist in it
-    const take: { path: string; rev: string }[] = [], remove: string[] = [];
+    const plan: RestorePlan = { take: [], remove: [] };
+    const labels = new Set<string>();
     for (const ch of changes) {
       const { from, to } = revsOf(c, ch);
-      if (to !== undefined) {
-        if (ch.status === 'deleted') {
-          remove.push(ch.path);
-        } else {
-          take.push({ path: ch.path, rev: to });
-        }
-      } else if (ch.status === 'added' || ch.status === 'copied') {
-        remove.push(ch.path);
-      } else if (ch.status === 'renamed' && ch.oldPath) {
-        take.push({ path: ch.oldPath, rev: from! });
-        remove.push(ch.path);
+      if (to !== undefined && !before) {
+        planRestore(plan, ch, to);
+        labels.add(label(to));
       } else {
-        take.push({ path: ch.path, rev: from! });
+        planRestoreBefore(plan, ch, from);
+        labels.add(to === undefined ? label(from!) : beforeLabel(from, to));
       }
     }
 
-    const revs = [...new Set(changes.map(ch => {
-      const r = revsOf(c, ch);
-      return r.to ?? r.from!;
-    }))];
-    const label = (rev: string) => (/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 8) : rev);
-    if (!(await confirmRestore(
-      c.repo,
-      take.map(t => t.path),
-      remove,
-      revs.length === 1 ? label(revs[0]) : 'the compared commits',
-    ))) {
+    const revs = [...labels];
+    const several = before ? 'the commits before' : 'the commits';
+    if (!(await confirmRestore(c.repo, plan.take.map(t => t.path), plan.remove, revs.length === 1 ? revs[0] : several))) {
       return;
     }
 
     const r = await run(this.ctx, c.repo, 'Restoring from commit…', async () => {
-      for (const p of remove) {
-        await trashFile(c.repo, p);
-      }
-
-      for (const t of take) {
-        const buf = await c.repo.show(t.rev, t.path);
-        await fs.promises.mkdir(path.dirname(c.repo.abs(t.path)), { recursive: true });
-        await fs.promises.writeFile(c.repo.abs(t.path), buf);
-      }
+      await restoreFiles(c.repo, plan);
 
       // a file whose removal was staged is known to Git again (without staging its content)
-      if (take.length) {
-        await c.repo.run(['add', '--intent-to-add', '--', ...take.map(t => t.path)], { okCodes: [1], silent: true });
+      if (plan.take.length) {
+        await c.repo.run(['add', '--intent-to-add', '--', ...plan.take.map(t => t.path)], { okCodes: [1], silent: true });
       }
     }, { failTitle: 'Restore from commit failed' });
     if (r.ok) {
-      status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? label(revs[0]) : plural(revs.length, 'commit')}`);
+      status(`Restored ${plural(changes.length, 'file')} from ${revs.length === 1 ? revs[0] : plural(revs.length, 'commit')}`);
     }
   }
 }
