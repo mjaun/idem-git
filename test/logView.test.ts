@@ -2142,16 +2142,22 @@ test('With several repositories the filter popups and Go To look in all of them'
   );
 }, twoRepos));
 
-test('Show Current of the Repository filter shows the repository the status bar names, alone', () => withHarness(async h => {
-  const repos = [h.root, libOf(h)];
+test('The Git Log is told which repository the status bar names, for Current of the Repository filter', () => withHarness(async h => {
   await h.open('a.txt');
-  await pick(h, 'currentRepo', { repos });
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'repos', value: [h.root] });
+  await h.log.send({ type: 'ready' });
+  assert.equal(h.log.last('init').active, h.root);
+  assert.equal(h.log.last('activeRepo'), undefined);
 
   // the current repository follows the active editor
   await h.open('lib/one.txt');
-  await pick(h, 'currentRepo', { repos });
-  assert.deepEqual(h.log.last('filterValue'), { type: 'filterValue', tab: 'main', key: 'repos', value: [libOf(h)] });
+  assert.deepEqual(h.log.last('activeRepo'), { type: 'activeRepo', root: libOf(h) });
+
+  // another file of the same repository is no news
+  await h.open('lib/two.txt');
+  assert.equal(h.log.posted('activeRepo').length, 1);
+
+  await h.open('a.txt');
+  assert.deepEqual(h.log.last('activeRepo'), { type: 'activeRepo', root: h.root });
 }, twoRepos));
 
 test('Merging logs keeps the order of each log and stops where a log with more commits runs out', () => {

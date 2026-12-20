@@ -7,7 +7,7 @@ import { ROOT } from '../shared/pathTree';
 import { renderHead } from './columns';
 import { showDatePopup } from './datePopup';
 import {
-  active, panes, pathRoots, post, repoInfo, repos, saveFilters, saveUi,
+  active, activeRepo, panes, pathRoots, post, repoInfo, repos, saveFilters, saveUi,
   shownRepos, shownRoots, TabState, ui, UserFilter,
 } from './state';
 import { load, table } from './table';
@@ -18,7 +18,8 @@ export function setFilter(patch: Partial<UserFilter>): void {
     return;
   }
 
-  Object.assign(active.filter, patch);
+  // another choice of repositories, or none: the filter no longer follows the current repository
+  Object.assign(active.filter, 'repos' in patch ? { followCurrent: undefined } : {}, patch);
   saveFilters();
   active.selected.clear();
   active.pendingReveal = undefined; // on its way to a commit of the log of before
@@ -30,6 +31,9 @@ export function setFilter(patch: Partial<UserFilter>): void {
 
   load(active, true, undefined, true);
 }
+
+/** Marks the Repository filter that follows the current repository: the icon of the HEAD entry of the Branches pane. */
+const FOLLOW_ICON = 'target';
 
 /** How long the text filter waits for the next letter before it searches. */
 const TYPING_DELAY = 300;
@@ -51,21 +55,28 @@ function applyText(): void {
   }
 }
 
-/** `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. */
+/**
+ * `menu` gives the entries of the dropdown, or shows a dropdown of its own below `anchor`. `mode` is said about
+ * a value that is not a fixed choice: an icon before it, and what the icon means as the tooltip.
+ */
 function filterButton(
   label: string,
   value: string | undefined,
   menu: (anchor: HTMLElement) => MenuItem[] | void,
   onClear: () => void,
+  mode?: { icon: string; title: string },
 ): HTMLElement {
   // two buttons, so that the keyboard reaches both the dropdown and the ✕
   const open = h(
     'button',
-    { type: 'button', title: `Filter by ${label}`, 'aria-haspopup': 'menu' },
+    { type: 'button', title: value && mode ? mode.title : `Filter by ${label}`, 'aria-haspopup': 'menu' },
     h('span', value ? `${label}:` : label),
   );
   const el = h('span.filter', open);
   if (value) {
+    if (mode) {
+      open.append(icon(mode.icon, 'mode'));
+    }
     open.append(h('span.value', value));
     el.append(h(
       'button.clear',
@@ -121,10 +132,10 @@ const joinValues = (v: string[]) => {
 };
 
 /** Has the host ask for a filter (`current`: what it is now), or for the commit to go to. */
-function pick(t: TabState, pickKey: 'users' | 'branches' | 'goto' | 'currentRepo', current?: string[]): void {
+function pick(t: TabState, pickKey: 'users' | 'branches' | 'goto', current?: string[]): void {
   const roots = shownRoots(t);
   const from = { type: 'pick' as const, tab: t.tab.id, repo: roots[0], repos: roots };
-  post(pickKey === 'goto' || pickKey === 'currentRepo' ? { ...from, key: pickKey } : { ...from, key: pickKey, current });
+  post(pickKey === 'goto' ? { ...from, key: pickKey } : { ...from, key: pickKey, current });
 }
 
 function branchFilterMenu(t: TabState): MenuItem[] {
@@ -266,15 +277,24 @@ export function renderToolbar(): void {
     // no value = all repositories
     const picked = repos.filter(r => f.repos.includes(r.root));
     toolbar.append(filterButton('Repository', picked.length ? joinValues(picked.map(r => r.name)) : undefined, () => [
-      // the repository the status bar names, alone: the host knows which one that is
-      { label: 'Show Current', run: () => pick(t, 'currentRepo') },
+      // the repository the status bar names, alone, and the one it names later; unticked, the filter stays as it is
+      {
+        label: 'Current',
+        checkIcon: FOLLOW_ICON,
+        checked: () => !!f.followCurrent,
+        enabled: !!activeRepo && !!repoInfo(activeRepo),
+        toggle: () => setFilter(f.followCurrent ? { followCurrent: false } : { repos: [activeRepo!], followCurrent: true }),
+      },
       { separator: true },
       ...repos.map(r => ({
         label: r.name, checked: () => f.repos.includes(r.root),
         // ticking every repository keeps them ticked: the filter is cleared with its ✕ only
         toggle: () => setFilter({ repos: repos.filter(x => (x.root === r.root) !== f.repos.includes(x.root)).map(x => x.root) }),
       })),
-    ], () => setFilter({ repos: [] })));
+    ], () => setFilter({ repos: [] }), f.followCurrent ? {
+      icon: FOLLOW_ICON,
+      title: `Filter by Repository: follows the current repository (${joinValues(picked.map(r => r.name))})`,
+    } : undefined));
   }
 
   if (!t.tab.filter.range) {

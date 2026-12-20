@@ -38,6 +38,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private tabs: LogTab[] = [];
   private readonly users = new Map<string, { name?: string; email?: string }>();
   private readonly recentUsers = new Map<string, { head?: string; users: RecentAuthor[] }>();
+  /** The current repository as the page knows it. */
+  private activeRoot: string | undefined;
 
   constructor(private readonly ctx: Ctx) {
     const saved = ctx.context.workspaceState.get<LogTab[]>(TABS_KEY, []);
@@ -60,6 +62,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         changed();
       }
     });
+
+    // the current repository follows the active editor, or is the one selected in the status bar
+    ctx.repos.onDidChange(() => this.sendActive());
+    ctx.context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => this.sendActive()));
 
     ctx.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('idemGit.log.pageSize') || e.affectsConfiguration('idemGit.updateMethod')) {
@@ -279,6 +285,18 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.postMessage({ type: 'openTab', tab });
   }
 
+  /** Tells the page which repository is the current one, when that is another one than it knows. */
+  private sendActive(): void {
+    const root = this.ctx.repos.active?.root;
+    // a page that is not up yet learns it with its first message
+    if (!this.ready || root === this.activeRoot) {
+      return;
+    }
+
+    this.activeRoot = root;
+    this.postMessage({ type: 'activeRepo', root });
+  }
+
   /** The extra tabs (file histories, comparisons, further logs) come back after a reload of the window. */
   private saveTabs(): void {
     void this.ctx.context.workspaceState.update(TABS_KEY, this.tabs.length ? this.tabs : undefined);
@@ -405,8 +423,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.ready = true;
     const repos = await Promise.all(ctx.repos.repositories.map(r => this.repoInfo(r)));
 
+    this.activeRoot = ctx.repos.active?.root;
     const init: LogToWebview = {
-      type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: ctx.repos.active?.root,
+      type: 'init', repos, setup: setupState(ctx), tabs: this.tabs, active: this.activeRoot,
       config: logConfig(),
     };
     void this.view?.webview.postMessage(init);
@@ -592,12 +611,6 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       }
 
       void vscode.window.showWarningMessage(`Commit or reference '${v.trim()}' not found`);
-    } else if (m.key === 'currentRepo') {
-      // asked for when the entry is chosen: the current repository follows the active editor
-      const current = this.ctx.repos.active;
-      if (current) {
-        this.postMessage({ type: 'filterValue', tab: m.tab, key: 'repos', value: [current.root] });
-      }
     }
   }
 

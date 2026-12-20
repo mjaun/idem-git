@@ -32,8 +32,9 @@
 - A **double click on a branch or tag in the Branches pane of the Git Log** (or `Enter`) goes to its commit in
   the log, as *Navigate Log to Selected Branch Head* does, instead of setting the *Branch* filter. The filter
   is set with *Update Branch Filter in Log* of the menu.
-- Git Log: the **Repository filter** has *Show Current* on top, which shows the repository the status bar names
-  alone.
+- Git Log: the **Repository filter** has *Current* on top, which shows the repository the status bar names
+  alone. It stays ticked and the log follows the current repository, until it is unticked or the filter is
+  changed or cleared. An icon before the name on the filter button tells that it follows.
 - The **HEAD entry of the branches pane** in the Git Log names what is checked out: "HEAD (main)", or
   "HEAD (1a2b3c4d)" with the commit when the HEAD is detached, instead of the fixed "HEAD (Current Branch)".
 - The buttons of the notifications after renaming a branch and after a merge are short and no longer name the

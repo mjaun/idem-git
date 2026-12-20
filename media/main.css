@@ -243,6 +243,7 @@ button.link:focus-visible, label.check:focus-visible, .filter:focus-visible, .ta
 .filter:hover { background: var(--vscode-toolbar-hoverBackground); }
 .filter .value { color: var(--vscode-foreground); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .filter .codicon { font-size: 12px; }
+.filter .mode { color: var(--vscode-foreground); }
 .filter button { border: none; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; border-radius: 2px; }
 .filter button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 .filter .clear:hover { color: var(--vscode-errorForeground); }

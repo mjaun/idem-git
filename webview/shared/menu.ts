@@ -10,6 +10,8 @@ export interface MenuItem {
   reason?: string;
   /** Check mark. A function is evaluated again whenever an item of the open menu is toggled. */
   checked?: boolean | (() => boolean);
+  /** The icon that marks the entry as checked, in place of the check mark. */
+  checkIcon?: string;
   separator?: boolean;
   submenu?: MenuItem[];
   run?: () => void;
@@ -142,7 +144,7 @@ function build(items: MenuItem[], level: number): HTMLElement {
 
     const updateCheck = () => {
       const on = typeof item.checked === 'function' ? item.checked() : item.checked;
-      check?.replaceChildren(...(on ? [icon('check')] : item.icon ? [icon(item.icon)] : []));
+      check?.replaceChildren(...(on ? [icon(item.checkIcon ?? 'check')] : item.icon ? [icon(item.icon)] : []));
       if (item.checked !== undefined) {
         row.setAttribute('aria-checked', String(!!on));
       }

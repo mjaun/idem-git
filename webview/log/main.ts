@@ -8,8 +8,8 @@ import { keepSelection, makeTab, rebuild, refsSignature, RowsBefore } from './co
 import { filesTree, info, localFilesKnown, scheduleDetails } from './details';
 import { branchesPane, detailsPane } from './layout';
 import {
-  active, connectPanes, containedAsked, containedFailed, detailsCache, emptyFilter, isFiltered, key,
-  post, repoInfo, rowCount, saveFilters, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
+  active, connectPanes, containedAsked, containedFailed, detailsCache, emptyFilter, followCurrent, isFiltered, key,
+  post, repoInfo, rowCount, saveFilters, setActiveRepo, setInitialized, setPageSize, setPullAsks, setRepos, setTabs,
   shownRepos, tabs, ui,
 } from './state';
 import { load, renderEmpty, renderLoading, reveal, selectAllCommits, selectFirst, table } from './table';
@@ -46,6 +46,7 @@ function onConfig(m: Message<'config'>): void {
 /** The first message: the repositories and the tabs, which all load their commits. */
 function onInit(m: Message<'init'>): void {
   setRepos(m.repos, m.setup);
+  setActiveRepo(m.active);
   setInitialized();
   setPageSize(m.config.pageSize);
   setPullAsks(m.config.pullAsks);
@@ -58,6 +59,7 @@ function onInit(m: Message<'init'>): void {
   for (const t of tabs) {
     t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
     t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
+    followCurrent(t);
   }
 
   for (const t of tabs) {
@@ -77,6 +79,11 @@ function onRepos(m: Message<'repos'>): void {
     // repositories that are gone leave the filter
     t.filter.repos = t.filter.repos.filter(r => repoInfo(r));
     t.filter.paths = t.filter.paths.filter(p => repoInfo(p.repo));
+    // the current repository may be one that has just been found
+    if (followCurrent(t)) {
+      t.selected.clear();
+      saveFilters();
+    }
 
     const sig = refsSignature(t);
     if (sig === t.refsSig) {
@@ -277,8 +284,23 @@ function onFilterValue(m: Message<'filterValue'>): void {
     setFilter({ users: m.value });
   } else if (m.key === 'branches') {
     setFilter({ branches: m.value });
-  } else if (m.key === 'repos') {
-    setFilter({ repos: m.value.filter(r => repoInfo(r)) });
+  }
+}
+
+/** Another repository is the current one: the log that shows the current one goes there. */
+function onActiveRepo(m: Message<'activeRepo'>): void {
+  setActiveRepo(m.root);
+
+  for (const t of tabs.filter(followCurrent)) {
+    saveFilters();
+    t.selected.clear();
+    t.pendingReveal = undefined;
+    load(t, true, undefined, true);
+
+    if (t === active) {
+      renderToolbar();
+      renderBranches();
+    }
   }
 }
 
@@ -314,6 +336,9 @@ window.addEventListener('message', (e: MessageEvent<LogToWebview>) => {
       break;
     case 'reveal':
       onReveal(m);
+      break;
+    case 'activeRepo':
+      onActiveRepo(m);
       break;
     case 'filterValue':
       onFilterValue(m);

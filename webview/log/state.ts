@@ -14,6 +14,8 @@ export const R = 4; // node radius
 export interface UserFilter {
   /** Roots of the repositories to show; empty = all. */
   repos: string[];
+  /** *Current* is on: `repos` is the current repository, and follows it. */
+  followCurrent?: boolean;
   branches: string[];
   users: string[];
   after?: number;
@@ -101,6 +103,8 @@ export const saveUi = () => api.setState(ui);
 
 export let repos: LogRepoInfo[] = [];
 export let setup: SetupState = { gitMissing: false, hasFolder: true };
+/** Root of the repository the status bar names. */
+export let activeRepo: string | undefined;
 /** The first message with the repositories has arrived. */
 export let initialized = false;
 export let tabs: TabState[] = [];
@@ -180,6 +184,21 @@ export function setRepos(list: LogRepoInfo[], state: SetupState): void {
   repos = list;
   setup = state;
   refMap = refsByCommit();
+}
+
+export function setActiveRepo(root: string | undefined): void {
+  activeRepo = root;
+}
+
+/** Points a Repository filter that is on *Current* at the current repository. False when it shows that one already. */
+export function followCurrent(t: TabState): boolean {
+  const f = t.filter;
+  if (!f.followCurrent || !activeRepo || !repoInfo(activeRepo) || (f.repos.length === 1 && f.repos[0] === activeRepo)) {
+    return false;
+  }
+
+  f.repos = [activeRepo];
+  return true;
 }
 
 export function setInitialized(): void {
